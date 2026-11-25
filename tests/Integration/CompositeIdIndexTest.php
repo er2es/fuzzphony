@@ -85,7 +85,7 @@ final class CompositeIdIndexTest extends TestCase
     {
         $expected = array_map(static fn(array $r): string => CompositeKey::encode([$r[0], (string) $r[1]]), self::lines());
         sort($expected, SORT_STRING);
-        $stored = array_map(static fn(array $r): string => (string) $r['id'], $this->connection->fetchAll('SELECT id FROM fuzzphony_cmp_lines ORDER BY id'));
+        $stored = array_map(static fn(array $r): string => Coerce::str($r['id']), $this->connection->fetchAll('SELECT id FROM fuzzphony_cmp_lines ORDER BY id'));
 
         self::assertSame($expected, $stored, 'the key column is compared bytewise (collation C)');
     }
@@ -146,7 +146,7 @@ final class CompositeIdIndexTest extends TestCase
         $this->connection->execute('ANALYZE fz_cmp_line');
         $ids = "ARRAY['t5|5', 't6|6']";
         $plan = implode("\n", array_map(
-            static fn(array $r): string => (string) array_values($r)[0],
+            static fn(array $r): string => Coerce::str(array_values($r)[0]),
             $this->connection->fetchAll(sprintf('EXPLAIN SELECT * FROM (%s) AS doc WHERE doc.fz_id = ANY(%s)', DocumentSql::select($this->fuzzphony->definition('cmp_lines'), $ids), $ids)),
         ));
 
