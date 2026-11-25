@@ -15,6 +15,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - **Composite ids and watch keys (in progress):** an index can be identified by several columns (`id: [order_id, line_no]`,
   `idType([...])`, `#[Searchable(id: [...])]`). Single-id indexes are unchanged; nothing to do for existing installs.
+  Every sync mode follows a composite id or watch key (`watch('order_line', 'SELECT :order_id, :line_no', ['order_id', 'line_no'])`);
+  an update of a key part removes the old document and adds the new one. In queue sync at statement level such an index keeps its
+  own triggers that queue the changed rows (the shared change log stays for single-column keys). A watch that only selects
+  placeholders must select one per id part.
 
 ## [1.0.2] - 2026-11-23
 
