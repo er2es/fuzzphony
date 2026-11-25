@@ -49,9 +49,9 @@ final readonly class IndexSource
         $watches = $this->watches;
         $table = $this->source->table;
         if ($table !== null && !array_any($watches, static fn(Watch $w): bool => $w->table === $table)) {
-            array_unshift($watches, new Watch($table, 'SELECT :id', $this->source->idColumn));
+            array_unshift($watches, Watch::ofSource($table, $this->source));
         }
 
-        return array_map(fn(Watch $w): Watch => new Watch($w->table, $w->affectedIds, $w->keyColumn, $w->columns, $this->name), $watches);
+        return array_map(fn(Watch $w): Watch => $w->forSource($this->name), $watches);
     }
 }

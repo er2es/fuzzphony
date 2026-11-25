@@ -29,5 +29,42 @@ final readonly class Watch
         public ?array $columns = null,
         /** The source of a multi-source index this watch belongs to; null for a single-source index. */
         public ?string $source = null,
+        /**
+         * A composite key of the changed row (`key: [order_id, line_no]`): its columns, each bound in $affectedIds as `:<column>`;
+         * $keyColumn then holds the first of them. Empty (the default): the key is the one column $keyColumn, bound as `:id`.
+         *
+         * @var list<string>
+         */
+        public array $keyColumns = [],
     ) {}
+
+    /**
+     * @internal
+     *
+     * @return list<string> the column(s) of the changed row's key
+     */
+    public function keyColumnList(): array
+    {
+        return $this->keyColumns === [] ? [$this->keyColumn] : $this->keyColumns;
+    }
+
+    /**
+     * @internal The automatic watch of a table source on its own table: `SELECT :id` keyed by the id column, or for a composite id
+     * `SELECT :order_id, :line_no` keyed by every part.
+     */
+    public static function ofSource(string $table, Source $source): self
+    {
+        if ($source->key === null) {
+            return new self($table, 'SELECT :id', $source->idColumn);
+        }
+        $names = $source->key->names();
+
+        return new self($table, 'SELECT ' . implode(', ', array_map(static fn(string $n): string => ':' . $n, $names)), $names[0], keyColumns: $names);
+    }
+
+    /** @internal A copy of this watch belonging to a source of a multi-source index. */
+    public function forSource(?string $source): self
+    {
+        return new self($this->table, $this->affectedIds, $this->keyColumn, $this->columns, $source, $this->keyColumns);
+    }
 }

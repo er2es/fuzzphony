@@ -169,7 +169,7 @@ final readonly class IndexDefinition
         }
         $table = $this->source->table;
         if ($table !== null && !array_any($watches, static fn(Watch $w): bool => $w->table === $table)) {
-            array_unshift($watches, new Watch($table, 'SELECT :id', $this->source->idColumn));
+            array_unshift($watches, Watch::ofSource($table, $this->source));
         }
 
         return $watches;
@@ -222,6 +222,18 @@ final readonly class IndexDefinition
             array_keys($byTable),
             $byTable,
         ));
+    }
+
+    /** @internal The composite id of a single-source index; null for a single-column id and for a multi-source index (see each source). */
+    public function compositeKey(): ?CompositeKey
+    {
+        return $this->sources === [] ? $this->source->key : null;
+    }
+
+    /** @internal Whether the index or any of its sources is identified by a composite key. */
+    public function hasCompositeKey(): bool
+    {
+        return $this->source->key !== null || array_any($this->sources, static fn(IndexSource $s): bool => $s->source->key !== null);
     }
 
     public function isMultiSource(): bool

@@ -155,6 +155,19 @@ final class DefinitionValidator
         if ($index->isMultiSource()) {
             $v[] = 'Several values per document (many) are not supported in a multi-source index: declare the field without "many" in a single-source index, or fold the values into one column in each source (string_agg).';
         }
+        $key = $index->compositeKey();
+        if ($key !== null) {
+            foreach ([...$index->manyFields(), ...$index->manyFilters()] as $one) {
+                $v[] = sprintf(
+                    '%s "%s": many "key" pairs with the parts of the id by position, so it must name %d columns of "%s" (one per id part: %s).',
+                    $one instanceof FieldDefinition ? 'Field' : 'Filter',
+                    $one->name,
+                    $key->arity(),
+                    $one->many?->from,
+                    implode(', ', $key->names()),
+                );
+            }
+        }
         $primary = $index->fields === [] ? null : $index->primaryField()->name;
         $keys = [];
         foreach ($index->fields as $field) {
@@ -304,8 +317,11 @@ final class DefinitionValidator
         if ($source->query !== null && str_contains($source->query, self::DOLLAR_QUOTE_TAG)) {
             $v[] = $label . sprintf('Source query must not contain "%s": it is embedded in generated function bodies quoted with that tag. Use another dollar-quote tag or a plain string literal.', self::DOLLAR_QUOTE_TAG);
         }
-        if (!Identifier::isColumn($source->idColumn)) {
+        if ($source->key === null && !Identifier::isColumn($source->idColumn)) {
             $v[] = $label . sprintf('Id column "%s" is not a valid column name.', $source->idColumn);
+        }
+        if ($source->key !== null) {
+            array_push($v, ...self::keyColumns($source->key->names(), $label . 'Id'));
         }
         if ($source->isQuery() && $index->sync->usesTriggers() && $watches === []) {
             $v[] = $label . sprintf(
@@ -318,10 +334,12 @@ final class DefinitionValidator
             if (!Identifier::isTable($watch->table)) {
                 $v[] = $label . sprintf('Watched table "%s" is not a valid identifier.', $watch->table);
             }
-            if (!Identifier::isColumn($watch->keyColumn)) {
+            if ($watch->keyColumns !== []) {
+                array_push($v, ...self::compositeWatch($watch, $label));
+            } elseif (!Identifier::isColumn($watch->keyColumn)) {
                 $v[] = $label . sprintf('Watch key column "%s" is not a valid column name.', $watch->keyColumn);
             }
-            if (preg_match_all('/:id\b/', $watch->affectedIds) !== 1 || preg_match('/^\s*select\b/i', $watch->affectedIds) !== 1) {
+            if ($watch->keyColumns === [] && (preg_match_all('/:id\b/', $watch->affectedIds) !== 1 || preg_match('/^\s*select\b/i', $watch->affectedIds) !== 1)) {
                 $v[] = $label . sprintf('Watch on "%s": affectedIds must be a SELECT containing ":id" exactly once, e.g. "SELECT id FROM product WHERE brand_id = :id".', $watch->table);
             }
             if (str_contains($watch->affectedIds, self::DOLLAR_QUOTE_TAG)) {
@@ -332,6 +350,55 @@ final class DefinitionValidator
                     $v[] = $label . sprintf('Watch on "%s": column "%s" is not a valid column name.', $watch->table, $column);
                 }
             }
+        }
+
+        return $v;
+    }
+
+    /**
+     * The columns of a composite key (of a document id or of a watched row): valid, distinct column names, at most
+     * CompositeKey::MAX_PARTS of them.
+     *
+     * @param list<string> $columns
+     *
+     * @return list<string>
+     */
+    private static function keyColumns(array $columns, string $what): array
+    {
+        $v = [];
+        if (count($columns) > CompositeKey::MAX_PARTS) {
+            $v[] = sprintf('%s has %d parts: a composite key has at most %d.', $what, count($columns), CompositeKey::MAX_PARTS);
+        }
+        foreach ($columns as $column) {
+            if (!Identifier::isColumn($column)) {
+                $v[] = sprintf('%s part "%s" is not a valid column name.', $what, $column);
+            }
+        }
+        foreach (array_keys(array_filter(array_count_values($columns), static fn(int $n): bool => $n > 1)) as $twice) {
+            $v[] = sprintf('%s part "%s" is listed twice.', $what, $twice);
+        }
+
+        return $v;
+    }
+
+    /**
+     * A watch keyed by several columns of the changed row: its SELECT binds them by name (`:order_id`), never `:id` unless `id` is a
+     * key column, and names no placeholder that is not a key column.
+     *
+     * @return list<string>
+     */
+    private static function compositeWatch(Watch $watch, string $label): array
+    {
+        $at = sprintf('%sWatch on "%s"', $label, $watch->table);
+        $v = self::keyColumns($watch->keyColumns, $at . ': key');
+        // :name, but not the second colon of a cast (x::bigint)
+        preg_match_all('/(?<![:\w]):([A-Za-z_]\w*)/', $watch->affectedIds, $found);
+        $placeholders = array_values(array_unique($found[1]));
+        if (preg_match('/^\s*select\b/i', $watch->affectedIds) !== 1 || $placeholders === []) {
+            $v[] = sprintf('%s: affectedIds must be a SELECT that binds the key columns of the changed row by name, e.g. "SELECT %s".', $at, implode(', ', array_map(static fn(string $c): string => ':' . $c, $watch->keyColumns)));
+        }
+        foreach (array_diff($placeholders, $watch->keyColumns) as $unknown) {
+            $v[] = sprintf('%s: ":%s" is not a column of its key (%s): a composite watch key binds each key column as :<column>.', $at, $unknown, implode(', ', $watch->keyColumns));
         }
 
         return $v;
