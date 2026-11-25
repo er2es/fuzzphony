@@ -39,7 +39,7 @@ final class CompositeKeySqlAgreementTest extends TestCase
                 sprintf('SELECT json_agg(%s ORDER BY o) FROM unnest(string_to_array(CAST(:k AS text), %s)) WITH ORDINALITY AS u(p, o)', KeySql::decodePart('u.p'), "'|'"),
                 ['k' => $encoded],
             );
-            self::assertSame($parts, json_decode((string) $decoded, true), 'decoded in SQL: ' . json_encode($parts));
+            self::assertSame($parts, json_decode(is_string($decoded) ? $decoded : '', true), 'decoded in SQL: ' . json_encode($parts));
         }
     }
 

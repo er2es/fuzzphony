@@ -36,10 +36,10 @@ final class CompositeKeyTest extends TestCase
         ];
     }
 
-    /** @param list<string> $parts */
     #[DataProvider('adversarialParts')]
     public function testDecodeIsTheInverseOfEncode(string ...$parts): void
     {
+        $parts = array_values($parts);
         $key = CompositeKey::encode($parts);
 
         self::assertSame($parts, CompositeKey::decode($key));
@@ -95,7 +95,7 @@ final class CompositeKeyTest extends TestCase
         self::assertSame(['order_id' => 10, 'line_no' => -2], self::orderLines()->parts('10|-2'));
     }
 
-    /** @return array<string, array{array<string, mixed>|string, string}> */
+    /** @return array<string, array{array<array-key, mixed>|string, string}> */
     public static function rejected(): array
     {
         $long = str_repeat('x', CompositeKey::MAX_BYTES);
@@ -119,7 +119,7 @@ final class CompositeKeyTest extends TestCase
         ];
     }
 
-    /** @param array<string, mixed>|string $input */
+    /** @param array<array-key, mixed>|string $input */
     #[DataProvider('rejected')]
     public function testABadKeyIsRefusedWithoutEchoingItsValue(array|string $input, string $message): void
     {

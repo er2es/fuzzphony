@@ -70,9 +70,13 @@ final readonly class AttributeDefinitionLoader
      */
     private function build(string $class, \ReflectionClass $reflection, Searchable $searchable, string $name): IndexDefinition
     {
-        $builder = IndexDefinition::builder($name)
-            ->fromTable($searchable->table ?? $this->naming->table($class), $this->naming->idColumn($class))
-            ->idType($this->naming->idType($class))
+        $builder = IndexDefinition::builder($name);
+        if ($searchable->id === null) {
+            $builder->fromTable($searchable->table ?? $this->naming->table($class), $this->naming->idColumn($class))->idType($this->naming->idType($class));
+        } else {
+            $builder->fromTable($searchable->table ?? $this->naming->table($class), array_map('strval', array_keys($searchable->id)))->idType($searchable->id);
+        }
+        $builder
             ->sync($searchable->sync)
             ->triggerLevel($searchable->triggerLevel)
             ->language($searchable->language, $searchable->unaccent)

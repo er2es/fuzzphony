@@ -6,6 +6,7 @@ namespace Fuzzphony\Engine\Postgres\Schema;
 
 use Fuzzphony\Core\Definition\FieldDefinition;
 use Fuzzphony\Core\Definition\FilterDefinition;
+use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\IndexSource;
 use Fuzzphony\Core\Definition\Watch;
@@ -24,15 +25,15 @@ final class Fingerprint
             'fields' => self::fields($index),
             'filters' => self::filters($index),
             'id_type' => $index->idType->value,
-            'watches' => array_map(static fn(Watch $w): array => [$w->table, $w->affectedIds, $w->keyColumn, $w->columns], $index->watches),
-            ...($index->isMultiSource() ? ['sources_watches' => array_map(static fn(IndexSource $s): array => array_map(static fn(Watch $w): array => [$w->table, $w->affectedIds, $w->keyColumn, $w->columns], $s->watches), $index->sources)] : []),
+            'watches' => array_map(self::watch(...), $index->watches),
+            ...($index->isMultiSource() ? ['sources_watches' => array_map(static fn(IndexSource $s): array => array_map(self::watch(...), $s->watches), $index->sources)] : []),
             'sync' => $index->sync->value,
             'trigger_level' => $index->triggerLevel->value,
             'text' => [$index->text->language, $index->text->unaccent],
             'boost' => $index->boostColumn,
             'recency' => $index->recencyColumn,
             'tenant' => $index->tenant,
-        ] + self::granted($index) + self::returnable($index));
+        ] + self::granted($index) + self::returnable($index) + self::key($index));
     }
 
     public static function documents(IndexDefinition $index): string
@@ -46,7 +47,35 @@ final class Fingerprint
             'recency' => $index->recencyColumn,
             // documents built for an older sidecar layout never match
             'layout' => PostgresSchemaGenerator::LAYOUT_VERSION,
-        ]);
+        ] + self::key($index));
+    }
+
+    /**
+     * A watch; a composite watch key appends its columns, so the hash of every watch keyed by one column stays what it was.
+     *
+     * @return list<mixed>
+     */
+    private static function watch(Watch $w): array
+    {
+        return $w->keyColumns === [] ? [$w->table, $w->affectedIds, $w->keyColumn, $w->columns] : [$w->table, $w->affectedIds, $w->keyColumn, $w->columns, $w->keyColumns];
+    }
+
+    /**
+     * The parts and types of a composite id (of the index, or of each source that has one): absent when no id is composite, so the
+     * hash of every such index stays what it was.
+     *
+     * @return array{key?: array<string, array<string, string>>}
+     */
+    private static function key(IndexDefinition $index): array
+    {
+        $keys = [];
+        foreach ($index->isMultiSource() ? $index->sources : [new IndexSource($index->name, $index->source)] as $source) {
+            if ($source->source->key !== null) {
+                $keys[$source->name] = array_map(static fn(IdType $t): string => $t->value, $source->source->key->parts);
+            }
+        }
+
+        return $keys === [] ? [] : ['key' => $keys];
     }
 
     /** The shared objects (queue, normaliser, text configurations) depend only on where they live. */

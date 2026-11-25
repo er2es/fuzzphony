@@ -324,17 +324,21 @@ final class IndexBuilder
     private function keyOf(Source $source, array $parts, IdType|array $type, string $label): ?CompositeKey
     {
         $columns = $parts === [] ? [$source->idColumn] : $parts;
+        $problems = [];
+        foreach (array_keys(array_filter(array_count_values($columns), static fn(int $n): bool => $n > 1)) as $twice) {
+            // CompositeKey is keyed by part name: a part listed twice would silently become one
+            $problems[] = sprintf('%sId part "%s" is listed twice.', $label, $twice);
+        }
         if (is_array($type)) {
-            $problems = [];
             foreach (array_diff(array_keys($type), $columns) as $unknown) {
                 $problems[] = sprintf('%sThe id type names "%s", which is not a part of the id (%s).', $label, $unknown, implode(', ', $columns));
             }
             foreach (array_diff($columns, array_keys($type)) as $missing) {
                 $problems[] = sprintf('%sThe id type gives no type for the id part "%s": name every part or give one type for all.', $label, $missing);
             }
-            if ($problems !== []) {
-                throw new InvalidDefinition($this->name, $problems);
-            }
+        }
+        if ($problems !== []) {
+            throw new InvalidDefinition($this->name, $problems);
         }
 
         return $parts === [] ? null : CompositeKey::of($parts, $type);

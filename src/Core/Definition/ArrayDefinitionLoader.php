@@ -48,7 +48,7 @@ final readonly class ArrayDefinitionLoader
     private const array FIELD_KEYS = ['weight', 'fuzzy', 'highlight', 'column', 'granted', 'code', 'many'];
     private const array FILTER_KEYS = ['type', 'column', 'many'];
     private const array WATCH_KEYS = ['ids', 'key', 'columns'];
-    private const array STRING_KEYS = ['id_type', 'sync', 'trigger_level', 'language', 'boost', 'recency', 'tenant'];
+    private const array STRING_KEYS = ['sync', 'trigger_level', 'language', 'boost', 'recency', 'tenant'];
     private const array BOOL_KEYS = ['unaccent', 'log'];
 
     /** @param ?string $baseDir what a relative `source.query_file` starts at (the project root); null: the current working directory */
@@ -63,12 +63,13 @@ final readonly class ArrayDefinitionLoader
         if (isset($config['sources'])) {
             $this->sources($builder, $name, self::map($config['sources']));
         } else {
-            /** @var array{table?: string, query?: string, query_file?: string, id?: string} $source */
+            /** @var array{table?: string, query?: string, query_file?: string, id?: mixed} $source */
             $source = $config['source'] ?? ['table' => $name];
+            $id = self::columns($source['id'] ?? null);
             match (true) {
-                isset($source['query']) => $builder->fromQuery($source['query'], $source['id'] ?? 'id'),
-                isset($source['query_file']) => $builder->fromQueryFile($source['query_file'], $this->baseDir, $source['id'] ?? 'id'),
-                default => $builder->fromTable($source['table'] ?? $name, $source['id'] ?? 'id'),
+                isset($source['query']) => $builder->fromQuery($source['query'], $id),
+                isset($source['query_file']) => $builder->fromQueryFile($source['query_file'], $this->baseDir, $id),
+                default => $builder->fromTable($source['table'] ?? $name, $id),
             };
         }
 
@@ -82,7 +83,7 @@ final readonly class ArrayDefinitionLoader
         }
         foreach (self::map($config['watch'] ?? []) as $table => $options) {
             $options = is_string($options) ? ['ids' => $options] : self::map($options);
-            $builder->watch($table, self::str($options['ids'] ?? null, 'SELECT :id'), self::str($options['key'] ?? null, 'id'), self::stringList($name, $options['columns'] ?? null));
+            $builder->watch($table, self::str($options['ids'] ?? null, 'SELECT :id'), self::columns($options['key'] ?? null), self::stringList($name, $options['columns'] ?? null));
         }
 
         $builder->returnable(self::returnableList($config['returnable'] ?? null));
@@ -102,12 +103,12 @@ final readonly class ArrayDefinitionLoader
             $watch = [];
             foreach (self::map($options['watch'] ?? []) as $table => $entry) {
                 $entry = is_string($entry) ? ['ids' => $entry] : self::map($entry);
-                $watch[] = new Watch($table, self::str($entry['ids'] ?? null, 'SELECT :id'), self::str($entry['key'] ?? null, 'id'), self::stringList($index, $entry['columns'] ?? null));
+                $watch[$table] = ['ids' => self::str($entry['ids'] ?? null, 'SELECT :id'), 'key' => self::columns($entry['key'] ?? null), 'columns' => self::stringList($index, $entry['columns'] ?? null)];
             }
             $entity = isset($options['entity']) && is_string($options['entity']) ? $options['entity'] : null;
             /** @var class-string|null $entity */
-            $idType = isset($options['id_type']) ? self::str($options['id_type'], '') : null;
-            $id = self::str($options['id'] ?? null, 'id');
+            $idType = isset($options['id_type']) ? self::idType($options['id_type']) : null;
+            $id = self::columns($options['id'] ?? null);
             $returnable = self::returnableList($options['returnable'] ?? null);
             $source = (string) $source;
             match (true) {
@@ -168,7 +169,10 @@ final readonly class ArrayDefinitionLoader
         $watches = $definition->watches;
         foreach (self::map($config['watch'] ?? []) as $table => $options) {
             $options = is_string($options) ? ['ids' => $options] : self::map($options);
-            $watches[] = new Watch($table, self::str($options['ids'] ?? null, 'SELECT :id'), self::str($options['key'] ?? null, 'id'), self::stringList($name, $options['columns'] ?? null));
+            $key = self::columns($options['key'] ?? null);
+            $columns = self::stringList($name, $options['columns'] ?? null);
+            $ids = self::str($options['ids'] ?? null, 'SELECT :id');
+            $watches[] = is_array($key) && count($key) > 1 ? new Watch($table, $ids, $key[0], $columns, keyColumns: $key) : new Watch($table, $ids, is_array($key) ? $key[0] : $key, $columns);
         }
         $merged = $merged->withWatches($watches);
         if (isset($config['returnable']) && !$definition->isMultiSource()) {
@@ -185,7 +189,7 @@ final readonly class ArrayDefinitionLoader
     private function apply(IndexBuilder $builder, array $config, string $name): void
     {
         if (isset($config['id_type'])) {
-            $builder->idType(self::str($config['id_type'], ''));
+            $builder->idType(self::idType($config['id_type']));
         }
         if (isset($config['sync'])) {
             $builder->sync(self::str($config['sync'], ''));
@@ -260,6 +264,34 @@ final readonly class ArrayDefinitionLoader
         return $value;
     }
 
+    /**
+     * An `id` or a watch `key`: one column, or a list of columns (a composite key); anything else is left to the shape check.
+     *
+     * @return string|non-empty-list<string>
+     */
+    private static function columns(mixed $value): string|array
+    {
+        if (is_array($value) && $value !== [] && array_is_list($value) && array_filter($value, 'is_string') === $value) {
+            return $value;
+        }
+
+        return self::str($value, 'id');
+    }
+
+    /**
+     * An `id_type`: one type, or a map of id part => type.
+     *
+     * @return string|array<string, string>
+     */
+    private static function idType(mixed $value): string|array
+    {
+        if (is_array($value)) {
+            return array_map(static fn(mixed $t): string => self::str($t, ''), array_combine(array_map('strval', array_keys($value)), $value));
+        }
+
+        return self::str($value, '');
+    }
+
     private static function str(mixed $value, string $default): string
     {
         return is_scalar($value) ? (string) $value : $default;
@@ -327,6 +359,7 @@ final readonly class ArrayDefinitionLoader
         foreach (self::BOOL_KEYS as $key) {
             self::assertBool($problems, sprintf('"%s"', $key), $config[$key] ?? null);
         }
+        self::assertIdType($problems, '"id_type"', $config['id_type'] ?? null);
         if (isset($config['class']) && !$override && (!is_string($config['class']) || !class_exists($config['class']))) {
             $problems[] = sprintf('"class" must be the name of an existing class, got %s.', self::describe($config['class']));
         }
@@ -352,6 +385,30 @@ final readonly class ArrayDefinitionLoader
     {
         if ($value !== null && (!is_array($value) || array_filter($value, 'is_string') !== $value)) {
             $problems[] = sprintf('%s must be a list of source column names (e.g. returnable: [title, slug, price]) or a map of alias: column, got %s.', $what, self::shape($value));
+        }
+    }
+
+    /**
+     * An `id` or a watch `key`: a column name, or a non-empty list of column names (a composite key).
+     *
+     * @param list<string> $problems
+     */
+    private static function assertColumns(array &$problems, string $what, mixed $value): void
+    {
+        if ($value !== null && !is_string($value) && !(is_array($value) && $value !== [] && array_is_list($value) && array_filter($value, 'is_string') === $value)) {
+            $problems[] = sprintf('%s must be a column name or a list of column names (a composite key, e.g. [order_id, line_no]), got %s.', $what, self::shape($value));
+        }
+    }
+
+    /**
+     * An `id_type`: one type, or a map of id part => type (id_type: { order_id: int, code: string }).
+     *
+     * @param list<string> $problems
+     */
+    private static function assertIdType(array &$problems, string $what, mixed $value): void
+    {
+        if ($value !== null && !is_scalar($value) && !(self::isMap($value) && is_array($value) && array_filter($value, 'is_string') === $value)) {
+            $problems[] = sprintf('%s must be a type (int, uuid, string) or a map of id part => type (e.g. { order_id: int, line_no: int }), got %s.', $what, self::shape($value));
         }
     }
 
@@ -400,6 +457,8 @@ final readonly class ArrayDefinitionLoader
                 $problems[] = sprintf('%s: "entity" must be the name of an existing class, got %s.', $at, self::describe($options['entity']));
             }
             self::assertReturnable($problems, $at . ': "returnable"', $options['returnable'] ?? null);
+            self::assertColumns($problems, $at . ': "id"', $options['id'] ?? null);
+            self::assertIdType($problems, $at . ': "id_type"', $options['id_type'] ?? null);
             if (isset($options['watch'])) {
                 $this->assertEntries($problems, 'watch', $options['watch'], 'a query returning the affected ids', self::WATCH_KEYS, 'watch', 'watch: { product: "SELECT :id" }');
             }
@@ -418,6 +477,7 @@ final readonly class ArrayDefinitionLoader
             return;
         }
         $this->assertKeys($problems, '"source"', array_keys($source), self::SOURCE_KEYS);
+        self::assertColumns($problems, '"source.id"', $source['id'] ?? null);
         if (array_key_exists('query_file', $source)) {
             if (!is_string($source['query_file'])) {
                 $problems[] = sprintf('"source.query_file" must be the path of an SQL file, got %s.', self::describe($source['query_file']));
@@ -460,6 +520,9 @@ final readonly class ArrayDefinitionLoader
             $this->assertKeys($problems, $at, array_keys($options), $allowed);
             if (array_key_exists('many', $options)) {
                 $this->assertMany($problems, $at, $options['many'], $section === 'fields');
+            }
+            if ($section === 'watch') {
+                self::assertColumns($problems, $at . ' "key"', $options['key'] ?? null);
             }
             if ($section === 'fields') {
                 self::assertBool($problems, $at . ' "fuzzy"', $options['fuzzy'] ?? null);

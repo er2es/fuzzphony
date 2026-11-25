@@ -14,6 +14,7 @@ use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Definition\TextConfig;
 use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Definition\Watch;
+use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Schema\SchemaPlan;
 use Fuzzphony\Core\Schema\Statement;
 use Fuzzphony\Engine\Postgres\SameRow;
@@ -68,6 +69,14 @@ final readonly class PostgresSchemaGenerator
     /** @param bool $searchLog whether the shared schema includes the search log table (the engine was built with searchLog: true) */
     public function __construct(private Names $names = new Names(), private bool $searchLog = false) {}
 
+    /** Composite ids are accepted by the definitions but have no generated SQL yet: nothing is created for them. */
+    private static function assertNoCompositeKey(IndexDefinition $index): void
+    {
+        if ($index->hasCompositeKey() || array_any($index->effectiveWatches(), static fn(Watch $w): bool => $w->keyColumns !== [])) {
+            throw new InvalidDefinition($index->name, ['A composite id or watch key (a list of columns) is not supported by the schema yet.']);
+        }
+    }
+
     public function names(): Names
     {
         return $this->names;
@@ -80,6 +89,9 @@ final readonly class PostgresSchemaGenerator
 
     public function global(IndexDefinition ...$indexes): SchemaPlan
     {
+        foreach ($indexes as $one) {
+            self::assertNoCompositeKey($one);
+        }
         $schema = $this->names->extensionSchema;
         // a statement that has to wait for a lock (a long writer on a table it changes) gives up instead of queueing every later
         // write behind it; the apply is one transaction, so it rolls back whole and can simply be run again
@@ -220,6 +232,7 @@ final readonly class PostgresSchemaGenerator
 
     public function index(IndexDefinition $index): SchemaPlan
     {
+        self::assertNoCompositeKey($index);
         $table = $this->names->sidecar($index);
         $columns = $this->columns($index);
 
