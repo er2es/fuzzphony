@@ -18,9 +18,9 @@ use Fuzzphony\Engine\Postgres\Schema\Types;
 final class DocumentSql
 {
     /**
-     * @param string|null $ids SQL of a text[] with stored keys: a multi-source index pushes each kind's part down into its own
+     * @param string|null $ids SQL of a text[] with stored keys: a composite id pushes them down as a row compare on the source's key columns; a multi-source index pushes each kind's part down into its own
      *                         branch (`WHERE id = ANY(...)` on the source's key), so a lookup by ids never scans another source.
-     *                         Ignored for a single-source index (the caller filters `fz_id` itself, as before).
+     *                         Ignored for a single-source, single-column index (the caller filters `fz_id` itself, as before).
      * @param array<string, \Closure(string): string> $text for a many field: the SQL that replaces its joined text, given the SQL of the
      *                                                    source row's id (the highlight reads the best matching value instead)
      */
@@ -29,7 +29,8 @@ final class DocumentSql
         if ($index->isMultiSource()) {
             return self::multi($index, $ids);
         }
-        $columns = ['d.' . Sql::ident($index->source->idColumn) . ' AS fz_id'];
+        $key = $index->source->key;
+        $columns = [($key === null ? 'd.' . Sql::ident($index->source->idColumn) : KeySql::documentId($key)) . ' AS fz_id'];
         foreach ($index->fields as $field) {
             $columns[] = ($field->many !== null ? (isset($text[$field->name]) ? $text[$field->name]('d.' . Sql::ident($index->source->idColumn)) : self::manyText($index, $field->many)) : 'd.' . Sql::ident($field->column())) . ' AS ' . Sql::ident('fld_' . $field->name);
         }
@@ -43,7 +44,10 @@ final class DocumentSql
             $columns[] = 'd.' . Sql::ident($index->recencyColumn) . ' AS fz_recency';
         }
 
-        return sprintf("SELECT %s\nFROM (%s) AS d", implode(', ', $columns), self::raw($index));
+        // a composite id: the keys of $ids are looked up by the source's key columns (a row-IN its composite index serves)
+        $where = $key !== null && $ids !== null ? "\nWHERE " . KeySql::rowIn($key, $ids) : '';
+
+        return sprintf("SELECT %s\nFROM (%s) AS d%s", implode(', ', $columns), self::raw($index), $where);
     }
 
     /**

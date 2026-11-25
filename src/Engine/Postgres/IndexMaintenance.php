@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Support\Coerce;
@@ -14,6 +15,7 @@ use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
 use Fuzzphony\Engine\Postgres\Schema\SharedWatch;
 use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -49,6 +51,10 @@ final readonly class IndexMaintenance
         if ($index->isMultiSource()) {
             return $this->multiSourceIds($index, $after === null ? null : (string) $after, $limit);
         }
+        $key = $index->compositeKey();
+        if ($key !== null) {
+            return $this->compositeSourceIds($index, $key, $after === null ? null : (string) $after, $limit);
+        }
         $params = ['limit' => $limit];
         $where = '';
         if ($after !== null) {
@@ -62,6 +68,37 @@ final readonly class IndexMaintenance
         ), $params), 'Run "bin/console fuzzphony:doctor": it checks that the source can be queried.');
 
         return array_map(static fn(array $row): int|string => $index->idType->cast(Coerce::str($row['id'])), $rows);
+    }
+
+    /**
+     * The keys of a composite id, paged by the tuple of the part columns (the source key's own order: an index range scan); a row
+     * with a NULL part is not a document. `$after` is the last key of the previous batch.
+     *
+     * @return list<string>
+     */
+    private function compositeSourceIds(IndexDefinition $index, CompositeKey $key, ?string $after, int $limit): array
+    {
+        $columns = KeySql::columns($key);
+        $where = array_map(static fn(string $c): string => $c . ' IS NOT NULL', $columns);
+        $params = ['limit' => $limit];
+        if ($after !== null) {
+            $cursor = [];
+            $values = array_values($key->parts($after));
+            foreach (array_values($key->parts) as $i => $type) {
+                $cursor[] = sprintf('CAST(:p%d AS %s)', $i, Types::id($type));
+                $params['p' . $i] = (string) $values[$i];
+            }
+            $where[] = sprintf('(%s) > (%s)', implode(', ', $columns), implode(', ', $cursor));
+        }
+        $rows = $this->guard->run('source ids', fn(): array => $this->connection->fetchAll(sprintf(
+            'SELECT %s AS id FROM (%s) AS d WHERE %s ORDER BY %s LIMIT :limit',
+            KeySql::documentId($key),
+            DocumentSql::raw($index),
+            implode(' AND ', $where),
+            implode(', ', $columns),
+        ), $params), 'Run "bin/console fuzzphony:doctor": it checks that the source can be queried.');
+
+        return array_map(static fn(array $row): string => Coerce::str($row['id']), $rows);
     }
 
     /**
@@ -121,7 +158,7 @@ final readonly class IndexMaintenance
         $multi = $index->isMultiSource();
         $kind = $multi ? $index->onlySource : null;
         $idType = $multi ? 'text' : Types::id($index->idType);
-        $documents = $multi ? DocumentSql::select($index, '(SELECT array_agg(x.id) FROM batch AS x)') : DocumentSql::select($index);
+        $documents = $multi || $index->hasCompositeKey() ? DocumentSql::select($index, '(SELECT array_agg(x.id) FROM batch AS x)') : DocumentSql::select($index);
         $sql = static fn(bool $first): string => sprintf(
             <<<'SQL'
                 WITH batch AS (

@@ -142,7 +142,7 @@ final readonly class Highlighter
                 $whole($id),
             );
         }
-        $document = DocumentSql::select($index, $index->isMultiSource() ? sprintf('CAST(%s AS text[])', $params->add(Sql::arrayLiteral($ids))) : null, $best);
+        $document = DocumentSql::select($index, $index->isMultiSource() || $index->hasCompositeKey() ? sprintf('CAST(%s AS text[])', $params->add(Sql::arrayLiteral($ids))) : null, $best);
         $sql = sprintf(
             'SELECT %s FROM (%s) AS d WHERE d.fz_id = ANY(CAST(%s AS %s[]))',
             implode(', ', $columns),

@@ -206,10 +206,10 @@ final class CompositeIdDefinitionTest extends TestCase
         self::assertEquals($index, unserialize(serialize($index)));
     }
 
-    public function testTheSchemaRefusesACompositeIdUntilItsSqlExists(): void
+    public function testTheSchemaRefusesACompositeIdInATriggerSyncModeUntilItsSqlExists(): void
     {
         $this->expectException(InvalidDefinition::class);
-        $this->expectExceptionMessage('A composite id or watch key (a list of columns) is not supported by the schema yet.');
+        $this->expectExceptionMessage('A composite id or watch key is not supported by the "trigger" and "queue" sync modes yet: use sync "manual" or "orm".');
 
         (new PostgresSchemaGenerator())->index(self::orderLines());
     }

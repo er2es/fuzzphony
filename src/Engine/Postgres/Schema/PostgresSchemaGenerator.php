@@ -69,11 +69,20 @@ final readonly class PostgresSchemaGenerator
     /** @param bool $searchLog whether the shared schema includes the search log table (the engine was built with searchLog: true) */
     public function __construct(private Names $names = new Names(), private bool $searchLog = false) {}
 
-    /** Composite ids are accepted by the definitions but have no generated SQL yet: nothing is created for them. */
-    private static function assertNoCompositeKey(IndexDefinition $index): void
+    /**
+     * A composite id has generated SQL for the sidecar and the refresh (sync "manual" and "orm"); the sync triggers and the shared
+     * change log that follow a composite watch key are not generated yet, nor is a composite id inside a multi-source index.
+     */
+    private static function assertSupportedKey(IndexDefinition $index): void
     {
-        if ($index->hasCompositeKey() || array_any($index->effectiveWatches(), static fn(Watch $w): bool => $w->keyColumns !== [])) {
-            throw new InvalidDefinition($index->name, ['A composite id or watch key (a list of columns) is not supported by the schema yet.']);
+        if (!$index->hasCompositeKey() && !array_any($index->effectiveWatches(), static fn(Watch $w): bool => $w->keyColumns !== [])) {
+            return;
+        }
+        if ($index->isMultiSource()) {
+            throw new InvalidDefinition($index->name, ['A composite id in a multi-source index is not supported by the schema yet.']);
+        }
+        if ($index->sync->usesTriggers()) {
+            throw new InvalidDefinition($index->name, ['A composite id or watch key is not supported by the "trigger" and "queue" sync modes yet: use sync "manual" or "orm".']);
         }
     }
 
@@ -90,7 +99,7 @@ final readonly class PostgresSchemaGenerator
     public function global(IndexDefinition ...$indexes): SchemaPlan
     {
         foreach ($indexes as $one) {
-            self::assertNoCompositeKey($one);
+            self::assertSupportedKey($one);
         }
         $schema = $this->names->extensionSchema;
         // a statement that has to wait for a lock (a long writer on a table it changes) gives up instead of queueing every later
@@ -232,7 +241,7 @@ final readonly class PostgresSchemaGenerator
 
     public function index(IndexDefinition $index): SchemaPlan
     {
-        self::assertNoCompositeKey($index);
+        self::assertSupportedKey($index);
         $table = $this->names->sidecar($index);
         $columns = $this->columns($index);
 
@@ -507,7 +516,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     public function columns(IndexDefinition $index): array
     {
         $columns = [
-            'id' => Types::id($index->idType) . sprintf(' CONSTRAINT %s PRIMARY KEY', Sql::ident($this->names->indexName($index, 'pkey'))),
+            'id' => Types::idColumn($index) . sprintf(' CONSTRAINT %s PRIMARY KEY', Sql::ident($this->names->indexName($index, 'pkey'))),
             'tsv' => 'tsvector NOT NULL',
             // NULL = not known (a document written before the column existed): treated as capped, see cappedExpression()
             self::CAPPED_COLUMN => 'boolean',
@@ -979,7 +988,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             self::TAG,
             $this->names->shadow($index),
             $this->names->changes($index),
-            Types::id($index->idType),
+            Types::idColumn($index),
             Sql::string($this->names->sidecar($index)),
             Sql::string($this->names->changes($index)),
             $this->shadowTable($index),
@@ -993,7 +1002,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     private function shadowTable(IndexDefinition $index): string
     {
         $columns = $this->columns($index);
-        $columns['id'] = Types::id($index->idType) . ' NOT NULL';
+        $columns['id'] = Types::idColumn($index) . ' NOT NULL';
         $definitions = array_map(static fn(string $name, string $type): string => sprintf('    %s %s', Sql::ident($name), $type), array_keys($columns), $columns);
         $definitions[] = sprintf('    CONSTRAINT %s PRIMARY KEY (%s)', Sql::ident($this->names->shadowIndexName($this->names->indexName($index, 'pkey'))), Sql::ident('id'));
 
