@@ -6,12 +6,16 @@ namespace Fuzzphony\Tests\Unit\Core\Definition;
 
 use Fuzzphony\Core\Definition\ArrayDefinitionLoader;
 use Fuzzphony\Core\Definition\AttributeDefinitionLoader;
+use Fuzzphony\Core\Definition\DefinitionValidator;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Definition\SyncMode;
+use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Definition\Watch;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Engine\Postgres\Schema\Fingerprint;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
+use Fuzzphony\Engine\Postgres\Schema\SharedWatch;
 use Fuzzphony\Tests\Fixtures\CompositeOrderLine;
 use PHPUnit\Framework\TestCase;
 
@@ -206,19 +210,42 @@ final class CompositeIdDefinitionTest extends TestCase
         self::assertEquals($index, unserialize(serialize($index)));
     }
 
-    public function testTheSchemaRefusesACompositeIdInATriggerSyncModeUntilItsSqlExists(): void
+    public function testTheSchemaRefusesACompositeIdInAMultiSourceIndexUntilItsSqlExists(): void
     {
         $this->expectException(InvalidDefinition::class);
-        $this->expectExceptionMessage('A composite id or watch key is not supported by the "trigger" and "queue" sync modes yet: use sync "manual" or "orm".');
+        $this->expectExceptionMessage('A composite id in a multi-source index is not supported by the schema yet.');
 
-        (new PostgresSchemaGenerator())->index(self::orderLines());
+        (new PostgresSchemaGenerator())->global(IndexDefinition::builder('site')
+            ->sourceFromTable('line', 'order_line', idType: ['order_id' => 'int', 'line_no' => 'int'], idColumn: ['order_id', 'line_no'])
+            ->sourceFromTable('order', 'orders')
+            ->field('name', 'A')->build());
     }
 
-    public function testTheGlobalSchemaRefusesACompositeWatchKeyToo(): void
+    public function testACompositeKeyedIndexKeepsItsOwnStatementTriggersInsteadOfTheSharedOne(): void
     {
-        $this->expectException(InvalidDefinition::class);
+        $composite = self::orderLines()->withSync(SyncMode::Queue)->withTriggerLevel(TriggerLevel::Statement);
+        $keyedWatch = IndexDefinition::builder('t')->fromTable('t')->field('name', 'A')->watch('t')->watch('x', 'SELECT id FROM t WHERE a = :a AND b = :b', ['a', 'b'])->build();
 
-        (new PostgresSchemaGenerator())->global(IndexDefinition::builder('t')->fromTable('t')->field('name', 'A')->watch('x', 'SELECT :a', ['a', 'b'])->build());
+        self::assertFalse(SharedWatch::applies($composite));
+        self::assertFalse(SharedWatch::applies($keyedWatch));
+        self::assertTrue(SharedWatch::applies($keyedWatch->withWatches([new Watch('t')])));
+        $sql = (new PostgresSchemaGenerator())->index($composite)->toSql();
+        self::assertStringContainsString('Remove the function that drains the shared change log (this sync mode does not use it)', $sql);
+        self::assertStringContainsString('REFERENCING NEW TABLE AS fz_new', $sql);
+        self::assertStringContainsString(
+            "SELECT DISTINCT 'order_lines', ((a.fz_p1)::bigint::text || '|' || (a.fz_p2)::bigint::text) FROM fz_new AS r LEFT JOIN fz_old o ON (o.\"order_id\", o.\"line_no\") = (r.\"order_id\", r.\"line_no\") CROSS JOIN LATERAL (SELECT r.\"order_id\", r.\"line_no\") AS a(fz_p1, fz_p2) WHERE a.fz_p1 IS NOT NULL AND a.fz_p2 IS NOT NULL AND (o.\"order_id\" IS NULL OR (",
+            $sql,
+        );
+        $row = (new PostgresSchemaGenerator())->index($composite->withSync(SyncMode::Trigger)->withTriggerLevel(TriggerLevel::Row))->toSql();
+        self::assertStringContainsString('OR NEW."order_id" IS DISTINCT FROM OLD."order_id" OR NEW."line_no" IS DISTINCT FROM OLD."line_no") THEN', $row, 'a changed key part refreshes the old and the new document');
+        self::assertStringContainsString('FROM (SELECT OLD."order_id", OLD."line_no") AS a(fz_p1, fz_p2) WHERE a.fz_p1 IS NOT NULL AND a.fz_p2 IS NOT NULL', $row);
+    }
+
+    public function testAWatchThatSelectsOnlyPlaceholdersMustReturnOneColumnPerIdPart(): void
+    {
+        $violations = DefinitionValidator::validate(self::orderLines()->withWatches([new Watch('order_line')]));
+
+        self::assertContains('Watch on "order_line": "SELECT :id" returns 1 column(s) but a document id has 2 (order_id, line_no): select one column per id part, in the order of the id.', $violations);
     }
 
     /** A call with an argument of the wrong shape (what a hand-written array or YAML can pass), out of the static types' sight. */

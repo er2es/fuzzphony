@@ -342,6 +342,19 @@ final class DefinitionValidator
             if ($watch->keyColumns === [] && (preg_match_all('/:id\b/', $watch->affectedIds) !== 1 || preg_match('/^\s*select\b/i', $watch->affectedIds) !== 1)) {
                 $v[] = $label . sprintf('Watch on "%s": affectedIds must be a SELECT containing ":id" exactly once, e.g. "SELECT id FROM product WHERE brand_id = :id".', $watch->table);
             }
+            // a watch query that only selects placeholders (`SELECT :id`, `SELECT :order_id, :line_no`) returns that many columns: one per
+            // part of the document id (a longer query is checked against the database by the doctor)
+            $parts = $source->key === null ? 1 : $source->key->arity();
+            if (preg_match('/^\s*select\s+(:\w+(?:\s*,\s*:\w+)*)\s*;?\s*$/i', $watch->affectedIds, $m) === 1 && ($n = count(explode(',', $m[1]))) !== $parts) {
+                $v[] = $label . sprintf(
+                    'Watch on "%s": "%s" returns %d column(s) but a document id has %d (%s): select one column per id part, in the order of the id.',
+                    $watch->table,
+                    trim($watch->affectedIds),
+                    $n,
+                    $parts,
+                    implode(', ', $source->idColumns()),
+                );
+            }
             if (str_contains($watch->affectedIds, self::DOLLAR_QUOTE_TAG)) {
                 $v[] = $label . sprintf('Watch on "%s": affectedIds must not contain "%s": it is embedded in generated trigger functions quoted with that tag. Use another dollar-quote tag or a plain string literal.', $watch->table, self::DOLLAR_QUOTE_TAG);
             }

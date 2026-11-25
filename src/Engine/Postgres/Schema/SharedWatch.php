@@ -31,10 +31,20 @@ final readonly class SharedWatch
 
     public function __construct(private Names $names) {}
 
-    /** Whether the index's changes go through the shared trigger: queue sync at statement level (the defaults). */
+    /**
+     * Whether the index's changes go through the shared trigger: queue sync at statement level (the defaults). An index with a
+     * composite id or a composite watch key keeps its own statement-level triggers that write its queue directly: the shared log
+     * holds the text of one key column per row, and the install function every watched table shares stays as it is.
+     */
     public static function applies(IndexDefinition $index): bool
     {
-        return $index->sync === SyncMode::Queue && $index->triggerLevel === TriggerLevel::Statement;
+        return $index->sync === SyncMode::Queue && $index->triggerLevel === TriggerLevel::Statement && !self::compositeKeyed($index);
+    }
+
+    /** Whether the index has a composite id or watches a table by a composite key. */
+    public static function compositeKeyed(IndexDefinition $index): bool
+    {
+        return $index->hasCompositeKey() || array_any($index->effectiveWatches(), static fn(Watch $w): bool => $w->keyColumns !== []);
     }
 
     /** @return list<Statement> the shared log, the watches and the function that builds the shared trigger */

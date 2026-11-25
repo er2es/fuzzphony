@@ -109,6 +109,8 @@ final readonly class Grants
         foreach ($indexes as $index) {
             if ($index->sync === SyncMode::Queue && $index->triggerLevel === TriggerLevel::Row) {
                 $grants[] = new Grant(Grant::TABLE, $this->names->queue(), ['INSERT', 'UPDATE'], sprintf('the row-level triggers of "%s" queue a changed row as the role that writes the table', $index->name));
+            } elseif ($index->sync === SyncMode::Queue && !SharedWatch::applies($index)) {
+                $grants[] = new Grant(Grant::TABLE, $this->names->queue(), ['INSERT', 'UPDATE'], sprintf('the statement-level triggers of "%s" (a composite key) queue the changed rows as the role that writes the table', $index->name));
             }
             if ($index->sync === SyncMode::Trigger) {
                 // the refresh runs inside the writing statement, as the writing role: it needs what the worker needs for this index

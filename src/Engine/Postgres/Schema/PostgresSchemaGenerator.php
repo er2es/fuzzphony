@@ -69,20 +69,11 @@ final readonly class PostgresSchemaGenerator
     /** @param bool $searchLog whether the shared schema includes the search log table (the engine was built with searchLog: true) */
     public function __construct(private Names $names = new Names(), private bool $searchLog = false) {}
 
-    /**
-     * A composite id has generated SQL for the sidecar and the refresh (sync "manual" and "orm"); the sync triggers and the shared
-     * change log that follow a composite watch key are not generated yet, nor is a composite id inside a multi-source index.
-     */
+    /** A composite id (or composite watch key) inside a multi-source index is not generated yet. */
     private static function assertSupportedKey(IndexDefinition $index): void
     {
-        if (!$index->hasCompositeKey() && !array_any($index->effectiveWatches(), static fn(Watch $w): bool => $w->keyColumns !== [])) {
-            return;
-        }
-        if ($index->isMultiSource()) {
+        if ($index->isMultiSource() && SharedWatch::compositeKeyed($index)) {
             throw new InvalidDefinition($index->name, ['A composite id in a multi-source index is not supported by the schema yet.']);
-        }
-        if ($index->sync->usesTriggers()) {
-            throw new InvalidDefinition($index->name, ['A composite id or watch key is not supported by the "trigger" and "queue" sync modes yet: use sync "manual" or "orm".']);
         }
     }
 
@@ -1128,25 +1119,29 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             // from under the old document and in under a new one, and both refreshes are required.
             $diff = implode(' OR ', array_map(
                 static fn(string $c): string => sprintf('NEW.%1$s IS DISTINCT FROM OLD.%1$s', Sql::ident($c)),
-                array_unique([...$columns, $watch->keyColumn]),
+                array_unique([...$columns, ...$watch->keyColumnList()]),
             ));
             $body[] = sprintf("    IF TG_OP = 'UPDATE' AND NOT (%s) THEN\n        RETURN NULL;\n    END IF;", $diff);
         }
         foreach (['NEW' => "TG_OP <> 'DELETE'", 'OLD' => "TG_OP <> 'INSERT'"] as $record => $condition) {
-            $affected = (string) preg_replace('/:id\b/', $record . '.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
+            $affected = WatchSql::affected($watch, $record);
             $action = $index->sync === SyncMode::Trigger
                 ? sprintf(
-                    'PERFORM %s(ARRAY(SELECT %s FROM (%s) AS a(doc_id) WHERE a.doc_id IS NOT NULL));',
+                    'PERFORM %s(ARRAY(SELECT %s FROM (%s) AS %s WHERE %s));',
                     $this->names->refreshFunction($index),
                     $this->keyExpression($index, $watch, false),
                     $affected,
+                    WatchSql::documents($index),
+                    WatchSql::present($index),
                 )
                 : sprintf(
-                    "INSERT INTO %s (index_name, doc_id)\n        SELECT %s, %s FROM (%s) AS a(doc_id) WHERE a.doc_id IS NOT NULL\n        ON CONFLICT (index_name, doc_id) DO NOTHING;",
+                    "INSERT INTO %s (index_name, doc_id)\n        SELECT %s, %s FROM (%s) AS %s WHERE %s\n        ON CONFLICT (index_name, doc_id) DO NOTHING;",
                     $this->names->queue(),
                     Sql::string($index->name),
                     $this->keyExpression($index, $watch, true),
                     $affected,
+                    WatchSql::documents($index),
+                    WatchSql::present($index),
                 );
             $body[] = sprintf("    IF %s THEN\n        %s\n    END IF;", $condition, $action);
         }
@@ -1262,8 +1257,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     {
         $body = [];
         foreach (['fz_new' => "TG_OP IN ('INSERT', 'UPDATE')", 'fz_old' => "TG_OP IN ('UPDATE', 'DELETE')"] as $rows => $condition) {
-            $affected = (string) preg_replace('/:id\b/', 'r.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
-            $source = sprintf('%s AS r CROSS JOIN LATERAL (%s) AS a(doc_id)', $rows, $affected);
+            $source = sprintf('%s AS r CROSS JOIN LATERAL (%s) AS %s', $rows, WatchSql::affected($watch, 'r'), WatchSql::documents($index));
             $body[] = sprintf("    IF %s THEN\n        %s\n    END IF;", $condition, $this->statementAction($index, $watch, $source));
         }
 
@@ -1283,18 +1277,19 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
      */
     private function statementBodyFiltered(IndexDefinition $index, Watch $watch, array $columns): string
     {
-        $key = Sql::ident($watch->keyColumn);
+        // a row whose key has no match on the other side: the first key column of the LEFT JOINed row is NULL
+        $key = Sql::ident($watch->keyColumnList()[0]);
         $body = [];
-        $body[] = sprintf("    IF TG_OP = 'INSERT' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($watch, 'fz_new', 'r')));
-        $body[] = sprintf("    IF TG_OP = 'DELETE' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($watch, 'fz_old', 'r')));
+        $body[] = sprintf("    IF TG_OP = 'INSERT' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($index, $watch, 'fz_new', 'r')));
+        $body[] = sprintf("    IF TG_OP = 'DELETE' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($index, $watch, 'fz_old', 'r')));
 
         $diffNew = implode(' OR ', array_map(static fn(string $c): string => sprintf('r.%1$s IS DISTINCT FROM o.%1$s', Sql::ident($c)), $columns));
         $diffOld = implode(' OR ', array_map(static fn(string $c): string => sprintf('r.%1$s IS DISTINCT FROM n.%1$s', Sql::ident($c)), $columns));
         // Both perspectives correlate on the same key, from the same "r" alias, so the affected-ids
         // expression itself (not just the key column) is identical either way.
-        $affected = (string) preg_replace('/:id\b/', 'r.' . $key, $watch->affectedIds, 1);
-        $updateNewSource = sprintf('fz_new AS r LEFT JOIN fz_old o ON o.%1$s = r.%1$s CROSS JOIN LATERAL (%2$s) AS a(doc_id)', $key, $affected);
-        $updateOldSource = sprintf('fz_old AS r LEFT JOIN fz_new n ON n.%1$s = r.%1$s CROSS JOIN LATERAL (%2$s) AS a(doc_id)', $key, $affected);
+        $affected = WatchSql::affected($watch, 'r');
+        $updateNewSource = sprintf('fz_new AS r LEFT JOIN fz_old o ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'o', 'r'), $affected, WatchSql::documents($index));
+        $updateOldSource = sprintf('fz_old AS r LEFT JOIN fz_new n ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'n', 'r'), $affected, WatchSql::documents($index));
         $body[] = sprintf(
             "    IF TG_OP = 'UPDATE' THEN\n        %s\n        %s\n    END IF;",
             $this->statementAction($index, $watch, $updateNewSource, sprintf('o.%1$s IS NULL OR (%2$s)', $key, $diffNew)),
@@ -1304,11 +1299,9 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         return implode("\n", $body);
     }
 
-    private function statementSource(Watch $watch, string $transitionTable, string $alias): string
+    private function statementSource(IndexDefinition $index, Watch $watch, string $transitionTable, string $alias): string
     {
-        $affected = (string) preg_replace('/:id\b/', $alias . '.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
-
-        return sprintf('%s AS %s CROSS JOIN LATERAL (%s) AS a(doc_id)', $transitionTable, $alias, $affected);
+        return sprintf('%s AS %s CROSS JOIN LATERAL (%s) AS %s', $transitionTable, $alias, WatchSql::affected($watch, $alias), WatchSql::documents($index));
     }
 
     /**
@@ -1318,15 +1311,15 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     private function keyExpression(IndexDefinition $index, Watch $watch, bool $queue): string
     {
         if ($watch->source !== null && $index->isMultiSource()) {
-            return sprintf('%s || a.doc_id::text', Sql::string($watch->source . ':'));
+            return WatchSql::key($index, $watch->source, 'a.doc_id::text');
         }
 
-        return $queue ? 'a.doc_id::text' : 'a.doc_id::' . Types::id($index->idType);
+        return WatchSql::key($index, null, $queue ? 'a.doc_id::text' : 'a.doc_id::' . Types::id($index->idType));
     }
 
     private function statementAction(IndexDefinition $index, Watch $watch, string $source, ?string $extraWhere = null): string
     {
-        $where = $extraWhere !== null ? sprintf('a.doc_id IS NOT NULL AND (%s)', $extraWhere) : 'a.doc_id IS NOT NULL';
+        $where = $extraWhere !== null ? sprintf('%s AND (%s)', WatchSql::present($index), $extraWhere) : WatchSql::present($index);
 
         return $index->sync === SyncMode::Trigger
             ? sprintf(
