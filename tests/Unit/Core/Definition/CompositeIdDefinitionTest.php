@@ -14,6 +14,10 @@ use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Definition\Watch;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Engine\Postgres\Schema\Fingerprint;
+use Fuzzphony\Engine\Postgres\Schema\Grant;
+use Fuzzphony\Engine\Postgres\Schema\GrantRole;
+use Fuzzphony\Engine\Postgres\Schema\Grants;
+use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
 use Fuzzphony\Engine\Postgres\Schema\SharedWatch;
 use Fuzzphony\Tests\Fixtures\CompositeOrderLine;
@@ -236,6 +240,9 @@ final class CompositeIdDefinitionTest extends TestCase
             "SELECT DISTINCT 'order_lines', ((a.fz_p1)::bigint::text || '|' || (a.fz_p2)::bigint::text) FROM fz_new AS r LEFT JOIN fz_old o ON (o.\"order_id\", o.\"line_no\") = (r.\"order_id\", r.\"line_no\") CROSS JOIN LATERAL (SELECT r.\"order_id\", r.\"line_no\") AS a(fz_p1, fz_p2) WHERE a.fz_p1 IS NOT NULL AND a.fz_p2 IS NOT NULL AND (o.\"order_id\" IS NULL OR (",
             $sql,
         );
+        $grants = array_map(static fn(Grant $g): string => implode(',', $g->privileges) . ' ' . $g->object, (new Grants(new Names(), false))->for(GrantRole::Search, [$composite]));
+        self::assertContains('INSERT,UPDATE "public"."fuzzphony_queue"', $grants, 'a writer queues the changed rows itself');
+        self::assertNotContains('INSERT "public"."fuzzphony_watch_log"', $grants);
         $row = (new PostgresSchemaGenerator())->index($composite->withSync(SyncMode::Trigger)->withTriggerLevel(TriggerLevel::Row))->toSql();
         self::assertStringContainsString('OR NEW."order_id" IS DISTINCT FROM OLD."order_id" OR NEW."line_no" IS DISTINCT FROM OLD."line_no") THEN', $row, 'a changed key part refreshes the old and the new document');
         self::assertStringContainsString('FROM (SELECT OLD."order_id", OLD."line_no") AS a(fz_p1, fz_p2) WHERE a.fz_p1 IS NOT NULL AND a.fz_p2 IS NOT NULL', $row);
