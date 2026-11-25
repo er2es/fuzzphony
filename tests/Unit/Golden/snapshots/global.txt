@@ -1,0 +1,557 @@
+### global (public)
+-- Take turns with an apply running at the same time
+SELECT pg_advisory_xact_lock(hashtext('fuzzphony:schema-apply'));
+
+-- Give up after 3s waiting for a lock (a long transaction writing a table the apply changes): the apply rolls back and can be run again
+SET LOCAL lock_timeout = '3s';
+
+-- Pin the search path the generated functions store: the schemas it resolves to now, pg_temp last
+SELECT set_config('search_path', coalesce((SELECT string_agg(quote_ident(u.s), ', ' ORDER BY u.n) FROM unnest(current_schemas(false)) WITH ORDINALITY AS u(s, n) WHERE u.s NOT LIKE 'pg\_temp\_%') || ', ', '') || 'pg_temp', true);
+
+-- Trigram matching for typo tolerance
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA "public";
+
+-- Accent folding
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA "public";
+
+-- Normaliser for trigram / exact matching: lowercase, no accents, alphanumerics only
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_norm"(text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+SET search_path = pg_catalog, pg_temp
+AS $fuzzphony$ SELECT btrim(regexp_replace(lower("public".unaccent('"public".unaccent'::regdictionary, $1)), '[^[:alnum:]]+', ' ', 'g')) $fuzzphony$;
+
+-- Sync queue shared by all indexes
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_queue" (
+    index_name text NOT NULL,
+    doc_id text NOT NULL,
+    queued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (index_name, doc_id)
+);
+
+-- Queue processing order
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue_order"') IS NULL THEN CREATE INDEX IF NOT EXISTS fuzzphony_queue_order ON "public"."fuzzphony_queue" (index_name, queued_at); END IF; END $fuzzphony$;
+
+-- Layout and definition each index was built from
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_meta" (
+    index_name text PRIMARY KEY,
+    layout_version integer NOT NULL,
+    definition_hash text NOT NULL,
+    documents_hash text,
+    library_version text NOT NULL,
+    applied_at timestamptz NOT NULL,
+    reindexed_at timestamptz
+);
+
+-- The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_meta"') AND attname = 'rebuild_failed_at' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_meta" ADD COLUMN "rebuild_failed_at" timestamptz; END IF; END $fuzzphony$;
+
+-- The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_meta"') AND attname = 'rebuild_failures' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_meta" ADD COLUMN "rebuild_failures" integer; END IF; END $fuzzphony$;
+
+-- The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_meta"') AND attname = 'rebuild_error' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_meta" ADD COLUMN "rebuild_error" text; END IF; END $fuzzphony$;
+
+-- Queue: how often an item failed, the error class and SQLSTATE of the last failure and when (the worker retries it later; the doctor names it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_queue"') AND attname = 'attempts' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_queue" ADD COLUMN "attempts" integer NOT NULL DEFAULT 0; END IF; END $fuzzphony$;
+
+-- Queue: how often an item failed, the error class and SQLSTATE of the last failure and when (the worker retries it later; the doctor names it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_queue"') AND attname = 'last_error' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_queue" ADD COLUMN "last_error" text; END IF; END $fuzzphony$;
+
+-- Queue: how often an item failed, the error class and SQLSTATE of the last failure and when (the worker retries it later; the doctor names it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_queue"') AND attname = 'failed_at' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_queue" ADD COLUMN "failed_at" timestamptz; END IF; END $fuzzphony$;
+
+-- Change log shared by all indexes: the keys of the rows that changed in a watched table
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_watch_log" (
+    tbl text NOT NULL,
+    xid bigint NOT NULL,
+    at timestamptz NOT NULL DEFAULT now(),
+    op text NOT NULL,
+    key_column text NOT NULL,
+    key text,
+    chg jsonb
+);
+
+-- Change log by table and transaction
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_watch_log_tbl_xid"') IS NULL THEN CREATE INDEX IF NOT EXISTS "fuzzphony_watch_log_tbl_xid" ON "public"."fuzzphony_watch_log" (tbl, xid); END IF; END $fuzzphony$;
+
+-- Which index watches which table, how far in the change log it has read, and how many log rows it could not apply
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_watches" (
+    index_name text NOT NULL,
+    watch_no integer NOT NULL,
+    tbl text NOT NULL,
+    fn text NOT NULL,
+    key_column text NOT NULL,
+    columns jsonb,
+    cur_xid bigint NOT NULL,
+    bad_rows bigint NOT NULL DEFAULT 0,
+    bad_at timestamptz,
+    PRIMARY KEY (index_name, watch_no)
+);
+
+-- Count of log rows with an unusable key (skipped, never retried)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_watches"') AND attname = 'bad_rows' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_watches" ADD COLUMN bad_rows bigint NOT NULL DEFAULT 0; END IF; END $fuzzphony$;
+
+-- Count of log rows with an unusable key (skipped, never retried)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_watches"') AND attname = 'bad_at' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_watches" ADD COLUMN bad_at timestamptz; END IF; END $fuzzphony$;
+
+-- Which source of a multi-source index a watch belongs to (empty for a single-source index)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_watches"') AND attname = 'source' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_watches" ADD COLUMN source text NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Watches by table
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_watch_log_tbl_xid_w"') IS NULL THEN CREATE INDEX IF NOT EXISTS "fuzzphony_watch_log_tbl_xid_w" ON "public"."fuzzphony_watches" (tbl); END IF; END $fuzzphony$;
+
+-- Builds (or removes) the shared trigger of a watched table from the watches
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_watch_install"(p_tbl text, p_fn text) RETURNS void
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fzi$
+DECLARE
+    -- the name is derived from the table, never taken from the stored watches (a forged row must not point the cleanup at someone else's function)
+    v_base text := 'fuzzphony_watch__' || left(trim(both '_' from regexp_replace(p_tbl, '[^A-Za-z0-9_]+', '_', 'g')), 32) || '_' || substr(md5(p_tbl), 1, 8);
+    v_fn text := format('%I.%I', 'public'::text, v_base);
+    v_rel regclass := to_regclass(p_tbl);
+    v_rels text;
+    v_n integer;
+    v_keys text[];
+    v_cols text[];
+    v_any boolean;
+    v_k text;
+    v_ins text := '';
+    v_del text := '';
+    v_upd text := '';
+    v_diff text;
+    v_t1 text;
+    v_t2 text;
+    r record;
+BEGIN
+    SELECT count(*), coalesce(array_agg(DISTINCT w.key_column), '{}'), coalesce(bool_or(w.columns IS NULL), false)
+      INTO v_n, v_keys, v_any FROM "public"."fuzzphony_watches" AS w WHERE w.tbl = p_tbl;
+    IF v_n = 0 THEN
+        FOR r IN SELECT n.nspname, c.relname, g.tgname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                  WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgname IN (v_base || '__ins', v_base || '__upd', v_base || '__del', v_base || '__trn') LOOP
+            EXECUTE format('DROP TRIGGER %I ON %I.%I', r.tgname, r.nspname, r.relname);
+        END LOOP;
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || v_fn || '()';
+        DELETE FROM "public"."fuzzphony_watch_log" WHERE tbl = p_tbl;
+        RETURN;
+    END IF;
+    IF v_rel IS NULL THEN
+        RAISE EXCEPTION 'fuzzphony_watch_install: the watched table % does not exist', p_tbl;
+    END IF;
+    v_rels := v_rel::text;
+    SELECT coalesce(array_agg(DISTINCT x), '{}') INTO v_cols FROM "public"."fuzzphony_watches" AS w, jsonb_array_elements_text(w.columns) AS x WHERE w.tbl = p_tbl AND w.columns IS NOT NULL;
+    FOREACH v_k IN ARRAY v_keys LOOP
+        v_ins := v_ins || format('INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''I'', %L, r.%I::text FROM fz_new AS r; ', p_tbl, v_k, v_k);
+        v_del := v_del || format('INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''D'', %L, r.%I::text FROM fz_old AS r; ', p_tbl, v_k, v_k);
+        IF cardinality(v_cols) = 0 THEN
+            v_upd := v_upd || format('INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_new AS r; INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_old AS r; ', p_tbl, v_k);
+        ELSE
+            SELECT string_agg(format('CASE WHEN r.%1$I IS DISTINCT FROM o.%1$I THEN %1$L END', x), ', ') INTO v_diff FROM unnest(v_cols) AS x;
+            -- a big UPDATE runs as dynamic SQL: a plan cached for a 1-row firing (nested loop) would make a later bulk UPDATE in the same session crawl
+            v_t1 := 'INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key, chg) SELECT %1$L, %5$s, ''U'', %2$L, r.%2$I::text, x.chg FROM fz_new AS r LEFT JOIN fz_old AS o ON o.%2$I = r.%2$I CROSS JOIN LATERAL (SELECT CASE WHEN o.%2$I IS NULL THEN ''["*"]''::jsonb ELSE to_jsonb(array_remove(ARRAY[%3$s]::text[], NULL)) END AS chg) AS x WHERE %4$s OR jsonb_array_length(x.chg) > 0';
+            v_t2 := 'INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key, chg) SELECT %1$L, %5$s, ''U'', %2$L, r.%2$I::text, ''["*"]''::jsonb FROM fz_old AS r WHERE NOT EXISTS (SELECT 1 FROM fz_new AS n WHERE n.%2$I = r.%2$I)';
+            v_upd := v_upd || format(
+                'IF (SELECT count(*) FROM fz_new) <= 64 THEN %1$s; %2$s; ELSE EXECUTE %3$L USING v_x; EXECUTE %4$L USING v_x; END IF; ',
+                format(v_t1, p_tbl, v_k, v_diff, v_any::text, 'v_x'),
+                format(v_t2, p_tbl, v_k, v_diff, v_any::text, 'v_x'),
+                format(v_t1, p_tbl, v_k, v_diff, v_any::text, '$1'),
+                format(v_t2, p_tbl, v_k, v_diff, v_any::text, '$1'));
+        END IF;
+    END LOOP;
+    EXECUTE format($b$CREATE OR REPLACE FUNCTION %1$s() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fzb$
+DECLARE
+    v_x bigint := pg_current_xact_id()::text::bigint;
+BEGIN
+    IF TG_OP = 'TRUNCATE' THEN
+        INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column) VALUES (%2$L, v_x, 'T', '');
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'INSERT' THEN %3$s END IF;
+    IF TG_OP = 'DELETE' THEN %4$s END IF;
+    IF TG_OP = 'UPDATE' THEN %5$s END IF;
+    RETURN NULL;
+END
+$fzb$$b$, v_fn, p_tbl, v_ins, v_del, v_upd);
+    -- only when missing or different: CREATE OR REPLACE TRIGGER locks the table even when nothing changes
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__ins' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 4 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable = 'fz_new') THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER INSERT ON %s REFERENCING NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__ins', v_rels, v_fn);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__upd' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 16 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable = 'fz_new') THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER UPDATE ON %s REFERENCING OLD TABLE AS fz_old NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__upd', v_rels, v_fn);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__del' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 8 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable IS NULL) THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER DELETE ON %s REFERENCING OLD TABLE AS fz_old FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__del', v_rels, v_fn);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__trn' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 32 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable IS NULL) THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %s FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__trn', v_rels, v_fn);
+    END IF;
+    -- truncating one partition fires only that partition's triggers
+    FOR r IN SELECT n.nspname, c.relname FROM pg_partition_tree(v_rel) AS t JOIN pg_class AS c ON c.oid = t.relid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE t.level > 0
+              AND NOT EXISTS (SELECT 1 FROM pg_trigger AS g WHERE g.tgrelid = t.relid AND g.tgname = v_base || '__trn' AND g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgenabled = 'O') LOOP
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %I.%I FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__trn', r.nspname, r.relname, v_fn);
+    END LOOP;
+    -- a detached partition keeps its TRUNCATE trigger
+    FOR r IN SELECT n.nspname, c.relname, g.tgname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
+              WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgname = v_base || '__trn' AND g.tgrelid IS DISTINCT FROM v_rel AND g.tgrelid NOT IN (SELECT t.relid FROM pg_partition_tree(v_rel) AS t) LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', r.tgname, r.nspname, r.relname);
+    END LOOP;
+END
+$fzi$;
+
+-- Text search configuration "fuzzphony_english" (english stemming + accent folding, accented stop words dropped)
+DO $fuzzphony$
+DECLARE
+    v_stopwords text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace WHERE c.cfgname = 'fuzzphony_english' AND n.nspname = 'public') THEN
+        CREATE TEXT SEARCH CONFIGURATION "public"."fuzzphony_english" (COPY = "english");
+    END IF;
+    SELECT substring(dictinitoption FROM 'stopwords *= *''([[:alnum:]_]+)''') INTO v_stopwords
+    FROM pg_ts_dict WHERE oid = '"english_stem"'::regdictionary;
+    IF v_stopwords IS NULL THEN
+        ALTER TEXT SEARCH CONFIGURATION "public"."fuzzphony_english"
+            ALTER MAPPING FOR hword, hword_part, word WITH "public".unaccent, "english_stem";
+    ELSE
+        IF NOT EXISTS (SELECT 1 FROM pg_ts_dict d JOIN pg_namespace n ON n.oid = d.dictnamespace WHERE d.dictname = 'fuzzphony_english_stop' AND n.nspname = 'public') THEN
+            EXECUTE format('CREATE TEXT SEARCH DICTIONARY %I.%I (TEMPLATE = pg_catalog.simple, STOPWORDS = %L, ACCEPT = false)', 'public', 'fuzzphony_english_stop', v_stopwords);
+        END IF;
+        ALTER TEXT SEARCH CONFIGURATION "public"."fuzzphony_english"
+            ALTER MAPPING FOR hword, hword_part, word WITH "public"."fuzzphony_english_stop", "public".unaccent, "english_stem";
+    END IF;
+END
+$fuzzphony$;
+
+-- Text search configuration "fuzzphony_hungarian" (hungarian stemming + accent folding, accented stop words dropped)
+DO $fuzzphony$
+DECLARE
+    v_stopwords text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace WHERE c.cfgname = 'fuzzphony_hungarian' AND n.nspname = 'public') THEN
+        CREATE TEXT SEARCH CONFIGURATION "public"."fuzzphony_hungarian" (COPY = "hungarian");
+    END IF;
+    SELECT substring(dictinitoption FROM 'stopwords *= *''([[:alnum:]_]+)''') INTO v_stopwords
+    FROM pg_ts_dict WHERE oid = '"hungarian_stem"'::regdictionary;
+    IF v_stopwords IS NULL THEN
+        ALTER TEXT SEARCH CONFIGURATION "public"."fuzzphony_hungarian"
+            ALTER MAPPING FOR hword, hword_part, word WITH "public".unaccent, "hungarian_stem";
+    ELSE
+        IF NOT EXISTS (SELECT 1 FROM pg_ts_dict d JOIN pg_namespace n ON n.oid = d.dictnamespace WHERE d.dictname = 'fuzzphony_hungarian_stop' AND n.nspname = 'public') THEN
+            EXECUTE format('CREATE TEXT SEARCH DICTIONARY %I.%I (TEMPLATE = pg_catalog.simple, STOPWORDS = %L, ACCEPT = false)', 'public', 'fuzzphony_hungarian_stop', v_stopwords);
+        END IF;
+        ALTER TEXT SEARCH CONFIGURATION "public"."fuzzphony_hungarian"
+            ALTER MAPPING FOR hword, hword_part, word WITH "public"."fuzzphony_hungarian_stop", "public".unaccent, "hungarian_stem";
+    END IF;
+END
+$fuzzphony$;
+
+-- Record the layout of the shared objects (run outside a transaction)
+INSERT INTO "public"."fuzzphony_meta" (index_name, layout_version, definition_hash, library_version, applied_at)
+VALUES ('*', 2, 'ecb3ea5edac8953024478361977c6dc90a540a7f08587fede5017f970d40d612', '{version}', now())
+ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version, definition_hash = EXCLUDED.definition_hash, library_version = EXCLUDED.library_version, applied_at = EXCLUDED.applied_at;
+
+
+### global (ext, fz, search log)
+-- Take turns with an apply running at the same time
+SELECT pg_advisory_xact_lock(hashtext('fuzzphony:schema-apply'));
+
+-- Give up after 3s waiting for a lock (a long transaction writing a table the apply changes): the apply rolls back and can be run again
+SET LOCAL lock_timeout = '3s';
+
+-- Pin the search path the generated functions store: the schemas it resolves to now, pg_temp last
+SELECT set_config('search_path', coalesce((SELECT string_agg(quote_ident(u.s), ', ' ORDER BY u.n) FROM unnest(current_schemas(false)) WITH ORDINALITY AS u(s, n) WHERE u.s NOT LIKE 'pg\_temp\_%') || ', ', '') || 'pg_temp', true);
+
+-- Fuzzphony's own schema
+CREATE SCHEMA IF NOT EXISTS "fz";
+
+-- Trigram matching for typo tolerance
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA "ext";
+
+-- Accent folding
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA "ext";
+
+-- Normaliser for trigram / exact matching: lowercase, no accents, alphanumerics only
+CREATE OR REPLACE FUNCTION "fz"."fuzzphony_norm"(text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+SET search_path = pg_catalog, pg_temp
+AS $fuzzphony$ SELECT btrim(regexp_replace(lower("ext".unaccent('"ext".unaccent'::regdictionary, $1)), '[^[:alnum:]]+', ' ', 'g')) $fuzzphony$;
+
+-- Sync queue shared by all indexes
+CREATE TABLE IF NOT EXISTS "fz"."fuzzphony_queue" (
+    index_name text NOT NULL,
+    doc_id text NOT NULL,
+    queued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (index_name, doc_id)
+);
+
+-- Queue processing order
+DO $fuzzphony$ BEGIN IF to_regclass('"fz"."fuzzphony_queue_order"') IS NULL THEN CREATE INDEX IF NOT EXISTS fuzzphony_queue_order ON "fz"."fuzzphony_queue" (index_name, queued_at); END IF; END $fuzzphony$;
+
+-- Layout and definition each index was built from
+CREATE TABLE IF NOT EXISTS "fz"."fuzzphony_meta" (
+    index_name text PRIMARY KEY,
+    layout_version integer NOT NULL,
+    definition_hash text NOT NULL,
+    documents_hash text,
+    library_version text NOT NULL,
+    applied_at timestamptz NOT NULL,
+    reindexed_at timestamptz
+);
+
+-- The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_meta"') AND attname = 'rebuild_failed_at' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_meta" ADD COLUMN "rebuild_failed_at" timestamptz; END IF; END $fuzzphony$;
+
+-- The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_meta"') AND attname = 'rebuild_failures' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_meta" ADD COLUMN "rebuild_failures" integer; END IF; END $fuzzphony$;
+
+-- The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_meta"') AND attname = 'rebuild_error' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_meta" ADD COLUMN "rebuild_error" text; END IF; END $fuzzphony$;
+
+-- Queue: how often an item failed, the error class and SQLSTATE of the last failure and when (the worker retries it later; the doctor names it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_queue"') AND attname = 'attempts' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_queue" ADD COLUMN "attempts" integer NOT NULL DEFAULT 0; END IF; END $fuzzphony$;
+
+-- Queue: how often an item failed, the error class and SQLSTATE of the last failure and when (the worker retries it later; the doctor names it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_queue"') AND attname = 'last_error' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_queue" ADD COLUMN "last_error" text; END IF; END $fuzzphony$;
+
+-- Queue: how often an item failed, the error class and SQLSTATE of the last failure and when (the worker retries it later; the doctor names it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_queue"') AND attname = 'failed_at' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_queue" ADD COLUMN "failed_at" timestamptz; END IF; END $fuzzphony$;
+
+-- Change log shared by all indexes: the keys of the rows that changed in a watched table
+CREATE TABLE IF NOT EXISTS "fz"."fuzzphony_watch_log" (
+    tbl text NOT NULL,
+    xid bigint NOT NULL,
+    at timestamptz NOT NULL DEFAULT now(),
+    op text NOT NULL,
+    key_column text NOT NULL,
+    key text,
+    chg jsonb
+);
+
+-- Change log by table and transaction
+DO $fuzzphony$ BEGIN IF to_regclass('"fz"."fuzzphony_watch_log_tbl_xid"') IS NULL THEN CREATE INDEX IF NOT EXISTS "fuzzphony_watch_log_tbl_xid" ON "fz"."fuzzphony_watch_log" (tbl, xid); END IF; END $fuzzphony$;
+
+-- Which index watches which table, how far in the change log it has read, and how many log rows it could not apply
+CREATE TABLE IF NOT EXISTS "fz"."fuzzphony_watches" (
+    index_name text NOT NULL,
+    watch_no integer NOT NULL,
+    tbl text NOT NULL,
+    fn text NOT NULL,
+    key_column text NOT NULL,
+    columns jsonb,
+    cur_xid bigint NOT NULL,
+    bad_rows bigint NOT NULL DEFAULT 0,
+    bad_at timestamptz,
+    PRIMARY KEY (index_name, watch_no)
+);
+
+-- Count of log rows with an unusable key (skipped, never retried)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_watches"') AND attname = 'bad_rows' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_watches" ADD COLUMN bad_rows bigint NOT NULL DEFAULT 0; END IF; END $fuzzphony$;
+
+-- Count of log rows with an unusable key (skipped, never retried)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_watches"') AND attname = 'bad_at' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_watches" ADD COLUMN bad_at timestamptz; END IF; END $fuzzphony$;
+
+-- Which source of a multi-source index a watch belongs to (empty for a single-source index)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_watches"') AND attname = 'source' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_watches" ADD COLUMN source text NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Watches by table
+DO $fuzzphony$ BEGIN IF to_regclass('"fz"."fuzzphony_watch_log_tbl_xid_w"') IS NULL THEN CREATE INDEX IF NOT EXISTS "fuzzphony_watch_log_tbl_xid_w" ON "fz"."fuzzphony_watches" (tbl); END IF; END $fuzzphony$;
+
+-- Builds (or removes) the shared trigger of a watched table from the watches
+CREATE OR REPLACE FUNCTION "fz"."fuzzphony_watch_install"(p_tbl text, p_fn text) RETURNS void
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fzi$
+DECLARE
+    -- the name is derived from the table, never taken from the stored watches (a forged row must not point the cleanup at someone else's function)
+    v_base text := 'fuzzphony_watch__' || left(trim(both '_' from regexp_replace(p_tbl, '[^A-Za-z0-9_]+', '_', 'g')), 32) || '_' || substr(md5(p_tbl), 1, 8);
+    v_fn text := format('%I.%I', 'fz'::text, v_base);
+    v_rel regclass := to_regclass(p_tbl);
+    v_rels text;
+    v_n integer;
+    v_keys text[];
+    v_cols text[];
+    v_any boolean;
+    v_k text;
+    v_ins text := '';
+    v_del text := '';
+    v_upd text := '';
+    v_diff text;
+    v_t1 text;
+    v_t2 text;
+    r record;
+BEGIN
+    SELECT count(*), coalesce(array_agg(DISTINCT w.key_column), '{}'), coalesce(bool_or(w.columns IS NULL), false)
+      INTO v_n, v_keys, v_any FROM "fz"."fuzzphony_watches" AS w WHERE w.tbl = p_tbl;
+    IF v_n = 0 THEN
+        FOR r IN SELECT n.nspname, c.relname, g.tgname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                  WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgname IN (v_base || '__ins', v_base || '__upd', v_base || '__del', v_base || '__trn') LOOP
+            EXECUTE format('DROP TRIGGER %I ON %I.%I', r.tgname, r.nspname, r.relname);
+        END LOOP;
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || v_fn || '()';
+        DELETE FROM "fz"."fuzzphony_watch_log" WHERE tbl = p_tbl;
+        RETURN;
+    END IF;
+    IF v_rel IS NULL THEN
+        RAISE EXCEPTION 'fuzzphony_watch_install: the watched table % does not exist', p_tbl;
+    END IF;
+    v_rels := v_rel::text;
+    SELECT coalesce(array_agg(DISTINCT x), '{}') INTO v_cols FROM "fz"."fuzzphony_watches" AS w, jsonb_array_elements_text(w.columns) AS x WHERE w.tbl = p_tbl AND w.columns IS NOT NULL;
+    FOREACH v_k IN ARRAY v_keys LOOP
+        v_ins := v_ins || format('INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''I'', %L, r.%I::text FROM fz_new AS r; ', p_tbl, v_k, v_k);
+        v_del := v_del || format('INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''D'', %L, r.%I::text FROM fz_old AS r; ', p_tbl, v_k, v_k);
+        IF cardinality(v_cols) = 0 THEN
+            v_upd := v_upd || format('INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_new AS r; INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_old AS r; ', p_tbl, v_k);
+        ELSE
+            SELECT string_agg(format('CASE WHEN r.%1$I IS DISTINCT FROM o.%1$I THEN %1$L END', x), ', ') INTO v_diff FROM unnest(v_cols) AS x;
+            -- a big UPDATE runs as dynamic SQL: a plan cached for a 1-row firing (nested loop) would make a later bulk UPDATE in the same session crawl
+            v_t1 := 'INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key, chg) SELECT %1$L, %5$s, ''U'', %2$L, r.%2$I::text, x.chg FROM fz_new AS r LEFT JOIN fz_old AS o ON o.%2$I = r.%2$I CROSS JOIN LATERAL (SELECT CASE WHEN o.%2$I IS NULL THEN ''["*"]''::jsonb ELSE to_jsonb(array_remove(ARRAY[%3$s]::text[], NULL)) END AS chg) AS x WHERE %4$s OR jsonb_array_length(x.chg) > 0';
+            v_t2 := 'INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key, chg) SELECT %1$L, %5$s, ''U'', %2$L, r.%2$I::text, ''["*"]''::jsonb FROM fz_old AS r WHERE NOT EXISTS (SELECT 1 FROM fz_new AS n WHERE n.%2$I = r.%2$I)';
+            v_upd := v_upd || format(
+                'IF (SELECT count(*) FROM fz_new) <= 64 THEN %1$s; %2$s; ELSE EXECUTE %3$L USING v_x; EXECUTE %4$L USING v_x; END IF; ',
+                format(v_t1, p_tbl, v_k, v_diff, v_any::text, 'v_x'),
+                format(v_t2, p_tbl, v_k, v_diff, v_any::text, 'v_x'),
+                format(v_t1, p_tbl, v_k, v_diff, v_any::text, '$1'),
+                format(v_t2, p_tbl, v_k, v_diff, v_any::text, '$1'));
+        END IF;
+    END LOOP;
+    EXECUTE format($b$CREATE OR REPLACE FUNCTION %1$s() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fzb$
+DECLARE
+    v_x bigint := pg_current_xact_id()::text::bigint;
+BEGIN
+    IF TG_OP = 'TRUNCATE' THEN
+        INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column) VALUES (%2$L, v_x, 'T', '');
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'INSERT' THEN %3$s END IF;
+    IF TG_OP = 'DELETE' THEN %4$s END IF;
+    IF TG_OP = 'UPDATE' THEN %5$s END IF;
+    RETURN NULL;
+END
+$fzb$$b$, v_fn, p_tbl, v_ins, v_del, v_upd);
+    -- only when missing or different: CREATE OR REPLACE TRIGGER locks the table even when nothing changes
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__ins' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 4 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable = 'fz_new') THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER INSERT ON %s REFERENCING NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__ins', v_rels, v_fn);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__upd' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 16 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable = 'fz_new') THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER UPDATE ON %s REFERENCING OLD TABLE AS fz_old NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__upd', v_rels, v_fn);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__del' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 8 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable IS NULL) THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER DELETE ON %s REFERENCING OLD TABLE AS fz_old FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__del', v_rels, v_fn);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__trn' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 32 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable IS NULL) THEN
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %s FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__trn', v_rels, v_fn);
+    END IF;
+    -- truncating one partition fires only that partition's triggers
+    FOR r IN SELECT n.nspname, c.relname FROM pg_partition_tree(v_rel) AS t JOIN pg_class AS c ON c.oid = t.relid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE t.level > 0
+              AND NOT EXISTS (SELECT 1 FROM pg_trigger AS g WHERE g.tgrelid = t.relid AND g.tgname = v_base || '__trn' AND g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgenabled = 'O') LOOP
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %I.%I FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__trn', r.nspname, r.relname, v_fn);
+    END LOOP;
+    -- a detached partition keeps its TRUNCATE trigger
+    FOR r IN SELECT n.nspname, c.relname, g.tgname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
+              WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgname = v_base || '__trn' AND g.tgrelid IS DISTINCT FROM v_rel AND g.tgrelid NOT IN (SELECT t.relid FROM pg_partition_tree(v_rel) AS t) LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', r.tgname, r.nspname, r.relname);
+    END LOOP;
+END
+$fzi$;
+
+-- Search log (opt-in)
+CREATE TABLE IF NOT EXISTS "fz"."fuzzphony_search_log" (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    at timestamptz NOT NULL,
+    index_name text NOT NULL,
+    tenant text,
+    actor_user text,
+    query text NOT NULL,
+    query_norm text NOT NULL,
+    hits integer NOT NULL,
+    took_ms real NOT NULL,
+    used_fuzzy boolean NOT NULL,
+    status text NOT NULL
+);
+
+-- Search log: the client IP (search_log.ip; stays empty when it is off, and an existing table gets the column here)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_search_log"') AND attname = 'actor_ip' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_search_log" ADD COLUMN "actor_ip" text; END IF; END $fuzzphony$;
+
+-- Search log: whether the zero-result rescue answered the search (an existing table gets the column here)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"fz"."fuzzphony_search_log"') AND attname = 'rescued' AND NOT attisdropped) THEN ALTER TABLE "fz"."fuzzphony_search_log" ADD COLUMN "rescued" boolean NOT NULL DEFAULT false; END IF; END $fuzzphony$;
+
+-- Search log by index and time
+DO $fuzzphony$ BEGIN IF to_regclass('"fz"."fuzzphony_search_log_index_at"') IS NULL THEN CREATE INDEX IF NOT EXISTS fuzzphony_search_log_index_at ON "fz"."fuzzphony_search_log" (index_name, at); END IF; END $fuzzphony$;
+
+-- Search log grouped by query
+DO $fuzzphony$ BEGIN IF to_regclass('"fz"."fuzzphony_search_log_index_norm"') IS NULL THEN CREATE INDEX IF NOT EXISTS fuzzphony_search_log_index_norm ON "fz"."fuzzphony_search_log" (index_name, query_norm); END IF; END $fuzzphony$;
+
+-- Search log by time alone (the purge and the doctor look at the oldest rows)
+DO $fuzzphony$ BEGIN IF to_regclass('"fz"."fuzzphony_search_log_at"') IS NULL THEN CREATE INDEX IF NOT EXISTS fuzzphony_search_log_at ON "fz"."fuzzphony_search_log" (at); END IF; END $fuzzphony$;
+
+-- Text search configuration "fuzzphony_english" (english stemming + accent folding, accented stop words dropped)
+DO $fuzzphony$
+DECLARE
+    v_stopwords text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace WHERE c.cfgname = 'fuzzphony_english' AND n.nspname = 'fz') THEN
+        CREATE TEXT SEARCH CONFIGURATION "fz"."fuzzphony_english" (COPY = "english");
+    END IF;
+    SELECT substring(dictinitoption FROM 'stopwords *= *''([[:alnum:]_]+)''') INTO v_stopwords
+    FROM pg_ts_dict WHERE oid = '"english_stem"'::regdictionary;
+    IF v_stopwords IS NULL THEN
+        ALTER TEXT SEARCH CONFIGURATION "fz"."fuzzphony_english"
+            ALTER MAPPING FOR hword, hword_part, word WITH "ext".unaccent, "english_stem";
+    ELSE
+        IF NOT EXISTS (SELECT 1 FROM pg_ts_dict d JOIN pg_namespace n ON n.oid = d.dictnamespace WHERE d.dictname = 'fuzzphony_english_stop' AND n.nspname = 'fz') THEN
+            EXECUTE format('CREATE TEXT SEARCH DICTIONARY %I.%I (TEMPLATE = pg_catalog.simple, STOPWORDS = %L, ACCEPT = false)', 'fz', 'fuzzphony_english_stop', v_stopwords);
+        END IF;
+        ALTER TEXT SEARCH CONFIGURATION "fz"."fuzzphony_english"
+            ALTER MAPPING FOR hword, hword_part, word WITH "fz"."fuzzphony_english_stop", "ext".unaccent, "english_stem";
+    END IF;
+END
+$fuzzphony$;
+
+-- Text search configuration "fuzzphony_hungarian" (hungarian stemming + accent folding, accented stop words dropped)
+DO $fuzzphony$
+DECLARE
+    v_stopwords text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace WHERE c.cfgname = 'fuzzphony_hungarian' AND n.nspname = 'fz') THEN
+        CREATE TEXT SEARCH CONFIGURATION "fz"."fuzzphony_hungarian" (COPY = "hungarian");
+    END IF;
+    SELECT substring(dictinitoption FROM 'stopwords *= *''([[:alnum:]_]+)''') INTO v_stopwords
+    FROM pg_ts_dict WHERE oid = '"hungarian_stem"'::regdictionary;
+    IF v_stopwords IS NULL THEN
+        ALTER TEXT SEARCH CONFIGURATION "fz"."fuzzphony_hungarian"
+            ALTER MAPPING FOR hword, hword_part, word WITH "ext".unaccent, "hungarian_stem";
+    ELSE
+        IF NOT EXISTS (SELECT 1 FROM pg_ts_dict d JOIN pg_namespace n ON n.oid = d.dictnamespace WHERE d.dictname = 'fuzzphony_hungarian_stop' AND n.nspname = 'fz') THEN
+            EXECUTE format('CREATE TEXT SEARCH DICTIONARY %I.%I (TEMPLATE = pg_catalog.simple, STOPWORDS = %L, ACCEPT = false)', 'fz', 'fuzzphony_hungarian_stop', v_stopwords);
+        END IF;
+        ALTER TEXT SEARCH CONFIGURATION "fz"."fuzzphony_hungarian"
+            ALTER MAPPING FOR hword, hword_part, word WITH "fz"."fuzzphony_hungarian_stop", "ext".unaccent, "hungarian_stem";
+    END IF;
+END
+$fuzzphony$;
+
+-- Record the layout of the shared objects (run outside a transaction)
+INSERT INTO "fz"."fuzzphony_meta" (index_name, layout_version, definition_hash, library_version, applied_at)
+VALUES ('*', 2, '074a33c82796d9724466a54d08863a11839e00f4efc5a2a9596b1549594cc233', '{version}', now())
+ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version, definition_hash = EXCLUDED.definition_hash, library_version = EXCLUDED.library_version, applied_at = EXCLUDED.applied_at;
+
+
+### Fingerprint::shared (public)
+ecb3ea5edac8953024478361977c6dc90a540a7f08587fede5017f970d40d612
+
+### Fingerprint::shared (ext, fz)
+074a33c82796d9724466a54d08863a11839e00f4efc5a2a9596b1549594cc233
+
+### Hit::toArray #0
+{"index":"products","kind":"products","id":7,"score":0.5,"breakdown":{"textRank":0.25,"fuzzySimilarity":0.5,"relevance":0.75,"exactBonus":0.1,"prefixBonus":0.2,"boostBonus":0.3,"recencyBonus":0.4},"highlights":[],"mergedScore":null,"matches":null}
+
+### Hit json_encode #0
+{"index":"products","kind":"products","id":7,"score":0.5,"breakdown":{"textRank":0.25,"fuzzySimilarity":0.5,"relevance":0.75,"exactBonus":0.1,"prefixBonus":0.2,"boostBonus":0.3,"recencyBonus":0.4},"highlights":[],"mergedScore":null,"matches":null}
+
+### Hit::toArray #1
+{"index":"site","kind":"site","id":"article:00000000-0000-0000-0000-000000000001","score":1.0,"breakdown":{"textRank":0.0,"fuzzySimilarity":0.0,"relevance":0.0,"exactBonus":0.0,"prefixBonus":0.0,"boostBonus":0.0,"recencyBonus":0.0},"highlights":{"title":"<mark>x</mark>"},"mergedScore":0.9,"matches":[{"field":"title","word":"x","via":"exact","similarity":null}],"data":{"title":"x","tags":["a","b"],"none":null}}
+
+### Hit json_encode #1
+{"index":"site","kind":"site","id":"article:00000000-0000-0000-0000-000000000001","score":1,"breakdown":{"textRank":0,"fuzzySimilarity":0,"relevance":0,"exactBonus":0,"prefixBonus":0,"boostBonus":0,"recencyBonus":0},"highlights":{"title":"<mark>x<\/mark>"},"mergedScore":0.9,"matches":[{"field":"title","word":"x","via":"exact","similarity":null}],"data":{"title":"x","tags":["a","b"],"none":null}}
+
+### Hit::toArray #2
+{"index":"legacy_orders","kind":"legacy_orders","id":"abc","score":0.0,"breakdown":{"textRank":0.0,"fuzzySimilarity":0.0,"relevance":0.0,"exactBonus":0.0,"prefixBonus":0.0,"boostBonus":0.0,"recencyBonus":0.0},"highlights":[],"mergedScore":null,"matches":null}
+
+### Hit json_encode #2
+{"index":"legacy_orders","kind":"legacy_orders","id":"abc","score":0,"breakdown":{"textRank":0,"fuzzySimilarity":0,"relevance":0,"exactBonus":0,"prefixBonus":0,"boostBonus":0,"recencyBonus":0},"highlights":[],"mergedScore":null,"matches":null}
+

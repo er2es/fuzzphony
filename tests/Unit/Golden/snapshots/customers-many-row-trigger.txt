@@ -1,0 +1,1113 @@
+### Fingerprint::definition
+28370663c73f24d65e2c4ad09812b616267ad275b9aa9f2b87aa71232601f1d3
+
+### Fingerprint::documents
+f542ef2736a0b9eadc8db45c6c6cdbb17684a7ab83668044eebcb0eda0440b75
+
+### index()
+-- Refuse while a full reindex of "customers" runs
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.customers')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "customers" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+
+-- Sidecar index table of "customers"
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_customers" (
+    "id" bigint CONSTRAINT "fuzzphony_customers__pkey" PRIMARY KEY,
+    "tsv" tsvector NOT NULL,
+    "tsv_capped" boolean,
+    "fz" text NOT NULL DEFAULT '',
+    "exact" text NOT NULL DEFAULT '',
+    "t_name" tsvector NOT NULL DEFAULT '',
+    "z_name" text NOT NULL DEFAULT '',
+    "t_city" tsvector NOT NULL DEFAULT '',
+    "field_map" text,
+    "f_city" text[],
+    "indexed_at" timestamptz NOT NULL DEFAULT now()
+);
+
+-- Keep column "tsv" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'tsv' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "tsv" tsvector NOT NULL; END IF; END $fuzzphony$;
+
+-- Keep column "tsv_capped" in sync with the definition (phrases and scoped words of a document that is not capped need no extra check; reindex fills it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'tsv_capped' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "tsv_capped" boolean; END IF; END $fuzzphony$;
+
+-- Keep column "fz" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'fz' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "fz" text NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "exact" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'exact' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "exact" text NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "t_name" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 't_name' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "t_name" tsvector NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "z_name" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'z_name' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "z_name" text NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "t_city" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 't_city' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "t_city" tsvector NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "field_map" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'field_map' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "field_map" text; END IF; END $fuzzphony$;
+
+-- Keep column "f_city" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'f_city' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "f_city" text[]; END IF; END $fuzzphony$;
+
+-- Keep column "indexed_at" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname = 'indexed_at' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_customers" ADD COLUMN "indexed_at" timestamptz NOT NULL DEFAULT now(); END IF; END $fuzzphony$;
+
+-- Distrust the column maps of "customers" when the refresh function of an earlier release wrote the table (after a downgrade)
+DO $fuzzphony$ BEGIN IF position('field_map' IN coalesce((SELECT prosrc FROM pg_proc WHERE oid = to_regprocedure('"public"."fuzzphony_refresh_customers"(bigint[])')), 'field_map')) = 0 AND EXISTS (SELECT 1 FROM "public"."fuzzphony_customers" WHERE field_map IS NOT NULL AND left(field_map, 1) <> '!') THEN UPDATE "public"."fuzzphony_customers" SET field_map = '!' || field_map WHERE field_map IS NOT NULL AND left(field_map, 1) <> '!'; END IF; END $fuzzphony$;
+
+-- Vocabulary of "customers": its words and in how many documents each occurs (filled by fuzzphony:reindex)
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_customers__vocab" (word text PRIMARY KEY, freq integer NOT NULL);
+
+-- Values table of "customers": one row per value of its many fields (which value matched, highlight)
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_customers__values" (
+    doc bigint NOT NULL,
+    field text NOT NULL,
+    ord integer NOT NULL,
+    v text NOT NULL,
+    t tsvector NOT NULL,
+    z text NOT NULL DEFAULT '',
+    CONSTRAINT "fuzzphony_customers__values_pkey" PRIMARY KEY (doc, field, ord)
+);
+
+-- Drop the same_row_as column of a filter that no longer declares it (or declares it differently)
+DO $fuzzphony$ DECLARE r record; BEGIN FOR r IN SELECT attname FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers__values"') AND attname ~ '^fr_' AND NOT attisdropped AND attname <> ALL (ARRAY['']::text[]) LOOP EXECUTE format('ALTER TABLE "public"."fuzzphony_customers__values" DROP COLUMN %I', r.attname); END LOOP; END $fuzzphony$;
+
+-- Builds / removes documents by id
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_refresh_customers"(p_ids bigint[]) RETURNS integer
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
+DECLARE
+    written integer;
+BEGIN
+    IF p_ids IS NULL OR cardinality(p_ids) = 0 THEN
+        RETURN 0;
+    END IF;
+
+    INSERT INTO "public"."fuzzphony_customers" AS s ("id", "tsv", "tsv_capped", "fz", "exact", "t_name", "z_name", "t_city", "field_map", "f_city", "indexed_at")
+    SELECT DISTINCT ON (doc.fz_id)
+        doc.fz_id,
+        v.fz_tsv,
+        EXISTS (SELECT 1 FROM unnest(v.fz_tsv) AS u(lexeme, positions, weights) WHERE cardinality(u.positions) >= 256 OR EXISTS (SELECT 1 FROM unnest(u.positions) AS p WHERE p >= 16383)),
+        coalesce(concat_ws(' ', v.nz0), ''),
+        coalesce(v.nz0, ''),
+        v.fv0,
+        '',
+        v.fv1,
+        'z_name=exact',
+        doc."flt_city"::text[],
+        now()
+    FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc
+    CROSS JOIN LATERAL (SELECT f.*, f.fv0 || f.fv1 AS fz_tsv FROM (SELECT setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, coalesce(doc."fld_name"::text, '')), 'A') AS fv0,
+            setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, coalesce(doc."fld_city"::text, '')), 'C') AS fv1,
+            "public"."fuzzphony_norm"(doc."fld_name"::text) AS nz0 OFFSET 0) AS f OFFSET 0) AS v
+    WHERE doc.fz_id = ANY(p_ids)
+    ORDER BY doc.fz_id
+    ON CONFLICT (id) DO UPDATE SET
+        "tsv" = EXCLUDED."tsv",
+        "tsv_capped" = EXCLUDED."tsv_capped",
+        "fz" = EXCLUDED."fz",
+        "exact" = EXCLUDED."exact",
+        "t_name" = EXCLUDED."t_name",
+        "z_name" = EXCLUDED."z_name",
+        "t_city" = EXCLUDED."t_city",
+        "field_map" = EXCLUDED."field_map",
+        "f_city" = EXCLUDED."f_city",
+        "indexed_at" = EXCLUDED."indexed_at";
+    GET DIAGNOSTICS written = ROW_COUNT;
+
+    DELETE FROM "public"."fuzzphony_customers" AS s
+    WHERE s.id = ANY(p_ids)
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = s.id);
+
+    IF to_regclass('"public"."fuzzphony_customers__changes"') IS NOT NULL THEN
+        INSERT INTO "public"."fuzzphony_customers__changes" (id) SELECT DISTINCT u.id FROM unnest(p_ids) AS u(id) WHERE u.id IS NOT NULL ORDER BY u.id ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
+    END IF;
+
+    DELETE FROM "public"."fuzzphony_customers__values" WHERE doc = ANY(p_ids);
+    INSERT INTO "public"."fuzzphony_customers__values" (doc, field, ord, v, t, z)
+        SELECT m.doc, 'city', m.ord, m.v, setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, m.v), 'C'), ''
+        FROM (SELECT c."customer_id"::bigint AS doc, c."city"::text AS v, (row_number() OVER (PARTITION BY c."customer_id" ORDER BY c."city"::text, c."id") - 1)::integer AS ord
+              FROM "address" AS c WHERE c."customer_id" = ANY(p_ids) AND c."city" IS NOT NULL) AS m
+        WHERE m.ord < 20 AND EXISTS (SELECT 1 FROM "public"."fuzzphony_customers" AS s WHERE s.id = m.doc);
+
+    RETURN written;
+END
+$fuzzphony$;
+
+-- Builds / removes documents by id in the table a full reindex builds next to the live one
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_refresh_customers__next"(p_ids bigint[]) RETURNS integer
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
+DECLARE
+    written integer;
+BEGIN
+    IF p_ids IS NULL OR cardinality(p_ids) = 0 THEN
+        RETURN 0;
+    END IF;
+
+    INSERT INTO "public"."fuzzphony_customers__next" AS s ("id", "tsv", "tsv_capped", "fz", "exact", "t_name", "z_name", "t_city", "field_map", "f_city", "indexed_at")
+    SELECT DISTINCT ON (doc.fz_id)
+        doc.fz_id,
+        v.fz_tsv,
+        EXISTS (SELECT 1 FROM unnest(v.fz_tsv) AS u(lexeme, positions, weights) WHERE cardinality(u.positions) >= 256 OR EXISTS (SELECT 1 FROM unnest(u.positions) AS p WHERE p >= 16383)),
+        coalesce(concat_ws(' ', v.nz0), ''),
+        coalesce(v.nz0, ''),
+        v.fv0,
+        '',
+        v.fv1,
+        'z_name=exact',
+        doc."flt_city"::text[],
+        now()
+    FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc
+    CROSS JOIN LATERAL (SELECT f.*, f.fv0 || f.fv1 AS fz_tsv FROM (SELECT setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, coalesce(doc."fld_name"::text, '')), 'A') AS fv0,
+            setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, coalesce(doc."fld_city"::text, '')), 'C') AS fv1,
+            "public"."fuzzphony_norm"(doc."fld_name"::text) AS nz0 OFFSET 0) AS f OFFSET 0) AS v
+    WHERE doc.fz_id = ANY(p_ids)
+    ORDER BY doc.fz_id
+    ON CONFLICT (id) DO UPDATE SET
+        "tsv" = EXCLUDED."tsv",
+        "tsv_capped" = EXCLUDED."tsv_capped",
+        "fz" = EXCLUDED."fz",
+        "exact" = EXCLUDED."exact",
+        "t_name" = EXCLUDED."t_name",
+        "z_name" = EXCLUDED."z_name",
+        "t_city" = EXCLUDED."t_city",
+        "field_map" = EXCLUDED."field_map",
+        "f_city" = EXCLUDED."f_city",
+        "indexed_at" = EXCLUDED."indexed_at";
+    GET DIAGNOSTICS written = ROW_COUNT;
+
+    DELETE FROM "public"."fuzzphony_customers__next" AS s
+    WHERE s.id = ANY(p_ids)
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = s.id);
+
+    DELETE FROM "public"."fuzzphony_customers__values" WHERE doc = ANY(p_ids);
+    INSERT INTO "public"."fuzzphony_customers__values" (doc, field, ord, v, t, z)
+        SELECT m.doc, 'city', m.ord, m.v, setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, m.v), 'C'), ''
+        FROM (SELECT c."customer_id"::bigint AS doc, c."city"::text AS v, (row_number() OVER (PARTITION BY c."customer_id" ORDER BY c."city"::text, c."id") - 1)::integer AS ord
+              FROM "address" AS c WHERE c."customer_id" = ANY(p_ids) AND c."city" IS NOT NULL) AS m
+        WHERE m.ord < 20 AND EXISTS (SELECT 1 FROM "public"."fuzzphony_customers__next" AS s WHERE s.id = m.doc);
+
+    RETURN written;
+END
+$fuzzphony$;
+
+-- Logs which documents change while a full reindex runs
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_track_customers"() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fuzzphony$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        INSERT INTO "public"."fuzzphony_customers__changes" (id) VALUES (OLD.id) ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
+    ELSE
+        INSERT INTO "public"."fuzzphony_customers__changes" (id) VALUES (NEW.id) ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
+    END IF;
+    RETURN NULL;
+END
+$fuzzphony$;
+
+-- Remove trigger not used in "trigger" sync / row level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"customer"') AND tgname = 'fuzzphony_sync_customers__customer_cf6dc089_ins') THEN DROP TRIGGER "fuzzphony_sync_customers__customer_cf6dc089_ins" ON "customer"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "trigger" sync / row level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"customer"') AND tgname = 'fuzzphony_sync_customers__customer_cf6dc089_upd') THEN DROP TRIGGER "fuzzphony_sync_customers__customer_cf6dc089_upd" ON "customer"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "trigger" sync / row level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"customer"') AND tgname = 'fuzzphony_sync_customers__customer_cf6dc089_del') THEN DROP TRIGGER "fuzzphony_sync_customers__customer_cf6dc089_del" ON "customer"; END IF; END $fuzzphony$;
+
+-- Sync trigger function for customer
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_sync_customers__customer_cf6dc089"() RETURNS trigger
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
+BEGIN
+    IF TG_OP = 'TRUNCATE' THEN
+        IF NOT EXISTS (SELECT 1 FROM "customer") THEN
+            DELETE FROM "public"."fuzzphony_customers";
+            DELETE FROM "public"."fuzzphony_customers__values";
+        ELSE
+            PERFORM "public"."fuzzphony_refresh_customers"(ARRAY(SELECT s.id FROM "public"."fuzzphony_customers" AS s UNION SELECT doc.fz_id::bigint FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id IS NOT NULL));
+        END IF;
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'UPDATE' AND NOT (NEW."name" IS DISTINCT FROM OLD."name" OR NEW."city" IS DISTINCT FROM OLD."city" OR NEW."id" IS DISTINCT FROM OLD."id") THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        PERFORM "public"."fuzzphony_refresh_customers"(ARRAY(SELECT a.doc_id::bigint FROM (SELECT NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL));
+    END IF;
+    IF TG_OP <> 'INSERT' THEN
+        PERFORM "public"."fuzzphony_refresh_customers"(ARRAY(SELECT a.doc_id::bigint FROM (SELECT OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL));
+    END IF;
+    RETURN NULL;
+END
+$fuzzphony$;
+
+-- Trigger sync on customer (row level)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"customer"') AND tgname = 'fuzzphony_sync_customers__customer_cf6dc089' AND tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__customer_cf6dc089"()') AND tgtype = 29 AND tgenabled = 'O' AND tgqual IS NULL AND tgattr = ''::int2vector AND tgoldtable IS NOT DISTINCT FROM NULL AND tgnewtable IS NOT DISTINCT FROM NULL) THEN CREATE OR REPLACE TRIGGER "fuzzphony_sync_customers__customer_cf6dc089" AFTER INSERT OR UPDATE OR DELETE ON "customer" FOR EACH ROW EXECUTE FUNCTION "public"."fuzzphony_sync_customers__customer_cf6dc089"(); END IF; END $fuzzphony$;
+
+-- Trigger sync on customer (row level)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"customer"') AND tgname = 'fuzzphony_sync_customers__customer_cf6dc089_trn' AND tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__customer_cf6dc089"()') AND tgtype = 32 AND tgenabled = 'O' AND tgqual IS NULL AND tgattr = ''::int2vector AND tgoldtable IS NOT DISTINCT FROM NULL AND tgnewtable IS NOT DISTINCT FROM NULL) THEN CREATE OR REPLACE TRIGGER "fuzzphony_sync_customers__customer_cf6dc089_trn" AFTER TRUNCATE ON "customer" FOR EACH STATEMENT EXECUTE FUNCTION "public"."fuzzphony_sync_customers__customer_cf6dc089"(); END IF; END $fuzzphony$;
+
+-- TRUNCATE sync on every partition of customer
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT n.nspname, c.relname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE g.tgname = 'fuzzphony_sync_customers__customer_cf6dc089_trn' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__customer_cf6dc089"()') AND g.tgrelid IS DISTINCT FROM to_regclass('"customer"') AND g.tgrelid NOT IN (SELECT t.relid FROM pg_partition_tree(to_regclass('"customer"')) AS t) LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', 'fuzzphony_sync_customers__customer_cf6dc089_trn', r.nspname, r.relname);
+    END LOOP;
+    FOR r IN SELECT n.nspname, c.relname FROM pg_partition_tree(to_regclass('"customer"')) AS t JOIN pg_class AS c ON c.oid = t.relid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE t.level > 0 AND NOT EXISTS (SELECT 1 FROM pg_trigger AS g WHERE g.tgrelid = t.relid AND g.tgname = 'fuzzphony_sync_customers__customer_cf6dc089_trn' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__customer_cf6dc089"()') AND g.tgenabled = 'O') LOOP
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %I.%I FOR EACH STATEMENT EXECUTE FUNCTION %s()', 'fuzzphony_sync_customers__customer_cf6dc089_trn', r.nspname, r.relname, '"public"."fuzzphony_sync_customers__customer_cf6dc089"');
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Remove trigger not used in "trigger" sync / row level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"address"') AND tgname = 'fuzzphony_sync_customers__address_d4a0d699_ins') THEN DROP TRIGGER "fuzzphony_sync_customers__address_d4a0d699_ins" ON "address"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "trigger" sync / row level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"address"') AND tgname = 'fuzzphony_sync_customers__address_d4a0d699_upd') THEN DROP TRIGGER "fuzzphony_sync_customers__address_d4a0d699_upd" ON "address"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "trigger" sync / row level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"address"') AND tgname = 'fuzzphony_sync_customers__address_d4a0d699_del') THEN DROP TRIGGER "fuzzphony_sync_customers__address_d4a0d699_del" ON "address"; END IF; END $fuzzphony$;
+
+-- Sync trigger function for address
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_sync_customers__address_d4a0d699"() RETURNS trigger
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
+BEGIN
+    IF TG_OP = 'TRUNCATE' THEN
+        PERFORM "public"."fuzzphony_refresh_customers"(ARRAY(SELECT s.id FROM "public"."fuzzphony_customers" AS s UNION SELECT doc.fz_id::bigint FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id IS NOT NULL));
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'UPDATE' AND NOT (NEW."city" IS DISTINCT FROM OLD."city" OR NEW."customer_id" IS DISTINCT FROM OLD."customer_id") THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        PERFORM "public"."fuzzphony_refresh_customers"(ARRAY(SELECT a.doc_id::bigint FROM (SELECT NEW."customer_id") AS a(doc_id) WHERE a.doc_id IS NOT NULL));
+    END IF;
+    IF TG_OP <> 'INSERT' THEN
+        PERFORM "public"."fuzzphony_refresh_customers"(ARRAY(SELECT a.doc_id::bigint FROM (SELECT OLD."customer_id") AS a(doc_id) WHERE a.doc_id IS NOT NULL));
+    END IF;
+    RETURN NULL;
+END
+$fuzzphony$;
+
+-- Trigger sync on address (row level)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"address"') AND tgname = 'fuzzphony_sync_customers__address_d4a0d699' AND tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__address_d4a0d699"()') AND tgtype = 29 AND tgenabled = 'O' AND tgqual IS NULL AND tgattr = ''::int2vector AND tgoldtable IS NOT DISTINCT FROM NULL AND tgnewtable IS NOT DISTINCT FROM NULL) THEN CREATE OR REPLACE TRIGGER "fuzzphony_sync_customers__address_d4a0d699" AFTER INSERT OR UPDATE OR DELETE ON "address" FOR EACH ROW EXECUTE FUNCTION "public"."fuzzphony_sync_customers__address_d4a0d699"(); END IF; END $fuzzphony$;
+
+-- Trigger sync on address (row level)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"address"') AND tgname = 'fuzzphony_sync_customers__address_d4a0d699_trn' AND tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__address_d4a0d699"()') AND tgtype = 32 AND tgenabled = 'O' AND tgqual IS NULL AND tgattr = ''::int2vector AND tgoldtable IS NOT DISTINCT FROM NULL AND tgnewtable IS NOT DISTINCT FROM NULL) THEN CREATE OR REPLACE TRIGGER "fuzzphony_sync_customers__address_d4a0d699_trn" AFTER TRUNCATE ON "address" FOR EACH STATEMENT EXECUTE FUNCTION "public"."fuzzphony_sync_customers__address_d4a0d699"(); END IF; END $fuzzphony$;
+
+-- TRUNCATE sync on every partition of address
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT n.nspname, c.relname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE g.tgname = 'fuzzphony_sync_customers__address_d4a0d699_trn' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__address_d4a0d699"()') AND g.tgrelid IS DISTINCT FROM to_regclass('"address"') AND g.tgrelid NOT IN (SELECT t.relid FROM pg_partition_tree(to_regclass('"address"')) AS t) LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', 'fuzzphony_sync_customers__address_d4a0d699_trn', r.nspname, r.relname);
+    END LOOP;
+    FOR r IN SELECT n.nspname, c.relname FROM pg_partition_tree(to_regclass('"address"')) AS t JOIN pg_class AS c ON c.oid = t.relid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE t.level > 0 AND NOT EXISTS (SELECT 1 FROM pg_trigger AS g WHERE g.tgrelid = t.relid AND g.tgname = 'fuzzphony_sync_customers__address_d4a0d699_trn' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__address_d4a0d699"()') AND g.tgenabled = 'O') LOOP
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %I.%I FOR EACH STATEMENT EXECUTE FUNCTION %s()', 'fuzzphony_sync_customers__address_d4a0d699_trn', r.nspname, r.relname, '"public"."fuzzphony_sync_customers__address_d4a0d699"');
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Remove the function that drains the shared change log (this sync mode does not use it)
+DROP FUNCTION IF EXISTS "public"."fuzzphony_drain_customers"();
+
+-- No shared trigger for "customers" (trigger sync, row level)
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_old jsonb := coalesce((SELECT jsonb_object_agg(tbl, pos) FROM (SELECT tbl, min(cur_xid) AS pos FROM "public"."fuzzphony_watches" WHERE index_name = 'customers' GROUP BY tbl) AS o), '{}'::jsonb);
+    v_tables jsonb := jsonb_build_array() || coalesce((SELECT jsonb_agg(DISTINCT jsonb_build_array(tbl, fn)) FROM "public"."fuzzphony_watches" WHERE index_name = 'customers'), '[]'::jsonb);
+BEGIN
+    DELETE FROM "public"."fuzzphony_watches" WHERE index_name = 'customers' AND watch_no >= 0;
+    
+    FOR r IN SELECT e->>0 AS tbl, e->>1 AS fn FROM jsonb_array_elements(v_tables) WITH ORDINALITY AS t(e, n) GROUP BY 1, 2 ORDER BY min(n) LOOP
+        PERFORM "public"."fuzzphony_watch_install"(r.tbl, r.fn);
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Index fuzzphony_customers__tsv: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_customers__tsv"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_customers__tsv (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_customers__tsv" ON "public"."fuzzphony_customers" USING gin (tsv);
+
+-- Index fuzzphony_customers__fz: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_customers__fz"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_customers__fz (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_customers__fz" ON "public"."fuzzphony_customers" USING gin (fz "public".gin_trgm_ops);
+
+-- Index fuzzphony_customers__f_city: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_customers__f_city"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_customers__f_city (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_customers__f_city" ON "public"."fuzzphony_customers" USING gin ("f_city");
+
+-- Index of the vocabulary: the words close to a misspelled one: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_customers__vocab_trgm"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index of the vocabulary: the words close to a misspelled one (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_customers__vocab_trgm" ON "public"."fuzzphony_customers__vocab" USING gin (word "public".gin_trgm_ops);
+
+-- Prefix index of the vocabulary: completes the beginning of a word (suggest()): drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_customers__vocab_prefix"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Prefix index of the vocabulary: completes the beginning of a word (suggest()) (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_customers__vocab_prefix" ON "public"."fuzzphony_customers__vocab" (word text_pattern_ops);
+
+-- Drop an open-class index built for other granted fields (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass('"public"."fuzzphony_customers"') AND c.relname ~ '_open_(fz|tsv)_[0-9a-f]{8}$' AND c.relname <> ALL (ARRAY['']::text[])
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Drop a values index of a field that is no longer declared with many: { rank: best } (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass('"public"."fuzzphony_customers__values"') AND NOT i.indisprimary AND left(c.relname, length('fuzzphony_customers__values_best_')) = 'fuzzphony_customers__values_best_' AND c.relname <> ALL (ARRAY['']::text[])
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Drop the value count column of a field that is no longer declared with many: { rank: best }
+DO $fuzzphony$ DECLARE r record; BEGIN FOR r IN SELECT attname FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_customers"') AND attname ~ '^n_' AND NOT attisdropped AND attname <> ALL (ARRAY['']::text[]) LOOP EXECUTE format('ALTER TABLE "public"."fuzzphony_customers" DROP COLUMN %I', r.attname); END LOOP; END $fuzzphony$;
+
+-- Record the layout and definition "customers" was built from (run outside a transaction)
+INSERT INTO "public"."fuzzphony_meta" (index_name, layout_version, definition_hash, library_version, applied_at)
+VALUES ('customers', 2, '28370663c73f24d65e2c4ad09812b616267ad275b9aa9f2b87aa71232601f1d3', '{version}', now())
+ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version, definition_hash = EXCLUDED.definition_hash, library_version = EXCLUDED.library_version, applied_at = EXCLUDED.applied_at;
+
+
+### drop()
+-- Refuse while a full reindex of "customers" runs
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.customers')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "customers" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+
+-- Remove the watches of "customers" and the shared triggers nobody needs any more
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_tables jsonb;
+BEGIN
+    IF to_regclass('"public"."fuzzphony_watches"') IS NOT NULL THEN
+        WITH gone AS (DELETE FROM "public"."fuzzphony_watches" WHERE index_name = 'customers' RETURNING tbl, fn)
+        SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_array(tbl, fn)), '[]'::jsonb) INTO v_tables FROM gone;
+        IF to_regprocedure('"public"."fuzzphony_watch_install"(text, text)') IS NOT NULL THEN
+            FOR r IN SELECT e->>0 AS tbl, e->>1 AS fn FROM jsonb_array_elements(v_tables) AS e LOOP
+                PERFORM "public"."fuzzphony_watch_install"(r.tbl, r.fn);
+            END LOOP;
+        END IF;
+    END IF;
+END
+$fuzzphony$;
+
+-- Remove the function that drains the shared change log
+DROP FUNCTION IF EXISTS "public"."fuzzphony_drain_customers"();
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__customer_cf6dc089" ON "customer";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__customer_cf6dc089_ins" ON "customer";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__customer_cf6dc089_upd" ON "customer";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__customer_cf6dc089_del" ON "customer";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__customer_cf6dc089_trn" ON "customer";
+
+-- No TRUNCATE sync on the partitions of customer
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT n.nspname, c.relname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE g.tgname = 'fuzzphony_sync_customers__customer_cf6dc089_trn' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__customer_cf6dc089"()') AND g.tgrelid IS DISTINCT FROM to_regclass('"customer"') LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', 'fuzzphony_sync_customers__customer_cf6dc089_trn', r.nspname, r.relname);
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Remove sync function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_sync_customers__customer_cf6dc089"();
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__address_d4a0d699" ON "address";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__address_d4a0d699_ins" ON "address";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__address_d4a0d699_upd" ON "address";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__address_d4a0d699_del" ON "address";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_customers__address_d4a0d699_trn" ON "address";
+
+-- No TRUNCATE sync on the partitions of address
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT n.nspname, c.relname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE g.tgname = 'fuzzphony_sync_customers__address_d4a0d699_trn' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_customers__address_d4a0d699"()') AND g.tgrelid IS DISTINCT FROM to_regclass('"address"') LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', 'fuzzphony_sync_customers__address_d4a0d699_trn', r.nspname, r.relname);
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Remove sync function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_sync_customers__address_d4a0d699"();
+
+-- Remove refresh function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_refresh_customers"(bigint[]);
+
+-- Remove the values table
+DROP TABLE IF EXISTS "public"."fuzzphony_customers__values";
+
+-- Remove the vocabulary
+DROP TABLE IF EXISTS "public"."fuzzphony_customers__vocab";
+
+-- Remove sidecar table
+DROP TABLE IF EXISTS "public"."fuzzphony_customers";
+
+-- Remove a rebuild that did not finish
+DROP TABLE IF EXISTS "public"."fuzzphony_customers__next";
+
+-- Remove its change log
+DROP TABLE IF EXISTS "public"."fuzzphony_customers__changes";
+
+-- Remove the rebuild refresh function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_refresh_customers__next"(bigint[]);
+
+-- Remove the change log function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_track_customers"();
+
+-- Forget queued items
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL THEN DELETE FROM "public"."fuzzphony_queue" WHERE index_name = 'customers'; END IF; END $fuzzphony$;
+
+-- Forget the version record
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THEN DELETE FROM "public"."fuzzphony_meta" WHERE index_name = 'customers'; END IF; END $fuzzphony$;
+
+
+### reindexed()
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THEN UPDATE "public"."fuzzphony_meta" SET documents_hash = 'f542ef2736a0b9eadc8db45c6c6cdbb17684a7ab83668044eebcb0eda0440b75', reindexed_at = now() WHERE index_name = 'customers'; END IF; END $fuzzphony$
+
+### beginRebuild()
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    LOCK TABLE "public"."fuzzphony_customers" IN SHARE ROW EXCLUSIVE MODE;
+    DROP TABLE IF EXISTS "public"."fuzzphony_customers__next";
+    DROP TABLE IF EXISTS "public"."fuzzphony_customers__changes";
+    CREATE TABLE "public"."fuzzphony_customers__changes" (id bigint PRIMARY KEY);
+    FOR r IN SELECT DISTINCT a.grantee
+             FROM pg_class AS c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) AS a
+             WHERE c.oid = '"public"."fuzzphony_customers"'::regclass AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE') LOOP
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %s TO %s', '"public"."fuzzphony_customers__changes"', CASE WHEN r.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(r.grantee)) END);
+    END LOOP;
+    CREATE TABLE "public"."fuzzphony_customers__next" (
+    "id" bigint NOT NULL,
+    "tsv" tsvector NOT NULL,
+    "tsv_capped" boolean,
+    "fz" text NOT NULL DEFAULT '',
+    "exact" text NOT NULL DEFAULT '',
+    "t_name" tsvector NOT NULL DEFAULT '',
+    "z_name" text NOT NULL DEFAULT '',
+    "t_city" tsvector NOT NULL DEFAULT '',
+    "field_map" text,
+    "f_city" text[],
+    "indexed_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "fuzzphony_customers__pkey__next" PRIMARY KEY ("id")
+);
+    CREATE OR REPLACE TRIGGER "fuzzphony_track_customers" AFTER INSERT OR UPDATE OR DELETE ON "public"."fuzzphony_customers" FOR EACH ROW EXECUTE FUNCTION "public"."fuzzphony_track_customers"();
+END
+$fuzzphony$
+
+### shadowIndexes()
+CREATE INDEX IF NOT EXISTS "fuzzphony_customers__tsv__next" ON "public"."fuzzphony_customers__next" USING gin (tsv)
+CREATE INDEX IF NOT EXISTS "fuzzphony_customers__fz__next" ON "public"."fuzzphony_customers__next" USING gin (fz "public".gin_trgm_ops)
+CREATE INDEX IF NOT EXISTS "fuzzphony_customers__f_city__next" ON "public"."fuzzphony_customers__next" USING gin ("f_city")
+ANALYZE "public"."fuzzphony_customers__next"
+
+### swap()
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_owner text;
+BEGIN
+    FOR r IN SELECT a.privilege_type, a.is_grantable, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS grantee
+             FROM pg_class AS c, aclexplode(c.relacl) AS a
+             WHERE c.oid = '"public"."fuzzphony_customers"'::regclass AND a.grantee <> c.relowner LOOP
+        EXECUTE format('GRANT %s ON %s TO %s%s', r.privilege_type, '"public"."fuzzphony_customers__next"', r.grantee, CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+    END LOOP;
+    SELECT quote_ident(pg_get_userbyid(relowner)) INTO v_owner FROM pg_class WHERE oid = '"public"."fuzzphony_customers"'::regclass;
+    IF v_owner <> quote_ident(current_user) THEN
+        EXECUTE format('ALTER TABLE %s OWNER TO %s', '"public"."fuzzphony_customers__next"', v_owner);
+    END IF;
+    DROP TABLE "public"."fuzzphony_customers";
+    ALTER TABLE "public"."fuzzphony_customers__next" RENAME TO "fuzzphony_customers";
+    ALTER TABLE "public"."fuzzphony_customers" RENAME CONSTRAINT "fuzzphony_customers__pkey__next" TO "fuzzphony_customers__pkey";
+    ALTER INDEX "public"."fuzzphony_customers__tsv__next" RENAME TO "fuzzphony_customers__tsv";
+    ALTER INDEX "public"."fuzzphony_customers__fz__next" RENAME TO "fuzzphony_customers__fz";
+    ALTER INDEX "public"."fuzzphony_customers__f_city__next" RENAME TO "fuzzphony_customers__f_city";
+    DROP TABLE "public"."fuzzphony_customers__changes";
+                    DELETE FROM "public"."fuzzphony_customers__values" AS v WHERE NOT EXISTS (SELECT 1 FROM "public"."fuzzphony_customers" AS s WHERE s.id = v.doc);
+END
+$fuzzphony$
+
+### discardRebuild()
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_customers"') IS NOT NULL THEN DROP TRIGGER IF EXISTS "fuzzphony_track_customers" ON "public"."fuzzphony_customers"; END IF; DROP TABLE IF EXISTS "public"."fuzzphony_customers__next"; DROP TABLE IF EXISTS "public"."fuzzphony_customers__changes"; END $fuzzphony$
+
+### completeRebuildRequest()
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL THEN IF has_table_privilege('"public"."fuzzphony_queue"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_queue"', 'DELETE') THEN DELETE FROM "public"."fuzzphony_queue" WHERE index_name = 'customers' AND doc_id = '*' AND queued_at <= '2026-01-01 00:00:00+00'::timestamptz; END IF; END IF; IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_meta"') AND attname = 'rebuild_failures' AND NOT attisdropped) THEN IF has_table_privilege('"public"."fuzzphony_meta"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_meta"', 'UPDATE') THEN UPDATE "public"."fuzzphony_meta" SET rebuild_failed_at = NULL, rebuild_failures = NULL, rebuild_error = NULL WHERE index_name = 'customers' AND rebuild_failures IS NOT NULL; END IF; END IF; END $fuzzphony$
+
+### relevantColumns(watch #0)
+["name","city"]
+
+### allTriggerNames(watch #0)
+["fuzzphony_sync_customers__customer_cf6dc089","fuzzphony_sync_customers__customer_cf6dc089_ins","fuzzphony_sync_customers__customer_cf6dc089_upd","fuzzphony_sync_customers__customer_cf6dc089_del","fuzzphony_sync_customers__customer_cf6dc089_trn"]
+
+### relevantColumns(watch #1)
+["city"]
+
+### allTriggerNames(watch #1)
+["fuzzphony_sync_customers__address_d4a0d699","fuzzphony_sync_customers__address_d4a0d699_ins","fuzzphony_sync_customers__address_d4a0d699_upd","fuzzphony_sync_customers__address_d4a0d699_del","fuzzphony_sync_customers__address_d4a0d699_trn"]
+
+### refresh
+SELECT "public"."fuzzphony_refresh_customers"(CAST(:ids AS bigint[]))
+-- params: {"ids":"{1,2}"}
+
+-- result: 0
+
+### sourceIds (first page)
+SELECT doc.fz_id::text AS id FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc  ORDER BY doc.fz_id LIMIT :limit
+-- params: {"limit":100}
+
+-- result: []
+
+### sourceIds (after)
+SELECT doc.fz_id::text AS id FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id > CAST(:after AS bigint) ORDER BY doc.fz_id LIMIT :limit
+-- params: {"limit":100,"after":"1"}
+
+-- result: []
+
+### pruneOrphans
+WITH batch AS (
+    SELECT s.id FROM "public"."fuzzphony_customers" AS s  ORDER BY s.id LIMIT :limit
+), removed AS (
+    DELETE FROM "public"."fuzzphony_customers" AS s
+    USING batch AS b
+    WHERE s.id = b.id
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = b.id)
+    RETURNING 1
+)
+SELECT (SELECT count(*) FROM batch) AS scanned,
+       (SELECT b.id::text FROM batch AS b ORDER BY b.id DESC LIMIT 1) AS last,
+       (SELECT count(*) FROM removed) AS removed
+-- params: {"limit":500}
+
+WITH batch AS (
+    SELECT s.id FROM "public"."fuzzphony_customers" AS s WHERE s.id > CAST(:after AS bigint) ORDER BY s.id LIMIT :limit
+), removed AS (
+    DELETE FROM "public"."fuzzphony_customers" AS s
+    USING batch AS b
+    WHERE s.id = b.id
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = b.id)
+    RETURNING 1
+)
+SELECT (SELECT count(*) FROM batch) AS scanned,
+       (SELECT b.id::text FROM batch AS b ORDER BY b.id DESC LIMIT 1) AS last,
+       (SELECT count(*) FROM removed) AS removed
+-- params: {"limit":500,"after":"1"}
+
+DELETE FROM "public"."fuzzphony_customers__values" AS v WHERE NOT EXISTS (SELECT 1 FROM "public"."fuzzphony_customers" AS s WHERE s.id = v.doc)
+
+-- result: 0
+
+### recordReindex
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THEN UPDATE "public"."fuzzphony_meta" SET documents_hash = 'f542ef2736a0b9eadc8db45c6c6cdbb17684a7ab83668044eebcb0eda0440b75', reindexed_at = now() WHERE index_name = 'customers'; END IF; END $fuzzphony$
+
+-- result: null
+
+### drainChanges
+-- result: 0
+
+### processQueue
+BEGIN
+
+WITH batch AS (
+    DELETE FROM "public"."fuzzphony_queue"
+    WHERE (index_name, doc_id) IN (
+        SELECT index_name, doc_id FROM "public"."fuzzphony_queue"
+        WHERE index_name = :index AND doc_id <> '*' AND (failed_at IS NULL OR failed_at + least(3600, 60 * power(2, least(attempts, 10) - 1)) * interval '1 second' <= clock_timestamp())
+        ORDER BY queued_at
+        LIMIT :limit
+        FOR UPDATE SKIP LOCKED
+    )
+    RETURNING doc_id
+), refreshed AS (
+    SELECT "public"."fuzzphony_refresh_customers"(ARRAY(SELECT doc_id::bigint FROM batch)) AS written
+)
+SELECT (SELECT count(*) FROM batch) FROM refreshed
+-- params: {"index":"customers","limit":10}
+
+COMMIT
+
+-- result: 0
+
+### queueSize
+SELECT count(*) FROM "public"."fuzzphony_queue" WHERE index_name = :index
+-- params: {"index":"customers"}
+
+-- result: 0
+
+### operationalStats
+SELECT count(*) FILTER (WHERE attempts > 0 AND doc_id <> '*') AS failing, coalesce(extract(epoch FROM now() - min(queued_at)), 0)::bigint AS oldest FROM "public"."fuzzphony_queue" WHERE index_name = :index
+-- params: {"index":"customers"}
+
+-- result: []
+
+### pendingChanges
+-- result: 0
+
+### rebuildRequestedSources
+-- result: []
+
+### beginRebuild + refreshShadow + finishRebuild
+SELECT set_config('fuzzphony.transaction_probe', 'on', true)
+
+SELECT current_setting('fuzzphony.transaction_probe', true)
+
+SELECT pg_try_advisory_lock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.customers"}
+
+SELECT clock_timestamp()::text
+
+SELECT has_schema_privilege(:schema, 'CREATE')
+   AND has_schema_privilege(c.relowner, :owner_schema, 'CREATE')
+   AND pg_has_role(c.relowner, 'USAGE')
+   AND pg_has_role(c.relowner, CASE WHEN current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END)
+   AND to_regprocedure(:refresh) IS NOT NULL
+   AND to_regprocedure(:track) IS NOT NULL
+FROM pg_class AS c
+WHERE c.oid = to_regclass(:sidecar)
+-- params: {"schema":"public","owner_schema":"public","refresh":"\"public\".\"fuzzphony_refresh_customers__next\"(bigint[])","track":"\"public\".\"fuzzphony_track_customers\"()","sidecar":"\"public\".\"fuzzphony_customers\""}
+
+SELECT pg_advisory_unlock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.customers"}
+
+SELECT "public"."fuzzphony_refresh_customers__next"(CAST(:ids AS bigint[]))
+-- params: {"ids":"{1,2}"}
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_customers__tsv__next" ON "public"."fuzzphony_customers__next" USING gin (tsv)
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_customers__fz__next" ON "public"."fuzzphony_customers__next" USING gin (fz "public".gin_trgm_ops)
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_customers__f_city__next" ON "public"."fuzzphony_customers__next" USING gin ("f_city")
+
+ANALYZE "public"."fuzzphony_customers__next"
+
+BEGIN
+
+WITH batch AS (
+    DELETE FROM "public"."fuzzphony_customers__changes" WHERE id IN (SELECT id FROM "public"."fuzzphony_customers__changes" ORDER BY id LIMIT :limit FOR UPDATE SKIP LOCKED)
+    RETURNING id
+), refreshed AS (
+    SELECT "public"."fuzzphony_refresh_customers__next"(ARRAY(SELECT id FROM batch)) AS written
+)
+SELECT (SELECT count(*) FROM batch) FROM refreshed
+-- params: {"limit":5000}
+
+COMMIT
+
+BEGIN
+
+SET LOCAL lock_timeout = '3s'
+
+LOCK TABLE "public"."fuzzphony_customers", "public"."fuzzphony_customers__next" IN ACCESS EXCLUSIVE MODE
+
+WITH batch AS (
+    DELETE FROM "public"."fuzzphony_customers__changes"
+    RETURNING id
+), refreshed AS (
+    SELECT "public"."fuzzphony_refresh_customers__next"(ARRAY(SELECT id FROM batch)) AS written
+)
+SELECT (SELECT count(*) FROM batch) FROM refreshed
+
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_owner text;
+BEGIN
+    FOR r IN SELECT a.privilege_type, a.is_grantable, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS grantee
+             FROM pg_class AS c, aclexplode(c.relacl) AS a
+             WHERE c.oid = '"public"."fuzzphony_customers"'::regclass AND a.grantee <> c.relowner LOOP
+        EXECUTE format('GRANT %s ON %s TO %s%s', r.privilege_type, '"public"."fuzzphony_customers__next"', r.grantee, CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+    END LOOP;
+    SELECT quote_ident(pg_get_userbyid(relowner)) INTO v_owner FROM pg_class WHERE oid = '"public"."fuzzphony_customers"'::regclass;
+    IF v_owner <> quote_ident(current_user) THEN
+        EXECUTE format('ALTER TABLE %s OWNER TO %s', '"public"."fuzzphony_customers__next"', v_owner);
+    END IF;
+    DROP TABLE "public"."fuzzphony_customers";
+    ALTER TABLE "public"."fuzzphony_customers__next" RENAME TO "fuzzphony_customers";
+    ALTER TABLE "public"."fuzzphony_customers" RENAME CONSTRAINT "fuzzphony_customers__pkey__next" TO "fuzzphony_customers__pkey";
+    ALTER INDEX "public"."fuzzphony_customers__tsv__next" RENAME TO "fuzzphony_customers__tsv";
+    ALTER INDEX "public"."fuzzphony_customers__fz__next" RENAME TO "fuzzphony_customers__fz";
+    ALTER INDEX "public"."fuzzphony_customers__f_city__next" RENAME TO "fuzzphony_customers__f_city";
+    DROP TABLE "public"."fuzzphony_customers__changes";
+                    DELETE FROM "public"."fuzzphony_customers__values" AS v WHERE NOT EXISTS (SELECT 1 FROM "public"."fuzzphony_customers" AS s WHERE s.id = v.doc);
+END
+$fuzzphony$
+
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL THEN IF has_table_privilege('"public"."fuzzphony_queue"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_queue"', 'DELETE') THEN DELETE FROM "public"."fuzzphony_queue" WHERE index_name = 'customers' AND doc_id = '*' AND queued_at <= ''::timestamptz; END IF; END IF; IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_meta"') AND attname = 'rebuild_failures' AND NOT attisdropped) THEN IF has_table_privilege('"public"."fuzzphony_meta"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_meta"', 'UPDATE') THEN UPDATE "public"."fuzzphony_meta" SET rebuild_failed_at = NULL, rebuild_failures = NULL, rebuild_error = NULL WHERE index_name = 'customers' AND rebuild_failures IS NOT NULL; END IF; END IF; END $fuzzphony$
+
+COMMIT
+
+SELECT pg_advisory_unlock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.customers"}
+
+-- result: null
+
+### abortRebuild
+BEGIN
+
+SET LOCAL lock_timeout = '3s'
+
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_customers"') IS NOT NULL THEN DROP TRIGGER IF EXISTS "fuzzphony_track_customers" ON "public"."fuzzphony_customers"; END IF; DROP TABLE IF EXISTS "public"."fuzzphony_customers__next"; DROP TABLE IF EXISTS "public"."fuzzphony_customers__changes"; END $fuzzphony$
+
+COMMIT
+
+SELECT pg_advisory_unlock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.customers"}
+
+-- result: null
+
+### highlight
+SELECT d.fz_id::text AS id, CASE WHEN char_length(coalesce(d."fld_name"::text, '')) <= 200 THEN ts_headline('"public"."fuzzphony_english"'::regconfig, translate(coalesce(d."fld_name"::text, ''), :p0, ''), to_tsquery('"public"."fuzzphony_english"'::regconfig, :p1), :p2) ELSE ts_headline('"public"."fuzzphony_english"'::regconfig, translate(coalesce(d."fld_name"::text, ''), :p3, ''), to_tsquery('"public"."fuzzphony_english"'::regconfig, :p4), :p5) END AS "h_name", CASE WHEN char_length(coalesce(d."fld_city"::text, '')) <= 200 THEN ts_headline('"public"."fuzzphony_english"'::regconfig, translate(coalesce(d."fld_city"::text, ''), :p6, ''), to_tsquery('"public"."fuzzphony_english"'::regconfig, :p7), :p8) ELSE ts_headline('"public"."fuzzphony_english"'::regconfig, translate(coalesce(d."fld_city"::text, ''), :p9, ''), to_tsquery('"public"."fuzzphony_english"'::regconfig, :p10), :p11) END AS "h_city" FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", coalesce((SELECT mv.v FROM "public"."fuzzphony_customers__values" AS mv WHERE mv.doc = d."id" AND mv.field = :p12 AND mv.t @@ to_tsquery('"public"."fuzzphony_english"'::regconfig, :p13) ORDER BY ts_rank_cd(mv.t, to_tsquery('"public"."fuzzphony_english"'::regconfig, :p14)) DESC, mv.ord LIMIT 1), (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m)) AS "fld_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS x) AS m), '{}'::text[]) AS "flt_city"
+FROM (SELECT * FROM "customer") AS d) AS d WHERE d.fz_id = ANY(CAST(:p15 AS bigint[]))
+-- params: {"p0":"","p1":"'mous':*","p2":"StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=12, FragmentDelimiter=\" … \", MaxFragments=0","p3":"","p4":"'mous':*","p5":"StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=12, FragmentDelimiter=\" … \", MaxFragments=2","p6":"","p7":"'mous':*","p8":"StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=12, FragmentDelimiter=\" … \", MaxFragments=0","p9":"","p10":"'mous':*","p11":"StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=12, FragmentDelimiter=\" … \", MaxFragments=2","p12":"city","p13":"'mous':*","p14":"'mous':*","p15":"{1,2}"}
+
+-- result: []
+
+### search (plain)
+WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
+fts_fast AS (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE s.tsv @@ q.tsq AND TRUE
+    LIMIT 2000
+),
+fts AS (
+    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    UNION ALL
+    SELECT id, r_text FROM (
+        SELECT w.id, w.r_text FROM (
+            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
+            FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+            WHERE s.tsv @@ q.tsq AND TRUE
+            LIMIT 100000
+        ) AS w
+        WHERE (SELECT count(*) FROM fts_fast) >= 2000
+        ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
+        LIMIT 2000
+    ) AS o
+),
+cand AS (
+    SELECT id, max(r_text) AS r_text, max(r_fuzzy) AS r_fuzzy
+    FROM (SELECT id, r_text, 0::double precision AS r_fuzzy FROM fts) AS u
+    GROUP BY id
+),
+scored AS (
+    SELECT c.id, c.r_text, c.r_fuzzy,
+        1 * c.r_text + 0.5 * c.r_fuzzy AS relevance,
+        CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus,
+        CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus,
+        0::double precision AS boost_bonus,
+        0::double precision AS recency_bonus
+    FROM cand AS c JOIN "public"."fuzzphony_customers" AS s ON s.id = c.id CROSS JOIN q
+),
+page AS (
+    SELECT id, r_text, r_fuzzy, relevance, exact_bonus, prefix_bonus, boost_bonus, recency_bonus,
+        relevance + exact_bonus + prefix_bonus + boost_bonus + recency_bonus AS score
+    FROM scored
+    WHERE relevance >= 0
+    ORDER BY score DESC, id
+    LIMIT 20 OFFSET 0
+)
+SELECT m.total, m.fts_n, m.fuzzy_n, page.*
+FROM (SELECT (SELECT count(*) FROM scored WHERE relevance >= 0) AS total, (SELECT count(*) FROM fts_fast) AS fts_n, 0 AS fuzzy_n) AS m
+LEFT JOIN page ON TRUE
+ORDER BY page.score DESC NULLS LAST, page.id
+-- params: {"p0":"'mouse'","p1":"mouse"}
+
+SELECT t.q FROM unnest(CAST(:queries AS text[])) AS t(q) WHERE numnode(to_tsquery('"public"."fuzzphony_english"'::regconfig, t.q)) = 0
+-- params: {"queries":"{\"'mouse'\"}"}
+
+BEGIN
+
+SELECT to_regclass(:a) IS NOT NULL AND has_table_privilege(to_regclass(:b), 'SELECT')
+-- params: {"a":"\"public\".\"fuzzphony_customers__vocab\"","b":"\"public\".\"fuzzphony_customers__vocab\""}
+
+WITH old AS MATERIALIZED (SELECT current_setting('pg_trgm.word_similarity_threshold', true) AS v) SELECT v, set_config('pg_trgm.word_similarity_threshold', :t, true) FROM old
+-- params: {"t":"0.36333333333333"}
+
+SELECT s.id
+FROM "public"."fuzzphony_customers" AS s
+WHERE (("public"."fuzzphony_norm"(:p0) OPERATOR("public".<%) s.fz AND "public".word_similarity("public"."fuzzphony_norm"(:p0), s.fz) >= (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END)) OR (s.tsv @@ to_tsquery('"public"."fuzzphony_english"'::regconfig, :p2) AND s."t_name" @@ to_tsquery('"public"."fuzzphony_english"'::regconfig, :p1)))
+LIMIT 2001
+-- params: {"p0":"mouse","p1":"'omuse' | 'muose' | 'mosue' | 'moues'","p2":"'omuse' | 'muose' | 'mosue' | 'moues'"}
+
+WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm, to_tsquery('"public"."fuzzphony_english"'::regconfig, :p2) AS ft0, "public"."fuzzphony_norm"(:p3) AS fn1, (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END) AS th2, CAST(:p5 AS bigint[]) AS id3, to_tsquery('"public"."fuzzphony_english"'::regconfig, :p6) AS tv4),
+fts_fast AS (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE s.tsv @@ q.tsq AND TRUE
+    LIMIT 2000
+),
+fts AS (
+    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    UNION ALL
+    SELECT id, r_text FROM (
+        SELECT w.id, w.r_text FROM (
+            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
+            FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+            WHERE s.tsv @@ q.tsq AND TRUE
+            LIMIT 100000
+        ) AS w
+        WHERE (SELECT count(*) FROM fts_fast) >= 2000
+        ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
+        LIMIT 2000
+    ) AS o
+),
+fuzzy AS (
+    SELECT s.id, (GREATEST(CASE WHEN "public".word_similarity(q.fn1, s.fz) >= q.th2 THEN "public".word_similarity(q.fn1, s.fz) ELSE 0.0 END, CASE WHEN s.tsv @@ q.ft0 THEN 1.0 ELSE 0.0 END, CASE WHEN (s.tsv @@ q.tv4 AND s."t_name" @@ q.tv4) THEN q.th2 ELSE 0.0 END))::double precision AS r_fuzzy
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE (s.tsv @@ q.ft0 OR s.id = ANY(q.id3)) AND TRUE
+    LIMIT 2000
+),
+cand AS (
+    SELECT id, max(r_text) AS r_text, max(r_fuzzy) AS r_fuzzy
+    FROM (SELECT id, 0::double precision AS r_text, r_fuzzy FROM fuzzy UNION ALL SELECT t.id, t.r_text, CASE WHEN (SELECT count(*) FROM fuzzy) >= 2000 THEN (GREATEST(CASE WHEN "public".word_similarity(q.fn1, s.fz) >= q.th2 THEN "public".word_similarity(q.fn1, s.fz) ELSE 0.0 END, CASE WHEN s.tsv @@ q.ft0 THEN 1.0 ELSE 0.0 END, CASE WHEN (s.tsv @@ q.tv4 AND s."t_name" @@ q.tv4) THEN q.th2 ELSE 0.0 END))::double precision ELSE 0::double precision END AS r_fuzzy FROM fts AS t JOIN "public"."fuzzphony_customers" AS s ON s.id = t.id CROSS JOIN q) AS u
+    GROUP BY id
+),
+scored AS (
+    SELECT c.id, c.r_text, c.r_fuzzy,
+        1 * c.r_text + 0.5 * c.r_fuzzy AS relevance,
+        CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus,
+        CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus,
+        0::double precision AS boost_bonus,
+        0::double precision AS recency_bonus
+    FROM cand AS c JOIN "public"."fuzzphony_customers" AS s ON s.id = c.id CROSS JOIN q
+),
+page AS (
+    SELECT id, r_text, r_fuzzy, relevance, exact_bonus, prefix_bonus, boost_bonus, recency_bonus,
+        relevance + exact_bonus + prefix_bonus + boost_bonus + recency_bonus AS score
+    FROM scored
+    WHERE relevance >= 0
+    ORDER BY score DESC, id
+    LIMIT 20 OFFSET 0
+)
+SELECT m.total, m.fts_n, m.fuzzy_n, page.*
+FROM (SELECT (SELECT count(*) FROM scored WHERE relevance >= 0) AS total, (SELECT count(*) FROM fts_fast) AS fts_n, (SELECT count(*) FROM fuzzy) AS fuzzy_n) AS m
+LEFT JOIN page ON TRUE
+ORDER BY page.score DESC NULLS LAST, page.id
+-- params: {"p0":"'mouse'","p1":"mouse","p2":"'mouse'","p3":"mouse","p4":"mouse","p5":"{}","p6":"'omuse' | 'muose' | 'mosue' | 'moues'"}
+
+COMMIT
+
+-- result: []
+
+### search (typo, facets, highlight)
+WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
+fts_fast AS (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE s.tsv @@ q.tsq AND TRUE
+    LIMIT 2000
+),
+fts AS (
+    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    UNION ALL
+    SELECT id, r_text FROM (
+        SELECT w.id, w.r_text FROM (
+            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
+            FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+            WHERE s.tsv @@ q.tsq AND TRUE
+            LIMIT 100000
+        ) AS w
+        WHERE (SELECT count(*) FROM fts_fast) >= 2000
+        ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
+        LIMIT 2000
+    ) AS o
+),
+cand AS (
+    SELECT id, max(r_text) AS r_text, max(r_fuzzy) AS r_fuzzy
+    FROM (SELECT id, r_text, 0::double precision AS r_fuzzy FROM fts) AS u
+    GROUP BY id
+),
+scored AS (
+    SELECT c.id, c.r_text, c.r_fuzzy,
+        1 * c.r_text + 0.5 * c.r_fuzzy AS relevance,
+        CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus,
+        CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus,
+        0::double precision AS boost_bonus,
+        0::double precision AS recency_bonus
+    FROM cand AS c JOIN "public"."fuzzphony_customers" AS s ON s.id = c.id CROSS JOIN q
+),
+page AS (
+    SELECT id, r_text, r_fuzzy, relevance, exact_bonus, prefix_bonus, boost_bonus, recency_bonus,
+        relevance + exact_bonus + prefix_bonus + boost_bonus + recency_bonus AS score
+    FROM scored
+    WHERE relevance >= 0
+    ORDER BY score DESC, id
+    LIMIT 20 OFFSET 0
+)
+SELECT m.total, m.fts_n, m.fuzzy_n, m.cand_ids, page.*
+FROM (SELECT (SELECT count(*) FROM scored WHERE relevance >= 0) AS total, (SELECT count(*) FROM fts_fast) AS fts_n, 0 AS fuzzy_n, (SELECT json_agg(id ORDER BY id) FROM scored WHERE relevance >= 0) AS cand_ids) AS m
+LEFT JOIN page ON TRUE
+ORDER BY page.score DESC NULLS LAST, page.id
+-- params: {"p0":"'mouze'","p1":"mouze"}
+
+SELECT t.q FROM unnest(CAST(:queries AS text[])) AS t(q) WHERE numnode(to_tsquery('"public"."fuzzphony_english"'::regconfig, t.q)) = 0
+-- params: {"queries":"{\"'mouze'\"}"}
+
+BEGIN
+
+SELECT to_regclass(:a) IS NOT NULL AND has_table_privilege(to_regclass(:b), 'SELECT')
+-- params: {"a":"\"public\".\"fuzzphony_customers__vocab\"","b":"\"public\".\"fuzzphony_customers__vocab\""}
+
+WITH old AS MATERIALIZED (SELECT current_setting('pg_trgm.word_similarity_threshold', true) AS v) SELECT v, set_config('pg_trgm.word_similarity_threshold', :t, true) FROM old
+-- params: {"t":"0.36333333333333"}
+
+SELECT s.id
+FROM "public"."fuzzphony_customers" AS s
+WHERE (("public"."fuzzphony_norm"(:p0) OPERATOR("public".<%) s.fz AND "public".word_similarity("public"."fuzzphony_norm"(:p0), s.fz) >= (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p0), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END)) OR (s.tsv @@ to_tsquery('"public"."fuzzphony_english"'::regconfig, :p2) AND s."t_name" @@ to_tsquery('"public"."fuzzphony_english"'::regconfig, :p1)))
+LIMIT 2001
+-- params: {"p0":"mouze","p1":"'omuze' | 'muoze' | 'mozue' | 'mouez'","p2":"'omuze' | 'muoze' | 'mozue' | 'mouez'"}
+
+WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm, to_tsquery('"public"."fuzzphony_english"'::regconfig, :p2) AS ft0, "public"."fuzzphony_norm"(:p3) AS fn1, (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END) AS th2, CAST(:p5 AS bigint[]) AS id3, to_tsquery('"public"."fuzzphony_english"'::regconfig, :p6) AS tv4),
+fts_fast AS (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE s.tsv @@ q.tsq AND TRUE
+    LIMIT 2000
+),
+fts AS (
+    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    UNION ALL
+    SELECT id, r_text FROM (
+        SELECT w.id, w.r_text FROM (
+            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
+            FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+            WHERE s.tsv @@ q.tsq AND TRUE
+            LIMIT 100000
+        ) AS w
+        WHERE (SELECT count(*) FROM fts_fast) >= 2000
+        ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
+        LIMIT 2000
+    ) AS o
+),
+fuzzy AS (
+    SELECT s.id, (GREATEST(CASE WHEN "public".word_similarity(q.fn1, s.fz) >= q.th2 THEN "public".word_similarity(q.fn1, s.fz) ELSE 0.0 END, CASE WHEN s.tsv @@ q.ft0 THEN 1.0 ELSE 0.0 END, CASE WHEN (s.tsv @@ q.tv4 AND s."t_name" @@ q.tv4) THEN q.th2 ELSE 0.0 END))::double precision AS r_fuzzy
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE (s.tsv @@ q.ft0 OR s.id = ANY(q.id3)) AND TRUE
+    LIMIT 2000
+),
+cand AS (
+    SELECT id, max(r_text) AS r_text, max(r_fuzzy) AS r_fuzzy
+    FROM (SELECT id, 0::double precision AS r_text, r_fuzzy FROM fuzzy UNION ALL SELECT t.id, t.r_text, CASE WHEN (SELECT count(*) FROM fuzzy) >= 2000 THEN (GREATEST(CASE WHEN "public".word_similarity(q.fn1, s.fz) >= q.th2 THEN "public".word_similarity(q.fn1, s.fz) ELSE 0.0 END, CASE WHEN s.tsv @@ q.ft0 THEN 1.0 ELSE 0.0 END, CASE WHEN (s.tsv @@ q.tv4 AND s."t_name" @@ q.tv4) THEN q.th2 ELSE 0.0 END))::double precision ELSE 0::double precision END AS r_fuzzy FROM fts AS t JOIN "public"."fuzzphony_customers" AS s ON s.id = t.id CROSS JOIN q) AS u
+    GROUP BY id
+),
+scored AS (
+    SELECT c.id, c.r_text, c.r_fuzzy,
+        1 * c.r_text + 0.5 * c.r_fuzzy AS relevance,
+        CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus,
+        CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus,
+        0::double precision AS boost_bonus,
+        0::double precision AS recency_bonus
+    FROM cand AS c JOIN "public"."fuzzphony_customers" AS s ON s.id = c.id CROSS JOIN q
+),
+page AS (
+    SELECT id, r_text, r_fuzzy, relevance, exact_bonus, prefix_bonus, boost_bonus, recency_bonus,
+        relevance + exact_bonus + prefix_bonus + boost_bonus + recency_bonus AS score
+    FROM scored
+    WHERE relevance >= 0
+    ORDER BY score DESC, id
+    LIMIT 20 OFFSET 0
+)
+SELECT m.total, m.fts_n, m.fuzzy_n, m.cand_ids, page.*
+FROM (SELECT (SELECT count(*) FROM scored WHERE relevance >= 0) AS total, (SELECT count(*) FROM fts_fast) AS fts_n, (SELECT count(*) FROM fuzzy) AS fuzzy_n, (SELECT json_agg(id ORDER BY id) FROM scored WHERE relevance >= 0) AS cand_ids) AS m
+LEFT JOIN page ON TRUE
+ORDER BY page.score DESC NULLS LAST, page.id
+-- params: {"p0":"'mouze'","p1":"mouze","p2":"'mouze'","p3":"mouze","p4":"mouze","p5":"{}","p6":"'omuze' | 'muoze' | 'mozue' | 'mouez'"}
+
+WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm, to_tsquery('"public"."fuzzphony_english"'::regconfig, :p2) AS ft0, "public"."fuzzphony_norm"(:p3) AS fn1, (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END) AS th2, CAST(:p5 AS bigint[]) AS id3, to_tsquery('"public"."fuzzphony_english"'::regconfig, :p6) AS tv4),
+fts_fast AS (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE s.tsv @@ q.tsq AND TRUE
+    LIMIT 2000
+),
+fts AS (
+    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    UNION ALL
+    SELECT id, r_text FROM (
+        SELECT w.id, w.r_text FROM (
+            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
+            FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+            WHERE s.tsv @@ q.tsq AND TRUE
+            LIMIT 100000
+        ) AS w
+        WHERE (SELECT count(*) FROM fts_fast) >= 2000
+        ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
+        LIMIT 2000
+    ) AS o
+),
+fuzzy AS (
+    SELECT s.id, (GREATEST(CASE WHEN "public".word_similarity(q.fn1, s.fz) >= q.th2 THEN "public".word_similarity(q.fn1, s.fz) ELSE 0.0 END, CASE WHEN s.tsv @@ q.ft0 THEN 1.0 ELSE 0.0 END, CASE WHEN (s.tsv @@ q.tv4 AND s."t_name" @@ q.tv4) THEN q.th2 ELSE 0.0 END))::double precision AS r_fuzzy
+    FROM "public"."fuzzphony_customers" AS s CROSS JOIN q
+    WHERE (s.tsv @@ q.ft0 OR s.id = ANY(q.id3)) AND TRUE
+    LIMIT 2000
+),
+cand AS (
+    SELECT id, max(r_text) AS r_text, max(r_fuzzy) AS r_fuzzy
+    FROM (SELECT id, 0::double precision AS r_text, r_fuzzy FROM fuzzy UNION ALL SELECT t.id, t.r_text, CASE WHEN (SELECT count(*) FROM fuzzy) >= 2000 THEN (GREATEST(CASE WHEN "public".word_similarity(q.fn1, s.fz) >= q.th2 THEN "public".word_similarity(q.fn1, s.fz) ELSE 0.0 END, CASE WHEN s.tsv @@ q.ft0 THEN 1.0 ELSE 0.0 END, CASE WHEN (s.tsv @@ q.tv4 AND s."t_name" @@ q.tv4) THEN q.th2 ELSE 0.0 END))::double precision ELSE 0::double precision END AS r_fuzzy FROM fts AS t JOIN "public"."fuzzphony_customers" AS s ON s.id = t.id CROSS JOIN q) AS u
+    GROUP BY id
+),
+scored AS (
+    SELECT c.id, c.r_text, c.r_fuzzy,
+        1 * c.r_text + 0.5 * c.r_fuzzy AS relevance,
+        CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus,
+        CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus,
+        0::double precision AS boost_bonus,
+        0::double precision AS recency_bonus
+    FROM cand AS c JOIN "public"."fuzzphony_customers" AS s ON s.id = c.id CROSS JOIN q
+),
+fc AS (
+    SELECT s."f_city" AS v0
+    FROM scored AS sc JOIN "public"."fuzzphony_customers" AS s ON s.id = sc.id
+    WHERE sc.relevance >= 0
+)
+SELECT 0 AS f, g.rk, g.value::text AS value, g.n FROM (SELECT v0 AS value, count(*) AS n, row_number() OVER (ORDER BY count(*) DESC, v0 NULLS LAST) AS rk FROM (SELECT u.x AS v0 FROM fc AS t LEFT JOIN LATERAL unnest(t.v0) AS u(x) ON true) AS mv GROUP BY v0 ORDER BY rk LIMIT 20) AS g
+ORDER BY f, rk
+-- params: {"p0":"'mouze'","p1":"mouze","p2":"'mouze'","p3":"mouze","p4":"mouze","p5":"{}","p6":"'omuze' | 'muoze' | 'mozue' | 'mouez'"}
+
+COMMIT
+
+-- result: []
+

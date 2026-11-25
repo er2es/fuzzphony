@@ -1,0 +1,805 @@
+### Fingerprint::definition
+6d0345f890ce52c53de147a2db52f5ac5e406539639adf7fc0c4479aee059413
+
+### Fingerprint::documents
+671c562e263041337d2cf2c64ad9c3041675b598a272be752f32b4471c2fca2f
+
+### index()
+-- Refuse while a full reindex of "tenant_scoped_products" runs
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.tenant_scoped_products')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "tenant_scoped_products" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+
+-- Sidecar index table of "tenant_scoped_products"
+CREATE TABLE IF NOT EXISTS "public"."fuzzphony_tenant_scoped_products" (
+    "id" bigint CONSTRAINT "fuzzphony_tenant_scoped_products__pkey" PRIMARY KEY,
+    "tsv" tsvector NOT NULL,
+    "tsv_capped" boolean,
+    "fz" text NOT NULL DEFAULT '',
+    "exact" text NOT NULL DEFAULT '',
+    "t_name" tsvector NOT NULL DEFAULT '',
+    "field_map" text,
+    "f_account_id" bigint,
+    "indexed_at" timestamptz NOT NULL DEFAULT now()
+);
+
+-- Keep column "tsv" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 'tsv' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "tsv" tsvector NOT NULL; END IF; END $fuzzphony$;
+
+-- Keep column "tsv_capped" in sync with the definition (phrases and scoped words of a document that is not capped need no extra check; reindex fills it)
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 'tsv_capped' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "tsv_capped" boolean; END IF; END $fuzzphony$;
+
+-- Keep column "fz" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 'fz' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "fz" text NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "exact" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 'exact' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "exact" text NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "t_name" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 't_name' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "t_name" tsvector NOT NULL DEFAULT ''; END IF; END $fuzzphony$;
+
+-- Keep column "field_map" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 'field_map' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "field_map" text; END IF; END $fuzzphony$;
+
+-- Keep column "f_account_id" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 'f_account_id' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "f_account_id" bigint; END IF; END $fuzzphony$;
+
+-- Keep column "indexed_at" in sync with the definition
+DO $fuzzphony$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname = 'indexed_at' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_tenant_scoped_products" ADD COLUMN "indexed_at" timestamptz NOT NULL DEFAULT now(); END IF; END $fuzzphony$;
+
+-- Distrust the column maps of "tenant_scoped_products" when the refresh function of an earlier release wrote the table (after a downgrade)
+DO $fuzzphony$ BEGIN IF position('field_map' IN coalesce((SELECT prosrc FROM pg_proc WHERE oid = to_regprocedure('"public"."fuzzphony_refresh_tenant_scoped_products"(bigint[])')), 'field_map')) = 0 AND EXISTS (SELECT 1 FROM "public"."fuzzphony_tenant_scoped_products" WHERE field_map IS NOT NULL AND left(field_map, 1) <> '!') THEN UPDATE "public"."fuzzphony_tenant_scoped_products" SET field_map = '!' || field_map WHERE field_map IS NOT NULL AND left(field_map, 1) <> '!'; END IF; END $fuzzphony$;
+
+-- Builds / removes documents by id
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_refresh_tenant_scoped_products"(p_ids bigint[]) RETURNS integer
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
+DECLARE
+    written integer;
+BEGIN
+    IF p_ids IS NULL OR cardinality(p_ids) = 0 THEN
+        RETURN 0;
+    END IF;
+
+    INSERT INTO "public"."fuzzphony_tenant_scoped_products" AS s ("id", "tsv", "tsv_capped", "fz", "exact", "t_name", "field_map", "f_account_id", "indexed_at")
+    SELECT DISTINCT ON (doc.fz_id)
+        doc.fz_id,
+        v.fz_tsv,
+        EXISTS (SELECT 1 FROM unnest(v.fz_tsv) AS u(lexeme, positions, weights) WHERE cardinality(u.positions) >= 256 OR EXISTS (SELECT 1 FROM unnest(u.positions) AS p WHERE p >= 16383)),
+        '',
+        coalesce("public"."fuzzphony_norm"(doc."fld_name"::text), ''),
+        ''::tsvector,
+        't_name=tsv',
+        doc."flt_account_id"::bigint,
+        now()
+    FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc
+    CROSS JOIN LATERAL (SELECT f.*, f.fv0 AS fz_tsv FROM (SELECT setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, coalesce(doc."fld_name"::text, '')), 'A') AS fv0 OFFSET 0) AS f OFFSET 0) AS v
+    WHERE doc.fz_id = ANY(p_ids)
+    ORDER BY doc.fz_id
+    ON CONFLICT (id) DO UPDATE SET
+        "tsv" = EXCLUDED."tsv",
+        "tsv_capped" = EXCLUDED."tsv_capped",
+        "fz" = EXCLUDED."fz",
+        "exact" = EXCLUDED."exact",
+        "t_name" = EXCLUDED."t_name",
+        "field_map" = EXCLUDED."field_map",
+        "f_account_id" = EXCLUDED."f_account_id",
+        "indexed_at" = EXCLUDED."indexed_at";
+    GET DIAGNOSTICS written = ROW_COUNT;
+
+    DELETE FROM "public"."fuzzphony_tenant_scoped_products" AS s
+    WHERE s.id = ANY(p_ids)
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc WHERE doc.fz_id = s.id);
+
+    IF to_regclass('"public"."fuzzphony_tenant_scoped_products__changes"') IS NOT NULL THEN
+        INSERT INTO "public"."fuzzphony_tenant_scoped_products__changes" (id) SELECT DISTINCT u.id FROM unnest(p_ids) AS u(id) WHERE u.id IS NOT NULL ORDER BY u.id ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
+    END IF;
+
+    RETURN written;
+END
+$fuzzphony$;
+
+-- Builds / removes documents by id in the table a full reindex builds next to the live one
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_refresh_tenant_scoped_products__next"(p_ids bigint[]) RETURNS integer
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
+DECLARE
+    written integer;
+BEGIN
+    IF p_ids IS NULL OR cardinality(p_ids) = 0 THEN
+        RETURN 0;
+    END IF;
+
+    INSERT INTO "public"."fuzzphony_tenant_scoped_products__next" AS s ("id", "tsv", "tsv_capped", "fz", "exact", "t_name", "field_map", "f_account_id", "indexed_at")
+    SELECT DISTINCT ON (doc.fz_id)
+        doc.fz_id,
+        v.fz_tsv,
+        EXISTS (SELECT 1 FROM unnest(v.fz_tsv) AS u(lexeme, positions, weights) WHERE cardinality(u.positions) >= 256 OR EXISTS (SELECT 1 FROM unnest(u.positions) AS p WHERE p >= 16383)),
+        '',
+        coalesce("public"."fuzzphony_norm"(doc."fld_name"::text), ''),
+        ''::tsvector,
+        't_name=tsv',
+        doc."flt_account_id"::bigint,
+        now()
+    FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc
+    CROSS JOIN LATERAL (SELECT f.*, f.fv0 AS fz_tsv FROM (SELECT setweight(to_tsvector('"public"."fuzzphony_english"'::regconfig, coalesce(doc."fld_name"::text, '')), 'A') AS fv0 OFFSET 0) AS f OFFSET 0) AS v
+    WHERE doc.fz_id = ANY(p_ids)
+    ORDER BY doc.fz_id
+    ON CONFLICT (id) DO UPDATE SET
+        "tsv" = EXCLUDED."tsv",
+        "tsv_capped" = EXCLUDED."tsv_capped",
+        "fz" = EXCLUDED."fz",
+        "exact" = EXCLUDED."exact",
+        "t_name" = EXCLUDED."t_name",
+        "field_map" = EXCLUDED."field_map",
+        "f_account_id" = EXCLUDED."f_account_id",
+        "indexed_at" = EXCLUDED."indexed_at";
+    GET DIAGNOSTICS written = ROW_COUNT;
+
+    DELETE FROM "public"."fuzzphony_tenant_scoped_products__next" AS s
+    WHERE s.id = ANY(p_ids)
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc WHERE doc.fz_id = s.id);
+
+    RETURN written;
+END
+$fuzzphony$;
+
+-- Logs which documents change while a full reindex runs
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_track_tenant_scoped_products"() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fuzzphony$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        INSERT INTO "public"."fuzzphony_tenant_scoped_products__changes" (id) VALUES (OLD.id) ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
+    ELSE
+        INSERT INTO "public"."fuzzphony_tenant_scoped_products__changes" (id) VALUES (NEW.id) ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
+    END IF;
+    RETURN NULL;
+END
+$fuzzphony$;
+
+-- Remove trigger not used in "queue" sync / statement level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"tenant_scoped_product"') AND tgname = 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26') THEN DROP TRIGGER "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26" ON "tenant_scoped_product"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "queue" sync / statement level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"tenant_scoped_product"') AND tgname = 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_015dc70d') THEN DROP TRIGGER "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_015dc70d" ON "tenant_scoped_product"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "queue" sync / statement level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"tenant_scoped_product"') AND tgname = 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_43f32701') THEN DROP TRIGGER "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_43f32701" ON "tenant_scoped_product"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "queue" sync / statement level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"tenant_scoped_product"') AND tgname = 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_67798060') THEN DROP TRIGGER "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_67798060" ON "tenant_scoped_product"; END IF; END $fuzzphony$;
+
+-- Remove trigger not used in "queue" sync / statement level
+DO $fuzzphony$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('"tenant_scoped_product"') AND tgname = 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa') THEN DROP TRIGGER "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa" ON "tenant_scoped_product"; END IF; END $fuzzphony$;
+
+-- No TRUNCATE sync on the partitions of tenant_scoped_product
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT n.nspname, c.relname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE g.tgname = 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26"()') AND g.tgrelid IS DISTINCT FROM to_regclass('"tenant_scoped_product"') LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa', r.nspname, r.relname);
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Remove the per-index sync function: the shared trigger of the table replaces it
+DROP FUNCTION IF EXISTS "public"."fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26"();
+
+-- Moves the changes the shared trigger logged into the index queue
+CREATE OR REPLACE FUNCTION "public"."fuzzphony_drain_tenant_scoped_products"() RETURNS integer
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
+DECLARE
+    v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;
+    v_lo bigint;
+    v_n integer := 0;
+    v_m integer;
+    v_m2 integer;
+    v_bad integer := 0;
+    v_kind integer;
+    v_cnt bigint;
+    v_key text;
+    v_done boolean := false;
+BEGIN
+    SELECT cur_xid INTO v_lo FROM "public"."fuzzphony_watches" WHERE index_name = 'tenant_scoped_products' AND watch_no = 0 FOR UPDATE SKIP LOCKED;
+    IF FOUND AND v_lo < v_hi THEN
+        v_bad := 0;
+        -- the key of a log row is text that any role with INSERT on the log can write. The keys that cannot be cast to the key's type are
+        -- found once, set-based (anchored regexes by type), skipped and counted (they can never succeed, so never retried). A key type
+        -- without such a check, or a surprise, falls back to retrying the batch key by key.
+        v_kind := NULL;
+        SELECT CASE a.atttypid WHEN 'int2'::regtype THEN 1 WHEN 'int4'::regtype THEN 2 WHEN 'int8'::regtype THEN 3 WHEN 'uuid'::regtype THEN 4 ELSE 0 END INTO v_kind
+          FROM pg_attribute AS a WHERE a.attrelid = to_regclass('"tenant_scoped_product"') AND a.attname = 'id' AND NOT a.attisdropped;
+        SELECT count(*) INTO v_bad FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"tenant_scoped_product"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'account_id']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
+        BEGIN
+            INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
+            WITH g AS MATERIALIZED (
+                SELECT DISTINCT r.key FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"tenant_scoped_product"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'account_id']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
+            )
+            SELECT DISTINCT 'tenant_scoped_products', a.doc_id::text
+              FROM g AS r
+              CROSS JOIN LATERAL jsonb_populate_record(NULL::"tenant_scoped_product", jsonb_build_object('id', r.key)) AS k
+              CROSS JOIN LATERAL (SELECT k."id") AS a(doc_id)
+             WHERE a.doc_id IS NOT NULL
+            ON CONFLICT (index_name, doc_id) DO NOTHING;
+            GET DIAGNOSTICS v_m = ROW_COUNT;
+        EXCEPTION WHEN data_exception THEN
+            v_m := 0;
+            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"tenant_scoped_product"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'account_id']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
+                BEGIN
+                    INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
+                    SELECT DISTINCT 'tenant_scoped_products', a.doc_id::text
+                      FROM jsonb_populate_record(NULL::"tenant_scoped_product", jsonb_build_object('id', v_key)) AS k
+                      CROSS JOIN LATERAL (SELECT k."id") AS a(doc_id)
+                     WHERE a.doc_id IS NOT NULL
+                    ON CONFLICT (index_name, doc_id) DO NOTHING;
+                    GET DIAGNOSTICS v_m2 = ROW_COUNT;
+                    v_m := v_m + v_m2;
+                EXCEPTION WHEN data_exception THEN
+                    v_bad := v_bad + v_cnt;
+                END;
+            END LOOP;
+        END;
+        v_n := v_n + v_m;
+        IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" WHERE tbl = '"tenant_scoped_product"' AND op = 'T' AND xid >= v_lo AND xid < v_hi) THEN
+    IF NOT EXISTS (SELECT 1 FROM "tenant_scoped_product") THEN
+        DELETE FROM "public"."fuzzphony_tenant_scoped_products";
+        IF to_regclass('"public"."fuzzphony_tenant_scoped_products__changes"') IS NULL THEN
+            DELETE FROM "public"."fuzzphony_queue" WHERE ctid IN (SELECT ctid FROM "public"."fuzzphony_queue" WHERE index_name = 'tenant_scoped_products' FOR UPDATE SKIP LOCKED);
+        END IF;
+    ELSE
+        INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id, queued_at) VALUES ('tenant_scoped_products', '*', clock_timestamp())
+                    ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();
+    END IF;
+        END IF;
+        UPDATE "public"."fuzzphony_watches" SET cur_xid = v_hi, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'tenant_scoped_products' AND watch_no = 0;
+        v_done := true;
+    END IF;
+    IF v_done THEN
+        DELETE FROM "public"."fuzzphony_watch_log" WHERE ctid IN (SELECT l.ctid FROM "public"."fuzzphony_watch_log" AS l WHERE l.tbl = '"tenant_scoped_product"' AND l.xid < (SELECT min(w.cur_xid) FROM "public"."fuzzphony_watches" AS w WHERE w.tbl = '"tenant_scoped_product"') FOR UPDATE SKIP LOCKED);
+    END IF;
+    RETURN v_n;
+END
+$fuzzphony$;
+
+-- Shared trigger and change log watches of "tenant_scoped_products"
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_old jsonb := coalesce((SELECT jsonb_object_agg(tbl, pos) FROM (SELECT tbl, min(cur_xid) AS pos FROM "public"."fuzzphony_watches" WHERE index_name = 'tenant_scoped_products' GROUP BY tbl) AS o), '{}'::jsonb);
+    v_tables jsonb := jsonb_build_array(jsonb_build_array('"tenant_scoped_product"', 'fuzzphony_watch__tenant_scoped_product_935e6f5a')) || coalesce((SELECT jsonb_agg(DISTINCT jsonb_build_array(tbl, fn)) FROM "public"."fuzzphony_watches" WHERE index_name = 'tenant_scoped_products'), '[]'::jsonb);
+BEGIN
+    DELETE FROM "public"."fuzzphony_watches" WHERE index_name = 'tenant_scoped_products' AND watch_no >= 1;
+    IF (SELECT count(*) FROM "public"."fuzzphony_watches" WHERE index_name = 'tenant_scoped_products' AND watch_no < 1) <> 1 OR EXISTS (SELECT 1 FROM (VALUES (0, '"tenant_scoped_product"', 'fuzzphony_watch__tenant_scoped_product_935e6f5a', 'id', to_jsonb(ARRAY['name', 'account_id']::text[]))) AS v(watch_no, tbl, fn, key_column, columns) LEFT JOIN "public"."fuzzphony_watches" AS w ON w.index_name = 'tenant_scoped_products' AND w.watch_no = v.watch_no WHERE ROW(w.tbl, w.fn, w.key_column, w.columns) IS DISTINCT FROM ROW(v.tbl, v.fn, v.key_column, v.columns)) THEN
+        INSERT INTO "public"."fuzzphony_watches" AS w (index_name, watch_no, tbl, fn, key_column, columns, cur_xid) VALUES
+        ('tenant_scoped_products', 0, '"tenant_scoped_product"', 'fuzzphony_watch__tenant_scoped_product_935e6f5a', 'id', to_jsonb(ARRAY['name', 'account_id']::text[]), coalesce((v_old ->> '"tenant_scoped_product"')::bigint, pg_snapshot_xmin(pg_current_snapshot())::text::bigint))
+        ON CONFLICT (index_name, watch_no) DO UPDATE SET fn = EXCLUDED.fn, key_column = EXCLUDED.key_column, columns = EXCLUDED.columns,
+            cur_xid = EXCLUDED.cur_xid, tbl = EXCLUDED.tbl;
+        END IF;
+    FOR r IN SELECT e->>0 AS tbl, e->>1 AS fn FROM jsonb_array_elements(v_tables) WITH ORDINALITY AS t(e, n) GROUP BY 1, 2 ORDER BY min(n) LOOP
+        PERFORM "public"."fuzzphony_watch_install"(r.tbl, r.fn);
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Index fuzzphony_tenant_scoped_products__tsv: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products__tsv"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_tenant_scoped_products__tsv (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_tenant_scoped_products__tsv" ON "public"."fuzzphony_tenant_scoped_products" USING gin (tsv);
+
+-- Index fuzzphony_tenant_scoped_products__f_account_id: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products__f_account_id"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_tenant_scoped_products__f_account_id (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_tenant_scoped_products__f_account_id" ON "public"."fuzzphony_tenant_scoped_products" ("f_account_id");
+
+-- Drop an open-class index built for other granted fields (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND c.relname ~ '_open_(fz|tsv)_[0-9a-f]{8}$' AND c.relname <> ALL (ARRAY['']::text[])
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Drop the value count column of a field that is no longer declared with many: { rank: best }
+DO $fuzzphony$ DECLARE r record; BEGIN FOR r IN SELECT attname FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_tenant_scoped_products"') AND attname ~ '^n_' AND NOT attisdropped AND attname <> ALL (ARRAY['']::text[]) LOOP EXECUTE format('ALTER TABLE "public"."fuzzphony_tenant_scoped_products" DROP COLUMN %I', r.attname); END LOOP; END $fuzzphony$;
+
+-- Record the layout and definition "tenant_scoped_products" was built from (run outside a transaction)
+INSERT INTO "public"."fuzzphony_meta" (index_name, layout_version, definition_hash, library_version, applied_at)
+VALUES ('tenant_scoped_products', 2, '6d0345f890ce52c53de147a2db52f5ac5e406539639adf7fc0c4479aee059413', '{version}', now())
+ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version, definition_hash = EXCLUDED.definition_hash, library_version = EXCLUDED.library_version, applied_at = EXCLUDED.applied_at;
+
+
+### drop()
+-- Refuse while a full reindex of "tenant_scoped_products" runs
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.tenant_scoped_products')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "tenant_scoped_products" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+
+-- Remove the watches of "tenant_scoped_products" and the shared triggers nobody needs any more
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_tables jsonb;
+BEGIN
+    IF to_regclass('"public"."fuzzphony_watches"') IS NOT NULL THEN
+        WITH gone AS (DELETE FROM "public"."fuzzphony_watches" WHERE index_name = 'tenant_scoped_products' RETURNING tbl, fn)
+        SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_array(tbl, fn)), '[]'::jsonb) INTO v_tables FROM gone;
+        IF to_regprocedure('"public"."fuzzphony_watch_install"(text, text)') IS NOT NULL THEN
+            FOR r IN SELECT e->>0 AS tbl, e->>1 AS fn FROM jsonb_array_elements(v_tables) AS e LOOP
+                PERFORM "public"."fuzzphony_watch_install"(r.tbl, r.fn);
+            END LOOP;
+        END IF;
+    END IF;
+END
+$fuzzphony$;
+
+-- Remove the function that drains the shared change log
+DROP FUNCTION IF EXISTS "public"."fuzzphony_drain_tenant_scoped_products"();
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26" ON "tenant_scoped_product";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_015dc70d" ON "tenant_scoped_product";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_43f32701" ON "tenant_scoped_product";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_67798060" ON "tenant_scoped_product";
+
+-- Remove sync trigger
+DROP TRIGGER IF EXISTS "fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa" ON "tenant_scoped_product";
+
+-- No TRUNCATE sync on the partitions of tenant_scoped_product
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT n.nspname, c.relname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE g.tgname = 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa' AND g.tgfoid = to_regprocedure('"public"."fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26"()') AND g.tgrelid IS DISTINCT FROM to_regclass('"tenant_scoped_product"') LOOP
+        EXECUTE format('DROP TRIGGER %I ON %I.%I', 'fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa', r.nspname, r.relname);
+    END LOOP;
+END
+$fuzzphony$;
+
+-- Remove sync function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26"();
+
+-- Remove refresh function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_refresh_tenant_scoped_products"(bigint[]);
+
+-- Remove the vocabulary
+DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__vocab";
+
+-- Remove sidecar table
+DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products";
+
+-- Remove a rebuild that did not finish
+DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__next";
+
+-- Remove its change log
+DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__changes";
+
+-- Remove the rebuild refresh function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_refresh_tenant_scoped_products__next"(bigint[]);
+
+-- Remove the change log function
+DROP FUNCTION IF EXISTS "public"."fuzzphony_track_tenant_scoped_products"();
+
+-- Forget queued items
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL THEN DELETE FROM "public"."fuzzphony_queue" WHERE index_name = 'tenant_scoped_products'; END IF; END $fuzzphony$;
+
+-- Forget the version record
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THEN DELETE FROM "public"."fuzzphony_meta" WHERE index_name = 'tenant_scoped_products'; END IF; END $fuzzphony$;
+
+
+### reindexed()
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THEN UPDATE "public"."fuzzphony_meta" SET documents_hash = '671c562e263041337d2cf2c64ad9c3041675b598a272be752f32b4471c2fca2f', reindexed_at = now() WHERE index_name = 'tenant_scoped_products'; END IF; END $fuzzphony$
+
+### beginRebuild()
+DO $fuzzphony$
+DECLARE
+    r record;
+BEGIN
+    LOCK TABLE "public"."fuzzphony_tenant_scoped_products" IN SHARE ROW EXCLUSIVE MODE;
+    DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__next";
+    DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__changes";
+    CREATE TABLE "public"."fuzzphony_tenant_scoped_products__changes" (id bigint PRIMARY KEY);
+    FOR r IN SELECT DISTINCT a.grantee
+             FROM pg_class AS c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) AS a
+             WHERE c.oid = '"public"."fuzzphony_tenant_scoped_products"'::regclass AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE') LOOP
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %s TO %s', '"public"."fuzzphony_tenant_scoped_products__changes"', CASE WHEN r.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(r.grantee)) END);
+    END LOOP;
+    CREATE TABLE "public"."fuzzphony_tenant_scoped_products__next" (
+    "id" bigint NOT NULL,
+    "tsv" tsvector NOT NULL,
+    "tsv_capped" boolean,
+    "fz" text NOT NULL DEFAULT '',
+    "exact" text NOT NULL DEFAULT '',
+    "t_name" tsvector NOT NULL DEFAULT '',
+    "field_map" text,
+    "f_account_id" bigint,
+    "indexed_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "fuzzphony_tenant_scoped_products__pkey__next" PRIMARY KEY ("id")
+);
+    CREATE OR REPLACE TRIGGER "fuzzphony_track_tenant_scoped_products" AFTER INSERT OR UPDATE OR DELETE ON "public"."fuzzphony_tenant_scoped_products" FOR EACH ROW EXECUTE FUNCTION "public"."fuzzphony_track_tenant_scoped_products"();
+END
+$fuzzphony$
+
+### shadowIndexes()
+CREATE INDEX IF NOT EXISTS "fuzzphony_tenant_scoped_products__tsv__next" ON "public"."fuzzphony_tenant_scoped_products__next" USING gin (tsv)
+CREATE INDEX IF NOT EXISTS "fuzzphony_tenant_scoped_products__f_account_id__next" ON "public"."fuzzphony_tenant_scoped_products__next" ("f_account_id")
+ANALYZE "public"."fuzzphony_tenant_scoped_products__next"
+
+### swap()
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_owner text;
+BEGIN
+    FOR r IN SELECT a.privilege_type, a.is_grantable, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS grantee
+             FROM pg_class AS c, aclexplode(c.relacl) AS a
+             WHERE c.oid = '"public"."fuzzphony_tenant_scoped_products"'::regclass AND a.grantee <> c.relowner LOOP
+        EXECUTE format('GRANT %s ON %s TO %s%s', r.privilege_type, '"public"."fuzzphony_tenant_scoped_products__next"', r.grantee, CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+    END LOOP;
+    SELECT quote_ident(pg_get_userbyid(relowner)) INTO v_owner FROM pg_class WHERE oid = '"public"."fuzzphony_tenant_scoped_products"'::regclass;
+    IF v_owner <> quote_ident(current_user) THEN
+        EXECUTE format('ALTER TABLE %s OWNER TO %s', '"public"."fuzzphony_tenant_scoped_products__next"', v_owner);
+    END IF;
+    DROP TABLE "public"."fuzzphony_tenant_scoped_products";
+    ALTER TABLE "public"."fuzzphony_tenant_scoped_products__next" RENAME TO "fuzzphony_tenant_scoped_products";
+    ALTER TABLE "public"."fuzzphony_tenant_scoped_products" RENAME CONSTRAINT "fuzzphony_tenant_scoped_products__pkey__next" TO "fuzzphony_tenant_scoped_products__pkey";
+    ALTER INDEX "public"."fuzzphony_tenant_scoped_products__tsv__next" RENAME TO "fuzzphony_tenant_scoped_products__tsv";
+    ALTER INDEX "public"."fuzzphony_tenant_scoped_products__f_account_id__next" RENAME TO "fuzzphony_tenant_scoped_products__f_account_id";
+    DROP TABLE "public"."fuzzphony_tenant_scoped_products__changes";
+END
+$fuzzphony$
+
+### discardRebuild()
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_tenant_scoped_products"') IS NOT NULL THEN DROP TRIGGER IF EXISTS "fuzzphony_track_tenant_scoped_products" ON "public"."fuzzphony_tenant_scoped_products"; END IF; DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__next"; DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__changes"; END $fuzzphony$
+
+### completeRebuildRequest()
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL THEN IF has_table_privilege('"public"."fuzzphony_queue"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_queue"', 'DELETE') THEN DELETE FROM "public"."fuzzphony_queue" WHERE index_name = 'tenant_scoped_products' AND doc_id = '*' AND queued_at <= '2026-01-01 00:00:00+00'::timestamptz; END IF; END IF; IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_meta"') AND attname = 'rebuild_failures' AND NOT attisdropped) THEN IF has_table_privilege('"public"."fuzzphony_meta"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_meta"', 'UPDATE') THEN UPDATE "public"."fuzzphony_meta" SET rebuild_failed_at = NULL, rebuild_failures = NULL, rebuild_error = NULL WHERE index_name = 'tenant_scoped_products' AND rebuild_failures IS NOT NULL; END IF; END IF; END $fuzzphony$
+
+### relevantColumns(watch #0)
+["name","account_id"]
+
+### allTriggerNames(watch #0)
+["fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_40934e26","fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_015dc70d","fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_43f32701","fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_67798060","fuzzphony_sync_tenant_scoped_products__tenant_scoped_p_90d2c6aa"]
+
+### refresh
+SELECT "public"."fuzzphony_refresh_tenant_scoped_products"(CAST(:ids AS bigint[]))
+-- params: {"ids":"{1,2}"}
+
+-- result: 0
+
+### sourceIds (first page)
+SELECT doc.fz_id::text AS id FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc  ORDER BY doc.fz_id LIMIT :limit
+-- params: {"limit":100}
+
+-- result: []
+
+### sourceIds (after)
+SELECT doc.fz_id::text AS id FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc WHERE doc.fz_id > CAST(:after AS bigint) ORDER BY doc.fz_id LIMIT :limit
+-- params: {"limit":100,"after":"1"}
+
+-- result: []
+
+### pruneOrphans
+WITH batch AS (
+    SELECT s.id FROM "public"."fuzzphony_tenant_scoped_products" AS s  ORDER BY s.id LIMIT :limit
+), removed AS (
+    DELETE FROM "public"."fuzzphony_tenant_scoped_products" AS s
+    USING batch AS b
+    WHERE s.id = b.id
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc WHERE doc.fz_id = b.id)
+    RETURNING 1
+)
+SELECT (SELECT count(*) FROM batch) AS scanned,
+       (SELECT b.id::text FROM batch AS b ORDER BY b.id DESC LIMIT 1) AS last,
+       (SELECT count(*) FROM removed) AS removed
+-- params: {"limit":500}
+
+WITH batch AS (
+    SELECT s.id FROM "public"."fuzzphony_tenant_scoped_products" AS s WHERE s.id > CAST(:after AS bigint) ORDER BY s.id LIMIT :limit
+), removed AS (
+    DELETE FROM "public"."fuzzphony_tenant_scoped_products" AS s
+    USING batch AS b
+    WHERE s.id = b.id
+      AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS doc WHERE doc.fz_id = b.id)
+    RETURNING 1
+)
+SELECT (SELECT count(*) FROM batch) AS scanned,
+       (SELECT b.id::text FROM batch AS b ORDER BY b.id DESC LIMIT 1) AS last,
+       (SELECT count(*) FROM removed) AS removed
+-- params: {"limit":500,"after":"1"}
+
+-- result: 0
+
+### recordReindex
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THEN UPDATE "public"."fuzzphony_meta" SET documents_hash = '671c562e263041337d2cf2c64ad9c3041675b598a272be752f32b4471c2fca2f', reindexed_at = now() WHERE index_name = 'tenant_scoped_products'; END IF; END $fuzzphony$
+
+-- result: null
+
+### drainChanges
+SELECT "public"."fuzzphony_drain_tenant_scoped_products"()
+
+-- result: 0
+
+### processQueue
+SELECT "public"."fuzzphony_drain_tenant_scoped_products"()
+
+BEGIN
+
+WITH batch AS (
+    DELETE FROM "public"."fuzzphony_queue"
+    WHERE (index_name, doc_id) IN (
+        SELECT index_name, doc_id FROM "public"."fuzzphony_queue"
+        WHERE index_name = :index AND doc_id <> '*' AND (failed_at IS NULL OR failed_at + least(3600, 60 * power(2, least(attempts, 10) - 1)) * interval '1 second' <= clock_timestamp())
+        ORDER BY queued_at
+        LIMIT :limit
+        FOR UPDATE SKIP LOCKED
+    )
+    RETURNING doc_id
+), refreshed AS (
+    SELECT "public"."fuzzphony_refresh_tenant_scoped_products"(ARRAY(SELECT doc_id::bigint FROM batch)) AS written
+)
+SELECT (SELECT count(*) FROM batch) FROM refreshed
+-- params: {"index":"tenant_scoped_products","limit":10}
+
+COMMIT
+
+-- result: 0
+
+### queueSize
+SELECT count(*) FROM "public"."fuzzphony_queue" WHERE index_name = :index
+-- params: {"index":"tenant_scoped_products"}
+
+SELECT count(*) FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index
+-- params: {"index":"tenant_scoped_products"}
+
+-- result: 0
+
+### operationalStats
+SELECT count(*) FILTER (WHERE attempts > 0 AND doc_id <> '*') AS failing, coalesce(extract(epoch FROM now() - min(queued_at)), 0)::bigint AS oldest FROM "public"."fuzzphony_queue" WHERE index_name = :index
+-- params: {"index":"tenant_scoped_products"}
+
+SELECT count(l.tbl) AS entries, coalesce(extract(epoch FROM now() - min(l.at)), 0)::bigint AS oldest FROM "public"."fuzzphony_watches" AS w LEFT JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index
+-- params: {"index":"tenant_scoped_products"}
+
+SELECT coalesce(sum(bad_rows), 0)::bigint FROM "public"."fuzzphony_watches" WHERE index_name = :index
+-- params: {"index":"tenant_scoped_products"}
+
+-- result: {"fuzzphony.watch.bad_rows":0.0}
+
+### pendingChanges
+SELECT count(*) FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index
+-- params: {"index":"tenant_scoped_products"}
+
+-- result: 0
+
+### rebuildRequestedSources
+-- result: []
+
+### beginRebuild + refreshShadow + finishRebuild
+SELECT set_config('fuzzphony.transaction_probe', 'on', true)
+
+SELECT current_setting('fuzzphony.transaction_probe', true)
+
+SELECT pg_try_advisory_lock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.tenant_scoped_products"}
+
+SELECT "public"."fuzzphony_drain_tenant_scoped_products"()
+
+SELECT clock_timestamp()::text
+
+SELECT has_schema_privilege(:schema, 'CREATE')
+   AND has_schema_privilege(c.relowner, :owner_schema, 'CREATE')
+   AND pg_has_role(c.relowner, 'USAGE')
+   AND pg_has_role(c.relowner, CASE WHEN current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END)
+   AND to_regprocedure(:refresh) IS NOT NULL
+   AND to_regprocedure(:track) IS NOT NULL
+FROM pg_class AS c
+WHERE c.oid = to_regclass(:sidecar)
+-- params: {"schema":"public","owner_schema":"public","refresh":"\"public\".\"fuzzphony_refresh_tenant_scoped_products__next\"(bigint[])","track":"\"public\".\"fuzzphony_track_tenant_scoped_products\"()","sidecar":"\"public\".\"fuzzphony_tenant_scoped_products\""}
+
+SELECT pg_advisory_unlock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.tenant_scoped_products"}
+
+SELECT "public"."fuzzphony_refresh_tenant_scoped_products__next"(CAST(:ids AS bigint[]))
+-- params: {"ids":"{1,2}"}
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_tenant_scoped_products__tsv__next" ON "public"."fuzzphony_tenant_scoped_products__next" USING gin (tsv)
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_tenant_scoped_products__f_account_id__next" ON "public"."fuzzphony_tenant_scoped_products__next" ("f_account_id")
+
+ANALYZE "public"."fuzzphony_tenant_scoped_products__next"
+
+BEGIN
+
+WITH batch AS (
+    DELETE FROM "public"."fuzzphony_tenant_scoped_products__changes" WHERE id IN (SELECT id FROM "public"."fuzzphony_tenant_scoped_products__changes" ORDER BY id LIMIT :limit FOR UPDATE SKIP LOCKED)
+    RETURNING id
+), refreshed AS (
+    SELECT "public"."fuzzphony_refresh_tenant_scoped_products__next"(ARRAY(SELECT id FROM batch)) AS written
+)
+SELECT (SELECT count(*) FROM batch) FROM refreshed
+-- params: {"limit":5000}
+
+COMMIT
+
+BEGIN
+
+SET LOCAL lock_timeout = '3s'
+
+LOCK TABLE "public"."fuzzphony_tenant_scoped_products", "public"."fuzzphony_tenant_scoped_products__next" IN ACCESS EXCLUSIVE MODE
+
+WITH batch AS (
+    DELETE FROM "public"."fuzzphony_tenant_scoped_products__changes"
+    RETURNING id
+), refreshed AS (
+    SELECT "public"."fuzzphony_refresh_tenant_scoped_products__next"(ARRAY(SELECT id FROM batch)) AS written
+)
+SELECT (SELECT count(*) FROM batch) FROM refreshed
+
+DO $fuzzphony$
+DECLARE
+    r record;
+    v_owner text;
+BEGIN
+    FOR r IN SELECT a.privilege_type, a.is_grantable, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS grantee
+             FROM pg_class AS c, aclexplode(c.relacl) AS a
+             WHERE c.oid = '"public"."fuzzphony_tenant_scoped_products"'::regclass AND a.grantee <> c.relowner LOOP
+        EXECUTE format('GRANT %s ON %s TO %s%s', r.privilege_type, '"public"."fuzzphony_tenant_scoped_products__next"', r.grantee, CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+    END LOOP;
+    SELECT quote_ident(pg_get_userbyid(relowner)) INTO v_owner FROM pg_class WHERE oid = '"public"."fuzzphony_tenant_scoped_products"'::regclass;
+    IF v_owner <> quote_ident(current_user) THEN
+        EXECUTE format('ALTER TABLE %s OWNER TO %s', '"public"."fuzzphony_tenant_scoped_products__next"', v_owner);
+    END IF;
+    DROP TABLE "public"."fuzzphony_tenant_scoped_products";
+    ALTER TABLE "public"."fuzzphony_tenant_scoped_products__next" RENAME TO "fuzzphony_tenant_scoped_products";
+    ALTER TABLE "public"."fuzzphony_tenant_scoped_products" RENAME CONSTRAINT "fuzzphony_tenant_scoped_products__pkey__next" TO "fuzzphony_tenant_scoped_products__pkey";
+    ALTER INDEX "public"."fuzzphony_tenant_scoped_products__tsv__next" RENAME TO "fuzzphony_tenant_scoped_products__tsv";
+    ALTER INDEX "public"."fuzzphony_tenant_scoped_products__f_account_id__next" RENAME TO "fuzzphony_tenant_scoped_products__f_account_id";
+    DROP TABLE "public"."fuzzphony_tenant_scoped_products__changes";
+END
+$fuzzphony$
+
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL THEN IF has_table_privilege('"public"."fuzzphony_queue"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_queue"', 'DELETE') THEN DELETE FROM "public"."fuzzphony_queue" WHERE index_name = 'tenant_scoped_products' AND doc_id = '*' AND queued_at <= ''::timestamptz; END IF; END IF; IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"public"."fuzzphony_meta"') AND attname = 'rebuild_failures' AND NOT attisdropped) THEN IF has_table_privilege('"public"."fuzzphony_meta"', 'SELECT') AND has_table_privilege('"public"."fuzzphony_meta"', 'UPDATE') THEN UPDATE "public"."fuzzphony_meta" SET rebuild_failed_at = NULL, rebuild_failures = NULL, rebuild_error = NULL WHERE index_name = 'tenant_scoped_products' AND rebuild_failures IS NOT NULL; END IF; END IF; END $fuzzphony$
+
+COMMIT
+
+SELECT pg_advisory_unlock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.tenant_scoped_products"}
+
+-- result: null
+
+### abortRebuild
+BEGIN
+
+SET LOCAL lock_timeout = '3s'
+
+DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_tenant_scoped_products"') IS NOT NULL THEN DROP TRIGGER IF EXISTS "fuzzphony_track_tenant_scoped_products" ON "public"."fuzzphony_tenant_scoped_products"; END IF; DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__next"; DROP TABLE IF EXISTS "public"."fuzzphony_tenant_scoped_products__changes"; END $fuzzphony$
+
+COMMIT
+
+SELECT pg_advisory_unlock(hashtext(:key))
+-- params: {"key":"fuzzphony:public.tenant_scoped_products"}
+
+-- result: null
+
+### highlight
+SELECT d.fz_id::text AS id, CASE WHEN char_length(coalesce(d."fld_name"::text, '')) <= 200 THEN ts_headline('"public"."fuzzphony_english"'::regconfig, translate(coalesce(d."fld_name"::text, ''), :p0, ''), to_tsquery('"public"."fuzzphony_english"'::regconfig, :p1), :p2) ELSE ts_headline('"public"."fuzzphony_english"'::regconfig, translate(coalesce(d."fld_name"::text, ''), :p3, ''), to_tsquery('"public"."fuzzphony_english"'::regconfig, :p4), :p5) END AS "h_name" FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."account_id" AS "flt_account_id"
+FROM (SELECT * FROM "tenant_scoped_product") AS d) AS d WHERE d.fz_id = ANY(CAST(:p6 AS bigint[]))
+-- params: {"p0":"","p1":"'mous':*","p2":"StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=12, FragmentDelimiter=\" … \", MaxFragments=0","p3":"","p4":"'mous':*","p5":"StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=12, FragmentDelimiter=\" … \", MaxFragments=2","p6":"{1,2}"}
+
+-- result: []
+
+### search (plain)
+WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
+fts_fast AS (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+    FROM "public"."fuzzphony_tenant_scoped_products" AS s CROSS JOIN q
+    WHERE s.tsv @@ q.tsq AND s."f_account_id" = :p2
+    LIMIT 2000
+),
+fts AS (
+    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    UNION ALL
+    SELECT id, r_text FROM (
+        SELECT w.id, w.r_text FROM (
+            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
+            FROM "public"."fuzzphony_tenant_scoped_products" AS s CROSS JOIN q
+            WHERE s.tsv @@ q.tsq AND s."f_account_id" = :p2
+            LIMIT 100000
+        ) AS w
+        WHERE (SELECT count(*) FROM fts_fast) >= 2000
+        ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
+        LIMIT 2000
+    ) AS o
+),
+cand AS (
+    SELECT id, max(r_text) AS r_text, max(r_fuzzy) AS r_fuzzy
+    FROM (SELECT id, r_text, 0::double precision AS r_fuzzy FROM fts) AS u
+    GROUP BY id
+),
+scored AS (
+    SELECT c.id, c.r_text, c.r_fuzzy,
+        1 * c.r_text + 0.5 * c.r_fuzzy AS relevance,
+        CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus,
+        CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus,
+        0::double precision AS boost_bonus,
+        0::double precision AS recency_bonus
+    FROM cand AS c JOIN "public"."fuzzphony_tenant_scoped_products" AS s ON s.id = c.id CROSS JOIN q
+),
+page AS (
+    SELECT id, r_text, r_fuzzy, relevance, exact_bonus, prefix_bonus, boost_bonus, recency_bonus,
+        relevance + exact_bonus + prefix_bonus + boost_bonus + recency_bonus AS score
+    FROM scored
+    WHERE relevance >= 0
+    ORDER BY score DESC, id
+    LIMIT 20 OFFSET 0
+)
+SELECT m.total, m.fts_n, m.fuzzy_n, page.*
+FROM (SELECT (SELECT count(*) FROM scored WHERE relevance >= 0) AS total, (SELECT count(*) FROM fts_fast) AS fts_n, 0 AS fuzzy_n) AS m
+LEFT JOIN page ON TRUE
+ORDER BY page.score DESC NULLS LAST, page.id
+-- params: {"p0":"'mouse'","p1":"mouse","p2":1}
+
+-- result: []
+
+### search (typo, facets, highlight)
+WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
+fts_fast AS (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+    FROM "public"."fuzzphony_tenant_scoped_products" AS s CROSS JOIN q
+    WHERE s.tsv @@ q.tsq AND s."f_account_id" = :p2
+    LIMIT 2000
+),
+fts AS (
+    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    UNION ALL
+    SELECT id, r_text FROM (
+        SELECT w.id, w.r_text FROM (
+            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
+            FROM "public"."fuzzphony_tenant_scoped_products" AS s CROSS JOIN q
+            WHERE s.tsv @@ q.tsq AND s."f_account_id" = :p2
+            LIMIT 100000
+        ) AS w
+        WHERE (SELECT count(*) FROM fts_fast) >= 2000
+        ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
+        LIMIT 2000
+    ) AS o
+),
+cand AS (
+    SELECT id, max(r_text) AS r_text, max(r_fuzzy) AS r_fuzzy
+    FROM (SELECT id, r_text, 0::double precision AS r_fuzzy FROM fts) AS u
+    GROUP BY id
+),
+scored AS (
+    SELECT c.id, c.r_text, c.r_fuzzy,
+        1 * c.r_text + 0.5 * c.r_fuzzy AS relevance,
+        CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus,
+        CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus,
+        0::double precision AS boost_bonus,
+        0::double precision AS recency_bonus
+    FROM cand AS c JOIN "public"."fuzzphony_tenant_scoped_products" AS s ON s.id = c.id CROSS JOIN q
+),
+page AS (
+    SELECT id, r_text, r_fuzzy, relevance, exact_bonus, prefix_bonus, boost_bonus, recency_bonus,
+        relevance + exact_bonus + prefix_bonus + boost_bonus + recency_bonus AS score
+    FROM scored
+    WHERE relevance >= 0
+    ORDER BY score DESC, id
+    LIMIT 20 OFFSET 0
+)
+SELECT m.total, m.fts_n, m.fuzzy_n, page.*
+FROM (SELECT (SELECT count(*) FROM scored WHERE relevance >= 0) AS total, (SELECT count(*) FROM fts_fast) AS fts_n, 0 AS fuzzy_n) AS m
+LEFT JOIN page ON TRUE
+ORDER BY page.score DESC NULLS LAST, page.id
+-- params: {"p0":"'mouze'","p1":"mouze","p2":1}
+
+-- result: []
+
