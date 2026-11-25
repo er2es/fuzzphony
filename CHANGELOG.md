@@ -11,6 +11,11 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Added
+
+- **Composite ids and watch keys (in progress):** an index can be identified by several columns (`id: [order_id, line_no]`,
+  `idType([...])`, `#[Searchable(id: [...])]`). Single-id indexes are unchanged; nothing to do for existing installs.
+
 ## [1.0.2] - 2026-11-23
 
 A performance patch for the library (identical results) and fixes to the demo.
