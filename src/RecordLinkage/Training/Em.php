@@ -16,7 +16,8 @@ namespace Fuzzphony\RecordLinkage\Training;
  * pseudo-count of PSEUDO_COUNT pairs, so a rare level cannot collapse to 0. Anchors (the identifiers) take part in the likelihood
  * with m HELD at its prior (an identifier of the same person agrees unless mistyped or missing, which the prior knows): siblings and
  * households look alike on names, places and mothers, and with a free identifier m EM can settle on "same family" as the match class
- * (the identifier's m then drops to the share of real matches among families). The held identifier tells them apart.
+ * (the identifier's m then drops to the share of real matches among families). The held identifier tells them apart; once EM has
+ * converged, the anchors' own m is estimated in one M-step from the final posteriors, so it is learned without feeding back.
  */
 final class Em
 {
@@ -42,37 +43,19 @@ final class Em
         $prior = array_map(self::normalise(...), $prior);
         $m = $prior;
         $lambda = self::START_LAMBDA;
-        $evidence = array_fill(0, count($prior), 0.0);
         $iterations = 0;
         $converged = false;
         while ($iterations < $maxIterations) {
             ++$iterations;
-            $matched = 0.0;
-            $total = 0.0;
-            $counts = array_map(static fn(array $levels): array => array_fill(0, count($levels), 0.0), $prior);
-            $evidence = array_fill(0, count($prior), 0.0);
-            foreach ($rows as [$levels, $n]) {
-                $p = self::posterior($levels, $m, $u, $lambda, $free);
-                $matched += $n * $p;
-                $total += $n;
-                foreach ($levels as $k => $level) {
-                    if ($level >= 0 && $free[$k]) {
-                        $counts[$k][$level] += $n * $p;
-                        $evidence[$k] += $n * $p;
-                    }
-                }
-            }
+            [$matched, $total, $counts, $evidence] = self::expect($rows, $m, $u, $lambda, $free);
             $next = self::bound($total > 0.0 ? $matched / $total : $lambda);
             $delta = abs($next - $lambda);
             $lambda = $next;
             foreach ($prior as $k => $start) {
-                if (!$free[$k] || in_array($k, $anchors, true)) {
-                    continue;
-                }
-                foreach ($start as $level => $centre) {
-                    $value = ($counts[$k][$level] + self::PSEUDO_COUNT * $centre) / ($evidence[$k] + self::PSEUDO_COUNT);
-                    $delta = max($delta, abs($value - $m[$k][$level]));
-                    $m[$k][$level] = $value;
+                if ($free[$k] && !in_array($k, $anchors, true)) {
+                    $value = self::maximise($counts[$k], $evidence[$k], $start);
+                    $delta = max($delta, ...array_map(static fn(float $a, float $b): float => abs($a - $b), $value, $m[$k]));
+                    $m[$k] = $value;
                 }
             }
             if ($delta < self::TOLERANCE) {
@@ -80,8 +63,59 @@ final class Em
                 break;
             }
         }
+        // the anchors' m once, from the final posteriors (computed with their prior m): no feedback into the classes
+        [, , $counts, $evidence] = self::expect($rows, $m, $u, $lambda, $free);
+        foreach ($anchors as $k) {
+            if ($free[$k]) {
+                $m[$k] = self::maximise($counts[$k], $evidence[$k], $prior[$k]);
+            }
+        }
 
         return ['m' => $m, 'lambda' => $lambda, 'iterations' => $iterations, 'converged' => $converged, 'evidence' => $evidence];
+    }
+
+    /**
+     * The E-step: the expected matches among the pairs, and per free comparator and level the expected matched pairs.
+     *
+     * @param list<array{list<int>, float}>  $rows
+     * @param array<int, array<int, float>>  $m
+     * @param array<int, array<int, float>>  $u
+     * @param array<int, bool>               $free
+     *
+     * @return array{float, float, array<int, array<int, float>>, array<int, float>}
+     */
+    private static function expect(array $rows, array $m, array $u, float $lambda, array $free): array
+    {
+        $matched = 0.0;
+        $total = 0.0;
+        $counts = array_map(static fn(array $levels): array => array_fill(0, count($levels), 0.0), $m);
+        $evidence = array_fill(0, count($m), 0.0);
+        foreach ($rows as [$levels, $n]) {
+            $p = self::posterior($levels, $m, $u, $lambda, $free);
+            $matched += $n * $p;
+            $total += $n;
+            foreach ($levels as $k => $level) {
+                if ($level >= 0 && $free[$k]) {
+                    $counts[$k][$level] += $n * $p;
+                    $evidence[$k] += $n * $p;
+                }
+            }
+        }
+
+        return [$matched, $total, $counts, $evidence];
+    }
+
+    /**
+     * The M-step of one comparator (MAP with the Dirichlet prior).
+     *
+     * @param array<int, float> $counts
+     * @param array<int, float> $prior
+     *
+     * @return array<int, float>
+     */
+    private static function maximise(array $counts, float $evidence, array $prior): array
+    {
+        return array_map(static fn(float $c, float $centre): float => ($c + self::PSEUDO_COUNT * $centre) / ($evidence + self::PSEUDO_COUNT), $counts, $prior);
     }
 
     /**

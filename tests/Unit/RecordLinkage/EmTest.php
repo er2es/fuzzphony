@@ -94,8 +94,11 @@ final class EmTest extends TestCase
         self::assertGreaterThan(0.09, $loose['lambda'], 'the trap: households counted as matches');
         self::assertLessThan(0.2, $loose['m'][1][0], 'and the identifier looks useless');
         self::assertLessThan(0.04, $anchored['lambda']);
-        self::assertSame([0.9, 0.1], $anchored['m'][1], 'the anchor keeps its prior m');
+        // held during EM, then one M-step from the final posteriors: learned, and above what the trap makes of it
+        self::assertGreaterThan($loose['m'][1][0] + 0.2, $anchored['m'][1][0]);
+        self::assertEqualsWithDelta(1.0, array_sum($anchored['m'][1]), 1e-9);
         self::assertGreaterThan(0.0, $anchored['evidence'][1]);
+        self::assertSame([0.9, 0.1], Em::fit($patterns, $u, $prior, [true, false], [1], 500)['m'][1], 'an anchor that is not free keeps its prior');
     }
 
     public function testNotConvergedWithinTheIterations(): void
