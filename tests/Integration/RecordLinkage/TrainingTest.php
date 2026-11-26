@@ -108,7 +108,7 @@ final class TrainingTest extends TestCase
         $again = self::trainer()->train('person', null, $options);
         $other = self::trainer()->train('person', null, new TrainOptions(sample: 800, randomPairs: 8000, seed: 8));
 
-        $json = static fn($r): string => json_encode(WeightsStore::encode($r->model, $r->hashes), \JSON_THROW_ON_ERROR);
+        $json = static fn(\Fuzzphony\RecordLinkage\Training\TrainingResult $r): string => json_encode(WeightsStore::encode($r->model, $r->hashes), \JSON_THROW_ON_ERROR);
         self::assertSame($json($first), $json($again));
         self::assertSame($first->stats, $again->stats);
         self::assertNotSame($json($first), $json($other));

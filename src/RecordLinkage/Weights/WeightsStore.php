@@ -22,7 +22,7 @@ use Fuzzphony\RecordLinkage\Training\TrainingResult;
  * advisory lock per profile and tenant, so a reader sees the old active version or the new one, never none or two; the last KEEP versions
  * (and always the active one) are kept.
  *
- * params = {lambda, comparators: {field: {hash, levels: {level: {m, u}}, freq: {term: u multiplier}}}}; stats = TrainingResult::$stats.
+ * params = {lambda, comparators: [{field, hash, levels: [{level, m, u}], freq: {term: u multiplier}}]}; stats = TrainingResult::$stats.
  */
 final readonly class WeightsStore
 {
@@ -173,17 +173,21 @@ final readonly class WeightsStore
     }
 
     /**
+     * The params document. Fields and levels are lists: jsonb orders object keys by length, and the model's order is the profile's (the
+     * order of the explanation) and the comparator's (best level first).
+     *
      * @param array<string, string> $hashes
      *
-     * @return array{lambda: float, comparators: array<string, array{hash: string|null, levels: array<string, array{m: float, u: float}>, freq: array<string, float>}>}
+     * @return array{lambda: float, comparators: list<array{field: string, hash: string|null, levels: list<array{level: string, m: float, u: float}>, freq: array<string, float>}>}
      */
     public static function encode(Model $model, array $hashes): array
     {
         $comparators = [];
         foreach ($model->params as $field => $levels) {
-            $comparators[$field] = [
+            $comparators[] = [
+                'field' => (string) $field,
                 'hash' => $hashes[$field] ?? null,
-                'levels' => array_map(static fn(array $mu): array => ['m' => $mu[0], 'u' => $mu[1]], $levels),
+                'levels' => array_map(static fn(string $level, array $mu): array => ['level' => $level, 'm' => $mu[0], 'u' => $mu[1]], array_map(strval(...), array_keys($levels)), $levels),
                 'freq' => $model->freq[$field] ?? [],
             ];
         }
@@ -198,14 +202,14 @@ final readonly class WeightsStore
         $params = [];
         $freq = [];
         $hashes = [];
-        foreach (self::array($document['comparators'] ?? []) as $field => $comparator) {
+        foreach (self::array($document['comparators'] ?? []) as $comparator) {
             $comparator = self::array($comparator);
-            $field = (string) $field;
-            foreach (self::array($comparator['levels'] ?? []) as $level => $mu) {
-                $mu = self::array($mu);
-                $params[$field][(string) $level] = [Coerce::float($mu['m'] ?? 0), Coerce::float($mu['u'] ?? 0)];
+            $field = Coerce::str($comparator['field'] ?? '');
+            $params[$field] = [];
+            foreach (self::array($comparator['levels'] ?? []) as $level) {
+                $level = self::array($level);
+                $params[$field][Coerce::str($level['level'] ?? '')] = [Coerce::float($level['m'] ?? 0), Coerce::float($level['u'] ?? 0)];
             }
-            $params[$field] ??= [];
             foreach (self::array($comparator['freq'] ?? []) as $term => $ratio) {
                 $freq[$field][(string) $term] = Coerce::float($ratio);
             }

@@ -11,7 +11,7 @@ final readonly class TrainingResult
 {
     /**
      * @param array<string, string> $hashes field => comparator hash (Weights::hashes())
-     * @param array<string, mixed>  $stats  sample sizes, per pass pairs/iterations/convergence, sanity fallbacks and capped levels
+     * @param array{rows: int, sample: int, random_pairs: int, union_pairs: int, passes: array<string, array{pairs: int, lambda: float, iterations: int, converged: bool, free: list<string>}>, lambda_iterations: int, converged: bool, fallbacks: array<string, string>, capped: array<string, list<string>>, frequent_values: array<string, int>} $stats sample sizes, per pass pairs/iterations/convergence, sanity fallbacks and capped levels
      */
     public function __construct(
         public string $profile,

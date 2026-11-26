@@ -53,7 +53,11 @@ final class LinkageGenerator
     private static function lines(string $file): array
     {
         $lines = [];
-        foreach (file($file, \FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        $all = file($file, \FILE_IGNORE_NEW_LINES);
+        if ($all === false) {
+            throw new \RuntimeException('Cannot read ' . $file);
+        }
+        foreach ($all as $line) {
             if (preg_match('/^\\\\ir\s+(\S+)/', trim($line), $m) === 1) {
                 array_push($lines, ...self::lines(dirname($file) . '/' . $m[1]));
             } else {
