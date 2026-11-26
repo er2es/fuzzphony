@@ -19,9 +19,11 @@ use Fuzzphony\Core\Definition\Synonyms;
 use Fuzzphony\Core\Engine\Engine;
 use Fuzzphony\Core\Exception\AccessDenied;
 use Fuzzphony\Core\Exception\ActorRequired;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Exception\RateLimited;
+use Fuzzphony\Core\Exception\SchemaNotApplied;
 use Fuzzphony\Core\Exception\UnknownIndex;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
@@ -197,7 +199,9 @@ final readonly class Fuzzphony
      *
      * @param list<int|string|array<array-key, mixed>> $ids
      *
-     * @throws InvalidArgument a malformed composite key, an array on a single-column or multi-source index, or a source id its type cannot take
+     * @throws InvalidArgument  a malformed composite key, an array on a single-column or multi-source index, or a source id its type cannot take
+     * @throws SchemaNotApplied the sidecar lacks a column the definition needs (run fuzzphony:schema --apply)
+     * @throws EngineFailure    the database failed the refresh
      */
     public function refresh(string $index, array $ids): int
     {
