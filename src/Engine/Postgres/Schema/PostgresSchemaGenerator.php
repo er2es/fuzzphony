@@ -69,7 +69,6 @@ final readonly class PostgresSchemaGenerator
     /** @param bool $searchLog whether the shared schema includes the search log table (the engine was built with searchLog: true) */
     public function __construct(private Names $names = new Names(), private bool $searchLog = false) {}
 
-    /** A composite id (or composite watch key) inside a multi-source index is not generated yet. */
     public function names(): Names
     {
         return $this->names;
