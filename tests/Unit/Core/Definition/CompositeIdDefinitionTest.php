@@ -224,15 +224,21 @@ final class CompositeIdDefinitionTest extends TestCase
         self::assertEquals($index, unserialize(serialize($index)));
     }
 
-    public function testTheSchemaRefusesACompositeIdInAMultiSourceIndexUntilItsSqlExists(): void
+    public function testAMultiSourceIndexStoresACompositeSourceAsItsKindAndCanonicalKey(): void
     {
-        $this->expectException(InvalidDefinition::class);
-        $this->expectExceptionMessage('A composite id in a multi-source index is not supported by the schema yet.');
-
-        (new PostgresSchemaGenerator())->global(IndexDefinition::builder('site')
+        $site = IndexDefinition::builder('site')
             ->sourceFromTable('line', 'order_line', idType: ['order_id' => 'int', 'line_no' => 'int'], idColumn: ['order_id', 'line_no'])
             ->sourceFromTable('order', 'orders')
-            ->field('name', 'A')->build());
+            ->field('name', 'A')->build();
+        $sql = (new PostgresSchemaGenerator())->index($site)->toSql();
+
+        self::assertStringContainsString("'line:' || ((d.\"order_id\")::bigint::text || '|' || (d.\"line_no\")::bigint::text)::text AS fz_id", $sql);
+        self::assertStringContainsString('"id" text COLLATE "C"', $sql);
+        self::assertSame(['line', '10|2'], $site->parseKey('line:10|2'));
+        self::assertSame(['order', 7], $site->parseKey('order:7'));
+        self::assertSame(['order_id' => 10, 'line_no' => 2], $site->idParts('line:10|2'));
+        self::assertNull($site->idParts('order:7'));
+        self::assertNull($site->idParts('nope:7'));
     }
 
     public function testACompositeKeyedIndexKeepsItsOwnStatementTriggersInsteadOfTheSharedOne(): void

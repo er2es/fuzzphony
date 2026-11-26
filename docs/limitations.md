@@ -327,8 +327,8 @@ A field or filter declared [`many`](configuration.md#several-values-per-document
 ### The id of a document
 
 A document is identified by one column (`id` by default) of an integer, UUID or string type, and the string `*` is reserved; or by up to 8 columns
-([composite key](configuration.md#tables-with-a-composite-key)), whose hits carry the text key `a|b`. A composite id is refused in a multi-source
-index: there a source builds one string id in its query (`a || '-' || b AS id`). A composite-keyed index queues its changes in the writing statement
+([composite key](configuration.md#tables-with-a-composite-key)), whose hits carry the text key `a|b`. A source of a multi-source index may have one
+too (stored as `<kind>:a|b`). A composite-keyed index queues its changes in the writing statement
 ([write cost and lock waits](sync.md#the-write-cost-of-a-composite-key)). After a change between a single and a composite id (or of an id type) the
 refresh functions of the old id type stay in the database unused; `DROP FUNCTION fuzzphony_refresh_<index>(<old type>[])` and
 `fuzzphony_refresh_<index>__next(<old type>[])` remove them.

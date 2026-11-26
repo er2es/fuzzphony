@@ -390,8 +390,11 @@ The builder takes the same as `fromTable('order_line', ['order_id', 'line_no'])-
 - Every sync mode works; an update of a key part removes the old document and adds the new one. At statement level in queue sync such an index keeps
   its own triggers that queue the changed rows (the [shared change log](sync.md#one-trigger-per-table-one-change-log) stays for single-column keys);
   see [the write cost](sync.md#the-write-cost-of-a-composite-key).
-- **Not in a multi-source index:** a composite id in one source of [several sources](#several-sources-in-one-index) is refused by the schema. Build one
-  text id in that source's query there (`order_no || '/' || line_no AS id`, a `string` id type) and make its watch return the same text.
+- **In a multi-source index** a source can have a composite id too: `sources: { line: { table: order_line, id: [order_id, line_no], id_type: int } }`
+  stores `line:10|2`, the hit's `kind` is `line`, its `id` the canonical key `10|2` and `idParts` its typed parts (`null` for a single-id source).
+  Pass `refresh('site', ['line:10|2'])` (the key text after the kind; an array of parts is refused, it has no kind). The index then keeps its own
+  triggers per watched table, as a single-source composite index does; `kinds()`, `with()`, federated searches and the
+  [`EntityLoader`](integrations.md#loading-mixed-results) work as for any source.
 
 ### A database where Fuzzphony may not create triggers
 

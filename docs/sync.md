@@ -67,7 +67,7 @@ index starts at the end of the log (it needs the first `fuzzphony:reindex` as be
   `DELETE` on it (`DELETE ... FOR UPDATE SKIP LOCKED` needs `UPDATE` too), `SELECT` and `UPDATE (cur_xid)` on `fuzzphony_watches`, and the usual rights on the
   queue. `fuzzphony:schema --dump-grants` prints all of them ([Database roles](roles.md)); every function, the drain function included, is `SECURITY INVOKER`.
 - `sync: trigger` and `trigger_level: row` keep a trigger set of their own per index and table: their refresh must run inside the writing statement.
-  So does an index with a [composite id](configuration.md#tables-with-a-composite-key) (next section).
+  So does an index with a [composite id](configuration.md#tables-with-a-composite-key), or a multi-source index with a composite source (next section).
 - A `TRUNCATE` is logged like a change and acted on when the worker drains the log (see [TRUNCATE](#truncate)).
 
 ### The write cost of a composite key

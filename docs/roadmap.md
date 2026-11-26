@@ -23,7 +23,7 @@ What is done and what may come next. No dates are promised. Back to the [README]
 
 Ideas for the library, none decided:
 
-- Source `watch` keys that are an expression (several columns and composite ids are in), and a composite id in a multi-source index.
+- Source `watch` keys that are an expression (several columns and composite ids are in).
 - The shared append-only change log for composite watch keys too: the write would append the changed rows' keys instead of queueing documents,
   so writers of the same document no longer wait on the queue's key (see [the write cost](sync.md#the-write-cost-of-a-composite-key)).
 - A text search configuration per field (stemming in more than one language in one index).

@@ -17,7 +17,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
   `idType([...])`, `#[Searchable(id: [...])]`, also a Doctrine composite identifier) and a watch can key on several columns (`SELECT :order_id, :line_no`);
   every sync mode follows them. A hit's `id` is the canonical text key (`"10|2"`) and the new `Hit::$idParts` the typed parts (`null` for a
   single-column id; a single-id `Hit` and every single-id index are unchanged); `refresh()` and `reindex --from='10|2'` take the key, and `with()`
-  reads the source row by it (tenant condition and `granted` fields as for a single id). Not in a multi-source index. See [Configuration](docs/configuration.md#tables-with-a-composite-key) and [the write cost](docs/sync.md#the-write-cost-of-a-composite-key).
+  reads the source row by it (tenant condition and `granted` fields as for a single id). A source of a multi-source index may be composite
+  too (stored as `line:10|2`; the hit's `kind` is `line`, its `id` `10|2`, `idParts` the typed parts). See [Configuration](docs/configuration.md#tables-with-a-composite-key) and [the write cost](docs/sync.md#the-write-cost-of-a-composite-key).
 - **Doctor and wizard know composite keys:** the doctor counts the columns of a composite index's watch queries (one short is an error), checks
   every id part and the unique key of the source table (and its column order), and warns when a key part is a `granted` field or several composite
   indexes watch one table. `fuzzphony:wizard` finds a composite primary key, takes `--id=a,b`, and its exports keep the composite `id`, `id_type` and watch `key`.

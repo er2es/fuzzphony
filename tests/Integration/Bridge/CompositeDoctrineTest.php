@@ -12,8 +12,10 @@ use Fuzzphony\Bridge\Doctrine\EntityLoader;
 use Fuzzphony\Bridge\Doctrine\OrmSyncListener;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IdType;
+use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Search\Hit;
 use Fuzzphony\Core\Sync\ImmediateRefreshDispatcher;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Tests\Fixtures\DoctrineComposite\CustOrder;
@@ -51,8 +53,8 @@ final class CompositeDoctrineTest extends TestCase
 
     private function drop(): void
     {
-        $this->connection->execute('DROP TABLE IF EXISTS fz_cc_order_line, fz_cc_order, fz_cc_part, fuzzphony_order_lines, fuzzphony_parts CASCADE');
-        foreach (['order_lines', 'part'] as $name) {
+        $this->connection->execute('DROP TABLE IF EXISTS fz_cc_order_line, fz_cc_order, fz_cc_part, fuzzphony_order_lines, fuzzphony_parts, fuzzphony_cc_site CASCADE');
+        foreach (['order_lines', 'part', 'cc_site'] as $name) {
             $this->connection->execute(sprintf('DROP TABLE IF EXISTS fuzzphony_%1$s__changes, fuzzphony_%1$s__next, fuzzphony_%1$s__vocab CASCADE', $name));
         }
     }
@@ -117,5 +119,41 @@ final class CompositeDoctrineTest extends TestCase
 
         self::assertCount(619, $loaded, 'a hit whose row vanished is skipped');
         self::assertSame($result->hits[0]->id, $loaded[0]['hit']->id, 'the ranking order is kept');
+    }
+
+    public function testAMultiSourceIndexWithCompositeSourcesFollowsFlushesAndLoadsByKindAndKey(): void
+    {
+        $site = IndexDefinition::builder('cc_site')
+            ->source('part', 'SELECT tenant, no, label FROM fz_cc_part', entity: Part::class, idType: ['tenant' => 'string', 'no' => 'int'], idColumn: ['tenant', 'no'])
+            ->source('line', 'SELECT order_id, line_no, name AS label FROM fz_cc_order_line', entity: OrderLine::class, idType: 'int', idColumn: ['order_id', 'line_no'])
+            ->field('label', 'A')->language('english')->sync('orm')->build();
+        $registry = new IndexRegistry([...(new DoctrineIndexDiscovery($this->em))->discover(), $site]);
+        $engine = new PostgresEngine($this->connection);
+        $fuzzphony = new Fuzzphony($engine, $registry);
+        $fuzzphony->schema()->apply($this->connection);
+        $em = new EntityManager(DoctrineTestCase::dbalConnection(), DoctrineTestCase::attributeConfig([__DIR__ . '/../../Fixtures/DoctrineComposite']));
+        $em->getEventManager()->addEventListener(['postPersist', 'postUpdate', 'preRemove', 'postFlush'], new OrmSyncListener(new ImmediateRefreshDispatcher($engine), $registry));
+
+        $order = new CustOrder(10);
+        $em->persist($order);
+        $em->persist(new OrderLine($order, 1, 'blue widget'));
+        $em->persist(new Part('a|b', 1, 'pipe widget'));
+        $em->flush();
+
+        $hits = $fuzzphony->in('cc_site')->query('widget')->get()->hits;
+        $keys = array_map(static fn(Hit $h): string => $h->kind . ':' . $h->id, $hits);
+        sort($keys);
+        self::assertSame(['line:10|1', 'part:a%7Cb|1'], $keys);
+        $entities = (new EntityLoader($em, $fuzzphony))->loadHits($hits);
+        self::assertCount(2, $entities);
+        $labels = array_map(static fn(object $e): string => $e instanceof Part ? $e->label : ($e instanceof OrderLine ? $e->name : ''), $entities);
+        sort($labels);
+        self::assertSame(['blue widget', 'pipe widget'], $labels);
+
+        foreach ($entities as $entity) {
+            $em->remove($entity);
+        }
+        $em->flush();
+        self::assertSame([], $fuzzphony->in('cc_site')->query('widget')->get()->hits, 'a removed entity leaves the index');
     }
 }

@@ -753,6 +753,17 @@ final readonly class PostgresInspector
      */
     private function compositeWatchColumns(IndexDefinition $index): array
     {
+        if ($index->isMultiSource()) {
+            // each composite source on its own (its watches return the parts of ITS id), the checks named after it
+            $checks = [];
+            foreach ($index->sources as $one) {
+                foreach ($this->compositeWatchColumns($index->forSource($one)) as $c) {
+                    $checks[] = new Check(sprintf('Source "%s": %s', $one->name, $c->name), $c->status, $c->message, $c->fix);
+                }
+            }
+
+            return $checks;
+        }
         $key = $index->compositeKey();
         if ($key === null || !$index->sync->usesTriggers()) {
             return [];

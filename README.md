@@ -181,7 +181,8 @@ fuzzphony:
                     key: [order_id, line_no]
 ```
 
-The same works for a tenant and a SKU (`id: [tenant_id, sku]`, `id_type: { tenant_id: int, sku: string }`). See
+The same works for a tenant and a SKU (`id: [tenant_id, sku]`, `id_type: { tenant_id: int, sku: string }`) and for one source of a multi-source
+index (its hits are `kind` `line`, `id` `10|2`). See
 [Tables with a composite key](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md#tables-with-a-composite-key) and
 [the write cost](https://github.com/er2es/fuzzphony/blob/main/docs/sync.md#the-write-cost-of-a-composite-key).
 

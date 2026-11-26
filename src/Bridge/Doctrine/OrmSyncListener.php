@@ -10,6 +10,8 @@ use Doctrine\ORM\Event\PostPersistEventArgs;
 use Doctrine\ORM\Event\PostUpdateEventArgs;
 use Doctrine\ORM\Event\PreRemoveEventArgs;
 use Doctrine\Persistence\ObjectManager;
+use Fuzzphony\Core\Definition\CompositeKey;
+use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Exception\InvalidArgument;
@@ -82,7 +84,7 @@ final class OrmSyncListener
         }
         $keys = [];
         foreach ($this->registry->allFor($class) as $index) {
-            if ($index->sync === SyncMode::Orm && $index->compositeKey() !== null) {
+            if ($index->sync === SyncMode::Orm && self::compositeOf($index, $class) !== null) {
                 $keys[] = $index;
             }
         }
@@ -106,7 +108,10 @@ final class OrmSyncListener
         }
         foreach ($keys as $index) {
             try {
-                $key = $index->compositeKey()?->canonical($byColumn);
+                $key = self::compositeOf($index, $class)?->canonical($byColumn);
+                if ($key !== null && $index->isMultiSource()) {
+                    $key = $index->sourceForEntity($class)?->key($key); // the kind of the source that reads this class
+                }
             } catch (InvalidArgument) {
                 continue;
             }
@@ -114,6 +119,12 @@ final class OrmSyncListener
                 $this->pending[$index->name][$key] = [$key, \WeakReference::create($manager)];
             }
         }
+    }
+
+    /** The composite id the index reads the class by: its own, or (multi-source) the one of the source that reads the class. */
+    private static function compositeOf(IndexDefinition $index, string $class): ?CompositeKey
+    {
+        return $index->isMultiSource() ? $index->sourceForEntity($class)?->source->key : $index->compositeKey();
     }
 
     /** @param array<string, mixed> $identifier */

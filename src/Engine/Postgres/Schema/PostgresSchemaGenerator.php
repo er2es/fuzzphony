@@ -14,7 +14,6 @@ use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Definition\TextConfig;
 use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Definition\Watch;
-use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Schema\SchemaPlan;
 use Fuzzphony\Core\Schema\Statement;
 use Fuzzphony\Engine\Postgres\SameRow;
@@ -70,13 +69,6 @@ final readonly class PostgresSchemaGenerator
     public function __construct(private Names $names = new Names(), private bool $searchLog = false) {}
 
     /** A composite id (or composite watch key) inside a multi-source index is not generated yet. */
-    private static function assertSupportedKey(IndexDefinition $index): void
-    {
-        if ($index->isMultiSource() && SharedWatch::compositeKeyed($index)) {
-            throw new InvalidDefinition($index->name, ['A composite id in a multi-source index is not supported by the schema yet.']);
-        }
-    }
-
     public function names(): Names
     {
         return $this->names;
@@ -89,9 +81,6 @@ final readonly class PostgresSchemaGenerator
 
     public function global(IndexDefinition ...$indexes): SchemaPlan
     {
-        foreach ($indexes as $one) {
-            self::assertSupportedKey($one);
-        }
         $schema = $this->names->extensionSchema;
         // a statement that has to wait for a lock (a long writer on a table it changes) gives up instead of queueing every later
         // write behind it; the apply is one transaction, so it rolls back whole and can simply be run again
@@ -232,7 +221,6 @@ final readonly class PostgresSchemaGenerator
 
     public function index(IndexDefinition $index): SchemaPlan
     {
-        self::assertSupportedKey($index);
         $table = $this->names->sidecar($index);
         $columns = $this->columns($index);
 
@@ -1131,8 +1119,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     $this->names->refreshFunction($index),
                     $this->keyExpression($index, $watch, false),
                     $affected,
-                    WatchSql::documents($index),
-                    WatchSql::present($index),
+                    WatchSql::documents($index, $watch->source),
+                    WatchSql::present($index, $watch->source),
                 )
                 : sprintf(
                     "INSERT INTO %s (index_name, doc_id)\n        SELECT %s, %s FROM (%s) AS %s WHERE %s\n        ON CONFLICT (index_name, doc_id) DO NOTHING;",
@@ -1140,8 +1128,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     Sql::string($index->name),
                     $this->keyExpression($index, $watch, true),
                     $affected,
-                    WatchSql::documents($index),
-                    WatchSql::present($index),
+                    WatchSql::documents($index, $watch->source),
+                    WatchSql::present($index, $watch->source),
                 );
             $body[] = sprintf("    IF %s THEN\n        %s\n    END IF;", $condition, $action);
         }
@@ -1257,7 +1245,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     {
         $body = [];
         foreach (['fz_new' => "TG_OP IN ('INSERT', 'UPDATE')", 'fz_old' => "TG_OP IN ('UPDATE', 'DELETE')"] as $rows => $condition) {
-            $source = sprintf('%s AS r CROSS JOIN LATERAL (%s) AS %s', $rows, WatchSql::affected($watch, 'r'), WatchSql::documents($index));
+            $source = sprintf('%s AS r CROSS JOIN LATERAL (%s) AS %s', $rows, WatchSql::affected($watch, 'r'), WatchSql::documents($index, $watch->source));
             $body[] = sprintf("    IF %s THEN\n        %s\n    END IF;", $condition, $this->statementAction($index, $watch, $source));
         }
 
@@ -1288,8 +1276,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         // Both perspectives correlate on the same key, from the same "r" alias, so the affected-ids
         // expression itself (not just the key column) is identical either way.
         $affected = WatchSql::affected($watch, 'r');
-        $updateNewSource = sprintf('fz_new AS r LEFT JOIN fz_old o ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'o', 'r'), $affected, WatchSql::documents($index));
-        $updateOldSource = sprintf('fz_old AS r LEFT JOIN fz_new n ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'n', 'r'), $affected, WatchSql::documents($index));
+        $updateNewSource = sprintf('fz_new AS r LEFT JOIN fz_old o ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'o', 'r'), $affected, WatchSql::documents($index, $watch->source));
+        $updateOldSource = sprintf('fz_old AS r LEFT JOIN fz_new n ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'n', 'r'), $affected, WatchSql::documents($index, $watch->source));
         $body[] = sprintf(
             "    IF TG_OP = 'UPDATE' THEN\n        %s\n        %s\n    END IF;",
             $this->statementAction($index, $watch, $updateNewSource, sprintf('o.%1$s IS NULL OR (%2$s)', $key, $diffNew)),
@@ -1301,7 +1289,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
 
     private function statementSource(IndexDefinition $index, Watch $watch, string $transitionTable, string $alias): string
     {
-        return sprintf('%s AS %s CROSS JOIN LATERAL (%s) AS %s', $transitionTable, $alias, WatchSql::affected($watch, $alias), WatchSql::documents($index));
+        return sprintf('%s AS %s CROSS JOIN LATERAL (%s) AS %s', $transitionTable, $alias, WatchSql::affected($watch, $alias), WatchSql::documents($index, $watch->source));
     }
 
     /**
@@ -1319,7 +1307,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
 
     private function statementAction(IndexDefinition $index, Watch $watch, string $source, ?string $extraWhere = null): string
     {
-        $where = $extraWhere !== null ? sprintf('%s AND (%s)', WatchSql::present($index), $extraWhere) : WatchSql::present($index);
+        $where = $extraWhere !== null ? sprintf('%s AND (%s)', WatchSql::present($index, $watch->source), $extraWhere) : WatchSql::present($index, $watch->source);
 
         return $index->sync === SyncMode::Trigger
             ? sprintf(

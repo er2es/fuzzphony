@@ -59,7 +59,9 @@ final class DocumentSql
     {
         $branches = [];
         foreach ($index->activeSources() as $one) {
-            $id = 'd.' . Sql::ident($one->source->idColumn);
+            $key = $one->source->key;
+            // a composite source: its canonical text key (`<kind>:10|2` is stored, `10|2` is its src_id)
+            $id = $key === null ? 'd.' . Sql::ident($one->source->idColumn) : KeySql::documentId($key);
             $columns = [
                 sprintf('%s || %s::text AS fz_id', Sql::string($one->name . ':'), $id),
                 Sql::string($one->name) . '::text AS fz_kind',
@@ -78,7 +80,11 @@ final class DocumentSql
                 $columns[] = 'd.' . Sql::ident($index->recencyColumn) . '::timestamptz AS fz_recency';
             }
             $where = '';
-            if ($ids !== null) {
+            if ($ids !== null && $key !== null) {
+                $prefix = $one->name . ':';
+                $where = "
+WHERE " . KeySql::rowIn($key, sprintf('ARRAY(SELECT substr(u.k, %d) FROM unnest(%s) AS u(k) WHERE starts_with(u.k, %s))', strlen($prefix) + 1, $ids, Sql::string($prefix)));
+            } elseif ($ids !== null) {
                 $prefix = $one->name . ':';
                 $cast = match ($one->idType) {
                     IdType::Int => '::bigint',

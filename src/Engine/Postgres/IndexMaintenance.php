@@ -7,6 +7,7 @@ namespace Fuzzphony\Engine\Postgres;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Definition\IndexSource;
 use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Support\ErrorSummary;
@@ -59,6 +60,9 @@ final readonly class IndexMaintenance
      */
     private static function canonicalIds(IndexDefinition $index, array $ids): array
     {
+        if ($index->isMultiSource()) {
+            return self::canonicalSourceKeys($index, $ids);
+        }
         $key = $index->compositeKey();
         $out = [];
         foreach ($ids as $id) {
@@ -69,6 +73,30 @@ final readonly class IndexMaintenance
         }
 
         return $key === null ? $out : array_values(array_unique($out));
+    }
+
+    /**
+     * The stored keys of a multi-source index as the refresh function takes them: `<kind>:<key>`, a composite source's key in its
+     * canonical text (an unknown kind or a single-column source's id is passed on as it is: it matches no document).
+     *
+     * @param list<int|string|array<array-key, mixed>> $ids
+     *
+     * @return list<int|string>
+     */
+    private static function canonicalSourceKeys(IndexDefinition $index, array $ids): array
+    {
+        $composite = array_any($index->sources, static fn(IndexSource $s): bool => $s->source->key !== null);
+        $out = [];
+        foreach ($ids as $id) {
+            if (is_array($id)) {
+                throw new InvalidArgument(sprintf('Index "%s" has several sources: pass each key as "<source>:<id>" (a composite id: "<source>:10|2"), not an array of parts.', $index->name));
+            }
+            [$kind, $raw] = explode(':', (string) $id, 2) + ['', ''];
+            $key = $composite ? $index->sourceNamed($kind)?->source->key : null;
+            $out[] = $key === null ? $id : $kind . ':' . $key->canonical($raw);
+        }
+
+        return $composite ? array_values(array_unique($out)) : $out;
     }
 
     /** @return list<int|string> */
@@ -149,6 +177,16 @@ final readonly class IndexMaintenance
         }
         $keys = [];
         foreach (array_slice($sources, $from) as $i => $source) {
+            if ($source->source->key !== null) {
+                // a composite source: paged by the tuple of its part columns, like a single-source composite index
+                foreach ($this->compositeSourceIds($index->forSource($source), $source->source->key, $i === 0 ? $afterId : null, $limit - count($keys)) as $id) {
+                    $keys[] = $source->key($id);
+                }
+                if (count($keys) >= $limit) {
+                    break;
+                }
+                continue;
+            }
             $params = ['limit' => $limit - count($keys)];
             $where = '';
             if ($i === 0 && $afterId !== null) {

@@ -395,17 +395,28 @@ final readonly class IndexDefinition
         $kind = $at === false ? '' : substr($key, 0, $at);
         $raw = $at === false ? $key : substr($key, $at + 1);
 
-        return [$kind, ($this->sourceNamed($kind)->idType ?? IdType::String)->cast($raw)];
+        $source = $this->sourceNamed($kind);
+        if ($source?->source->key !== null) {
+            return [$kind, $raw]; // a composite source: its canonical text key whole
+        }
+
+        return [$kind, ($source->idType ?? IdType::String)->cast($raw)];
     }
 
     /**
-     * The typed parts (by column name) of a stored composite key; null for a single-column id and for a multi-source index.
+     * The typed parts (by column name) of a stored composite key (a multi-source index: `<kind>:<key>` of a composite source); null for
+     * a single-column id.
      *
      * @return array<string, int|string>|null
      */
     public function idParts(string $key): ?array
     {
-        return $this->compositeKey()?->parts($key);
+        if ($this->sources === []) {
+            return $this->source->key?->parts($key);
+        }
+        [$kind, $raw] = explode(':', $key, 2) + ['', ''];
+
+        return $this->sourceNamed($kind)?->source->key?->parts($raw);
     }
 
     /** One source of a multi-source index as a single-source definition (the doctor checks each source on its own). */
