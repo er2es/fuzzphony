@@ -76,3 +76,28 @@ en 194 family names, 100 + 99 given names (William-Bill ...), 77 places; company
 (entries may carry an explicit weight as `value:nickname:weight`). The hu settlement weights are **approximate** population-like numbers
 (Budapest about 17.5 % of the pool, then the county seats, then a flatter tail; towns below the first ~70 have tiered guesses, not real
 populations). The pool header lists which parts are approximate. A Hungarian speaker should review them before they are shown in public.
+
+## Training bench (`train-bench.php`)
+
+```bash
+php tools/linkage/train-bench.php [--setup] [--probes=2000] [--sample=20000] [--random-pairs=200000] [--seed=42] [--profile=person]
+```
+
+Trains both profiles with the `Trainer` (no labels; `entity_id` is read only to measure) and prints the m/u table, the m of the true
+pairs next to the trained m, and precision/recall of the lookup at the thresholds with the comparators' priors only vs the trained weights.
+Probes are 2 000 rows in md5 order among all rows (singletons too); a predicted pair = a candidate with P >= threshold. The person profile
+has no own `birth_name` comparator: for the unmarried it is a copy of the name and would count an exact name twice (FS assumes
+independence); `name` reaches it through `alsoAgainst`.
+
+Measured at 100k rows, seed 42, default samples (throwaway postgres:17, Windows PHP): training person 213 s, company 106 s.
+
+| profile | weights | P>=0.50 | P>=0.80 | P>=0.90 | P>=0.95 | P>=0.99 |
+|---|---|---|---|---|---|---|
+| person | priors | 58.6 / 99.5 | 70.9 / 99.4 | 77.2 / 99.4 | 84.4 / 99.3 | 95.2 / 99.1 |
+| person | trained | 85.8 / 99.5 | 90.6 / 99.5 | 92.5 / 99.5 | 95.8 / 99.5 | 98.2 / 99.3 |
+| company | priors | 26.5 / 99.2 | 52.8 / 99.1 | 58.5 / 99.0 | 62.3 / 99.0 | 82.4 / 98.0 |
+| company | trained | 34.0 / 99.3 | 50.0 / 99.2 | 59.1 / 99.2 | 63.4 / 99.1 | 88.0 / 98.9 |
+
+(precision % / recall %). The trained m is within 0.04 of the truth's m on every level that carries matches. Company precision stays low
+in both: the generator's company names come from small word pools, so many different companies share name and city and differ only in
+ids that are often missing; that is the data, not the weights.
