@@ -54,7 +54,7 @@ interface Engine
     /**
      * (Re)builds the documents with these ids; ids that no longer exist in the source are removed.
      *
-     * @param list<int|string> $ids
+     * @param list<int|string|array<array-key, mixed>> $ids a composite id: its key text or an array of every part
      *
      * @return int number of documents written
      */

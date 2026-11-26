@@ -6,14 +6,19 @@ namespace Fuzzphony\Bridge\Doctrine;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Fuzzphony\Core\Definition\CompositeKey;
+use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Search\FederatedResult;
 use Fuzzphony\Core\Search\Hit;
 use Fuzzphony\Core\Search\SearchResult;
 
-/** Turns hits into entities with ONE query, keeping the ranking order. */
+/** Turns hits into entities with ONE query (a composite identifier: one per 500 keys), keeping the ranking order. */
 final readonly class EntityLoader
 {
+    /** Composite keys per DQL statement (two parameters each for a two-part key). */
+    private const int COMPOSITE_BATCH = 500;
+
     /** @param Fuzzphony|null $fuzzphony needed by loadHits() only: it tells which entity class a hit's index or source maps to */
     public function __construct(private EntityManagerInterface $entityManager, private ?Fuzzphony $fuzzphony = null) {}
 
@@ -36,17 +41,24 @@ final readonly class EntityLoader
         $list = $hits instanceof SearchResult || $hits instanceof FederatedResult ? $hits->hits : array_values([...$hits]);
         $classes = [];
         $idsOf = [];
+        $hitsOf = [];
         foreach ($list as $position => $hit) {
             $definition = $fuzzphony->definition($hit->index);
             $class = $definition->isMultiSource() ? $definition->sourceNamed($hit->kind)?->entityClass : $definition->entityClass;
             if ($class !== null) {
                 $classes[$position] = $class;
                 $idsOf[$class][] = $hit->id;
+                $hitsOf[$class][] = $hit;
             }
         }
 
         $entities = [];
         foreach ($idsOf as $class => $ids) {
+            if (count($this->entityManager->getClassMetadata($class)->getIdentifierFieldNames()) > 1) {
+                $entities[$class] = $this->loadComposite($class, $hitsOf[$class]);
+
+                continue;
+            }
             $metadata = $this->entityManager->getClassMetadata($class);
             $idField = $metadata->getIdentifierFieldNames()[0];
             $fitting = self::fittingIds($metadata, $idField, $ids);
@@ -84,15 +96,19 @@ final readonly class EntityLoader
             return [];
         }
         $metadata = $this->entityManager->getClassMetadata($class);
-        $idField = $metadata->getIdentifierFieldNames()[0];
-        $ids = self::fittingIds($metadata, $idField, array_map(static fn(Hit $hit): int|string => $hit->id, $hits));
-        if ($ids === []) {
-            return [];
-        }
-        $entities = [];
-        foreach ($this->entityManager->getRepository($class)->findBy([$idField => $ids]) as $entity) {
-            $id = $metadata->getIdentifierValues($entity)[$idField] ?? null;
-            $entities[(string) (is_scalar($id) || $id instanceof \Stringable ? $id : '')] = $entity;
+        if (count($metadata->getIdentifierFieldNames()) > 1) {
+            $entities = $this->loadComposite($class, $hits);
+        } else {
+            $idField = $metadata->getIdentifierFieldNames()[0];
+            $ids = self::fittingIds($metadata, $idField, array_map(static fn(Hit $hit): int|string => $hit->id, $hits));
+            if ($ids === []) {
+                return [];
+            }
+            $entities = [];
+            foreach ($this->entityManager->getRepository($class)->findBy([$idField => $ids]) as $entity) {
+                $id = $metadata->getIdentifierValues($entity)[$idField] ?? null;
+                $entities[(string) (is_scalar($id) || $id instanceof \Stringable ? $id : '')] = $entity;
+            }
         }
 
         $out = [];
@@ -103,6 +119,60 @@ final readonly class EntityLoader
         }
 
         return $out;
+    }
+
+    /**
+     * The entities of a class with a composite identifier by the canonical key of their hit: one DQL per batch of at most
+     * COMPOSITE_BATCH keys (`WHERE (e.a = :a0 AND e.b = :b0) OR ...`, Doctrine has no tuple IN). A hit without `idParts`, with parts the
+     * class does not have, or with a part that cannot be that field's value is skipped.
+     *
+     * @param class-string $class
+     * @param list<Hit>    $hits
+     *
+     * @return array<string, object> canonical key => entity
+     */
+    private function loadComposite(string $class, array $hits): array
+    {
+        $metadata = $this->entityManager->getClassMetadata($class);
+        $columns = (new DoctrineNamingStrategy($this->entityManager))->idColumns($class);
+        $fields = array_combine(array_keys($columns), $metadata->getIdentifierFieldNames());
+        $wanted = [];
+        foreach ($hits as $hit) {
+            $values = [];
+            foreach ($fields as $column => $field) {
+                if ($hit->idParts === null || !array_key_exists($column, $hit->idParts) || self::fittingIds($metadata, $field, [$hit->idParts[$column]]) === []) {
+                    continue 2;
+                }
+                $values[$field] = $hit->idParts[$column];
+            }
+            $wanted[(string) $hit->id] = $values;
+        }
+
+        $entities = [];
+        foreach (array_chunk($wanted, self::COMPOSITE_BATCH) as $batch) {
+            $query = $this->entityManager->createQueryBuilder()->select('e')->from($class, 'e');
+            $or = [];
+            foreach ($batch as $n => $values) {
+                $and = [];
+                foreach ($values as $field => $value) {
+                    $and[] = sprintf('e.%s = :p%d_%s', $field, $n, $field);
+                    $query->setParameter(sprintf('p%d_%s', $n, $field), $value);
+                }
+                $or[] = '(' . implode(' AND ', $and) . ')';
+            }
+            foreach ($query->where(implode(' OR ', $or))->getQuery()->getResult() as $entity) {
+                $identifier = $this->entityManager->getUnitOfWork()->getEntityIdentifier($entity);
+                $parts = [];
+                foreach ($columns as $column => $type) {
+                    $value = $identifier[$fields[$column]] ?? null;
+                    $text = is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
+                    $parts[] = $type === IdType::Uuid ? strtolower($text) : $text;
+                }
+                $entities[CompositeKey::encode($parts)] = $entity;
+            }
+        }
+
+        return $entities;
     }
 
     /**

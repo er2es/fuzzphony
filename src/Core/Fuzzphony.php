@@ -188,7 +188,13 @@ final readonly class Fuzzphony
         return $this->engine->inspect($this->registry->get($index), $options);
     }
 
-    /** @param list<int|string> $ids */
+    /**
+     * Rebuilds the documents with these ids (ids the source no longer returns are removed). A composite id is its key text
+     * (`'10|2'`) or an array of every part (`['order_id' => 10, 'line_no' => 2]`); a non-canonical spelling resolves to the
+     * canonical key, a wrong one (arity, unknown/NULL/mistyped part) is an InvalidArgument that never echoes a value.
+     *
+     * @param list<int|string|array<array-key, mixed>> $ids
+     */
     public function refresh(string $index, array $ids): int
     {
         return $this->engine->refresh($this->registry->get($index), $ids);

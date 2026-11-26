@@ -11,6 +11,8 @@ use Doctrine\ORM\Event\PostUpdateEventArgs;
 use Doctrine\ORM\Event\PreRemoveEventArgs;
 use Doctrine\Persistence\ObjectManager;
 use Fuzzphony\Core\Definition\SyncMode;
+use Fuzzphony\Core\Exception\FuzzphonyException;
+use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Sync\RefreshDispatcher;
 
@@ -67,11 +69,63 @@ final class OrmSyncListener
         }
     }
 
+    /**
+     * An entity with a composite identifier: its key is the canonical text of the identifier parts (an association part is the target's
+     * id), matched to the index's key columns by column name; an index whose key does not match the mapping is skipped, never an error
+     * inside the user's flush.
+     */
+    private function trackComposite(object $entity, ObjectManager $manager): void
+    {
+        $class = $entity::class;
+        if (!$manager instanceof EntityManagerInterface) {
+            return;
+        }
+        $keys = [];
+        foreach ($this->registry->allFor($class) as $index) {
+            if ($index->sync === SyncMode::Orm && $index->compositeKey() !== null) {
+                $keys[] = $index;
+            }
+        }
+        if ($keys === []) {
+            return;
+        }
+        try {
+            $fields = $manager->getClassMetadata($class)->getIdentifierFieldNames();
+            $columns = array_keys((new DoctrineNamingStrategy($manager))->idColumns($class));
+            $identifier = $manager->getUnitOfWork()->getEntityIdentifier($entity);
+            $byColumn = [];
+            foreach ($fields as $i => $field) {
+                $value = $identifier[$field] ?? null;
+                if (!(is_int($value) || is_string($value) || $value instanceof \Stringable)) {
+                    return;
+                }
+                $byColumn[$columns[$i]] = $value instanceof \Stringable ? (string) $value : $value;
+            }
+        } catch (FuzzphonyException) {
+            return;
+        }
+        foreach ($keys as $index) {
+            try {
+                $key = $index->compositeKey()?->canonical($byColumn);
+            } catch (InvalidArgument) {
+                continue;
+            }
+            if ($key !== null) {
+                $this->pending[$index->name][$key] = [$key, \WeakReference::create($manager)];
+            }
+        }
+    }
+
     /** @param array<string, mixed> $identifier */
     private function track(object $entity, ObjectManager $manager, array $identifier): void
     {
         $class = $entity::class;
-        if (!$this->registry->has($class) || count($identifier) !== 1) {
+        if (!$this->registry->has($class)) {
+            return;
+        }
+        if (count($identifier) !== 1) {
+            $this->trackComposite($entity, $manager);
+
             return;
         }
         $id = reset($identifier);

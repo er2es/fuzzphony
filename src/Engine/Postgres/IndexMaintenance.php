@@ -32,17 +32,43 @@ final readonly class IndexMaintenance
         private EngineGuard $guard,
     ) {}
 
-    /** @param list<int|string> $ids */
+    /**
+     * @param list<int|string|array<array-key, mixed>> $ids a composite id is its key text or an array of every part (any non-canonical spelling resolves to the canonical key)
+     *
+     * @throws InvalidArgument a composite key of the wrong arity, with a missing, unknown, NULL or mistyped part, or an array for a single-column id
+     */
     public function refresh(IndexDefinition $index, array $ids): int
     {
         if ($ids === []) {
             return 0;
         }
+        $ids = self::canonicalIds($index, $ids);
 
         return $this->guard->run('refresh', fn(): int => Coerce::int($this->connection->fetchValue(
             sprintf('SELECT %s(CAST(:ids AS %s[]))', $this->names->refreshFunction($index), Types::id($index->idType)),
             ['ids' => Sql::arrayLiteral(array_values($ids))],
         )), 'Run "fuzzphony:schema --apply" to create the refresh function, then "fuzzphony:doctor".');
+    }
+
+    /**
+     * The ids a caller passed as the ones the refresh function takes: a composite key (text or array of parts) in its canonical text, once.
+     *
+     * @param list<int|string|array<array-key, mixed>> $ids
+     *
+     * @return list<int|string>
+     */
+    private static function canonicalIds(IndexDefinition $index, array $ids): array
+    {
+        $key = $index->compositeKey();
+        $out = [];
+        foreach ($ids as $id) {
+            if (is_array($id) && $key === null) {
+                throw new InvalidArgument(sprintf('Index "%s" has a single-column id: pass an int or a string, not an array of parts.', $index->name));
+            }
+            $out[] = $key === null ? $id : $key->canonical(is_int($id) ? (string) $id : $id);
+        }
+
+        return $key === null ? $out : array_values(array_unique($out));
     }
 
     /** @return list<int|string> */

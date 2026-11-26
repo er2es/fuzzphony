@@ -7,12 +7,14 @@ namespace Fuzzphony\Tests\Integration;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Sync\ReindexOptions;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** An index identified by several columns: the sidecar, the refresh, the full reindex and the paging by tuple (sync "manual"). */
@@ -132,13 +134,96 @@ final class CompositeIdIndexTest extends TestCase
         self::assertSame(['%2525|3'], $this->ids('cmp_lines', 'quoted'), 'the key with an escaped percent is another row');
     }
 
-    public function testAForgedKeyMatchesNothingAndNeverFails(): void
+    /** @return iterable<string, array{mixed}> */
+    public static function badKeys(): iterable
     {
-        $forged = ['nope', 'a|b|c', '', 'x|notanint', 'x|99999999999999999999', 'x|-', self::UUID_A . '|1', '%|2', 'acme|1x', 'acme|01', 'acme|1'];
+        foreach (['nope', 'a|b|c', '', 'x|notanint', 'x|99999999999999999999', 'x|-', '%|2', 'acme|1x', 'acme|01', 'acme|+1', 'acme|-0', "ac\0me|1", "\xff|1", 'acme|1|'] as $i => $key) {
+            yield 'text #' . $i => [$key];
+        }
+        yield 'missing part' => [['tenant' => 'acme']];
+        yield 'NULL part' => [['tenant' => 'acme', 'line_no' => null]];
+        yield 'unknown part' => [['tenant' => 'acme', 'line_no' => 1, 'extra' => 1]];
+        yield 'misnamed part' => [['tenant' => 'acme', 'line' => 1]];
+        yield 'list instead of names' => [['acme', 1]];
+        yield 'float part' => [['tenant' => 'acme', 'line_no' => 1.5]];
+        yield 'bool part' => [['tenant' => 'acme', 'line_no' => true]];
+        yield 'nested array part' => [['tenant' => 'acme', 'line_no' => [1]]];
+        yield 'string in an int part' => [['tenant' => 'acme', 'line_no' => '1x']];
+        yield 'int past bigint' => [['tenant' => 'acme', 'line_no' => '9223372036854775808']];
+        yield 'one scalar' => [7];
+    }
 
-        self::assertSame(1, $this->fuzzphony->refresh('cmp_lines', $forged), 'only the canonical key "acme|1" reaches a row');
-        self::assertCount(10, $this->ids('cmp_lines', 'widget'));
-        self::assertSame(['acme|1'], $this->ids('cmp_lines', 'plain'));
+    #[DataProvider('badKeys')]
+    public function testABadKeyIsRefusedWithAMessageThatNeverEchoesItAndChangesNothing(mixed $key): void
+    {
+        try {
+            $this->fuzzphony->refresh('cmp_lines', ['acme|1', $key]);
+            self::fail('a bad key must be refused');
+        } catch (InvalidArgument $e) {
+            self::assertStringStartsWith('Composite key refused: ', $e->getMessage());
+            foreach (['notanint', '99999999999999999999', '1x', 'a|b|c'] as $value) {
+                self::assertStringNotContainsString($value, $e->getMessage());
+            }
+        }
+        self::assertCount(10, $this->ids('cmp_lines', 'widget'), 'nothing was refreshed or removed');
+    }
+
+    public function testAnyCanonicalSpellingOfAKeyReachesTheSameRow(): void
+    {
+        $this->connection->execute("UPDATE fz_cmp_line SET label = 'tuned gadget' WHERE tenant = 'a|b' AND line_no = 1");
+        $this->connection->execute("UPDATE fz_cmp_line SET label = 'tuned sprocket' WHERE tenant = '%7C' AND line_no = 3");
+
+        self::assertSame(2, $this->fuzzphony->refresh('cmp_lines', [['tenant' => 'a|b', 'line_no' => 1], ['line_no' => '3', 'tenant' => '%7C']]), 'parts as an array, in any order, an int part as int or text');
+        self::assertSame(['a%7Cb|1'], $this->ids('cmp_lines', 'gadget'));
+        self::assertSame(['%257C|3'], $this->ids('cmp_lines', 'sprocket'));
+
+        $this->connection->execute("UPDATE fz_cmp_line SET label = 'tuned gizmo' WHERE tenant = 'a|b' AND line_no = 1");
+        self::assertSame(1, $this->fuzzphony->refresh('cmp_lines', ['a%7Cb|1', ['tenant' => 'a|b', 'line_no' => 1], 'a%7Cb|1']), 'the same key in three spellings is one document');
+        self::assertSame(['a%7Cb|1'], $this->ids('cmp_lines', 'gizmo'));
+        self::assertSame(1, $this->fuzzphony->refresh('cmp_lines', [['tenant' => 'é', 'line_no' => 4]]), 'NFC and NFD stay different keys');
+        self::assertSame(1, $this->fuzzphony->refresh('cmp_lines', [['tenant' => '', 'line_no' => 6]]), 'an empty part is a value, not a NULL');
+    }
+
+    public function testUuidPartsAreCanonicalisedToLowerCase(): void
+    {
+        $this->connection->execute("UPDATE fz_cmp_note SET body = 'edited note' WHERE doc = :d AND seq = 2", ['d' => self::UUID_A]);
+
+        self::assertSame(1, $this->fuzzphony->refresh('cmp_notes', [strtoupper(self::UUID_A) . '|2']));
+        self::assertSame([self::UUID_A . '|2'], $this->ids('cmp_notes', 'edited'));
+    }
+
+    public function testAnArrayIdForASingleColumnIndexIsRefused(): void
+    {
+        $this->connection->execute('CREATE TABLE fz_cmp_null (id integer PRIMARY KEY, label text)');
+        $single = IndexDefinition::builder('cmp_nulls')->fromTable('fz_cmp_null')->field('label', 'A')->sync('manual')->build();
+        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$single]));
+        $fuzzphony->schema()->apply($this->connection);
+
+        $this->expectException(InvalidArgument::class);
+        $fuzzphony->refresh('cmp_nulls', [['id' => 1]]);
+    }
+
+    public function testASearchHitCarriesTheKeyAndTheTypedParts(): void
+    {
+        $hit = $this->fuzzphony->in('cmp_lines')->query('pipe widget')->get()->hits[0];
+
+        self::assertSame('a%7Cb|1', $hit->id);
+        self::assertSame(['tenant' => 'a|b', 'line_no' => 1], $hit->idParts);
+        self::assertSame(['tenant' => 'a|b', 'line_no' => 1], $hit->toArray()['idParts'] ?? null);
+        self::assertSame($hit->idParts, $hit->withData([])->idParts, 'a copy keeps the parts');
+
+        $note = $this->fuzzphony->in('cmp_notes')->query('second')->get()->hits[0];
+        self::assertSame(['doc' => self::UUID_A, 'seq' => 2], $note->idParts);
+    }
+
+    public function testAHitsPartsAndKeyBothRefreshItsDocument(): void
+    {
+        $this->connection->execute("UPDATE fz_cmp_line SET label = 'roundtrip widget' WHERE tenant = '😀'");
+        $hit = $this->fuzzphony->in('cmp_lines')->query('emoji')->get()->hits[0];
+
+        self::assertSame(1, $this->fuzzphony->refresh('cmp_lines', [$hit->idParts ?? []]));
+        self::assertSame(1, $this->fuzzphony->refresh('cmp_lines', [$hit->id]));
+        self::assertSame([$hit->id], $this->ids('cmp_lines', 'roundtrip'));
     }
 
     public function testTheRefreshReadsTheSourceThroughItsPrimaryKey(): void

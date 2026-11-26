@@ -388,13 +388,24 @@ final readonly class IndexDefinition
     public function parseKey(string $key): array
     {
         if ($this->sources === []) {
-            return [$this->name, $this->idType->cast($key)];
+            // a composite id is its canonical text key whole (casting "10|2" by the part type would give 10)
+            return [$this->name, $this->source->key !== null ? $key : $this->idType->cast($key)];
         }
         $at = strpos($key, ':');
         $kind = $at === false ? '' : substr($key, 0, $at);
         $raw = $at === false ? $key : substr($key, $at + 1);
 
         return [$kind, ($this->sourceNamed($kind)->idType ?? IdType::String)->cast($raw)];
+    }
+
+    /**
+     * The typed parts (by column name) of a stored composite key; null for a single-column id and for a multi-source index.
+     *
+     * @return array<string, int|string>|null
+     */
+    public function idParts(string $key): ?array
+    {
+        return $this->compositeKey()?->parts($key);
     }
 
     /** One source of a multi-source index as a single-source definition (the doctor checks each source on its own). */

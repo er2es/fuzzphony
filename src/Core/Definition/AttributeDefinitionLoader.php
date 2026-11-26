@@ -71,7 +71,10 @@ final readonly class AttributeDefinitionLoader
     private function build(string $class, \ReflectionClass $reflection, Searchable $searchable, string $name): IndexDefinition
     {
         $builder = IndexDefinition::builder($name);
-        if ($searchable->id === null) {
+        $composite = $searchable->id === null && $this->naming instanceof CompositeKeyNaming ? $this->naming->idColumns($class) : [];
+        if (count($composite) > 1) {
+            $builder->fromTable($searchable->table ?? $this->naming->table($class), array_map('strval', array_keys($composite)))->idType($composite);
+        } elseif ($searchable->id === null) {
             $builder->fromTable($searchable->table ?? $this->naming->table($class), $this->naming->idColumn($class))->idType($this->naming->idType($class));
         } else {
             $builder->fromTable($searchable->table ?? $this->naming->table($class), array_map('strval', array_keys($searchable->id)))->idType($searchable->id);

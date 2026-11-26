@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Fuzzphony\Bridge\Doctrine;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Fuzzphony\Core\Definition\CompositeKeyNaming;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\NamingStrategy;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 
 /** @internal Uses the real table / column names from Doctrine ORM mapping, so #[Searchable] needs no names. */
-final readonly class DoctrineNamingStrategy implements NamingStrategy
+final readonly class DoctrineNamingStrategy implements NamingStrategy, CompositeKeyNaming
 {
     public function __construct(private EntityManagerInterface $entityManager) {}
 
@@ -44,6 +45,38 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy
         }
 
         return $metadata->getColumnName($identifier[0]);
+    }
+
+    /**
+     * The identifier columns in the mapping's order. A part is a field or a to-one association (`#[Id] #[ManyToOne] Order $order` is
+     * its join column `order_id`, typed like the target's id); Doctrine allows only one join column there.
+     */
+    public function idColumns(string $class): array
+    {
+        $metadata = $this->entityManager->getClassMetadata($class);
+        $columns = [];
+        foreach ($metadata->getIdentifierFieldNames() as $field) {
+            if ($metadata->hasAssociation($field)) {
+                // Doctrine itself refuses an identifier association with several join columns or to a composite id (MappingException)
+                $targetMetadata = $this->entityManager->getClassMetadata($metadata->getAssociationTargetClass($field));
+                $targetFields = $targetMetadata->getIdentifierFieldNames();
+                $columns[$metadata->getSingleAssociationJoinColumnName($field)] = self::type($targetMetadata->getTypeOfField($targetFields[0]));
+
+                continue;
+            }
+            $columns[$metadata->getColumnName($field)] = self::type($metadata->getTypeOfField($field));
+        }
+
+        return $columns;
+    }
+
+    private static function type(?string $doctrineType): IdType
+    {
+        return match ($doctrineType) {
+            'integer', 'bigint', 'smallint' => IdType::Int,
+            'uuid', 'guid' => IdType::Uuid,
+            default => IdType::String,
+        };
     }
 
     public function idType(string $class): IdType
