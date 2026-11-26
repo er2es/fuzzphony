@@ -343,7 +343,7 @@ final class DefinitionValidator
                 $v[] = $label . sprintf('Watch on "%s": affectedIds must be a SELECT containing ":id" exactly once, e.g. "SELECT id FROM product WHERE brand_id = :id".', $watch->table);
             }
             // a watch query that only selects placeholders (`SELECT :id`, `SELECT :order_id, :line_no`) returns that many columns: one per
-            // part of the document id (a longer query is checked against the database by the doctor)
+            // part of the document id (a longer query is checked against the database by the doctor: PostgresInspector::compositeWatchColumns())
             $parts = $source->key === null ? 1 : $source->key->arity();
             if (preg_match('/^\s*select\s+(:\w+(?:\s*,\s*:\w+)*)\s*;?\s*$/i', $watch->affectedIds, $m) === 1 && ($n = count(explode(',', $m[1]))) !== $parts) {
                 $v[] = $label . sprintf(

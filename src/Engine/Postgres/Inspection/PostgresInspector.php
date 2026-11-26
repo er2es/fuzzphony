@@ -23,6 +23,7 @@ use Fuzzphony\Engine\Postgres\Schema\OpenClass;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
 use Fuzzphony\Engine\Postgres\Schema\SharedWatch;
 use Fuzzphony\Engine\Postgres\Schema\Types;
+use Fuzzphony\Engine\Postgres\Schema\WatchSql;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
@@ -91,6 +92,7 @@ final readonly class PostgresInspector
         );
         $checks[] = $this->function($this->names->trackFunction($index) . '()', 'Rebuild change log function');
         array_push($checks, ...$this->triggers($index));
+        array_push($checks, ...$this->compositeWatchColumns($index));
         $checks[] = $this->queue($index, $options);
         if ($sidecarExists && $queryable) {
             $checks[] = $this->coverage($index, $options);
@@ -694,6 +696,59 @@ final readonly class PostgresInspector
         }
         if (!$index->sync->usesTriggers()) {
             $checks[] = Check::ok('Sync', sprintf('"%s" mode: no database triggers expected', $index->sync->value));
+        }
+
+        return $checks;
+    }
+
+    /**
+     * The watch queries of a composite-keyed index return one column per id part: the triggers read them as `a(fz_p1, ..., fz_pN)`, so a
+     * query with fewer columns fails every write of the watched table, and one with more names a document by its first columns only.
+     * Counted without reading a row and without parsing SQL: the query (the changed row's key in place of its placeholders) is prepared
+     * and PostgreSQL says how many columns it returns (pg_prepared_statements.result_types). A query that does not prepare (a table
+     * that is not there yet) is left to the other checks.
+     *
+     * @return list<Check>
+     */
+    private function compositeWatchColumns(IndexDefinition $index): array
+    {
+        $key = $index->compositeKey();
+        if ($key === null || !$index->sync->usesTriggers()) {
+            return [];
+        }
+        $checks = [];
+        foreach ($index->effectiveWatches() as $watch) {
+            if (!$this->regclass(Sql::ident($watch->table))) {
+                continue; // the trigger check reports it
+            }
+            $statement = 'fuzzphony_probe_' . bin2hex(random_bytes(4));
+            try {
+                $columns = Coerce::int($this->connection->transactional(static function (Connection $c) use ($statement, $watch): mixed {
+                    $c->execute(sprintf('PREPARE %s AS SELECT q.* FROM %s AS k CROSS JOIN LATERAL (%s) AS q', Sql::ident($statement), Sql::ident($watch->table), WatchSql::affected($watch, 'k')));
+
+                    return $c->fetchValue('SELECT cardinality(result_types) FROM pg_prepared_statements WHERE name = :n', ['n' => $statement]);
+                }));
+            } catch (\Throwable) {
+                continue;
+            } finally {
+                try {
+                    $this->connection->execute(sprintf('DEALLOCATE %s', Sql::ident($statement)));
+                } catch (\Throwable) {
+                }
+            }
+            if ($columns !== $key->arity()) {
+                $checks[] = ($columns < $key->arity() ? Check::error(...) : Check::warning(...))(
+                    'Watch on ' . $watch->table,
+                    sprintf(
+                        'the watch query returns %d column(s) but a document id has %d (%s)%s',
+                        $columns,
+                        $key->arity(),
+                        implode(', ', $index->source->idColumns()),
+                        $columns < $key->arity() ? ': every write of this table fails' : ': the extra columns are ignored',
+                    ),
+                    'select one column per id part, in the order of the id, then bin/console fuzzphony:schema --apply',
+                );
+            }
         }
 
         return $checks;

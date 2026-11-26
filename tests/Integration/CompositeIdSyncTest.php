@@ -328,6 +328,26 @@ final class CompositeIdSyncTest extends TestCase
         }
     }
 
+    /** A watch query that is not placeholder-only is counted by the doctor: too few columns fail every write, too many are ignored. */
+    public function testTheDoctorCountsTheColumnsOfACompositeWatchQuery(): void
+    {
+        $index = static fn(string $tagWatch): IndexDefinition => IndexDefinition::builder('cs_lines')
+            ->fromQuery('SELECT tenant, line_no, label FROM fz_cs_line', ['tenant', 'line_no'])
+            ->idType(['tenant' => 'string', 'line_no' => 'int'])->field('label', 'A')->language('english')
+            ->watch('fz_cs_tag', $tagWatch, ['tenant', 'line_no'])->build();
+        $doctor = function (IndexDefinition $definition): array {
+            $this->fuzzphony = new Fuzzphony($this->engine, new IndexRegistry([$definition]));
+            $this->fuzzphony->schema()->apply($this->connection);
+
+            return array_values(array_map(static fn(Check $c): string => $c->status->name . ' ' . $c->message, array_filter($this->fuzzphony->inspect('cs_lines')->problems(), static fn(Check $c): bool => $c->name === 'Watch on fz_cs_tag')));
+        };
+
+        self::assertSame(['Error the watch query returns 1 column(s) but a document id has 2 (tenant, line_no): every write of this table fails'], $doctor($index('SELECT l.tenant FROM fz_cs_line AS l WHERE l.tenant = :tenant AND l.line_no = :line_no')));
+        self::assertSame(['Warning the watch query returns 3 column(s) but a document id has 2 (tenant, line_no): the extra columns are ignored'], $doctor($index('SELECT l.tenant, l.line_no, l.label FROM fz_cs_line AS l WHERE l.tenant = :tenant AND l.line_no = :line_no')));
+        self::assertSame([], $doctor($index('SELECT l.tenant, l.line_no FROM fz_cs_line AS l WHERE l.tenant = :tenant AND l.line_no = :line_no')));
+        self::assertSame([], $doctor($index('SELECT l.tenant, l.line_no FROM fz_cs_nowhere AS l WHERE l.tenant = :tenant AND l.line_no = :line_no')), 'a query that does not prepare is left to the other checks');
+    }
+
     private function dropRole(string $role): void
     {
         if ($this->connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
