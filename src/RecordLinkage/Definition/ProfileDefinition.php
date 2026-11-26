@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Definition;
+
+use Fuzzphony\Core\Exception\InvalidDefinition;
+use Fuzzphony\Core\Support\Closest;
+use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+
+/**
+ * @internal (experimental) A link profile, validated for structure only: which index it links against and how its fields are compared.
+ * What needs the index or the locale packs is checked by ProfileValidator when the registry is built.
+ */
+final readonly class ProfileDefinition
+{
+    public const int DEFAULT_CANDIDATES = 200;
+
+    /**
+     * @param array<string, Comparator> $compare field => comparator (the field is a field or filter of the index)
+     * @param list<string> $locales first = default parse order
+     * @param list<Block> $blocks
+     */
+    public function __construct(
+        public string $name,
+        public string $index,
+        public array $compare,
+        public array $locales,
+        public array $blocks,
+        public Thresholds $thresholds = new Thresholds(),
+        public int $candidates = self::DEFAULT_CANDIDATES,
+        public ?Dedupe $dedupe = null,
+        public ?string $granted = null,
+    ) {
+        $problems = [];
+        if (preg_match('/^[a-z][a-z0-9_]{0,40}$/', $name) !== 1) {
+            $problems[] = sprintf('the profile name "%s" must match [a-z][a-z0-9_]* (max 41 chars)', $name);
+        }
+        if ($index === '') {
+            $problems[] = 'the profile needs an index';
+        }
+        if ($compare === []) {
+            $problems[] = 'compare at least one field';
+        }
+        if ($locales === []) {
+            $problems[] = 'at least one locale is required';
+        }
+        if ($blocks === []) {
+            $problems[] = 'at least one block() pass is required: the candidates come from the blocking';
+        }
+        if ($candidates < 1) {
+            $problems[] = 'candidates must be at least 1';
+        }
+        $names = array_map(strval(...), array_keys($compare));
+        foreach ($blocks as $block) {
+            foreach (array_filter([$block->key, $block->with], static fn(?string $k): bool => $k !== null) as $key) {
+                if (!isset($compare[$key])) {
+                    $problems[] = sprintf('block "%s" is not a compared field%s; compared: %s', $key, self::hint($key, $names), implode(', ', $names));
+                }
+            }
+            if ($block->with === $block->key) {
+                $problems[] = sprintf('block "%s" cannot be combined with itself', $block->key);
+            }
+            if ($block->swapped && isset($compare[$block->key]) && $compare[$block->key]->type !== Comparator::DATE) {
+                $problems[] = sprintf('block "%s": swapped is for date comparators', $block->key);
+            }
+        }
+        if ($problems !== []) {
+            throw new InvalidDefinition('linkage profile ' . $name, $problems);
+        }
+    }
+
+    /** @param iterable<string> $candidates */
+    public static function hint(string $needle, iterable $candidates): string
+    {
+        $closest = Closest::of($needle, $candidates);
+
+        return $closest !== null ? sprintf(' (did you mean "%s"?)', $closest) : '';
+    }
+
+    /** @return list<string> the compared field names */
+    public function fields(): array
+    {
+        return array_map(strval(...), array_keys($this->compare));
+    }
+}

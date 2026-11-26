@@ -258,8 +258,10 @@ final class ComparatorsTest extends TestCase
         }
         self::assertEqualsWithDelta(1.0, $m, 1e-9, 'm sums to 1');
         self::assertEqualsWithDelta(1.0, $u, 1e-9, 'u sums to 1');
-        $last = end($priors);
-        self::assertGreaterThan(1.0, reset($priors)[0] / reset($priors)[1], 'the best level is evidence for a match');
+        $ordered = array_values($priors);
+        $first = $ordered[0];
+        $last = $ordered[count($ordered) - 1];
+        self::assertGreaterThan(1.0, $first[0] / $first[1], 'the best level is evidence for a match');
         self::assertLessThan(1.0, $last[0] / $last[1], 'disagreement is evidence against');
     }
 }

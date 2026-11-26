@@ -45,7 +45,8 @@ final class PersonNameParser
             return new PersonName([...$family, ...$given], $family, $given, [], [], false, $generation, $titles, $nicknames);
         }
         $words = [];
-        foreach (preg_split('/\s+/u', trim($raw)) ?? [] as $word) {
+        $split = preg_split('/\s+/u', trim($raw));
+        foreach ($split === false ? [] : $split as $word) {
             $parts = $this->clean($word, $titles, $generation);
             if ($parts !== []) {
                 $words[] = $parts;

@@ -56,6 +56,10 @@ use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Wizard\PostgresIntrospector;
+use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
+use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -118,6 +122,9 @@ final class FuzzphonyBundle extends AbstractBundle
     /** The tag of the services that implement DefinitionProvider (autoconfigured). */
     public const string DEFINITION_PROVIDER_TAG = 'fuzzphony.definition_provider';
 
+    /** The tag of the services with #[AsLinkProfile] (only used when `linkage` is configured). */
+    public const string LINK_PROFILE_TAG = 'fuzzphony.link_profile';
+
     private const string DOCTRINE_PARAMETER = 'fuzzphony.doctrine_orm';
 
     /** The DBAL connection names DoctrineBundle is configured with (set by prependExtension(), for the check of fuzzphony.connections). */
@@ -140,6 +147,12 @@ final class FuzzphonyBundle extends AbstractBundle
             AsIndexDefinition::class,
             static function (ChildDefinition $definition): void {
                 $definition->addTag(self::INDEX_DEFINITION_TAG);
+            },
+        );
+        $container->registerAttributeForAutoconfiguration(
+            AsLinkProfile::class,
+            static function (ChildDefinition $definition): void {
+                $definition->addTag(self::LINK_PROFILE_TAG);
             },
         );
         $container->registerForAutoconfiguration(DefinitionProvider::class)->addTag(self::DEFINITION_PROVIDER_TAG);
@@ -214,6 +227,17 @@ final class FuzzphonyBundle extends AbstractBundle
                     ->info('Pure YAML indexes, or overrides (YAML wins) for attribute-defined ones. Validated by Fuzzphony with precise error messages.')
                     ->useAttributeAsKey('name')
                     ->variablePrototype()->end()
+                ->end()
+                ->arrayNode('linkage')
+                    ->info('(experimental) Record linkage: absent = nothing is registered or built; `linkage: ~` turns it on without profiles of its own (profile classes with #[AsLinkProfile] are found as services)')
+                    ->children()
+                        ->arrayNode('locale_paths')->scalarPrototype()->end()->info('Directories with extra or overriding locale packs (<locale>.php)')->end()
+                        ->arrayNode('profiles')
+                            ->info('Link profiles by name; validated by Fuzzphony with precise error messages')
+                            ->useAttributeAsKey('name')
+                            ->variablePrototype()->end()
+                        ->end()
+                    ->end()
                 ->end()
             ->end();
     }
@@ -420,6 +444,28 @@ final class FuzzphonyBundle extends AbstractBundle
             }
         }
         $this->registerConsole($services, $builder, $settings);
+        if (array_key_exists('linkage', $config)) {
+            $this->registerLinkage($services, is_array($config['linkage']) ? $config['linkage'] : []);
+        }
+    }
+
+    /**
+     * Only called when `fuzzphony.linkage` is configured: nothing of record linkage exists in the container otherwise.
+     *
+     * @param array<array-key, mixed> $linkage
+     */
+    private function registerLinkage(DefaultsConfigurator $services, array $linkage): void
+    {
+        $profiles = is_array($linkage['profiles'] ?? null) ? $linkage['profiles'] : [];
+        foreach ($profiles as $name => $profile) {
+            // the structure of a YAML profile fails the container build; what needs the index (and the database-free registry) fails on first use
+            ProfileLoader::fromArray((string) $name, is_array($profile) ? $profile : []);
+        }
+        $paths = is_array($linkage['locale_paths'] ?? null) ? array_values($linkage['locale_paths']) : [];
+        $services->set('fuzzphony.linkage.profiles', ProfileRegistry::class)
+            ->factory([ProfileRegistryFactory::class, 'create'])
+            ->args([service('fuzzphony.registry'), $profiles, $paths, tagged_iterator(self::LINK_PROFILE_TAG)]);
+        $services->alias(ProfileRegistry::class, 'fuzzphony.linkage.profiles')->public();
     }
 
     /** The service of a role: its own when fuzzphony.connections gives the role another connection, otherwise the one everything shares. */

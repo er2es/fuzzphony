@@ -85,6 +85,8 @@ Fuzzphony follows [Semantic Versioning](https://semver.org/) from 1.0. Before 1.
   Symfony Config `setDeprecated()`; a command option: a warning in its output) naming the replacement, a **Deprecated** CHANGELOG entry and an
   UPGRADE.md step. It is removed only in the next major release.
 - A new class is `@internal` unless it is added to that list (and to `tests/Unit/PublicApiTest.php`).
+- **Experimental**: record linkage (`Fuzzphony\RecordLinkage`, the `fuzzphony.linkage.*` configuration keys and the
+  `fuzzphony:linkage:*` commands) is outside this promise until a minor release declares it stable; it may change in any minor.
 
 ## Releasing
 

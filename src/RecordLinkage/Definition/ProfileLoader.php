@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Definition;
+
+use Fuzzphony\Core\Exception\InvalidDefinition;
+use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
+use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+
+/** @internal (experimental) Builds a ProfileDefinition from a YAML/array entry or from a class with #[AsLinkProfile]; all problems of one profile in one InvalidDefinition. */
+final class ProfileLoader
+{
+    private const array KEYS = ['index', 'locales', 'compare', 'block', 'thresholds', 'candidates', 'granted', 'dedupe'];
+
+    /** @param array<array-key, mixed> $config */
+    public static function fromArray(string $name, array $config): ProfileDefinition
+    {
+        $where = 'linkage profile ' . $name;
+        $problems = [];
+        foreach (array_keys($config) as $key) {
+            if (!in_array($key, self::KEYS, true)) {
+                $problems[] = sprintf('unknown key "%s"%s; known: %s', $key, ProfileDefinition::hint((string) $key, self::KEYS), implode(', ', self::KEYS));
+            }
+        }
+        $index = $config['index'] ?? null;
+        if (!is_string($index) || $index === '') {
+            $problems[] = 'index: the name of the index this profile links against is required';
+        }
+        $locales = [];
+        foreach (self::list($config['locales'] ?? [], 'locales', $problems) as $locale) {
+            if (is_string($locale) && $locale !== '') {
+                $locales[] = $locale;
+            } else {
+                $problems[] = 'locales: every entry must be a locale code like "hu"';
+            }
+        }
+        $compare = [];
+        foreach (self::map($config['compare'] ?? [], 'compare', $problems) as $field => $entry) {
+            $comparator = is_array($entry) || is_string($entry) ? Comparator::fromConfig($entry, 'compare.' . $field, $problems) : null;
+            if ($comparator !== null) {
+                $compare[(string) $field] = $comparator;
+            } elseif (!is_array($entry) && !is_string($entry)) {
+                $problems[] = sprintf('compare.%s: must be a comparator name or a map with "comparator"', $field);
+            }
+        }
+        $blocks = [];
+        foreach (self::list($config['block'] ?? [], 'block', $problems) as $i => $entry) {
+            $block = self::block($entry, 'block.' . $i, $problems);
+            if ($block !== null) {
+                $blocks[] = $block;
+            }
+        }
+        $thresholds = self::guard(static function () use ($config, &$problems): Thresholds {
+            $t = self::map($config['thresholds'] ?? [], 'thresholds', $problems);
+            $match = $t['match'] ?? 0.95;
+            $review = $t['review'] ?? 0.50;
+            if (!(is_int($match) || is_float($match)) || !(is_int($review) || is_float($review))) {
+                throw new InvalidDefinition('', ['thresholds: match and review must be numbers']);
+            }
+
+            return new Thresholds((float) $match, (float) $review);
+        }, $problems);
+        $candidates = $config['candidates'] ?? ProfileDefinition::DEFAULT_CANDIDATES;
+        if (!is_int($candidates)) {
+            $problems[] = 'candidates: must be an integer';
+            $candidates = ProfileDefinition::DEFAULT_CANDIDATES;
+        }
+        $granted = $config['granted'] ?? null;
+        if ($granted !== null && (!is_string($granted) || $granted === '')) {
+            $problems[] = 'granted: must be a Symfony authorization attribute (a non-empty string) or empty';
+            $granted = null;
+        }
+        $dedupe = self::guard(static fn(): ?Dedupe => self::dedupe($config['dedupe'] ?? null), $problems);
+
+        if ($problems !== [] || !is_string($index)) {
+            throw new InvalidDefinition($where, $problems);
+        }
+
+        return new ProfileDefinition($name, $index, $compare, $locales, $blocks, $thresholds ?? new Thresholds(), $candidates, $dedupe, $granted);
+    }
+
+    /** @param object $instance a class with #[AsLinkProfile] and a build(LinkProfile $profile): void method */
+    public static function fromInstance(object $instance): ProfileDefinition
+    {
+        $class = $instance::class;
+        $attributes = (new \ReflectionClass($class))->getAttributes(AsLinkProfile::class);
+        if ($attributes === []) {
+            throw new InvalidDefinition($class, [sprintf('"%s" has no #[AsLinkProfile] attribute.', $class)]);
+        }
+        $attribute = $attributes[0]->newInstance();
+        if (!method_exists($instance, 'build')) {
+            throw new InvalidDefinition('linkage profile ' . $attribute->name, [sprintf('"%s" has no build(LinkProfile $profile): void method.', $class)]);
+        }
+        $profile = new LinkProfile($attribute->name, $attribute->index);
+        $instance->build($profile);
+
+        return $profile->build();
+    }
+
+    /**
+     * @param list<string> $problems
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function map(mixed $value, string $key, array &$problems): array
+    {
+        if ($value === null) {
+            return [];
+        }
+        if (!is_array($value)) {
+            $problems[] = sprintf('%s: must be a map', $key);
+
+            return [];
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param list<string> $problems
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function list(mixed $value, string $key, array &$problems): array
+    {
+        if ($value === null) {
+            return [];
+        }
+        if (!is_array($value) || !array_is_list($value)) {
+            $problems[] = sprintf('%s: must be a list', $key);
+
+            return [];
+        }
+
+        return $value;
+    }
+
+    /** @param list<string> $problems */
+    private static function block(mixed $entry, string $where, array &$problems): ?Block
+    {
+        if (is_string($entry) && $entry !== '') {
+            return new Block($entry);
+        }
+        $allowed = ['key', 'swapped', 'with'];
+        if (!is_array($entry) || !is_string($entry['key'] ?? null)) {
+            $problems[] = sprintf('%s: a compared field name, or a map with "key" (and optionally "swapped", "with")', $where);
+
+            return null;
+        }
+        $before = count($problems);
+        foreach (array_keys($entry) as $key) {
+            if (!in_array($key, $allowed, true)) {
+                $problems[] = sprintf('%s: unknown option "%s"%s; allowed: %s', $where, $key, ProfileDefinition::hint((string) $key, $allowed), implode(', ', $allowed));
+            }
+        }
+        $swapped = $entry['swapped'] ?? false;
+        $with = $entry['with'] ?? null;
+        if (!is_bool($swapped)) {
+            $problems[] = sprintf('%s: swapped must be true or false', $where);
+        }
+        if ($with !== null && !is_string($with)) {
+            $problems[] = sprintf('%s: with must be a compared field name', $where);
+        }
+
+        return count($problems) > $before ? null : new Block($entry['key'], $swapped === true, is_string($with) ? $with : null);
+    }
+
+    private static function dedupe(mixed $value): ?Dedupe
+    {
+        if ($value === null || $value === false) {
+            return null;
+        }
+        $value = $value === true ? [] : $value;
+        if (!is_array($value)) {
+            throw new InvalidDefinition('', ['dedupe: must be false, true or a map with max_cluster_size and veto']);
+        }
+        foreach (array_keys($value) as $key) {
+            if (!in_array($key, ['max_cluster_size', 'veto'], true)) {
+                throw new InvalidDefinition('', [sprintf('dedupe: unknown key "%s"%s; known: max_cluster_size, veto', $key, ProfileDefinition::hint((string) $key, ['max_cluster_size', 'veto']))]);
+            }
+        }
+        $size = $value['max_cluster_size'] ?? 50;
+        $veto = $value['veto'] ?? 0.01;
+        if (!is_int($size) || !(is_int($veto) || is_float($veto))) {
+            throw new InvalidDefinition('', ['dedupe: max_cluster_size must be an integer and veto a number']);
+        }
+
+        return new Dedupe($size, (float) $veto);
+    }
+
+    /**
+     * Runs a constructor that throws InvalidDefinition and turns its violations into entries of $problems.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $make
+     * @param list<string> $problems
+     *
+     * @return T|null
+     */
+    private static function guard(\Closure $make, array &$problems): mixed
+    {
+        try {
+            return $make();
+        } catch (InvalidDefinition $e) {
+            array_push($problems, ...$e->violations);
+
+            return null;
+        }
+    }
+}

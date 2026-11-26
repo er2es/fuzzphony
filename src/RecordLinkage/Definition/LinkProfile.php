@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Definition;
+
+use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+
+/** @internal (experimental) The fluent builder a profile class receives in build(); see ProfileDefinition. */
+final class LinkProfile
+{
+    /** @var list<string> */
+    private array $locales = [];
+    /** @var array<string, Comparator> */
+    private array $compare = [];
+    /** @var list<Block> */
+    private array $blocks = [];
+    private Thresholds $thresholds;
+    private int $candidates = ProfileDefinition::DEFAULT_CANDIDATES;
+    private ?Dedupe $dedupe = null;
+    private ?string $granted = null;
+
+    public function __construct(private readonly string $name, private readonly string $index)
+    {
+        $this->thresholds = new Thresholds();
+    }
+
+    public function locales(string ...$locales): self
+    {
+        $this->locales = array_values($locales);
+
+        return $this;
+    }
+
+    /** @param string $field a field (fuzzy) or filter of the index */
+    public function compare(string $field, Comparator $comparator): self
+    {
+        $this->compare[$field] = $comparator;
+
+        return $this;
+    }
+
+    public function block(string $key, bool $swapped = false, ?string $with = null): self
+    {
+        $this->blocks[] = new Block($key, $swapped, $with);
+
+        return $this;
+    }
+
+    public function thresholds(float $match = 0.95, float $review = 0.50): self
+    {
+        $this->thresholds = new Thresholds($match, $review);
+
+        return $this;
+    }
+
+    /** Candidates fetched per blocking pass. */
+    public function candidates(int $perPass): self
+    {
+        $this->candidates = $perPass;
+
+        return $this;
+    }
+
+    public function dedupe(int $maxClusterSize = 50, float $veto = 0.01): self
+    {
+        $this->dedupe = new Dedupe($maxClusterSize, $veto);
+
+        return $this;
+    }
+
+    /** The Symfony authorization attribute a viewer needs for this profile (in addition to the three FUZZPHONY_LINK* ones). */
+    public function granted(?string $attribute): self
+    {
+        $this->granted = $attribute;
+
+        return $this;
+    }
+
+    public function build(): ProfileDefinition
+    {
+        return new ProfileDefinition($this->name, $this->index, $this->compare, $this->locales, $this->blocks, $this->thresholds, $this->candidates, $this->dedupe, $this->granted);
+    }
+}
