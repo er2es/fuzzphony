@@ -74,6 +74,13 @@ final class LinkageMatchCommand extends Command
             }
             $match = $input->getOption('match');
             $review = $input->getOption('review');
+            foreach (compact('match', 'review') as $option => $value) {
+                if ($value !== null && !is_numeric($value)) {
+                    $io->error(sprintf('--%s must be a number between 0 and 1.', $option));
+
+                    return Command::INVALID;
+                }
+            }
             if ($match !== null || $review !== null) {
                 $query = $query->thresholds(is_numeric($match) ? (float) $match : null, is_numeric($review) ? (float) $review : null);
             }

@@ -129,6 +129,9 @@ final class ProfileValidator
             if ($problem !== null) {
                 $problems[] = sprintf('%s: %s', $where, $problem);
             }
+            if ($spec->alsoAgainst !== null && $index->field($spec->alsoAgainst)?->granted !== null) {
+                $problems[] = sprintf('%s: alsoAgainst "%s" has granted: restricted identifiers belong in a separate index, linkage uses only what the searcher may see', $where, $spec->alsoAgainst);
+            }
             if ($spec->alsoAgainst !== null && !in_array($spec->alsoAgainst, $fuzzy, true)) {
                 $problems[] = sprintf('%s: alsoAgainst "%s" is not a fuzzy field of index "%s"%s', $where, $spec->alsoAgainst, $index->name, ProfileDefinition::hint($spec->alsoAgainst, $fuzzy));
             }

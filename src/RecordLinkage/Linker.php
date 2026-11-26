@@ -60,7 +60,7 @@ final class Linker
         }
         $this->engine = $engine;
         // the gate Fuzzphony's searches pass through (null: Fuzzphony was built without one, a plain gate then behaves the same)
-        $gate = (fn(): ?SearchGate => $this->gate)->call($fuzzphony);
+        $gate = self::gateOf($fuzzphony, 'gate');
         $this->gate = $gate ?? new SearchGate($metrics);
     }
 
@@ -102,6 +102,19 @@ final class Linker
         $this->built = [];
     }
 
+    /** the gate of Fuzzphony's private property (the one its searches pass through); a renamed property fails here, not silently as a lookup without guards, rate limit and log */
+    private static function gateOf(Fuzzphony $fuzzphony, string $property): ?SearchGate
+    {
+        if (!property_exists($fuzzphony, $property)) {
+            throw new \LogicException(sprintf('%s has no "%s" property any more: the Linker cannot read its search gate, a lookup would run without guards, rate limit and search log.', $fuzzphony::class, $property));
+        }
+
+        $gate = (new \ReflectionProperty($fuzzphony, $property))->getValue($fuzzphony);
+        \assert($gate === null || $gate instanceof SearchGate);
+
+        return $gate;
+    }
+
     /** @internal the current definition of the profile's index */
     public function index(ProfileDefinition $profile): IndexDefinition
     {
@@ -120,8 +133,7 @@ final class Linker
         // the keys, never the values (an unknown key is not listed: the lookup refuses it)
         $typed = sprintf('link:%s %s', $profile->name, implode(',', array_values(array_filter($profile->fields(), static fn(string $f): bool => array_key_exists($f, $input)))));
         $tenant = null;
-        $weights = null;
-        $check = function (SearchQuery $q) use ($profile, $index, &$tenant, &$weights): void {
+        $check = function (SearchQuery $q) use ($profile, $index, &$tenant): void {
             if (!$q->system && $q->actor !== null) {
                 $this->authorizer?->check($profile, $q->actor);
             }
@@ -132,14 +144,14 @@ final class Linker
                 throw InvalidQuery::unexpectedTenant($index->name);
             }
             $tenant = $index->tenant === null ? null : $index->filter($index->tenant)->type->normalize($q->tenant, $index->tenant);
-            $weights = $this->weights($profile, $index, is_int($tenant) || is_string($tenant) || $tenant === null ? $tenant : (string) $tenant);
         };
-        $run = function (SearchQuery $q) use ($profile, $index, $lookup, $pack, $input, $thresholds, $limit, $nonMatches, &$tenant, &$weights): LinkResult {
+        $run = function (SearchQuery $q) use ($profile, $index, $lookup, $pack, $input, $thresholds, $limit, $nonMatches, &$tenant): LinkResult {
             $started = hrtime(true);
+            // after the guards: a refused actor gets AccessDenied, never "not trained"
+            $weights = $this->weights($profile, $index, is_int($tenant) || is_string($tenant) || $tenant === null ? $tenant : (string) $tenant);
             $allowed = $q->allowedFields;
             $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
             $probe = Probe::of($profile, $visible, $pack, $input);
-            \assert($weights instanceof Weights);
             $result = $lookup->run($probe, $visible, $allowed, $tenant, $weights, $thresholds, $limit, $nonMatches, (float) $started);
             $outcome = match (true) {
                 array_any($result->candidates, static fn(Candidate $c): bool => $c->verdict === Verdict::Match) => 'match',

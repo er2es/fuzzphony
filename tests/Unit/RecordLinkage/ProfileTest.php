@@ -268,6 +268,18 @@ final class ProfileTest extends TestCase
         self::assertStringContainsString('compare.alias: "alias" is a many field/filter', $problems);
     }
 
+    public function testAGrantedAlsoAgainstFieldIsRefused(): void
+    {
+        $index = IndexDefinition::builder('people')->fromTable('p')
+            ->field('name', 'A', fuzzy: true)
+            ->field('birth', 'B', fuzzy: true, granted: 'ROLE_X')
+            ->build();
+        $spec = C::personName()->alsoAgainst('birth');
+        $profile = new ProfileDefinition('p', 'people', ['name' => $spec], ['hu'], [new Block('name')]);
+
+        self::assertContains('compare.name: alsoAgainst "birth" has granted: restricted identifiers belong in a separate index, linkage uses only what the searcher may see', ProfileValidator::problems($profile, $index));
+    }
+
     public function testAMissingIndexIsReportedWithAHint(): void
     {
         self::assertSame(['the index "peple" does not exist (did you mean "people"?)'], ProfileValidator::problems(new ProfileDefinition('p', 'peple', ['name' => C::personName()], ['hu'], [new Block('name')]), null, [], ['people']));

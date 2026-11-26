@@ -13,6 +13,7 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\AccessDenied;
 use Fuzzphony\Core\Exception\ActorRequired;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
+use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Exception\RateLimited;
 use Fuzzphony\Core\Fuzzphony;
@@ -280,6 +281,49 @@ final class LinkerTest extends TestCase
         self::assertSame(['name'], $husband->candidates[0]->passes);
     }
 
+    public function testAGuardDeniedActorGetsTheGuardsRefusalNotLinkageNotTrained(): void
+    {
+        $linker = $this->linker(trained: false);
+        $this->limited = true;
+        try {
+            $linker->profile('person')->asActor(new Actor('a', 'ada'))->match(['name' => 'Kovács János']);
+            self::fail('rate limited');
+        } catch (RateLimited) {
+        } finally {
+            $this->limited = false;
+        }
+        $deny = new class implements LinkAuthorizer {
+            public function check(ProfileDefinition $profile, Actor $actor): void
+            {
+                throw new AccessDenied('no');
+            }
+        };
+        $this->expectException(AccessDenied::class);
+        $this->linker(authorizer: $deny, trained: false)->profile('person')->asActor(new Actor('a', 'ada'))->match(['name' => 'Kovács János']);
+    }
+
+    public function testAGrantedBirthNameIsRefusedAsAlsoAgainstInsteadOfLosingRecall(): void
+    {
+        $idx = IndexDefinition::builder('lkt_granted')->fromTable('fz_lk_person')->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true, granted: 'ROLE_X')->field('birth_place', 'C', fuzzy: true)->language('hungarian')->sync('manual')->build();
+        $fz = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$idx]));
+        $p = ProfileLoader::fromArray('gp', ['index' => 'lkt_granted', 'locales' => ['hu', 'en'], 'compare' => ['name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'], 'birth_place' => 'place'], 'block' => ['name'], 'thresholds' => ['match' => 0.9, 'review' => 0.3]]);
+        try {
+            Linker::postgres($fz, [$p]);
+            self::fail('a granted alsoAgainst field must be refused');
+        } catch (InvalidDefinition $e) {
+            self::assertStringContainsString('alsoAgainst "birth_name" has granted', implode(' ', $e->violations));
+        }
+    }
+
+    public function testTheLinkerFailsLoudlyWhenFuzzphonysGateProperyIsGone(): void
+    {
+        $read = new \ReflectionMethod(Linker::class, 'gateOf');
+        self::assertInstanceOf(SearchGate::class, $read->invoke(null, $this->fuzzphony($this->gate()), 'gate'));
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('cannot read its search gate');
+        $read->invoke(null, $this->fuzzphony(), 'renamed');
+    }
+
     public function testAnotherTenantsIdenticalRowNeverAppears(): void
     {
         $linker = $this->linker();
@@ -470,7 +514,7 @@ final class LinkerTest extends TestCase
         return $this->charges;
     }
 
-    public function testAnUntrainedProfileIsRefusedBeforeAnyToken(): void
+    public function testAnUntrainedProfileIsRefusedAfterTheGuardsNotBeforeThem(): void
     {
         try {
             $this->linker(trained: false)->profile('person')->asActor(new Actor('a', 'ada'))->match(['name' => 'Kovács János']);
@@ -478,7 +522,7 @@ final class LinkerTest extends TestCase
         } catch (LinkageNotTrained $e) {
             self::assertSame('Linkage profile "person" has no trained weights for this tenant: run "bin/console fuzzphony:linkage:train person" --tenant=<tenant>.', $e->getMessage());
         }
-        self::assertSame(0, $this->charges);
+        self::assertSame(1, $this->charges, 'the guards run first (the actor is allowed, it is charged), then the missing weights refuse');
         self::assertSame([], $this->records, 'not a refusal of the actor: nothing is recorded');
         $profile = $this->profile();
         $stale = new Model(0.1, ['name' => ['exact' => [0.9, 0.1]]]);
@@ -596,6 +640,8 @@ final class LinkerTest extends TestCase
             [['--probe' => '{bad'], 2, '--probe must be a JSON object'],
             [['--probe' => '{"name": ["Zebulon"]}'], 2, 'the value of "name" must be a string'],
             [['--tenant' => '', '-s' => ['name=x']], 2, '--tenant needs a value'],
+            [['--match' => 'Zebulon', '-s' => ['name=x']], 2, '--match must be a number'],
+            [['--review' => 'Zebulon', '-s' => ['name=x']], 2, '--review must be a number'],
             [['-s' => ['nmae=Zebulon'], '--tenant' => 'a'], 1, 'has no probe key "nmae"'],
             [['-s' => ['name=Zebulon']], 1, 'requires forTenant()'],
             [['-s' => ['name=Zebulon'], '--tenant' => 'c'], 1, 'has no trained weights for this tenant'],
