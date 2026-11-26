@@ -105,9 +105,6 @@ final class ProfileLoader
      */
     private static function map(mixed $value, string $key, array &$problems): array
     {
-        if ($value === null) {
-            return [];
-        }
         if (!is_array($value)) {
             $problems[] = sprintf('%s: must be a map', $key);
 
@@ -124,9 +121,6 @@ final class ProfileLoader
      */
     private static function list(mixed $value, string $key, array &$problems): array
     {
-        if ($value === null) {
-            return [];
-        }
         if (!is_array($value) || !array_is_list($value)) {
             $problems[] = sprintf('%s: must be a list', $key);
 
