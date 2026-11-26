@@ -58,12 +58,18 @@ final class TrainingTest extends TestCase
         $tenants = IndexDefinition::builder('lktr_tenants')->fromQuery($source)
             ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother_name', 'C', fuzzy: true)->field('birth_place', 'C', fuzzy: true)
             ->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('locale', 'string')->tenant('locale')->language('simple')->sync('manual')->build();
-        self::$fuzzphony = Fuzzphony::postgres(self::$connection, [$people, $tenants]);
+        // an int tenant, and a field the first row of each entity has and its duplicates have not: a true pair never shares it, a random pair often does
+        $extra = IndexDefinition::builder('lktr_extra')->fromQuery('SELECT id, name, birth_name, birth_date, (row_number() OVER (PARTITION BY entity_id ORDER BY id) = 1)::text AS uid, (id % 2)::int AS grp FROM lk_person')
+            ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('uid', 'C', fuzzy: true)
+            ->filter('birth_date', 'date')->filter('grp', 'int')->tenant('grp')->language('simple')->sync('manual')->build();
+        self::$fuzzphony = Fuzzphony::postgres(self::$connection, [$people, $tenants, $extra]);
         self::$fuzzphony->schema()->apply(self::$connection);
         self::$fuzzphony->reindex('lktr_people');
         self::$fuzzphony->reindex('lktr_tenants');
+        self::$fuzzphony->reindex('lktr_extra');
         self::$profiles = new ProfileRegistry(self::$fuzzphony->registry());
         self::$profiles->register(ProfileLoader::fromArray('person', self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('extra_person', ['index' => 'lktr_extra', 'locales' => ['hu', 'en'], 'compare' => ['name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'], 'birth_date' => 'date', 'uid' => 'place'], 'block' => [['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name']]), 'test');
         self::$profiles->register(ProfileLoader::fromArray('tenant_person', ['index' => 'lktr_tenants'] + self::PERSON), 'test');
     }
 
@@ -145,6 +151,17 @@ final class TrainingTest extends TestCase
         }
         $this->expectException(InvalidQuery::class);
         $trainer->train('tenant_person', null, $options);
+    }
+
+    public function testAnIntTenantAndAComparatorThatNeverFavoursMatchesKeepsItsPriors(): void
+    {
+        $trainer = self::trainer();
+        self::assertSame([0, 1], $trainer->tenants('extra_person'), 'an int tenant stays an int');
+        self::assertSame('int:1', $trainer->tenantKey('extra_person', 1));
+
+        $result = $trainer->train('extra_person', 1, new TrainOptions(sample: 600, randomPairs: 6000));
+
+        self::assertSame('the best level does not favour matches: m and u keep their priors', $result->stats['fallbacks']['uid'] ?? null);
     }
 
     public function testATenantOnAnIndexWithoutTenantsIsRefused(): void
