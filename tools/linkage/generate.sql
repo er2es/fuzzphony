@@ -47,6 +47,7 @@ INSERT INTO lk_corruption_rates VALUES
   ('title_share_hu',     0.04, 'param',           'hu people with a Dr. title (entity trait)'),
   ('title_share_en',     0.03, 'param',           'en people with a Dr title; en men: 3 percent Jr/Sr');
 
+DROP TABLE IF EXISTS pg_temp.lk_h;
 CREATE TEMP TABLE lk_h AS
 SELECT max(rate) FILTER (WHERE kind = 'typo') AS typo, max(rate) FILTER (WHERE kind = 'accents') AS accents,
        max(rate) FILTER (WHERE kind = 'nickname') AS nickname, max(rate) FILTER (WHERE kind = 'married_form') AS married_form,
@@ -71,24 +72,24 @@ SELECT ((:seed)::bigint % 2000001 - 1000000) / 1000000.0 AS sd \gset
 -- helpers (session-local, pure SQL functions)
 -- ---------------------------------------------------------------------------------------------------------------------------
 -- index of the Zipf bucket for a uniform r in [0,1)
-CREATE FUNCTION pg_temp.lk_ix(r float8, c float8[], t float8) RETURNS int LANGUAGE sql IMMUTABLE AS
+CREATE OR REPLACE FUNCTION pg_temp.lk_ix(r float8, c float8[], t float8) RETURNS int LANGUAGE sql IMMUTABLE AS
 $$ SELECT 1 + width_bucket(r * t, c) $$;
 -- one typo: delete / transpose / substitute one inner character (r1 = position, r2 = kind and letter); strings < 4 chars unchanged
-CREATE FUNCTION pg_temp.lk_typo(s text, r1 float8, r2 float8) RETURNS text LANGUAGE sql IMMUTABLE AS
+CREATE OR REPLACE FUNCTION pg_temp.lk_typo(s text, r1 float8, r2 float8) RETURNS text LANGUAGE sql IMMUTABLE AS
 $$ SELECT CASE WHEN length(s) < 4 THEN s
                WHEN r2 < 0.34 THEN left(s, p - 1) || substr(s, p + 1)
                WHEN r2 < 0.67 THEN left(s, p - 1) || substr(s, p + 1, 1) || substr(s, p, 1) || substr(s, p + 2)
                ELSE left(s, p - 1) || substr('abcdefghilmnoprstuvz', 1 + floor((r2 - 0.67) / 0.33 * 20)::int, 1) || substr(s, p + 1) END
    FROM (SELECT 2 + floor(r1 * (length(s) - 2))::int AS p) q $$;
 -- change one of the first n digits of s (r1 = position, r2 = shift 1..9): a single-digit change always breaks a mod-11 / mod-10 checksum
-CREATE FUNCTION pg_temp.lk_digit_typo(s text, r1 float8, r2 float8, n int) RETURNS text LANGUAGE sql IMMUTABLE AS
+CREATE OR REPLACE FUNCTION pg_temp.lk_digit_typo(s text, r1 float8, r2 float8, n int) RETURNS text LANGUAGE sql IMMUTABLE AS
 $$ SELECT left(s, p - 1) || ((substr(s, p, 1)::int + 1 + floor(r2 * 9)::int) % 10)::text || substr(s, p + 1)
    FROM (SELECT 1 + floor(r1 * n)::int AS p) q $$;
 -- abbreviation of a place name
-CREATE FUNCTION pg_temp.lk_abbr(s text) RETURNS text LANGUAGE sql IMMUTABLE AS
+CREATE OR REPLACE FUNCTION pg_temp.lk_abbr(s text) RETURNS text LANGUAGE sql IMMUTABLE AS
 $$ SELECT CASE WHEN s = 'Budapest' THEN 'Bp.' ELSE left(s, 4) || '.' END $$;
 -- accents removed (hu)
-CREATE FUNCTION pg_temp.lk_unaccent(s text) RETURNS text LANGUAGE sql IMMUTABLE AS
+CREATE OR REPLACE FUNCTION pg_temp.lk_unaccent(s text) RETURNS text LANGUAGE sql IMMUTABLE AS
 $$ SELECT translate(s, 'áéíóöőúüűÁÉÍÓÖŐÚÜŰ', 'aeiooouuuAEIOOOUUU') $$;
 
 -- ---------------------------------------------------------------------------------------------------------------------------

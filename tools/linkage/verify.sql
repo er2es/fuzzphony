@@ -100,7 +100,7 @@ ORDER BY s.tbl DESC, s.kind;
 
 \echo == name frequency sanity (family name = first token of the birth name of hu persons; expected share of rank 1 = 1 / total weight)
 SELECT split_part(birth_name, ' ', 1) AS hu_family_name, count(*) AS n, round(100.0 * count(*) / sum(count(*)) OVER (), 2) AS pct,
-       CASE WHEN row_number() OVER (ORDER BY count(*) DESC) = 1 THEN round(100.0 / (SELECT t FROM lk_pool WHERE pool = 'fam_hu'), 2) END AS expected_pct_rank1
+       CASE WHEN row_number() OVER (ORDER BY count(*) DESC) = 1 THEN round((100.0 / (SELECT t FROM lk_pool WHERE pool = 'fam_hu'))::numeric, 2) END AS expected_pct_rank1
 FROM lk_person WHERE locale = 'hu' AND birth_name IS NOT NULL GROUP BY 1 ORDER BY n DESC LIMIT 5;
 SELECT split_part(birth_name, ' ', 2) AS hu_given_name, count(*) AS n, round(100.0 * count(*) / sum(count(*)) OVER (), 2) AS pct
 FROM lk_person WHERE locale = 'hu' AND birth_name IS NOT NULL GROUP BY 1 ORDER BY n DESC LIMIT 5;

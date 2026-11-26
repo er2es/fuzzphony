@@ -1,0 +1,74 @@
+# Synthetic record-linkage data (generator)
+
+`generate.sql` builds two tables with known ground truth, for the linkage benchmark and the demo (spec section 8 and 12):
+
+| table | columns |
+|---|---|
+| `lk_person` | `id`, `locale` (hu/en), `name`, `birth_name`, `mother_name`, `birth_place`, `birth_date`, `tax_id`, **`entity_id`**, **`flags`** |
+| `lk_company` | `id`, `locale`, `name`, `tax_number`, `reg_number`, `city`, **`entity_id`**, **`flags`** |
+| `lk_corruption_rates` | the header: one row per corruption kind and structural share, with its rate and a note |
+
+`/tools` is `export-ignore` (like the other dev material), so none of this ships with `composer require`.
+
+## Usage
+
+```bash
+psql -v rows=100000 -v seed=42 -f tools/linkage/generate.sql    # run from the repo root (the script \ir-includes pools.sql)
+php tools/linkage/verify-ids.php [pgsql-dsn]                    # PHP checksum check (env FUZZPHONY_LINKAGE_DSN)
+psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, counts, histogram, observed vs configured rates
+```
+
+* `rows` = persons + companies together (default 100000, the demo default; dev 20000; benchmarks 1M / 10M). Persons : companies = 3 : 1.
+* `seed` = integer; the same seed gives byte-identical tables (`setseed`, no parallel plan: `random()` is parallel restricted).
+* One `INSERT .. SELECT` per table, no PL loop. Measured on a throwaway `postgres:17` container: 100k rows 6.6 s, 500k 17.6 s, 1M 31.7 s.
+
+## How the truth is encoded
+
+* Entities are drawn first (a real person / company), then 1 to 4 variants (rows) per entity: 40 % of entities have 1 row, 45 % 2, 12 % 3,
+  3 % 4 (geometric-like tail; the last entity is cut by the row limit). Rows are shuffled, so duplicates are not adjacent.
+* **`entity_id`**: rows with the same value are the same real person/company. It is a plain column the index never reads or indexes: the
+  benchmark and the demo's Ground-truth badge join on it.
+* **`flags`**: `text[]` with the corruptions applied to that row (empty = the row is the clean entity record). The demo's example chips and
+  the verification use it. Names: person `typo accents nickname married_form order_swapped day_month_swap year_off missing_birth_name
+  missing_mother missing_place missing_date abbrev_place id_typo id_missing`; company `typo accents missing_city abbrev_place
+  legal_form_changed legal_form_dropped tax_typo tax_missing reg_typo reg_missing`.
+* Every variant (also the first of an entity) is corrupted independently, so no row is guaranteed clean.
+
+## Data shapes
+
+* hu people (2/3 of entities): family order `Kovács János`; family/given names from frequency arrays with Zipf weights (family s = 0.7,
+  given s = 0.9, places s = 1.2); mother's name; birth place; birth date 1935-2008; 10-digit adóazonosító jel (`8` + days since 1867-01-01 +
+  3 serial digits + check digit mod 11, valid); 40 % of women married: the variant may carry `Kovácsné` or `Kovács Jánosné` while
+  `birth_name` keeps the maiden name; 4 % `Dr.`.
+* en people: `John Smith`, Census-like names, 3 % `Dr`, 3 % of men `Jr`/`Sr`, nicknames (Bill, Bob, Liz); no tax id (blank).
+* hu companies: `Pannon Tanácsadó Kft.`, `Kovács és Társa Bt.`; forms Kft. / Zrt. / Bt. / Nyrt.; adószám `NNNNNNNN-V-CC` with a valid check
+  digit; cégjegyzékszám `CC-FF-NNNNNN` (court 01-20, form code 09 Kft., 06 Bt., 01 Zrt./Nyrt.).
+* en companies: `Acme Consulting Ltd`, `Smith & Sons LLC`; Ltd / LLC / Inc; EIN `NN-NNNNNNN` with a valid prefix as tax number, an
+  8-digit UK company number as registration number.
+
+## Corruption rates (independent per variant; defaults, edit `lk_corruption_rates` in `generate.sql`)
+
+| kind | rate | applies to |
+|---|---|---|
+| typo (one delete / transposition / substitution in the name) | 0.15 | person, company |
+| accents removed | 0.10 | hu rows (flag only when something changed) |
+| nickname | 0.10 | person |
+| married form | 0.50 | married women |
+| order swapped | 0.06 | person |
+| day/month swap | 0.04 | person (day <= 12, day != month) |
+| year +-1 | 0.04 | person |
+| missing birth name / mother / place / date | 0.25 / 0.15 / 0.10 / 0.04 | person |
+| missing city | 0.06 | company |
+| abbreviated place (Bp., Debr.) | 0.06 | person, company |
+| legal form changed / dropped | 0.06 / 0.08 | company |
+| id typo (one digit; the checksum then fails) | 0.05 | each id |
+| id missing | 0.12 | each id |
+
+`verify.sql` prints observed rate, denominator and configured rate per kind (all within tolerance at 100k rows). `verify-ids.php` shows
+that 100 % of uncorrupted tax ids and adószámok validate with `IdSchemes` and 100 % of the typo'd ones fail; registration and EIN numbers have
+no checksum (format only), so their typos usually still validate.
+
+## Reviewing the data
+
+The name, nickname and settlement lists in `pools.sql` are plausible approximations written by hand, not the official KSH tables (about 180
+family names, 130 given names per sex, 240 settlements). A Hungarian speaker should review them before they are shown in public.
