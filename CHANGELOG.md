@@ -24,11 +24,15 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **Doctor and wizard know composite keys:** the doctor counts the columns of a composite index's watch queries (one short is an error), checks
   every id part and the unique key of the source table (and its column order), and warns when a key part is a `granted` field or several composite
   indexes watch one table; it warns about `char(n)` and `citext` key parts, counts the source rows with a NULL key part and measures the longest
-  encoded key (an error over 2000 bytes; a sample of 100 000 rows without `--deep`). `fuzzphony:wizard` finds a composite primary key, takes `--id=a,b`, and its exports keep the composite `id`, `id_type` and watch `key`.
+  encoded key (an error over 2000 bytes; a sample of 100 000 rows without `--deep`); a composite `many` key wants a child index led by all its key columns (any order). `fuzzphony:wizard` finds a composite primary key, takes `--id=a,b`, and its exports keep the composite `id`, `id_type` and watch `key`.
 - **`fuzzphony:schema`, `reindex` and `doctor` with no index configured** print "No search index is configured: nothing to do." and exit with code 0.
 
 ### Fixed
 
+- **`refresh()` of a multi-source index refuses an id its single-column source cannot take** (`order:abc` for an int id) with an
+  `InvalidArgument` that does not echo it, instead of failing the whole batch in PostgreSQL with a misleading "run fuzzphony:schema" hint.
+- **Refreshing and reindexing a composite-id index is linear in the batch** (a 5000-key batch compared every key with every document):
+  a 200 000-row reindex takes about 1.7x the single-id time instead of 25x; single-id indexes are unchanged.
 - **A writer with the search role's grants could not write a table watched by a `trigger_level: row` queue index** ("permission denied for table
   fuzzphony_queue": the trigger's `ON CONFLICT` needs `SELECT` on the queue's key columns). `--dump-grants --role=search` now prints
   `SELECT (index_name, doc_id)` on the queue as well; run it again and apply the new line. See [Database roles](docs/roles.md).

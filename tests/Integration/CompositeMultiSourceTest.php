@@ -177,6 +177,16 @@ final class CompositeMultiSourceTest extends TestCase
                 self::assertStringNotContainsString(substr($bad, 5), $e->getMessage());
             }
         }
+        // a single-column source: an id its type cannot take is refused before PostgreSQL fails the whole batch on the cast
+        foreach (['order:abc', 'order:10|2', 'order:9223372036854775808', 'order:'] as $bad) {
+            try {
+                $this->fuzzphony->refresh('cms_site', ['order:8', $bad]);
+                self::fail('InvalidArgument expected');
+            } catch (InvalidArgument $e) {
+                self::assertStringNotContainsString(substr($bad, 6) === '' ? '<none>' : substr($bad, 6), $e->getMessage());
+            }
+        }
+        self::assertSame(1, $this->fuzzphony->refresh('cms_site', ['order:8', 'order:008', 'order: -0', 'nosuch:abc']), 'a spelling PostgreSQL casts still passes (it finds no other document); an unknown kind matches nothing');
         $this->expectException(InvalidArgument::class);
         $this->fuzzphony->refresh('cms_site', [['order_id' => 10, 'line_no' => 2]]);
     }

@@ -6,6 +6,7 @@ namespace Fuzzphony\Engine\Postgres;
 
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\CompositeKey;
+use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\IndexSource;
 use Fuzzphony\Core\Exception\InvalidArgument;
@@ -92,11 +93,35 @@ final readonly class IndexMaintenance
                 throw new InvalidArgument(sprintf('Index "%s" has several sources: pass each key as "<source>:<id>" (a composite id: "<source>:10|2"), not an array of parts.', $index->name));
             }
             [$kind, $raw] = explode(':', (string) $id, 2) + ['', ''];
-            $key = $composite ? $index->sourceNamed($kind)?->source->key : null;
+            $source = $index->sourceNamed($kind);
+            $key = $source?->source->key;
+            if ($source !== null && $key === null && !self::castable($raw, $source->idType)) {
+                // the refresh function casts the id to the source's type: PostgreSQL would fail the whole batch on it
+                throw new InvalidArgument(sprintf('Index "%s": a key of source "%s" is "%s:<id>" with %s id; the id given is not one.', $index->name, $kind, $kind, match ($source->idType) {
+                    IdType::Int => 'an integer',
+                    IdType::Uuid => 'a UUID',
+                    IdType::String => 'a string (valid UTF-8 without NUL bytes)',
+                }));
+            }
             $out[] = $key === null ? $id : $kind . ':' . $key->canonical($raw);
         }
 
         return $composite ? array_values(array_unique($out)) : $out;
+    }
+
+    /**
+     * Whether PostgreSQL takes the text as an id of the type (what the refresh function's `::bigint` / `::uuid` cast accepts, so a
+     * spelling it took before, `007` or an upper-case UUID, still passes): an integer in the bigint range with an optional sign,
+     * leading zeros and surrounding white space; a UUID of 32 hex digits, a hyphen allowed after any group of four, in braces or
+     * not; a string that is valid UTF-8 without NUL bytes.
+     */
+    private static function castable(string $raw, IdType $type): bool
+    {
+        return match ($type) {
+            IdType::Int => preg_match('/^([+-]?)0*(\d{1,19})$/D', trim($raw, " \t\n\r\v\f"), $m) === 1 && is_int(filter_var($m[1] . $m[2], FILTER_VALIDATE_INT)),
+            IdType::Uuid => preg_match('/^(\{[0-9a-f]{4}(-?[0-9a-f]{4}){7}\}|[0-9a-f]{4}(-?[0-9a-f]{4}){7})$/Di', $raw) === 1,
+            IdType::String => preg_match('//u', $raw) === 1 && !str_contains($raw, "\0"),
+        };
     }
 
     /** @return list<int|string> */
