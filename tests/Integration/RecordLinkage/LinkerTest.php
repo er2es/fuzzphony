@@ -73,7 +73,7 @@ final class LinkerTest extends TestCase
     {
         $this->connection = PostgresTestCase::connect();
         $this->connection->execute('DROP TABLE IF EXISTS fz_lk_person CASCADE');
-        foreach (['lk_people', 'lk_flat'] as $index) {
+        foreach (['lkt_people', 'lkt_flat'] as $index) {
             $this->connection->execute(sprintf('DROP TABLE IF EXISTS fuzzphony_%1$s, fuzzphony_%1$s__vocab, fuzzphony_%1$s__next, fuzzphony_%1$s__changes CASCADE', $index));
         }
         $this->connection->execute('CREATE TABLE fz_lk_person (id bigint PRIMARY KEY, tenant text NOT NULL, name text, birth_name text, mother_name text, birth_place text, birth_date date, tax_id text, notes text)');
@@ -84,7 +84,7 @@ final class LinkerTest extends TestCase
 
     private function index(): IndexDefinition
     {
-        return IndexDefinition::builder('lk_people')->fromTable('fz_lk_person')
+        return IndexDefinition::builder('lkt_people')->fromTable('fz_lk_person')
             ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother_name', 'C', fuzzy: true)
             ->field('birth_place', 'C', fuzzy: true)->field('notes', 'D', fuzzy: true, granted: 'ROLE_NOTES')
             ->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('tenant', 'string')->tenant('tenant')
@@ -93,7 +93,7 @@ final class LinkerTest extends TestCase
 
     private function flat(): IndexDefinition
     {
-        return IndexDefinition::builder('lk_flat')->fromQuery("SELECT id, name, birth_place, tax_id AS code, CASE WHEN tax_id ~ '^[0-9]+$' THEN tax_id::bigint END AS tax_int, birth_date, 1.5::float8 AS score FROM fz_lk_person WHERE tenant = 'a'")
+        return IndexDefinition::builder('lkt_flat')->fromQuery("SELECT id, name, birth_place, tax_id AS code, CASE WHEN tax_id ~ '^[0-9]+$' THEN tax_id::bigint END AS tax_int, birth_date, 1.5::float8 AS score FROM fz_lk_person WHERE tenant = 'a'")
             ->field('name', 'A', fuzzy: true)->field('birth_place', 'C', fuzzy: true)->field('code', 'D', fuzzy: true)
             ->filter('birth_date', 'date')->filter('tax_int', 'int')->filter('score', 'float')
             ->language('hungarian')->sync('manual')->build();
@@ -164,7 +164,7 @@ final class LinkerTest extends TestCase
     private function profile(int $candidates = 200): ProfileDefinition
     {
         return ProfileLoader::fromArray('person', [
-            'index' => 'lk_people',
+            'index' => 'lkt_people',
             'locales' => ['hu', 'en'],
             'compare' => [
                 'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'],
@@ -228,8 +228,8 @@ final class LinkerTest extends TestCase
             $this->connection->execute('INSERT INTO fz_lk_person VALUES ' . implode(', ', $values), $params);
         }
         $fz = $this->fuzzphony();
-        $fz->reindex('lk_people');
-        $fz->reindex('lk_flat');
+        $fz->reindex('lkt_people');
+        $fz->reindex('lkt_flat');
     }
 
     /** @return list<int|string> */
@@ -254,7 +254,7 @@ final class LinkerTest extends TestCase
 
         self::assertSame([1, 2], array_slice(self::ids($result), 0, 2));
         self::assertSame(Verdict::Match, $result->candidates[0]->verdict);
-        self::assertSame('lk_people', $result->candidates[0]->kind);
+        self::assertSame('lkt_people', $result->candidates[0]->kind);
         self::assertSame(['birth_date+name', 'name'], $result->candidates[0]->passes);
         self::assertSame(['name', 'birth_name', 'mother_name', 'birth_place', 'birth_date', 'tax_id'], array_map(static fn($f): string => $f->name, $result->candidates[0]->fields));
         self::assertSame('exact', $result->candidates[0]->fields[0]->level);
@@ -352,7 +352,7 @@ final class LinkerTest extends TestCase
         self::assertNotContains('birth_place', array_map(static fn($f): string => $f->name, $result->candidates[0]->fields));
         $this->load('flood');
         $this->connection->execute("UPDATE fz_lk_person SET birth_place = 'Zebulon'");
-        $this->fuzzphony()->reindex('lk_people');
+        $this->fuzzphony()->reindex('lkt_people');
         self::assertSame(self::snapshot($result), self::snapshot($query->match(['name' => 'Szabó István', 'birth_date' => '1990-01-01'])), 'a hidden compared field is never read');
 
         try {
@@ -405,7 +405,7 @@ final class LinkerTest extends TestCase
         self::assertSame('a', $this->records[0]->tenant);
         self::assertSame(RecordStatus::RateLimited, $this->records[count($this->records) - 1]->status);
         self::assertContains(['fuzzphony.linkage.lookup', ['profile' => 'person', 'outcome' => 'none']], $this->metricEvents);
-        self::assertContains(['fuzzphony.search.rate_limited', ['index' => 'lk_people']], $this->metricEvents);
+        self::assertContains(['fuzzphony.search.rate_limited', ['index' => 'lkt_people']], $this->metricEvents);
     }
 
     public function testTheSearchLogCountsMatchAndReviewAndUnloggedWritesNothing(): void
@@ -528,6 +528,14 @@ final class LinkerTest extends TestCase
         self::assertCount(1, $result->candidates);
         self::assertSame(['birth_date' => 'unparsable'], $result->ignored);
         self::assertSame([], $this->linker()->profile('person')->asSystem()->forTenant('a')->match(['name' => 'Kovács', 'birth_date' => '1975'])->candidates, 'a single name token and a partial date look nothing up');
+        self::assertSame([], $this->linker()->profile('person')->asSystem()->forTenant('a')->match(['birth_date' => '1975-03-12'])->candidates, 'a date pass whose name is not given is not run');
+        self::assertSame([], $this->linker()->profile('person')->asSystem()->forTenant('a')->match(['name' => 'Kiss Ilona', 'birth_date' => '2000-02-29'])->ignored, 'a leap day: its neighbours a year off do not exist and are left out');
+        try {
+            $query->asSystem()->forTenant('a')->match(['name' => new \DateTimeImmutable()]);
+            self::fail('only a date takes a DateTimeInterface');
+        } catch (InvalidQuery $e) {
+            self::assertSame('Probe key "name" of linkage profile "person" takes a string.', $e->getMessage());
+        }
         self::assertSame(['person'], array_keys($this->linker()->profiles()));
         $this->linker()->resetCaches();
     }
@@ -535,12 +543,12 @@ final class LinkerTest extends TestCase
     public function testAnIndexWithoutTenantRefusesOneAndOtherKeyKindsAreLookedUp(): void
     {
         $profile = ProfileLoader::fromArray('flat', [
-            'index' => 'lk_flat', 'locales' => ['hu'],
+            'index' => 'lkt_flat', 'locales' => ['hu'],
             'compare' => ['name' => 'company_name', 'birth_place' => 'place', 'code' => 'identifier', 'tax_int' => 'exact', 'score' => 'exact', 'birth_date' => 'date'],
             'block' => ['code', 'tax_int', 'score', 'birth_place', 'name', 'birth_date'],
         ]);
         $linker = Linker::postgres($this->fuzzphony($this->gate(false)), ['flat' => [
-            'index' => 'lk_flat', 'locales' => ['hu'],
+            'index' => 'lkt_flat', 'locales' => ['hu'],
             'compare' => ['name' => 'company_name', 'birth_place' => 'place', 'code' => 'identifier', 'tax_int' => 'exact', 'score' => 'exact', 'birth_date' => 'date'],
             'block' => ['code', 'tax_int', 'score', 'birth_place', 'name', 'birth_date'],
         ]], (new InMemoryWeights())->set('flat', null, self::weightsFor($profile)));
@@ -560,7 +568,7 @@ final class LinkerTest extends TestCase
         $tester = new CommandTester(new LinkageMatchCommand($this->linker($this->gate(false))));
         self::assertSame(0, $tester->execute(['profile' => 'person', '-s' => ['name=Kovács János', 'birth_date=1975-03-12', 'birth_place='], '--tenant' => 'a', '--user' => 'ops', '-l' => '2', '--match' => '0.9', '--review' => '0.2']));
         $out = $tester->getDisplay();
-        self::assertStringContainsString('#1 lk_people 1  P=', $out);
+        self::assertStringContainsString('#1 lkt_people 1  P=', $out);
         self::assertStringContainsString('(passes: birth_date+name, name)', $out);
         self::assertStringContainsString('Not used: birth_place (empty)', $out);
         self::assertMatchesRegularExpression('/name\s+exact\s+\+\d/', $out);
@@ -614,7 +622,7 @@ final class LinkerTest extends TestCase
     }
 }
 
-#[AsLinkProfile('by_class', index: 'lk_people')]
+#[AsLinkProfile('by_class', index: 'lkt_people')]
 final class LinkerTestProfile
 {
     public function build(LinkProfile $p): void

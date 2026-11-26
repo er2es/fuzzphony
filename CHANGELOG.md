@@ -14,6 +14,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Added
 
 - **Record linkage (experimental, in progress):** profiles, comparators and the opt-in `fuzzphony.linkage` key (absent = nothing is built); not part of the BC promise yet, see [CONTRIBUTING](CONTRIBUTING.md#backward-compatibility).
+  Lookup: `Linker::profile('person')->asActor($actor)->match([...])` (blocking passes in one statement, scored candidates with verdicts and per-field explanations, gated like a search: tenant, guards, one rate-limit token, `FUZZPHONY_LINK`, a search-log row with the keys only) and `fuzzphony:linkage:match`; an untrained profile is refused (`LinkageNotTrained`).
 - **Composite ids and watch keys (one block, additive):** an index can be identified by up to 8 columns (`id: [order_id, line_no]`,
   `idType([...])`, `#[Searchable(id: [...])]`, also a Doctrine composite identifier) and a watch can key on several columns (`SELECT :order_id, :line_no`);
   every sync mode follows them. A hit's `id` is the canonical text key (`"10|2"`) and the new `Hit::$idParts` the typed parts (`null` for a
