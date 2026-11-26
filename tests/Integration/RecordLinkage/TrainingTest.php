@@ -9,7 +9,6 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Support\Coerce;
-use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
@@ -213,7 +212,8 @@ final class TrainingTest extends TestCase
 
     public static function tearDownAfterClass(): void
     {
-        $engine = self::$fuzzphony->engine();
-        self::assertInstanceOf(PostgresEngine::class, $engine);
+        // the generator's tables carry a text[] column, which Doctrine's schema introspection of other tests cannot read
+        self::$connection->execute('DROP TABLE IF EXISTS lk_person, lk_company, lk_corruption_rates, lk_h CASCADE');
+        self::$connection->execute('DISCARD TEMP'); // its session-local pools (text[] too)
     }
 }
