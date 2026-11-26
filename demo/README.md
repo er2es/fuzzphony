@@ -232,7 +232,7 @@ joined source, `many` and `code` fields, `returnable` and column-aware watches, 
 | `php` | php-fpm 8.5 (Alpine) | the Symfony app, `APP_ENV=prod`; dynamic pool of up to 16 children, opcache without timestamp checks + preload |
 | `worker` | same image | `fuzzphony:worker`, drains the sync queue; recycled hourly, stops on SIGTERM after the current batch |
 | `init` | same image | one-shot bootstrap: wait for the database, seed only if `bench_product` / `lang_product` / `demo_synonym_entry` / `demo_note` are missing, `fuzzphony:schema --apply` (creates the `fuzzphony` schema: every index table, the sync queue and the version table live there, the catalogue stays in `public`), reindex each index only if it is empty, build the vocabulary of an index that has none yet, `fuzzphony:doctor`. `php` and `worker` start only after it succeeded |
-| `db` | postgres 18 | named volume `pgdata`, tuned for the demo (see `command:`), healthcheck |
+| `db` | postgres 18 | named volume `pgdata`, tuned for the demo (see `command:`, incl. `jit=off`), healthcheck; PHP-FPM keeps persistent connections. See [production runtime checklist](../docs/production.md) |
 
 The image is built once from the repository root (`demo/Dockerfile`, multi-stage): dependencies
 (`composer install --no-dev --classmap-authoritative`), compiled AssetMapper assets and the warmed Symfony cache are
