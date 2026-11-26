@@ -95,7 +95,7 @@ final readonly class WatchCoverage
                 "add a watch (adapt the ids query: it must return the ids of the documents a changed row of \"%s\" affects; :id is that row's key): watch: { %s: 'SELECT %s FROM %s WHERE %s = :id' }   or set sync: manual",
                 $shown,
                 $shown,
-                $part->source->idColumn,
+                implode(', ', $part->source->idColumns()),
                 $own,
                 '<fk>',
             ),

@@ -86,6 +86,10 @@ It checks:
 - with the search log enabled, its table (an error when it is missing: fixed by `fuzzphony:schema --apply`) and any rows older than `retention_days` (a warning: fixed by `fuzzphony:search-log:purge`; it never counts the table, and a role without `SELECT` on it gets a warning with the `GRANT`);
 - `Values` (an index with a [`many`](configuration.md#several-values-per-document-many) field or filter): the values table exists, the child table can be read, how many documents have more values than the `limit` (a count, never an id or a value) and whether the values table holds the rows the child table implies; with a big child table (over a million rows) the counts wait for `--deep`;
 - composite ids and watch keys (no database access, no values): the key columns; a warning when a key part is also a `granted` field (the part stays visible in every hit), when the unique key of the source table is not in the id's column order or is missing, and when several composite indexes watch one table (each queues its own keys: [the write cost](sync.md#the-write-cost-of-a-composite-key)); the per-index trigger line says that its own statement-level triggers are used instead of the shared log;
+- the key parts of a composite id (counts only, never a value): a warning for a `char(n)` part (its padding is dropped in the key) and a `citext` part
+  (`ABC` and `abc` are one row but two keys: normalise it with `lower(...)` in a query source), how many source rows have a NULL key part (they are no
+  documents) and the length of the longest encoded key (an error over 2000 bytes: an index entry holds about 2.7 KB); without `--deep` these read a sample
+  of 100 000 rows; a watch hint for an unwatched joined table selects every key part;
 - the database privileges of the roles in use (search, worker, and the admin when it is a user of its own): an error naming what is missing and the `--dump-grants` command that prints the fix, see [Database roles](roles.md#the-doctor-checks-the-privileges);
 - queue backlog and age, a pending full-rebuild job a `TRUNCATE` queued, and whether the worker's
   rebuild of it keeps failing (the last error, how often, when);

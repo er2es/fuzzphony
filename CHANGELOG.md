@@ -23,7 +23,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
   and `$id` are `string|list<string>` now). See [Configuration](docs/configuration.md#tables-with-a-composite-key) and [the write cost](docs/sync.md#the-write-cost-of-a-composite-key).
 - **Doctor and wizard know composite keys:** the doctor counts the columns of a composite index's watch queries (one short is an error), checks
   every id part and the unique key of the source table (and its column order), and warns when a key part is a `granted` field or several composite
-  indexes watch one table. `fuzzphony:wizard` finds a composite primary key, takes `--id=a,b`, and its exports keep the composite `id`, `id_type` and watch `key`.
+  indexes watch one table; it warns about `char(n)` and `citext` key parts, counts the source rows with a NULL key part and measures the longest
+  encoded key (an error over 2000 bytes; a sample of 100 000 rows without `--deep`). `fuzzphony:wizard` finds a composite primary key, takes `--id=a,b`, and its exports keep the composite `id`, `id_type` and watch `key`.
 - **`fuzzphony:schema`, `reindex` and `doctor` with no index configured** print "No search index is configured: nothing to do." and exit with code 0.
 
 ### Fixed

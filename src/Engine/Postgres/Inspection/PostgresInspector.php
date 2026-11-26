@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres\Inspection;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\FilterType;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -25,6 +26,7 @@ use Fuzzphony\Engine\Postgres\Schema\SharedWatch;
 use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\Engine\Postgres\Schema\WatchSql;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -67,6 +69,9 @@ final readonly class PostgresInspector
             }
             if ($part->source->table !== null) {
                 $partChecks[] = $this->sourceKey($part);
+            }
+            if ($partColumns !== null && $part->source->key !== null) {
+                array_push($partChecks, ...$this->compositeKeyRows($part, $part->source->key, $options->deep));
             }
             if ($partColumns !== null) {
                 array_push($partChecks, ...(new WatchCoverage($this->connection, $this->names->schema))->check($part, $one?->name));
@@ -403,8 +408,14 @@ final readonly class PostgresInspector
                 IdType::Uuid => ['uuid'],
                 IdType::String => ['text', 'character varying', 'character'],
             };
+            // a composite key part of a case-insensitive text type (citext) is a string part, warned about below
+            $citext = $composite !== null && $type === IdType::String && preg_match('/(^|\.)citext$/', $columns[$id] ?? '') === 1;
             if (!isset($columns[$id])) {
                 $checks[] = Check::error('Id column', sprintf('Column "%s" not found in the source. Available: %s.', $id, $known));
+            } elseif ($citext) {
+                $checks[] = Check::warning('Id column', sprintf('"%s" is citext: the source treats "ABC" and "abc" as one value, but they are two keys (a refresh by the other spelling finds no document).', $id), sprintf('normalise it in a query source: lower(%s) AS %s', Sql::ident($id), Sql::ident($id)));
+            } elseif ($composite !== null && $columns[$id] === 'character') {
+                $checks[] = Check::warning('Id column', sprintf('"%s" is character(n): the key drops its padding (trailing spaces) and the source compares it ignoring them, so a key typed with trailing spaces is a second spelling of the same row.', $id), sprintf('use varchar or text for the key column, or cast it in a query source: rtrim(%s)::text AS %s', Sql::ident($id), Sql::ident($id)));
             } elseif (!in_array($columns[$id], $idTypes, true)) {
                 $checks[] = Check::error('Id column', sprintf('"%s" is %s, but the index expects id type "%s".', $id, $columns[$id], $type->value));
             } else {
@@ -455,6 +466,47 @@ final readonly class PostgresInspector
                 default => Check::ok($label, sprintf('%s (%s)', $column, $actual)),
             };
         }
+
+        return $checks;
+    }
+
+    /** Rows read for the key-part checks without --deep: a bound on the cost of the doctor on a big source. */
+    public const int KEY_SAMPLE = 100_000;
+
+    /** A btree entry holds about 2.7 KB; a key longer than this is too close to the limit to be stored reliably. */
+    public const int KEY_BYTES_LIMIT = 2000;
+
+    /**
+     * The rows of a composite source: how many have a NULL key part (they are not documents) and how long the longest encoded key is
+     * (the sidecar's primary key must hold it). Without --deep a sample of KEY_SAMPLE rows is read; counts only, never a value.
+     *
+     * @return list<Check>
+     */
+    private function compositeKeyRows(IndexDefinition $index, CompositeKey $key, bool $deep): array
+    {
+        $nulls = implode(' OR ', array_map(static fn(string $c): string => $c . ' IS NULL', KeySql::columns($key)));
+        try {
+            $row = $this->connection->fetchAll(sprintf(
+                'SELECT count(*) AS n, count(*) FILTER (WHERE %s) AS nulls, coalesce(max(octet_length(%s)), 0) AS longest FROM (SELECT * FROM (%s) AS s%s) AS d',
+                $nulls,
+                KeySql::documentId($key),
+                DocumentSql::raw($index),
+                $deep ? '' : ' LIMIT ' . self::KEY_SAMPLE,
+            ))[0] ?? [];
+        } catch (\Throwable) {
+            return []; // the source check reports a source that cannot be read
+        }
+        $read = Coerce::int($row['n'] ?? 0);
+        $sampled = !$deep && $read >= self::KEY_SAMPLE ? sprintf(' (in a sample of %d rows; --deep reads them all)', self::KEY_SAMPLE) : '';
+        $checks = [];
+        $null = Coerce::int($row['nulls'] ?? 0);
+        $checks[] = $null === 0
+            ? Check::ok('Key parts', sprintf('no source row has a NULL key part%s', $sampled))
+            : Check::warning('Key parts', sprintf('%d source row(s) have a NULL key part%s: they are not documents and no search finds them.', $null, $sampled), 'give every key column a value (NOT NULL), or filter such rows out in the source query on purpose');
+        $longest = Coerce::int($row['longest'] ?? 0);
+        $checks[] = $longest > self::KEY_BYTES_LIMIT
+            ? Check::error('Key length', sprintf('the longest encoded key is %d bytes%s: an index entry holds about 2.7 KB, so writing such a document can fail.', $longest, $sampled), 'shorten the string parts (a hash or a surrogate key in a query source)')
+            : Check::ok('Key length', sprintf('the longest encoded key is %d bytes%s', $longest, $sampled));
 
         return $checks;
     }
