@@ -9,7 +9,7 @@ use Fuzzphony\RecordLinkage\Parse\CompanyNameParser;
 use Fuzzphony\RecordLinkage\Text\Similarity;
 
 /** @internal Company names: the core (legal form and stop words removed) and the legal form are separate pieces of evidence. */
-final class CompanyNameComparator implements Comparator
+final class CompanyNameComparator implements Comparator, TermFrequency
 {
     public const array LEVELS = ['core_same_form', 'core_form_differs', 'token_set', 'close', 'disagree', Comparison::MISSING];
 
@@ -34,6 +34,14 @@ final class CompanyNameComparator implements Comparator
         return self::PRIORS;
     }
 
+    /** The core name (legal form and stop words removed). */
+    public function terms(string $value): array
+    {
+        $name = $this->parser->parse($value);
+
+        return $name->isEmpty() ? [] : ['c:' . $name->coreText()];
+    }
+
     public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {
@@ -45,7 +53,9 @@ final class CompanyNameComparator implements Comparator
             return Comparison::missing();
         }
         if ($a->core === $b->core) {
-            return $a->form === $b->form ? new Comparison('core_same_form', 1.0) : new Comparison('core_form_differs', 1.0, 'legal_form_differs');
+            $term = 'c:' . $b->coreText();
+
+            return $a->form === $b->form ? new Comparison('core_same_form', 1.0, null, $term) : new Comparison('core_form_differs', 1.0, 'legal_form_differs', $term);
         }
         $jaccard = Similarity::jaccard($a->core, $b->core);
         $jaroWinkler = Similarity::jaroWinkler($a->coreText(), $b->coreText());

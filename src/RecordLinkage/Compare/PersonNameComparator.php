@@ -10,7 +10,7 @@ use Fuzzphony\RecordLinkage\Parse\PersonNameParser;
 use Fuzzphony\RecordLinkage\Text\Similarity;
 
 /** @internal Person names. The written order is never a disagreement: both reading orders of both sides are tried and the best level wins. */
-final class PersonNameComparator implements Comparator
+final class PersonNameComparator implements Comparator, TermFrequency
 {
     public const array LEVELS = ['exact', 'same_tokens', 'nickname', 'via_birth_name', 'family_given_close', 'close', 'family_only', 'similar', 'disagree', Comparison::MISSING];
 
@@ -34,6 +34,17 @@ final class PersonNameComparator implements Comparator
     public function priors(): array
     {
         return self::PRIORS;
+    }
+
+    /** The whole name (as its nickname-canonical bag) and each family name. */
+    public function terms(string $value): array
+    {
+        $name = $this->variants($value)[0] ?? null;
+        if ($name === null) {
+            return [];
+        }
+
+        return array_values(array_unique(['n:' . $this->bagText($name->tokens), ...array_map(static fn(string $f): string => 'f:' . $f, $name->family)]));
     }
 
     public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
@@ -70,10 +81,14 @@ final class PersonNameComparator implements Comparator
     private function main(array $a, array $b): Comparison
     {
         $similarity = Similarity::jaroWinkler($this->bagText($a[0]->tokens), $this->bagText($b[0]->tokens));
-        $best = 8;
+        $best = 9;
+        $pair = [$a[0], $b[0]];
         foreach ($a as $x) {
             foreach ($b as $y) {
-                $best = min($best, $this->level($x, $y, $similarity));
+                $level = $this->level($x, $y, $similarity);
+                if ($level < $best) {
+                    [$best, $pair] = [$level, [$x, $y]];
+                }
             }
         }
         $level = self::LEVELS[$best];
@@ -82,7 +97,22 @@ final class PersonNameComparator implements Comparator
             'same_tokens' => 'other_order',
             'nickname' => 'nickname',
             default => null,
-        });
+        }, $this->term($best, $pair[0], $pair[1]));
+    }
+
+    /** The agreed value of a level whose strength depends on its frequency: the whole name (levels 0-2) or the shared family name (4, 6). */
+    private function term(int $level, PersonName $x, PersonName $y): ?string
+    {
+        if ($level <= 2) {
+            return 'n:' . $this->bagText($y->tokens);
+        }
+        if ($level !== 4 && $level !== 6) {
+            return null;
+        }
+        $shared = array_values(array_intersect($x->family, $y->family));
+        sort($shared);
+
+        return 'f:' . $shared[0];
     }
 
     private function level(PersonName $x, PersonName $y, float $similarity): int

@@ -87,6 +87,24 @@ final class ProfileValidator
         return $problems;
     }
 
+    /**
+     * @param array<string, string> $current the profile's comparator hashes now (Weights::hashes())
+     * @param array<string, string> $trained the ones stored with the weights
+     *
+     * @return list<string> the fields whose comparator changed since the training (kind, options, levels or the profile's locales)
+     */
+    public static function hashProblems(array $current, array $trained): array
+    {
+        $problems = [];
+        foreach ($current as $field => $hash) {
+            if (($trained[$field] ?? null) !== $hash) {
+                $problems[] = sprintf('field "%s": the comparator changed since the training', $field);
+            }
+        }
+
+        return $problems;
+    }
+
     /** @return list<string> */
     private static function indexProblems(ProfileDefinition $profile, IndexDefinition $index): array
     {

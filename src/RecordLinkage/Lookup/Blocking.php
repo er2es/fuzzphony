@@ -76,9 +76,8 @@ final class Blocking
      */
     public function statement(Probe $probe, array $visible, ?array $allowed, bool|int|float|string|null $tenant, int $limit): ?array
     {
-        $this->allowed = $allowed;
         $params = new ParameterBag();
-        [$select, $columns, $alt] = $this->select($visible);
+        [$select, $columns, $alt] = $this->select($visible, $allowed);
         $where = $tenant === null || $this->index->tenant === null ? 'TRUE' : sprintf('s.%s = %s', FilterCompiler::column($this->index->tenant), $params->add($tenant));
         $passes = [];
         $parts = [];
@@ -117,12 +116,17 @@ final class Blocking
     }
 
     /**
-     * @param list<string> $visible
+     * The select list of the compared columns (also the training's sample read): `k` = the key as text, `c<i>` per visible field, `a<i>`
+     * per visible alsoAgainst field (one the viewer may not see is not read).
+     *
+     * @param list<string>      $visible
+     * @param list<string>|null $allowed the index fields the viewer may see (null = every one: the training reads as system)
      *
      * @return array{string, array<string, string>, array<string, string>}
      */
-    private function select(array $visible): array
+    public function select(array $visible, ?array $allowed = null): array
     {
+        $this->allowed = $allowed;
         $select = ['CAST(s.id AS text) AS k'];
         $columns = [];
         $alt = [];

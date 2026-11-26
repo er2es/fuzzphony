@@ -157,6 +157,18 @@ final readonly class Names
         return $this->qualify(self::PREFIX . 'search_log');
     }
 
+    /** The trained record-linkage weights (one row per profile, tenant and version); only created when linkage is configured. */
+    public function linkageWeights(): string
+    {
+        return $this->qualify(self::PREFIX . 'linkage_weights');
+    }
+
+    /** The index that allows one active version per profile and tenant; bare, like the other index names. */
+    public function linkageWeightsActiveName(): string
+    {
+        return self::PREFIX . 'linkage_weights_active';
+    }
+
     /** An index of the search log table ("index_at", "index_norm"); bare, like the other index names. */
     public function searchLogIndexName(string $suffix): string
     {

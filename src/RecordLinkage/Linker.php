@@ -158,7 +158,11 @@ final class Linker
     private function weights(ProfileDefinition $profile, IndexDefinition $index, int|string|null $tenant): Weights
     {
         $weights = $this->weights->active($profile->name, $tenant) ?? throw LinkageNotTrained::forProfile($profile->name, $index->tenant !== null);
-        $problems = ProfileValidator::modelProblems($this->built($profile, $index)[3], $weights->model);
+        $comparators = $this->built($profile, $index)[3];
+        $problems = ProfileValidator::modelProblems($comparators, $weights->model);
+        if ($problems === [] && $weights->hashes !== []) {
+            $problems = ProfileValidator::hashProblems(Weights::hashes($profile, $comparators), $weights->hashes);
+        }
         if ($problems !== []) {
             throw LinkageNotTrained::stale($profile->name, $problems);
         }

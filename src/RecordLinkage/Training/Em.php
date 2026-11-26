@@ -1,0 +1,223 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Training;
+
+/**
+ * @internal (experimental) The maths of the training, pure and deterministic (fixed iteration order, no randomness).
+ *
+ * Comparators are numbered 0..K-1 and their non-missing levels 0..L-1 (best first); a pair is a pattern of level indexes, -1 = missing
+ * (no evidence: left out of both the likelihood and the counts). Patterns are counted: "0,-1,3" => 17.
+ *
+ * fit(): MAP-EM of the match share lambda and of m (P(level | match)) per comparator with u (P(level | non-match)) FIXED, as the spec
+ * asks: u comes from random pairs, which are almost all non-matches. A comparator that is not free in a pass (its agreement is forced by
+ * the blocking) is not estimated there and not used in the likelihood. The prior m is the start value and the centre of a Dirichlet
+ * pseudo-count of PSEUDO_COUNT pairs, so a rare level cannot collapse to 0. Anchors (the identifiers) take part in the likelihood
+ * with m HELD at its prior (an identifier of the same person agrees unless mistyped or missing, which the prior knows): siblings and
+ * households look alike on names, places and mothers, and with a free identifier m EM can settle on "same family" as the match class
+ * (the identifier's m then drops to the share of real matches among families). The held identifier tells them apart.
+ */
+final class Em
+{
+    public const float PSEUDO_COUNT = 50.0;
+    public const float TOLERANCE = 1e-4;
+    public const float START_LAMBDA = 0.1;
+    /** The bounds of lambda and of every probability EM divides by. */
+    public const float EPSILON = 1e-6;
+
+    /**
+     * @param array<string, int|float> $patterns pattern => count
+     * @param array<int, array<int, float>>        $u        per comparator, u per level (fixed)
+     * @param array<int, array<int, float>>        $prior    per comparator, the prior m per level (normalised here)
+     * @param array<int, bool>               $free     per comparator: estimated in this pass
+     * @param list<int>                $anchors  comparators used in the likelihood with m held at the prior
+     *
+     * @return array{m: array<int, array<int, float>>, lambda: float, iterations: int, converged: bool, evidence: array<int, float>}
+     *                                                                                                       evidence = per comparator, the expected matched pairs with a value (the weight of this pass's m)
+     */
+    public static function fit(array $patterns, array $u, array $prior, array $free, array $anchors, int $maxIterations): array
+    {
+        $rows = self::decode($patterns);
+        $prior = array_map(self::normalise(...), $prior);
+        $m = $prior;
+        $lambda = self::START_LAMBDA;
+        $evidence = array_fill(0, count($prior), 0.0);
+        $iterations = 0;
+        $converged = false;
+        while ($iterations < $maxIterations) {
+            ++$iterations;
+            $matched = 0.0;
+            $total = 0.0;
+            $counts = array_map(static fn(array $levels): array => array_fill(0, count($levels), 0.0), $prior);
+            $evidence = array_fill(0, count($prior), 0.0);
+            foreach ($rows as [$levels, $n]) {
+                $p = self::posterior($levels, $m, $u, $lambda, $free);
+                $matched += $n * $p;
+                $total += $n;
+                foreach ($levels as $k => $level) {
+                    if ($level >= 0 && $free[$k]) {
+                        $counts[$k][$level] += $n * $p;
+                        $evidence[$k] += $n * $p;
+                    }
+                }
+            }
+            $next = self::bound($total > 0.0 ? $matched / $total : $lambda);
+            $delta = abs($next - $lambda);
+            $lambda = $next;
+            foreach ($prior as $k => $start) {
+                if (!$free[$k] || in_array($k, $anchors, true)) {
+                    continue;
+                }
+                foreach ($start as $level => $centre) {
+                    $value = ($counts[$k][$level] + self::PSEUDO_COUNT * $centre) / ($evidence[$k] + self::PSEUDO_COUNT);
+                    $delta = max($delta, abs($value - $m[$k][$level]));
+                    $m[$k][$level] = $value;
+                }
+            }
+            if ($delta < self::TOLERANCE) {
+                $converged = true;
+                break;
+            }
+        }
+
+        return ['m' => $m, 'lambda' => $lambda, 'iterations' => $iterations, 'converged' => $converged, 'evidence' => $evidence];
+    }
+
+    /**
+     * Lambda alone (m and u fixed, every comparator used): the share of true matches among the pairs, e.g. among all blocked candidates.
+     *
+     * @param array<string, int|float> $patterns
+     * @param array<int, array<int, float>>        $m
+     * @param array<int, array<int, float>>        $u
+     *
+     * @return array{lambda: float, iterations: int, converged: bool}
+     */
+    public static function lambda(array $patterns, array $m, array $u, int $maxIterations): array
+    {
+        $rows = self::decode($patterns);
+        $free = array_fill(0, count($m), true);
+        $lambda = self::START_LAMBDA;
+        $iterations = 0;
+        $converged = false;
+        while ($iterations < $maxIterations) {
+            ++$iterations;
+            $matched = 0.0;
+            $total = 0.0;
+            foreach ($rows as [$levels, $n]) {
+                $matched += $n * self::posterior($levels, $m, $u, $lambda, $free);
+                $total += $n;
+            }
+            $next = self::bound($total > 0.0 ? $matched / $total : $lambda);
+            $delta = abs($next - $lambda);
+            $lambda = $next;
+            if ($delta < self::TOLERANCE) {
+                $converged = true;
+                break;
+            }
+        }
+
+        return ['lambda' => $lambda, 'iterations' => $iterations, 'converged' => $converged];
+    }
+
+    /**
+     * u from the level counts of random pairs, with the prior as a Dirichlet pseudo-count (a level never seen keeps a small u).
+     *
+     * @param array<int, float> $counts
+     * @param array<int, float> $prior
+     *
+     * @return array<int, float>
+     */
+    public static function smooth(array $counts, array $prior): array
+    {
+        $prior = self::normalise($prior);
+        $total = array_sum($counts);
+
+        return array_map(static fn(float $c, float $p): float => ($c + self::PSEUDO_COUNT * $p) / ($total + self::PSEUDO_COUNT), $counts, $prior);
+    }
+
+    /**
+     * The sanity check of one comparator: the best level must be more likely among matches than among non-matches (else EM took another
+     * class for the matches: the caller keeps the priors), and the Bayes factor m/u must not rise along the declared order (a later,
+     * weaker level is capped at the factor of the one before it by raising its u; the capped levels are returned).
+     *
+     * @param array<int, float> $m
+     * @param array<int, float> $u
+     *
+     * @return array{ok: bool, u: array<int, float>, capped: list<int>}
+     */
+    public static function sanity(array $m, array $u): array
+    {
+        if (!($m[0] > $u[0])) {
+            return ['ok' => false, 'u' => $u, 'capped' => []];
+        }
+        $capped = [];
+        $previous = $m[0] / max($u[0], self::EPSILON);
+        foreach ($m as $level => $value) {
+            if ($level === 0) {
+                continue;
+            }
+            $factor = $value / max($u[$level], self::EPSILON);
+            if ($factor > $previous) {
+                $u[$level] = min(1.0, $value / $previous);
+                $capped[] = $level;
+                $factor = $previous;
+            }
+            $previous = $factor;
+        }
+
+        return ['ok' => true, 'u' => $u, 'capped' => $capped];
+    }
+
+    /**
+     * @param array<string, int|float> $patterns
+     *
+     * @return list<array{list<int>, float}>
+     */
+    private static function decode(array $patterns): array
+    {
+        $rows = [];
+        foreach ($patterns as $pattern => $n) {
+            $rows[] = [array_map(intval(...), explode(',', (string) $pattern)), (float) $n];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param list<int>         $levels
+     * @param array<int, array<int, float>> $m
+     * @param array<int, array<int, float>> $u
+     * @param array<int, bool>        $free
+     */
+    private static function posterior(array $levels, array $m, array $u, float $lambda, array $free): float
+    {
+        $match = $lambda;
+        $other = 1.0 - $lambda;
+        foreach ($levels as $k => $level) {
+            if ($level >= 0 && $free[$k]) {
+                $match *= max($m[$k][$level], self::EPSILON);
+                $other *= max($u[$k][$level], self::EPSILON);
+            }
+        }
+
+        return $match / ($match + $other);
+    }
+
+    /**
+     * @param array<int, float> $values
+     *
+     * @return array<int, float>
+     */
+    private static function normalise(array $values): array
+    {
+        $sum = array_sum($values);
+
+        return array_map(static fn(float $v): float => $v / $sum, $values);
+    }
+
+    private static function bound(float $lambda): float
+    {
+        return min(1.0 - self::EPSILON, max(self::EPSILON, $lambda));
+    }
+}
