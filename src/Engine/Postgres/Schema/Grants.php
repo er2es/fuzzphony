@@ -109,8 +109,10 @@ final readonly class Grants
         foreach ($indexes as $index) {
             if ($index->sync === SyncMode::Queue && $index->triggerLevel === TriggerLevel::Row) {
                 $grants[] = new Grant(Grant::TABLE, $this->names->queue(), ['INSERT', 'UPDATE'], sprintf('the row-level triggers of "%s" queue a changed row as the role that writes the table', $index->name));
+                $grants[] = $this->queueConflictColumns($index);
             } elseif ($index->sync === SyncMode::Queue && !SharedWatch::applies($index)) {
                 $grants[] = new Grant(Grant::TABLE, $this->names->queue(), ['INSERT', 'UPDATE'], sprintf('the statement-level triggers of "%s" (a composite key) queue the changed rows as the role that writes the table', $index->name));
+                $grants[] = $this->queueConflictColumns($index);
             }
             if ($index->sync === SyncMode::Trigger) {
                 // the refresh runs inside the writing statement, as the writing role: it needs what the worker needs for this index
@@ -129,6 +131,15 @@ final readonly class Grants
         }
 
         return $grants;
+    }
+
+    /**
+     * The queue triggers write `INSERT ... ON CONFLICT (index_name, doc_id)`: the conflict target needs SELECT on those two columns
+     * (a column privilege: the writer still cannot read queued_at, nor DELETE).
+     */
+    private function queueConflictColumns(IndexDefinition $index): Grant
+    {
+        return new Grant(Grant::TABLE, $this->names->queue(), ['SELECT'], sprintf('the queue triggers of "%s" skip an already queued document (ON CONFLICT (index_name, doc_id))', $index->name), columns: ['index_name', 'doc_id']);
     }
 
     /**

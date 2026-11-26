@@ -28,7 +28,7 @@ Fuzzphony supports that with **three roles** and prints the exact `GRANT` statem
 | vocabulary table (fuzzy indexes) | S | S I U D | owner | "did you mean" reads it |
 | values table (indexes with a `many` field) | S | S I D | owner | the matched value and the highlight read it; the refresh rewrites a document's rows (`sync: trigger`: the role that writes the child table needs I D too) |
 | child tables of the `many` fields | - | S | S, `TRIGGER` | they are watched tables: the worker reads them, the admin creates their trigger |
-| `fuzzphony_queue` | - | S I U D | owner | the drain fills it, the batch takes from it and records failures |
+| `fuzzphony_queue` | I U and S on `index_name`, `doc_id` only, for the indexes whose writers queue (below) | S I U D | owner | the drain fills it, the batch takes from it and records failures; a queue trigger's `ON CONFLICT (index_name, doc_id)` needs `SELECT` on those two columns |
 | `fuzzphony_watch_log` | I | S **U** D | owner | the shared trigger appends as the role that writes a watched table; the worker's `DELETE ... FOR UPDATE SKIP LOCKED` needs `UPDATE` too |
 | `fuzzphony_watches` | - | S, U on `cur_xid`, `bad_rows`, `bad_at` only | owner | each index's position in the log; the worker cannot rewrite which table an index watches (the admin trusts those names) |
 | `fuzzphony_meta` | - | S U | owner | the worker records a failed rebuild; the reindex records its run |
@@ -45,8 +45,13 @@ Notes that follow from the code:
 - **Identity columns need no sequence privilege.** The search log's `id` and the other generated columns are `GENERATED ... AS IDENTITY`; inserting
   needs `INSERT` on the table only, which is why no sequence appears above.
 - **The role that writes a watched table is the application.** With `sync: queue` (statement level, the default) it needs `INSERT` on
-  `fuzzphony_watch_log`; with `trigger_level: row` it needs `INSERT, UPDATE` on `fuzzphony_queue`; with `sync: trigger` the refresh runs in its statement,
-  so it needs the sidecar write and the source `SELECT` too. `--dump-grants` adds exactly these to the search role for the indexes that use them.
+  `fuzzphony_watch_log`; with `trigger_level: row`, or for an index with a composite id (its own statement-level triggers queue directly), it needs
+  `INSERT, UPDATE` on `fuzzphony_queue` and `SELECT (index_name, doc_id)` for the trigger's `ON CONFLICT`: a column privilege, so it still cannot read
+  `queued_at` nor `DELETE` from the queue; with `sync: trigger` the refresh runs in its statement, so it needs the sidecar write and the source `SELECT`
+  too. `--dump-grants` adds exactly these to the search role for the indexes that use them.
+- **A `TRUNCATE` that empties the index's own table** (a `table` source) under `sync: queue` with `trigger_level: row` or a composite id empties the
+  index inside the truncating statement: that role needs the worker's `DELETE` on the sidecar, values table and queue, which the search grants do not
+  give. Truncate such a table as the worker or admin role (a `TRUNCATE` of any other watched table only queues a full rebuild and needs nothing more).
 - **A refresh in the request** (`orm_sync` without `async`, a call of `refresh()`) writes the sidecar as the application user. Give that user the
   worker's grants as well (`--role=worker --to=<the application user>`), or use `orm_sync: { async: true }` so the worker connection does it.
 - **No DDL for the worker.** A full rebuild a `TRUNCATE` queued then runs in place (the worker cannot build next to the live table, which needs `CREATE`

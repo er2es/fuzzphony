@@ -7,6 +7,7 @@ namespace Fuzzphony\Tests\Integration;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
@@ -14,6 +15,10 @@ use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Sync\Worker;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\Engine\Postgres\Schema\Grant;
+use Fuzzphony\Engine\Postgres\Schema\GrantRole;
+use Fuzzphony\Engine\Postgres\Schema\Grants;
+use Fuzzphony\Engine\Postgres\Schema\Names;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -81,7 +86,7 @@ final class CompositeIdSyncTest extends TestCase
         }
     }
 
-    private function install(string $sync, TriggerLevel $level): void
+    private function install(string $sync, TriggerLevel $level, bool $singleAlike = false): void
     {
         $this->sync = $sync;
         $lines = IndexDefinition::builder('cs_lines')
@@ -97,6 +102,9 @@ final class CompositeIdSyncTest extends TestCase
             ->sync($sync)->triggerLevel($level)->build();
         // the default sync of a single id (queue, statement level): the shared trigger on the same table
         $single = IndexDefinition::builder('cs_single')->fromTable('fz_cs_line')->field('label', 'A')->language('english')->build();
+        if ($singleAlike) {
+            $single = $single->withSync(SyncMode::from($sync))->withTriggerLevel($level);
+        }
         $this->fuzzphony = new Fuzzphony($this->engine, new IndexRegistry([$lines, $single]));
         $this->fuzzphony->schema()->apply($this->connection);
         $this->fuzzphony->reindex('cs_lines');
@@ -252,5 +260,79 @@ final class CompositeIdSyncTest extends TestCase
         $this->connection->execute('TRUNCATE fz_cs_invoice_2026');
         $settle();
         self::assertSame(0, $this->documents('cs_invoices'), 'truncating a partition is followed');
+    }
+
+    /**
+     * docs/roles.md: the search role's table grants cover the sync of a write. A writer that holds only those (and its own rights on
+     * its tables) writes a composite-keyed and a single-id index in every mode; the queue triggers' ON CONFLICT needs SELECT on the
+     * queue's key columns, and nothing more of the queue is readable or deletable.
+     */
+    #[DataProvider('modes')]
+    public function testAWriterWithTheSearchGrantsOnlyWritesInEveryMode(string $sync, TriggerLevel $level): void
+    {
+        if ($this->connection->fetchValue('SELECT rolsuper FROM pg_roles WHERE rolname = current_user') !== true) {
+            self::markTestSkipped('needs a superuser connection');
+        }
+        $this->install($sync, $level, true);
+        $role = 'fz_cs_writer';
+        $this->dropRole($role);
+        $this->connection->execute(sprintf('CREATE ROLE %s', $role));
+        $writer = PostgresTestCase::connect();
+        try {
+            foreach ((new Grants(new Names(), false))->for(GrantRole::Search, array_map($this->fuzzphony->definition(...), ['cs_lines', 'cs_single'])) as $grant) {
+                if ($grant->kind === Grant::TABLE) {
+                    $this->connection->execute($grant->sql($role));
+                }
+            }
+            $this->connection->execute(sprintf('GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON fz_cs_line, fz_cs_tag, fz_cs_tenant TO %s', $role));
+            $this->connection->execute(sprintf('GRANT USAGE ON SEQUENCE fz_cs_line_id_seq TO %s', $role));
+            $writer->execute(sprintf('SET ROLE %s', $role));
+
+            $writer->execute("INSERT INTO fz_cs_line (tenant, line_no, label) VALUES ('beta', 1, 'zebra lamp'), ('beta', 2, 'zebra chair')");
+            $writer->execute("INSERT INTO fz_cs_line (tenant, line_no, label) VALUES ('beta', 3, 'zebra desk')");
+            $writer->execute("UPDATE fz_cs_line SET line_no = 4 WHERE tenant = 'beta' AND line_no = 3"); // a key part changes
+            $writer->execute("INSERT INTO fz_cs_tag VALUES ('acme', 1, 'quokka')");
+            $writer->execute("INSERT INTO fz_cs_tenant VALUES ('acme', 'Wombat Ltd')");
+            $writer->execute("UPDATE fz_cs_tenant SET title = 'Wombat Inc' WHERE code = 'acme'");
+            $writer->execute("DELETE FROM fz_cs_line WHERE tenant = 'beta' AND line_no = 2");
+            $this->settle();
+            self::assertSame(['beta|1', 'beta|4'], $this->ids('zebra'));
+            self::assertSame(['acme|1'], $this->ids('quokka'));
+            self::assertSame(['acme|1', 'acme|2'], $this->ids('wombat'));
+            self::assertCount(2, $this->ids('zebra', 'cs_single'));
+
+            foreach (['SELECT queued_at FROM fuzzphony_queue', 'DELETE FROM fuzzphony_queue'] as $forbidden) {
+                $refused = '';
+                try {
+                    $writer->execute($forbidden);
+                } catch (\Throwable $e) {
+                    $refused = $e->getMessage();
+                }
+                self::assertStringContainsString('permission denied', $refused, $forbidden . ' is refused to the writer');
+            }
+
+            // docs/roles.md: a TRUNCATE that empties a row-level queue index's own table wipes the index in the statement (the worker's
+            // rights); the single-id index here is such an index, so that writer truncates the joined table instead
+            $writer->execute($sync === 'queue' && $level === TriggerLevel::Row ? 'TRUNCATE fz_cs_tag' : 'TRUNCATE fz_cs_line');
+            if ($sync === 'queue' && $level === TriggerLevel::Row) {
+                $this->settle();
+                self::assertSame([], $this->ids('quokka'), 'a TRUNCATE of a joined table by the writer is followed');
+                $this->connection->execute('TRUNCATE fz_cs_line');
+            }
+            $this->settle();
+            self::assertSame(0, $this->documents(), 'a TRUNCATE by the writer empties the index');
+            self::assertSame(0, $this->documents('cs_single'));
+        } finally {
+            $writer->execute('RESET ROLE');
+            $this->dropRole($role);
+        }
+    }
+
+    private function dropRole(string $role): void
+    {
+        if ($this->connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
+            $this->connection->execute(sprintf('DROP OWNED BY %s CASCADE', $role));
+            $this->connection->execute(sprintf('DROP ROLE %s', $role));
+        }
     }
 }
