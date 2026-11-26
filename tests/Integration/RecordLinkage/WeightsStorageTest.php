@@ -73,6 +73,8 @@ final class WeightsStorageTest extends TestCase
                    'U' || i AS uid
             FROM (SELECT i, CASE WHEN i > 700 AND i <= 890 THEN i - 600 ELSE i END AS k FROM generate_series(1, 1200) i) s
             SQL);
+        // a stored value longer than a probe may be: the training skips it as a probe
+        $this->connection->execute("UPDATE fz_lkw_person SET name = repeat('Hosszú ', 50) || 'Név' WHERE id = 1200");
         $source = 'SELECT id, tenant, name, birth_date, tax_id, uid FROM fz_lkw_person';
         $people = IndexDefinition::builder('lkw_people')->fromQuery($source)->field('name', 'A', fuzzy: true)
             ->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('uid', 'string')->language('simple')->sync('manual')->build();
@@ -86,6 +88,7 @@ final class WeightsStorageTest extends TestCase
         $this->profiles = new ProfileRegistry($this->fuzzphony->registry());
         $this->profiles->register(ProfileLoader::fromArray('person', self::PERSON), 'test');
         $this->profiles->register(ProfileLoader::fromArray('tenants', ['index' => 'lkw_tenants'] + self::PERSON), 'test');
+        $this->profiles->register(ProfileLoader::fromArray('ids', ['index' => 'lkw_people', 'compare' => ['birth_date' => 'date', 'tax_id' => 'identifier'], 'block' => ['tax_id']] + self::PERSON), 'test');
         $this->profiles->register(ProfileLoader::fromArray('unique', ['index' => 'lkw_people', 'compare' => ['name' => 'person_name', 'uid' => 'exact'], 'block' => ['uid']] + self::PERSON), 'test');
         $this->store = new WeightsStore($this->connection, $this->names);
     }
@@ -227,6 +230,9 @@ final class WeightsStorageTest extends TestCase
             self::assertMatchesRegularExpression('/^[nf]:/', $term);
         }
         self::assertSame([], $this->trainer()->train('person', null, new TrainOptions(sample: 1200, randomPairs: 5000, frequencyTop: 1, frequencyFloor: 1000))->model->freq);
+        $ids = $this->trainer()->train('ids', null, new TrainOptions(sample: 1200, randomPairs: 5000));
+        self::assertSame([], $ids->model->freq, 'no name comparator: no frequent values');
+        self::assertArrayHasKey('tax_id', $ids->stats['fallbacks'], 'the only pass blocks on tax_id: never free, it keeps its prior m');
         self::assertCount(1, $this->trainer()->train('person', null, new TrainOptions(sample: 1200, randomPairs: 5000, frequencyTop: 1))->model->freq['name']);
     }
 
@@ -293,7 +299,7 @@ final class WeightsStorageTest extends TestCase
         self::assertStringContainsString('has no rows with a tenant: nothing to train', $tester->getDisplay());
 
         $completion = new CommandCompletionTester(new LinkageTrainCommand($this->trainer(), $this->store, $this->profiles));
-        self::assertSame(['person', 'tenants', 'unique'], $completion->complete(['']));
+        self::assertSame(['person', 'tenants', 'ids', 'unique'], $completion->complete(['']));
     }
 
     public function testTheWeightsCommandListsShowsAndActivates(): void
@@ -324,7 +330,7 @@ final class WeightsStorageTest extends TestCase
         self::assertSame(1, $tester->execute(['profile' => 'tenants', '--activate' => '1']), 'a tenant-scoped profile needs --tenant');
 
         $completion = new CommandCompletionTester(new LinkageWeightsCommand($this->store, $this->trainer(), $this->profiles));
-        self::assertSame(['person', 'tenants', 'unique'], $completion->complete(['']));
+        self::assertSame(['person', 'tenants', 'ids', 'unique'], $completion->complete(['']));
     }
 
     /** @return array<string, array{CheckStatus, string}> */
