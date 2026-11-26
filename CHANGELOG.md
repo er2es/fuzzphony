@@ -38,6 +38,20 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
   fuzzphony_queue": the trigger's `ON CONFLICT` needs `SELECT` on the queue's key columns). `--dump-grants --role=search` now prints
   `SELECT (index_name, doc_id)` on the queue as well; run it again and apply the new line. See [Database roles](docs/roles.md).
 
+### Changed
+
+- **Demo, header:** between 768 and 960 px the brand sits on its own line above the centred links (the search button next to the brand had pushed the links 27 px
+  off centre at 900 px); the Ctrl K hint now hides below 1056 px.
+- **Demo, runtime:** PostgreSQL `jit=off`, a persistent PDO connection for PHP-FPM, `opcache.jit=disable`, and pages that never search (doctor, observability,
+  analytics, benchmark, ERP sync) no longer query the synonym version. Measured on the 20k-row demo stack: typo search with a large-table JIT threshold
+  662 / 742 / 487 ms with JIT, 115 / 52 / 44 ms without; observability page 81.6 to 68.6 ms, `/?q=mouse` 31.2 to 20.8 ms; a new connection costs 9.7 ms, a
+  persistent one 1.0 ms.
+
+### Documentation
+
+- **New [Production runtime checklist](docs/production.md):** OPcache/preload, classmap, cache warmup, persistent connections or PgBouncer (transaction
+  mode for the search), PostgreSQL `jit=off`, worker limits and the measured `batch_size` table (default unchanged).
+
 ## [1.0.2] - 2026-11-23
 
 A performance patch for the library (identical results) and fixes to the demo.

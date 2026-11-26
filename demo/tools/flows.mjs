@@ -1,5 +1,10 @@
 // Behaviour of the interface that screenshots cannot show: the results appear in place while typing, the field's clear button and
 // the "/" shortcut, the suggestion panel with the keyboard, a facet, the Speed view. Run like shots.mjs (see there); exits 1 on a failure.
+//
+// Needs Playwright 1.55.0 (the version of the official image mcr.microsoft.com/playwright:v1.55.0-noble; shots.mjs has the docker command, with `node flows.mjs`).
+// With a locally installed browser: `cd demo/tools && npm i --no-save playwright@1.55.0 @axe-core/playwright`, then
+//   BASE=http://localhost:8000 PW_CHANNEL=msedge node flows.mjs
+// Checks that depend on the catalogue size read it from the page, so they hold on a 20 000-row stack as on the 500 000-row default.
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -321,7 +326,7 @@ await moveSlider('exactBonus', 0.5);
 await page.click('.example-chips .chip >> text=hedphones');
 await page.waitForFunction(() => document.querySelector('input[type=search]').value === 'hedphones');
 await page.waitForFunction(() => /typo tolerant/.test(document.querySelector('.summary .stat-caption')?.innerText ?? ''), null, { timeout: 20000 });
-check('tune: the typos chip searches `hedphones` and finds the headphones', /2,000\+ hits/.test(await tuneHits()) && (await tuneTitles())[0].includes('headphones'));
+check('tune: the typos chip searches `hedphones` and finds the headphones', /^[1-9][\d,]*\+? hits/.test(await tuneHits()) && (await tuneTitles())[0].includes('headphones'));
 await moveSlider('fuzzy', 0);
 check('tune: Fuzzy weight 0 leaves the typo search without a hit', /^0 hits/.test(await tuneHits()));
 await go(page, BASE + '/tune?q=mouse');
@@ -769,12 +774,12 @@ for (const [what, q, hits] of [['a normal query', 'mouse', true], ['a typo that 
     check(`rescue: ${what} shows no bar`, (await page.locator('.corrected').count()) === 0 && ((await page.locator('#results .hit-row').count()) > 0) === hits);
 }
 
-// nothing found: one block across the whole results area (not in the narrow facet column), no repeated examples, no "0 products" headline
+// nothing found: one block across the whole results area (not in the narrow facet column), no repeated examples, the time as a small stat
 await go(page, `${BASE}/?q=qzxv${suffix}6`);
 const emptyBox = await page.locator('#results .empty').boundingBox();
 const resultsBox = await page.locator('#results .results').boundingBox();
 check('nothing found: the message spans the results area', emptyBox !== null && resultsBox !== null && emptyBox.width > resultsBox.width * 0.9, JSON.stringify([emptyBox, resultsBox]));
-check('nothing found: no copy of the example chips and no "0 products" headline', (await page.locator('#results .empty .chip').count()) === 0 && (await page.locator('#results .stat').count()) === 0);
+check('nothing found: no copy of the example chips; the time is shown ("0 products" only as its caption)', (await page.locator('#results .empty .chip').count()) === 0 && /^0 products/.test(await page.locator('#results .stat .stat-caption').innerText()));
 
 // a typo that typo tolerance already found says "Including results for ...", not "Did you mean": the results are the suggestion's
 await go(page, `${BASE}/?q=hedphones`);
@@ -998,7 +1003,7 @@ check('footer: links to the documentation, GitHub, the changelog and the licence
             return { navCentre: (nav.left + nav.right) / 2, wmCentre: (wm.left + wm.right) / 2, vw: document.documentElement.clientWidth, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, wmRight: wm.right, navLeft: nav.left, stacked: nav.top > wm.bottom - 1 };
         });
         const fixedNav = width <= 640; // a tab bar at the bottom: centred too, the brand centred above
-        check(`menu: centred on the page at ${width} px, no overflow`, Math.abs(c.navCentre - c.vw / 2) < 2 && c.over <= 0 && (width >= 768 ? c.wmRight <= c.navLeft : Math.abs(c.wmCentre - c.vw / 2) < 2), JSON.stringify(c) + String(fixedNav));
+        check(`menu: centred on the page at ${width} px, no overflow`, Math.abs(c.navCentre - c.vw / 2) < 2 && c.over <= 0 && (width >= 960 ? c.wmRight <= c.navLeft : Math.abs(c.wmCentre - c.vw / 2) < 2), JSON.stringify(c) + String(fixedNav));
     }
     await phone.close();
 }
