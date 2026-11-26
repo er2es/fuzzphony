@@ -35,7 +35,7 @@ final class ManyProbe
 
                 continue;
             }
-            foreach (['key' => $many->key, 'column' => $many->column, 'id' => $many->id] as $option => $column) {
+            foreach ([...array_map(static fn(string $c): array => ['key', $c], $many->keyColumns()), ['column', $many->column], ...array_map(static fn(string $c): array => ['id', $c], $many->idColumns())] as [$option, $column]) {
                 try {
                     $connection->execute(sprintf('SELECT %s FROM %s LIMIT 0', Sql::ident($column), Sql::ident($many->from)));
                 } catch (\Throwable) {

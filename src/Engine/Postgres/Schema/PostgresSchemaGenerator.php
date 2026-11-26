@@ -19,6 +19,7 @@ use Fuzzphony\Core\Schema\Statement;
 use Fuzzphony\Engine\Postgres\SameRow;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
 use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -742,11 +743,14 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             // the number of values the values table gets for the document (see valuesRefresh(): the non-null ones, at most `limit`); the key is compared as it is, with no cast on the child column, so its index serves the count
             $many = $field->many ?? throw new \LogicException('A rank: best field has many values.');
             $columns[] = $this->names->valueCountName($field->name);
+            $key = $index->compositeKey();
             $values[] = sprintf(
-                'least(%d, (SELECT count(*) FROM %s AS c WHERE c.%s = doc.fz_id AND c.%s IS NOT NULL))::smallint',
+                'least(%d, (SELECT count(*) FROM %s AS c WHERE %s AND c.%s IS NOT NULL))::smallint',
                 $many->limit,
                 Sql::ident($many->from),
-                Sql::ident($many->key),
+                $key === null
+                    ? sprintf('c.%s = doc.fz_id', Sql::ident($many->keyColumns()[0]))
+                    : KeySql::rowInColumns($key, array_map(static fn(string $c): string => 'c.' . Sql::ident($c), $many->keyColumns()), 'ARRAY[doc.fz_id]'),
                 Sql::ident($many->column),
             );
         }
@@ -850,6 +854,33 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     $stored .= ', NULL::text[]';
                 }
             }
+            $key = $index->compositeKey();
+            if ($key !== null) {
+                // a composite id: the child's key columns (paired with the id parts by position) give the document's text key
+                $childKey = array_map(static fn(string $c): string => 'c.' . Sql::ident($c), $many->keyColumns());
+                $parts[] = sprintf(
+                    "SELECT m.doc, %1\$s, m.ord, m.v, setweight(to_tsvector(%2\$s, m.v), '%3\$s'), %4\$s%11\$s
+        FROM (SELECT %5\$s AS doc, c.%6\$s::text AS v, (row_number() OVER (PARTITION BY %7\$s ORDER BY c.%6\$s::text, %8\$s) - 1)::integer AS ord%12\$s
+              FROM %9\$s AS c WHERE %13\$s AND c.%6\$s IS NOT NULL) AS m
+        WHERE m.ord < %10\$d AND EXISTS (SELECT 1 FROM %14\$s AS s WHERE s.id = m.doc)",
+                    Sql::string($field->name),
+                    $this->names->regconfig($index->text),
+                    $field->weight->value,
+                    $field->fuzzy ? sprintf('%s(m.v)', $this->names->normFunction()) : "''",
+                    KeySql::encode($key, $childKey),
+                    Sql::ident($many->column),
+                    implode(', ', $childKey),
+                    implode(', ', array_map(static fn(string $c): string => 'c.' . Sql::ident($c), $many->idColumns())),
+                    Sql::ident($many->from),
+                    $many->limit,
+                    $stored,
+                    $selected,
+                    KeySql::rowInColumns($key, $childKey, 'p_ids'),
+                    $table,
+                );
+
+                continue;
+            }
             $parts[] = sprintf(
                 "SELECT m.doc, %1\$s, m.ord, m.v, setweight(to_tsvector(%2\$s, m.v), '%3\$s'), %4\$s%12\$s
         FROM (SELECT c.%5\$s::%6\$s AS doc, c.%7\$s::text AS v, (row_number() OVER (PARTITION BY c.%5\$s ORDER BY c.%7\$s::text, c.%8\$s) - 1)::integer AS ord%13\$s
@@ -859,10 +890,10 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                 $this->names->regconfig($index->text),
                 $field->weight->value,
                 $field->fuzzy ? sprintf('%s(m.v)', $this->names->normFunction()) : "''",
-                Sql::ident($many->key),
+                Sql::ident($many->keyColumns()[0]),
                 Types::id($index->idType),
                 Sql::ident($many->column),
-                Sql::ident($many->id),
+                Sql::ident($many->idColumns()[0]),
                 Sql::ident($many->from),
                 $many->limit,
                 $table,
@@ -899,7 +930,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     CONSTRAINT %s PRIMARY KEY (doc, field, ord)
 )",
             $this->names->values($index),
-            Types::id($index->idType),
+            Types::idColumn($index),
             Sql::ident($this->names->valuesIndexName($index, 'pkey')),
         ), sprintf('Values table of "%s": one row per value of its many fields (which value matched, highlight)', $index->name));
     }

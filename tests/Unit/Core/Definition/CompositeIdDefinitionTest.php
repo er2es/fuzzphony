@@ -9,6 +9,7 @@ use Fuzzphony\Core\Definition\AttributeDefinitionLoader;
 use Fuzzphony\Core\Definition\DefinitionValidator;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Definition\ManyValues;
 use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Definition\Watch;
@@ -147,6 +148,10 @@ final class CompositeIdDefinitionTest extends TestCase
             'bad watch key part' => [static fn() => $base()->watch('x', 'SELECT :a', ['a', 'b c'])->build(), 'Watch on "x": key part "b c" is not a valid column name.'],
             'empty watch key' => [static fn() => $base()->watch('x', 'SELECT :a', []), 'The key of the watch on "x" must be a column name or a non-empty list'],
             'many on a composite id' => [static fn() => $base()->fromTable('t', ['a', 'b'])->field('city', 'C', many: ['from' => 'address', 'key' => 'a', 'column' => 'city'])->build(), 'Field "city": many "key" pairs with the parts of the id by position, so it must name 2 columns of "address" (one per id part: a, b).'],
+            'many key list on a single id' => [static fn() => $base()->field('city', 'C', many: ['from' => 'address', 'key' => ['a', 'b'], 'column' => 'city'])->build(), 'Field "city": many "key" names 2 columns, but the id of the index is one column'],
+            'many key of three on two parts' => [static fn() => $base()->fromTable('t', ['a', 'b'])->filter('city', 'string', many: ['from' => 'address', 'key' => ['a', 'b', 'c'], 'column' => 'city'])->build(), 'Filter "city": many "key" pairs with the parts of the id by position, so it must name 2 columns'],
+            'many key part twice' => [static fn() => $base()->fromTable('t', ['a', 'b'])->field('city', 'C', many: ['from' => 'address', 'key' => ['a', 'a'], 'column' => 'city'])->build(), 'Field "city": many "key" lists a column twice (a, a).'],
+            'many id not a list of names' => [static fn() => $base()->field('city', 'C', many: ['from' => 'address', 'key' => 'a', 'column' => 'city', 'id' => ['x' => 'y']]), 'many "id" must be the child table\'s primary key column'],
             'id type on a multi-source index' => [static fn() => $base()->idType(['a' => 'int'])->source('s', 'SELECT id, name FROM s')->build(), 'declares the id type inside each source'],
         ];
     }
@@ -215,6 +220,29 @@ final class CompositeIdDefinitionTest extends TestCase
         self::assertNotSame(Fingerprint::documents($composite), Fingerprint::documents($retyped));
         $keyed = $plain->withWatches([new Watch('x', 'SELECT :a', 'a', keyColumns: ['a', 'b'])]);
         self::assertNotSame(Fingerprint::definition($plain->withWatches([new Watch('x', 'SELECT :a', 'a')])), Fingerprint::definition($keyed));
+    }
+
+    public function testManyValuesPairTheirKeyWithTheIdPartsAndKeepEveryListInTheirExports(): void
+    {
+        $yaml = (new ArrayDefinitionLoader())->load('orders', [
+            'source' => ['table' => 'orders', 'id' => ['tenant_id', 'order_no']],
+            'id_type' => ['tenant_id' => 'int', 'order_no' => 'string'],
+            'fields' => ['title' => 'A', 'lines' => ['many' => ['from' => 'order_line', 'key' => ['tenant_id', 'order_no'], 'column' => 'description', 'id' => ['tenant_id', 'order_no', 'line_no']]]],
+        ]);
+        $many = $yaml->field('lines')?->many;
+
+        self::assertNotNull($many);
+        self::assertSame(['tenant_id', 'order_no'], $many->keyColumns());
+        self::assertSame(['tenant_id', 'order_no', 'line_no'], $many->idColumns());
+        self::assertSame(['from' => 'order_line', 'key' => ['tenant_id', 'order_no'], 'column' => 'description', 'id' => ['tenant_id', 'order_no', 'line_no']], $many->toArray());
+        self::assertSame(['order_line', 'key:tenant_id, order_no', 'description', 50, 'id:tenant_id, order_no, line_no'], $many->documentsFingerprint());
+        self::assertSame(['order_line', 'customer_id', 'city', 50, 'id'], (new ManyValues('order_line', 'customer_id', 'city'))->documentsFingerprint(), 'a single column keeps its hash');
+        $watch = $yaml->manyWatches()[0];
+        self::assertSame(['order_line', 'SELECT :tenant_id, :order_no', ['tenant_id', 'order_no']], [$watch->table, $watch->affectedIds, $watch->keyColumns]);
+        $sql = (new PostgresSchemaGenerator())->index($yaml)->toSql();
+        self::assertStringContainsString('c."tenant_id" = d."tenant_id" AND c."order_no" = d."order_no"', $sql);
+        self::assertStringContainsString('ROW(c."tenant_id", c."order_no", c."line_no") AS pk', $sql);
+        self::assertStringContainsString('doc text COLLATE "C" NOT NULL', $sql);
     }
 
     public function testACompositeDefinitionSurvivesSerialization(): void

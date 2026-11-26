@@ -546,15 +546,20 @@ final readonly class ArrayDefinitionLoader
         }
         /** @var array<string, mixed> $many */
         $this->assertKeys($problems, $at . ' "many"', array_keys($many), ManyValues::KEYS);
-        foreach (['from', 'key', 'column'] as $required) {
+        foreach (['from', 'column'] as $required) {
             if (!is_string($many[$required] ?? null) || $many[$required] === '') {
                 $problems[] = sprintf('%s "many" needs "%s" (a non-empty string), e.g. many: { from: address, key: customer_id, column: city }.', $at, $required);
             }
         }
+        if (($many['key'] ?? '') === '') {
+            $problems[] = sprintf('%s "many" needs "key" (a non-empty string), e.g. many: { from: address, key: customer_id, column: city }.', $at);
+        } else {
+            self::assertColumns($problems, $at . ' "many" "key"', $many['key']);
+        }
         if (array_key_exists('limit', $many) && !is_int($many['limit'])) {
             $problems[] = sprintf('%s "many" "limit" must be an integer, got %s.', $at, self::describe($many['limit']));
         }
-        if (array_key_exists('id', $many) && (!is_string($many['id']) || $many['id'] === '')) {
+        if (array_key_exists('id', $many) && (!is_string($many['id']) || $many['id'] === '') && !(is_array($many['id']) && $many['id'] !== [] && array_is_list($many['id']) && array_filter($many['id'], static fn(mixed $c): bool => is_string($c) && $c !== '') === $many['id'])) {
             $problems[] = sprintf('%s "many" "id" must be the primary key column of the child table (a non-empty string), got %s.', $at, self::describe($many['id']));
         }
         if (array_key_exists('rank', $many)) {

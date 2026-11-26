@@ -11,3 +11,5 @@ Composite ids and watch keys are additive: nothing to do for an existing index (
 
 - An application role that writes tables watched by a `trigger_level: row` queue index (or a composite-keyed queue index) needs
   `SELECT (index_name, doc_id)` on `fuzzphony_queue`: run `bin/console fuzzphony:schema --dump-grants --role=search --to=<role>` again and apply it.
+- `ManyValues::$key` and `$id` are typed `string|list<string>` now (a list for an index with a composite id). Code that reads them as `string`
+  (a custom exporter, a static-analysis-typed reader) should use `keyColumns()` / `idColumns()`, which always return a list.

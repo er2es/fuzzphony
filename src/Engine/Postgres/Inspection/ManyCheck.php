@@ -14,6 +14,7 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\SameRow;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\Types;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -47,15 +48,16 @@ final readonly class ManyCheck
             }
             $isField = $one instanceof FieldDefinition;
             $label = sprintf('Values %s "%s"', $isField ? 'field' : 'filter', $one->name);
+            $keyColumns = implode(', ', array_map(Sql::ident(...), $many->keyColumns()));
             try {
-                $this->connection->execute(sprintf('SELECT %s, %s, %s FROM %s LIMIT 0', Sql::ident($many->key), Sql::ident($many->column), Sql::ident($many->id), Sql::ident($many->from)));
+                $this->connection->execute(sprintf('SELECT %s, %s, %s FROM %s LIMIT 0', $keyColumns, Sql::ident($many->column), implode(', ', array_map(Sql::ident(...), $many->idColumns())), Sql::ident($many->from)));
             } catch (\Throwable) {
-                $checks[] = Check::error($label, sprintf('The child table "%s" or one of its columns (%s, %s, %s) cannot be read.', $many->from, $many->key, $many->column, $many->id));
+                $checks[] = Check::error($label, sprintf('The child table "%s" or one of its columns (%s, %s, %s) cannot be read.', $many->from, ManyValues::label($many->key), $many->column, ManyValues::label($many->id)));
 
                 continue;
             }
             if (!$this->hasKeyIndex($many)) {
-                $checks[] = Check::warning($label, sprintf('The child table "%1$s" has no index that starts with "%2$s": every refresh of a document (and every reindex batch) scans the whole table.', $many->from, $many->key), sprintf('CREATE INDEX ON %s (%s);', Sql::ident($many->from), Sql::ident($many->key)));
+                $checks[] = Check::warning($label, sprintf('The child table "%1$s" has no index that starts with "%2$s": every refresh of a document (and every reindex batch) scans the whole table.', $many->from, ManyValues::label($many->key)), sprintf('CREATE INDEX ON %s (%s);', Sql::ident($many->from), $keyColumns));
             }
             if (!$sidecarExists) {
                 continue;
@@ -66,18 +68,29 @@ final readonly class ManyCheck
 
                 continue;
             }
-            $row = $this->connection->fetchAll(sprintf(
+            $key = $index->compositeKey();
+            $row = $this->connection->fetchAll($key === null ? sprintf(
                 'SELECT count(*) FILTER (WHERE g.n > %1$d) AS over, coalesce(sum(least(g.n, %1$d)), 0)::bigint AS expected FROM (SELECT c.%2$s AS k, count(*) AS n FROM %3$s AS c WHERE c.%4$s IS NOT NULL GROUP BY c.%2$s) AS g WHERE EXISTS (SELECT 1 FROM %5$s AS s WHERE s.id = g.k::%6$s)',
                 $many->limit,
-                Sql::ident($many->key),
+                Sql::ident($many->keyColumns()[0]),
                 Sql::ident($many->from),
                 Sql::ident($many->column),
                 $this->names->sidecar($index),
                 Types::id($index->idType),
+            ) : sprintf(
+                // a composite id: grouped by the child's key columns, the document found by their text key
+                'SELECT count(*) FILTER (WHERE g.n > %1$d) AS over, coalesce(sum(least(g.n, %1$d)), 0)::bigint AS expected FROM (SELECT %2$s, count(*) AS n FROM %3$s AS c WHERE c.%4$s IS NOT NULL GROUP BY %5$s) AS g WHERE EXISTS (SELECT 1 FROM %6$s AS s WHERE s.id = %7$s)',
+                $many->limit,
+                implode(', ', array_map(static fn(string $c, int $i): string => sprintf('c.%s AS k%d', Sql::ident($c), $i), $many->keyColumns(), array_keys($many->keyColumns()))),
+                Sql::ident($many->from),
+                Sql::ident($many->column),
+                $keyColumns,
+                $this->names->sidecar($index),
+                KeySql::encode($key, array_map(static fn(int $i): string => 'g.k' . $i, array_keys($many->keyColumns()))),
             ))[0] ?? ['over' => 0, 'expected' => 0];
             $over = Coerce::int($row['over']);
             if ($over > 0) {
-                $checks[] = Check::warning($label, sprintf('%d document(s) have more than %d values in "%s": only the first %d (by value, then "%s") are indexed.', $over, $many->limit, $many->from, $many->limit, $many->id), 'Raise the limit (many: { limit: N }) and reindex, or accept the cut.');
+                $checks[] = Check::warning($label, sprintf('%d document(s) have more than %d values in "%s": only the first %d (by value, then "%s") are indexed.', $over, $many->limit, $many->from, $many->limit, ManyValues::label($many->id)), 'Raise the limit (many: { limit: N }) and reindex, or accept the cut.');
             }
             if ($isField && $valuesExists) {
                 $actual = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE field = :field', $this->names->values($index)), ['field' => $one->name]));
@@ -247,7 +260,7 @@ final readonly class ManyCheck
     {
         return $this->connection->fetchValue(
             'SELECT EXISTS (SELECT 1 FROM pg_index AS i JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] WHERE i.indrelid = to_regclass(:t) AND a.attname = :k AND i.indisvalid)',
-            ['t' => Sql::ident($many->from), 'k' => $many->key],
+            ['t' => Sql::ident($many->from), 'k' => $many->keyColumns()[0]],
         ) === true;
     }
 }

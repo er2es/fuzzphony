@@ -80,7 +80,17 @@ final class KeySql
     /** `(d.a, d.b) IN (the keys of $ids)`: the source rows of the keys, served by the source key's index. */
     public static function rowIn(CompositeKey $key, string $ids, string $alias = 'd'): string
     {
-        return sprintf('(%s) IN (%s)', implode(', ', self::columns($key, $alias)), self::decodedRows($key, $ids));
+        return self::rowInColumns($key, self::columns($key, $alias), $ids);
+    }
+
+    /**
+     * `(c.x, c.y) IN (the keys of $ids)` for other columns paired with the parts by position (a child table's `many.key`).
+     *
+     * @param list<string> $columns SQL of one column per part, in key order
+     */
+    public static function rowInColumns(CompositeKey $key, array $columns, string $ids): string
+    {
+        return sprintf('(%s) IN (%s)', implode(', ', $columns), self::decodedRows($key, $ids));
     }
 
     /** @return list<string> the quoted part columns of the alias, in key order */

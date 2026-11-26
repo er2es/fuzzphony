@@ -32,7 +32,7 @@ final class DocumentSql
         $key = $index->source->key;
         $columns = [($key === null ? 'd.' . Sql::ident($index->source->idColumn) : KeySql::documentId($key)) . ' AS fz_id'];
         foreach ($index->fields as $field) {
-            $columns[] = ($field->many !== null ? (isset($text[$field->name]) ? $text[$field->name]('d.' . Sql::ident($index->source->idColumn)) : self::manyText($index, $field->many)) : 'd.' . Sql::ident($field->column())) . ' AS ' . Sql::ident('fld_' . $field->name);
+            $columns[] = ($field->many !== null ? (isset($text[$field->name]) ? $text[$field->name]($key === null ? 'd.' . Sql::ident($index->source->idColumn) : KeySql::documentId($key)) : self::manyText($index, $field->many)) : 'd.' . Sql::ident($field->column())) . ' AS ' . Sql::ident('fld_' . $field->name);
         }
         foreach ($index->filters as $filter) {
             $columns[] = ($filter->many !== null ? self::manyArray($index, $filter->many) : 'd.' . Sql::ident($filter->column())) . ' AS ' . Sql::ident('flt_' . $filter->name);
@@ -120,12 +120,29 @@ UNION ALL
      */
     public static function manyRows(IndexDefinition $index, ManyValues $many, string $document = 'd'): string
     {
+        $key = $index->compositeKey();
+        if ($key !== null) {
+            // a composite id: the child's key columns pair with the id parts by position; a tie-breaker of several columns is a row value
+            $ids = array_map(static fn(string $c): string => 'c.' . Sql::ident($c), $many->idColumns());
+            $match = array_map(static fn(string $c, string $part): string => sprintf('c.%s = %s.%s', Sql::ident($c), $document, Sql::ident($part)), $many->keyColumns(), $key->names());
+
+            return sprintf(
+                'SELECT c.%1$s::text AS v, %2$s AS pk FROM %3$s AS c WHERE %4$s AND c.%1$s IS NOT NULL ORDER BY c.%1$s::text, %5$s LIMIT %6$d',
+                Sql::ident($many->column),
+                count($ids) === 1 ? $ids[0] : 'ROW(' . implode(', ', $ids) . ')',
+                Sql::ident($many->from),
+                implode(' AND ', $match),
+                implode(', ', $ids),
+                $many->limit,
+            );
+        }
+
         return sprintf(
             'SELECT c.%1$s::text AS v, c.%2$s AS pk FROM %3$s AS c WHERE c.%4$s = %5$s.%6$s AND c.%1$s IS NOT NULL ORDER BY c.%1$s::text, c.%2$s LIMIT %7$d',
             Sql::ident($many->column),
-            Sql::ident($many->id),
+            Sql::ident($many->idColumns()[0]),
             Sql::ident($many->from),
-            Sql::ident($many->key),
+            Sql::ident($many->keyColumns()[0]),
             $document,
             Sql::ident($index->source->idColumn),
             $many->limit,

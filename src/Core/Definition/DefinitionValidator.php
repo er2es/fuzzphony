@@ -155,10 +155,16 @@ final class DefinitionValidator
         if ($index->isMultiSource()) {
             $v[] = 'Several values per document (many) are not supported in a multi-source index: declare the field without "many" in a single-source index, or fold the values into one column in each source (string_agg).';
         }
-        $key = $index->compositeKey();
-        if ($key !== null) {
-            foreach ([...$index->manyFields(), ...$index->manyFilters()] as $one) {
-                $v[] = sprintf(
+        $arity = $index->compositeKey()?->arity() ?? 1;
+        foreach ([...$index->manyFields(), ...$index->manyFilters()] as $one) {
+            $columns = $one->many?->keyColumns() ?? [];
+            if (count($columns) === $arity) {
+                continue;
+            }
+            $key = $index->compositeKey();
+            $v[] = $key === null
+                ? sprintf('%s "%s": many "key" names %d columns, but the id of the index is one column: name the one child column that holds it.', $one instanceof FieldDefinition ? 'Field' : 'Filter', $one->name, count($columns))
+                : sprintf(
                     '%s "%s": many "key" pairs with the parts of the id by position, so it must name %d columns of "%s" (one per id part: %s).',
                     $one instanceof FieldDefinition ? 'Field' : 'Filter',
                     $one->name,
@@ -166,7 +172,6 @@ final class DefinitionValidator
                     $one->many?->from,
                     implode(', ', $key->names()),
                 );
-            }
         }
         $primary = $index->fields === [] ? null : $index->primaryField()->name;
         $keys = [];
@@ -188,7 +193,7 @@ final class DefinitionValidator
             if ($field->name === $primary) {
                 $v[] = $what . sprintf(' is the primary field (the first A-weighted field, else the first one; the exact and prefix bonuses read one value) and cannot be "many": give another field weight A%s.', $index->fields[0]->name === $field->name ? ' or put a single-valued field first' : '');
             }
-            $keys[$field->many->from][$field->many->key] = true;
+            $keys[$field->many->from][ManyValues::label($field->many->key)] = true;
         }
         foreach ($index->filters as $filter) {
             if ($filter->many === null) {
@@ -211,7 +216,7 @@ final class DefinitionValidator
             if ($filter->many->sameRowAs !== null) {
                 array_push($v, ...self::sameRowAs($index, $filter->many, $what));
             }
-            $keys[$filter->many->from][$filter->many->key] = true;
+            $keys[$filter->many->from][ManyValues::label($filter->many->key)] = true;
         }
         foreach ($keys as $table => $columns) {
             if (count($columns) > 1) {
@@ -250,11 +255,11 @@ final class DefinitionValidator
                 $what,
                 $name,
                 $many->from,
-                $many->key,
-                $many->id,
+                ManyValues::label($many->key),
+                ManyValues::label($many->id),
                 $filter->from,
-                $filter->key,
-                $filter->id,
+                ManyValues::label($filter->key),
+                ManyValues::label($filter->id),
             )];
         }
 

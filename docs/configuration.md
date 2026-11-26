@@ -345,6 +345,10 @@ it, and the doctor warns when there is none.
   document are indexed. `fuzzphony:doctor` reports how many documents have more (a count, never an id or a value).
 - **Sync is derived.** The child table is watched for you (its `key` column, and the value column for updates). All sync modes work; a `TRUNCATE` of the
   child table queues a rebuild of the index. A watch you declare yourself on the child table replaces the derived one.
+- **A [composite id](#tables-with-a-composite-key)** links the child rows by one column per id part, paired by position:
+  `many: { from: order_line, key: [tenant_id, order_no], column: description, id: [tenant_id, order_no, line_no] }` (the `key` names as many columns
+  as the id has parts; `id`, the tie-breaker, may be a list too). The child table is then watched by those columns (`SELECT :tenant_id, :order_no`);
+  index them together (`CREATE INDEX ON order_line (tenant_id, order_no)`).
 - **Roles**: the worker (and the role that writes the child table under `sync: trigger`) needs the child table and the values table in its grants
   (`fuzzphony:schema --dump-grants` prints them; the doctor checks them).
 
@@ -390,6 +394,8 @@ The builder takes the same as `fromTable('order_line', ['order_id', 'line_no'])-
 - Every sync mode works; an update of a key part removes the old document and adds the new one. At statement level in queue sync such an index keeps
   its own triggers that queue the changed rows (the [shared change log](sync.md#one-trigger-per-table-one-change-log) stays for single-column keys);
   see [the write cost](sync.md#the-write-cost-of-a-composite-key).
+- **Several values per document** ([`many`](#several-values-per-document-many)) work: `many.key` lists one child column per id part, in the order of the
+  id (`key: [tenant_id, order_no]`), and `many.id` may be a list.
 - **In a multi-source index** a source can have a composite id too: `sources: { line: { table: order_line, id: [order_id, line_no], id_type: int } }`
   stores `line:10|2`, the hit's `kind` is `line`, its `id` the canonical key `10|2` and `idParts` its typed parts (`null` for a single-id source).
   Pass `refresh('site', ['line:10|2'])` (the key text after the kind; an array of parts is refused, it has no kind). The index then keeps its own

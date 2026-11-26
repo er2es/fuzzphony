@@ -13,6 +13,9 @@ use Fuzzphony\Core\Support\Identifier;
  *
  *   new ManyValues(from: 'address', key: 'customer_id', column: 'city', limit: 50)
  *
+ * An index with a composite id links the child rows by one column per id part, paired by position (`key: ['tenant_id', 'order_no']`),
+ * and the tie-breaker `id` may be several columns too (`id: ['tenant_id', 'order_no', 'line_no']`).
+ *
  * The first `limit` values of a document are indexed, ordered by the value, then by the child's primary key (`id`); the doctor names the
  * documents that have more.
  */
@@ -26,14 +29,22 @@ final readonly class ManyValues
     public function __construct(
         /** The child table (optionally schema-qualified). */
         public string $from,
-        /** The child column that holds the owning document's id. */
-        public string $key,
+        /**
+         * The child column that holds the owning document's id; for a composite id one column per id part, in the order of the id.
+         *
+         * @var string|list<string>
+         */
+        public string|array $key,
         /** The child column that holds the value. */
         public string $column,
         /** At most this many values per document are indexed. */
         public int $limit = self::DEFAULT_LIMIT,
-        /** The child's primary key column: the tie-breaker of the value order. */
-        public string $id = 'id',
+        /**
+         * The child's primary key column (or columns): the tie-breaker of the value order.
+         *
+         * @var string|list<string>
+         */
+        public string|array $id = 'id',
         /** Whole: the values are ranked as one text (the default); Best: the field ranks through its best single value (fields only). */
         public ManyRank $rank = ManyRank::Whole,
         /**
@@ -57,12 +68,12 @@ final readonly class ManyValues
             $problems[] = sprintf('%s: "many" has an unknown option "%s". Allowed: %s.%s', $what, $key, implode(', ', self::KEYS), $closest === null ? '' : sprintf(' Did you mean "%s"?', $closest));
         }
         foreach (['from', 'key', 'column'] as $required) {
-            if (!is_string($config[$required] ?? null) || $config[$required] === '') {
+            if ($required === 'key' ? self::columns($config['key'] ?? null) === null : (!is_string($config[$required] ?? null) || $config[$required] === '')) {
                 $problems[] = sprintf('%s: "many" needs "%s" (a non-empty string), e.g. many: { from: address, key: customer_id, column: city }.', $what, $required);
             }
         }
-        if (array_key_exists('id', $config) && (!is_string($config['id']) || $config['id'] === '')) {
-            $problems[] = sprintf('%s: many "id" must be the child table\'s primary key column (a non-empty string).', $what);
+        if (array_key_exists('id', $config) && self::columns($config['id']) === null) {
+            $problems[] = sprintf('%s: many "id" must be the child table\'s primary key column (a non-empty string, or a list of columns).', $what);
         }
         if (array_key_exists('limit', $config) && !is_int($config['limit'])) {
             $problems[] = sprintf('%s: many "limit" must be an integer between 1 and %d.', $what, self::MAX_LIMIT);
@@ -85,13 +96,55 @@ final readonly class ManyValues
 
         return new self(
             is_string($config['from'] ?? null) ? $config['from'] : '',
-            is_string($config['key'] ?? null) ? $config['key'] : '',
+            self::columns($config['key'] ?? null) ?? '',
             is_string($config['column'] ?? null) ? $config['column'] : '',
             is_int($config['limit'] ?? null) ? $config['limit'] : self::DEFAULT_LIMIT,
-            is_string($config['id'] ?? null) ? $config['id'] : 'id',
+            self::columns($config['id'] ?? null) ?? 'id',
             $rank,
             is_string($config['same_row_as'] ?? null) ? $config['same_row_as'] : null,
         );
+    }
+
+    /** @return string|list<string>|null a column name or a non-empty list of them; null for anything else */
+    private static function columns(mixed $value): string|array|null
+    {
+        if (is_string($value)) {
+            return $value === '' ? null : $value;
+        }
+        if (!is_array($value) || $value === [] || !array_is_list($value)) {
+            return null;
+        }
+        $columns = [];
+        foreach ($value as $column) {
+            if (!is_string($column) || $column === '') {
+                return null;
+            }
+            $columns[] = $column;
+        }
+
+        return $columns;
+    }
+
+    /** @return list<string> the key columns (one, or one per part of a composite id) */
+    public function keyColumns(): array
+    {
+        return is_array($this->key) ? $this->key : [$this->key];
+    }
+
+    /** @return list<string> the tie-breaker columns */
+    public function idColumns(): array
+    {
+        return is_array($this->id) ? $this->id : [$this->id];
+    }
+
+    /**
+     * The key or id columns as text for a message (`a, b`).
+     *
+     * @param string|list<string> $columns
+     */
+    public static function label(string|array $columns): string
+    {
+        return is_array($columns) ? implode(', ', $columns) : $columns;
     }
 
     /** The message for a "same_row_as" that is not a non-empty string (also the definition loader's). */
@@ -120,9 +173,14 @@ final readonly class ManyValues
         if (!Identifier::isTable($this->from)) {
             $v[] = sprintf('%s: many "from" table "%s" is not a valid identifier (use "table" or "schema.table").', $what, $this->from);
         }
-        foreach (['key' => $this->key, 'column' => $this->column, 'id' => $this->id] as $option => $column) {
-            if (!Identifier::isColumn($column)) {
-                $v[] = sprintf('%s: many "%s" column "%s" is not a valid column name.', $what, $option, $column);
+        foreach ([['key', $this->keyColumns()], ['column', [$this->column]], ['id', $this->idColumns()]] as [$option, $columns]) {
+            foreach ($columns as $column) {
+                if (!Identifier::isColumn($column)) {
+                    $v[] = sprintf('%s: many "%s" column "%s" is not a valid column name.', $what, $option, $column);
+                }
+            }
+            if (count(array_unique($columns)) !== count($columns)) {
+                $v[] = sprintf('%s: many "%s" lists a column twice (%s).', $what, $option, implode(', ', $columns));
             }
         }
         if ($this->limit < 1 || $this->limit > self::MAX_LIMIT) {
@@ -151,7 +209,8 @@ final readonly class ManyValues
      */
     public function documentsFingerprint(): array
     {
-        $parts = [$this->from, $this->key, $this->column, $this->limit, $this->id];
+        // a list (composite id) is prefixed and joined, a single column stays as it was (every earlier hash is kept)
+        $parts = [$this->from, is_array($this->key) ? 'key:' . self::label($this->key) : $this->key, $this->column, $this->limit, is_array($this->id) ? 'id:' . self::label($this->id) : $this->id];
         if ($this->sameRowAs !== null) {
             $parts[] = 'same_row_as:' . $this->sameRowAs;
         }
@@ -159,7 +218,7 @@ final readonly class ManyValues
         return $parts;
     }
 
-    /** @return array{from: string, key: string, column: string, limit?: int, id?: string, rank?: string, same_row_as?: string} */
+    /** @return array{from: string, key: string|list<string>, column: string, limit?: int, id?: string|list<string>, rank?: string, same_row_as?: string} */
     public function toArray(): array
     {
         $array = ['from' => $this->from, 'key' => $this->key, 'column' => $this->column];

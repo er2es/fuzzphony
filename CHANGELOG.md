@@ -18,7 +18,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
   every sync mode follows them. A hit's `id` is the canonical text key (`"10|2"`) and the new `Hit::$idParts` the typed parts (`null` for a
   single-column id; a single-id `Hit` and every single-id index are unchanged); `refresh()` and `reindex --from='10|2'` take the key, and `with()`
   reads the source row by it (tenant condition and `granted` fields as for a single id). A source of a multi-source index may be composite
-  too (stored as `line:10|2`; the hit's `kind` is `line`, its `id` `10|2`, `idParts` the typed parts). See [Configuration](docs/configuration.md#tables-with-a-composite-key) and [the write cost](docs/sync.md#the-write-cost-of-a-composite-key).
+  too (stored as `line:10|2`; the hit's `kind` is `line`, its `id` `10|2`, `idParts` the typed parts). A `many` field or filter of a composite index
+  links its child rows by one column per id part (`many: { key: [tenant_id, order_no], id: [tenant_id, order_no, line_no] }`: `ManyValues::$key`
+  and `$id` are `string|list<string>` now). See [Configuration](docs/configuration.md#tables-with-a-composite-key) and [the write cost](docs/sync.md#the-write-cost-of-a-composite-key).
 - **Doctor and wizard know composite keys:** the doctor counts the columns of a composite index's watch queries (one short is an error), checks
   every id part and the unique key of the source table (and its column order), and warns when a key part is a `granted` field or several composite
   indexes watch one table. `fuzzphony:wizard` finds a composite primary key, takes `--id=a,b`, and its exports keep the composite `id`, `id_type` and watch `key`.

@@ -158,11 +158,12 @@ final class BuilderExporter
     }
 
     /**
-     * @param array<string, int|string> $many
+     * @param array<string, int|string|list<string>> $many
      * @param \Closure(mixed): string  $e
      */
     private static function many(array $many, \Closure $e): string
     {
-        return '[' . implode(', ', array_map(static fn(string $key, int|string $value): string => $e($key) . ' => ' . $e($value), array_keys($many), $many)) . ']';
+        // a composite key or id is a list of columns: ['tenant_id', 'order_no']
+        return '[' . implode(', ', array_map(static fn(string $key, int|string|array $value): string => $e($key) . ' => ' . (is_array($value) ? '[' . implode(', ', array_map($e, $value)) . ']' : $e($value)), array_keys($many), $many)) . ']';
     }
 }

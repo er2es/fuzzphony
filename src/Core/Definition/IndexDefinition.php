@@ -213,12 +213,15 @@ final readonly class IndexDefinition
             if ($many === null) {
                 continue;
             }
-            $byTable[$many->from]['key'] = $many->key;
+            $byTable[$many->from]['key'] = $many->keyColumns();
             $byTable[$many->from]['columns'][] = $many->column;
         }
 
+        // a composite id: the child row's key columns (one per id part, in id order) are the watch key and are selected as the document id
         return array_values(array_map(
-            static fn(string $table, array $w): Watch => new Watch($table, 'SELECT :id', $w['key'], array_values(array_unique($w['columns']))),
+            static fn(string $table, array $w): Watch => count($w['key']) === 1
+                ? new Watch($table, 'SELECT :id', $w['key'][0], array_values(array_unique($w['columns'])))
+                : new Watch($table, 'SELECT ' . implode(', ', array_map(static fn(string $c): string => ':' . $c, $w['key'])), $w['key'][0], array_values(array_unique($w['columns'])), keyColumns: $w['key']),
             array_keys($byTable),
             $byTable,
         ));
