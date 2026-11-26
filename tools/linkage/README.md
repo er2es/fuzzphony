@@ -70,5 +70,9 @@ no checksum (format only), so their typos usually still validate.
 
 ## Reviewing the data
 
-The name, nickname and settlement lists in `pools.sql` are plausible approximations written by hand, not the official KSH tables (about 180
-family names, 130 given names per sex, 240 settlements). A Hungarian speaker should review them before they are shown in public.
+The name, nickname and settlement lists in `pools.sql` are real, common names written by hand, not the official KSH tables. Sizes: hu 200 family
+names, 150 + 150 given names (female / male, almost all with a nickname: Katalin-Kati, Erzsébet-Erzsi, János-Jani, István-Pista), 300 settlements;
+en 194 family names, 100 + 99 given names (William-Bill ...), 77 places; company words 59/58 (hu) and 50/40 (en). Name ranks follow Zipf weights
+(entries may carry an explicit weight as `value:nickname:weight`). The hu settlement weights are **approximate** population-like numbers
+(Budapest about 17.5 % of the pool, then the county seats, then a flatter tail; towns below the first ~70 have tiered guesses, not real
+populations). The pool header lists which parts are approximate. A Hungarian speaker should review them before they are shown in public.
