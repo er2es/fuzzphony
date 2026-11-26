@@ -24,10 +24,10 @@ final class WatchSql
             return (string) preg_replace('/:id\b/', $record . '.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
         }
 
-        // the placeholders the validator accepts: :<key column>, never the second colon of a cast (x::bigint)
+        // the placeholders the validator accepts: :<key column> (case-sensitive), never the second colon of a cast nor text in a literal
         return (string) preg_replace_callback(
-            '/(?<![:\w]):([A-Za-z_]\w*)/',
-            static fn(array $m): string => in_array($m[1], $watch->keyColumns, true) ? $record . '.' . Sql::ident($m[1]) : $m[0],
+            Watch::PLACEHOLDER,
+            static fn(array $m): string => isset($m[1]) && in_array($m[1], $watch->keyColumns, true) ? $record . '.' . Sql::ident($m[1]) : $m[0],
             $watch->affectedIds,
         );
     }

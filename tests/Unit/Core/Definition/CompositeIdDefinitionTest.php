@@ -170,6 +170,16 @@ final class CompositeIdDefinitionTest extends TestCase
         self::assertSame(['a', 'b'], $index->watches[0]->keyColumns);
     }
 
+    public function testAColonInAStringLiteralIsNoPlaceholderAndPlaceholdersAreCaseSensitive(): void
+    {
+        $watch = IndexDefinition::builder('t')->fromTable('t', ['a', 'b'])->field('name', 'A')
+            ->watch('x', "SELECT :a, :b FROM t WHERE note <> 'x:a it''s :b' AND \"col:a\" IS NOT NULL", ['a', 'b'])->build()->watches[0];
+
+        self::assertSame("SELECT k.\"a\", k.\"b\" FROM t WHERE note <> 'x:a it''s :b' AND \"col:a\" IS NOT NULL", \Fuzzphony\Engine\Postgres\Schema\WatchSql::affected($watch, 'k'));
+        $this->expectExceptionMessage('":A" is not a column of its key (a, b)');
+        IndexDefinition::builder('t')->fromTable('t', ['a', 'b'])->field('name', 'A')->watch('x', 'SELECT :A, :b', ['a', 'b'])->build();
+    }
+
     /** @return array<string, array{array<string, mixed>, string}> */
     public static function badYaml(): array
     {

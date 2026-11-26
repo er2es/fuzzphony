@@ -404,9 +404,9 @@ final class DefinitionValidator
     {
         $at = sprintf('%sWatch on "%s"', $label, $watch->table);
         $v = self::keyColumns($watch->keyColumns, $at . ': key');
-        // :name, but not the second colon of a cast (x::bigint)
-        preg_match_all('/(?<![:\w]):([A-Za-z_]\w*)/', $watch->affectedIds, $found);
-        $placeholders = array_values(array_unique($found[1]));
+        // :name, but not the second colon of a cast (x::bigint) nor anything inside a string literal
+        preg_match_all(Watch::PLACEHOLDER, $watch->affectedIds, $found);
+        $placeholders = array_values(array_unique(array_filter($found[1], static fn(string $p): bool => $p !== '')));
         if (preg_match('/^\s*select\b/i', $watch->affectedIds) !== 1 || $placeholders === []) {
             $v[] = sprintf('%s: affectedIds must be a SELECT that binds the key columns of the changed row by name, e.g. "SELECT %s".', $at, implode(', ', array_map(static fn(string $c): string => ':' . $c, $watch->keyColumns)));
         }
