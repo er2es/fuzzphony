@@ -11,8 +11,7 @@ final readonly class PartialDate
         public int $year,
         public ?int $month = null,
         public ?int $day = null,
-    ) {
-    }
+    ) {}
 
     public function isFull(): bool
     {

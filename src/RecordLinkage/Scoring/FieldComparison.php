@@ -15,8 +15,7 @@ final readonly class FieldComparison implements \JsonSerializable
         public float $u,
         public ?float $similarity = null,
         public ?string $note = null,
-    ) {
-    }
+    ) {}
 
     /** @return array{name: string, level: string, weight: float, m: float, u: float, similarity: ?float, note: ?string} */
     public function toArray(): array

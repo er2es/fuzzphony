@@ -17,8 +17,7 @@ final readonly class IdScheme
         private \Closure $normalize,
         private \Closure $validate,
         private \Closure $core,
-    ) {
-    }
+    ) {}
 
     public function normalize(string $raw): string
     {

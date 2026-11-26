@@ -13,9 +13,7 @@ use Fuzzphony\RecordLinkage\Compare\Comparison;
  */
 final class Scorer
 {
-    public function __construct(private readonly Model $model)
-    {
-    }
+    public function __construct(private readonly Model $model) {}
 
     /**
      * @param array<string, Comparison> $comparisons field => comparison; a model field absent here counts as missing

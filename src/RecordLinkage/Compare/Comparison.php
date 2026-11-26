@@ -13,8 +13,7 @@ final readonly class Comparison
         public string $level,
         public ?float $similarity = null,
         public ?string $note = null,
-    ) {
-    }
+    ) {}
 
     public static function missing(?string $note = null): self
     {

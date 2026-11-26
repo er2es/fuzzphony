@@ -147,6 +147,7 @@ final class PersonNameTest extends TestCase
         yield 'missing candidate and alt blank' => [['hu'], 'Kovács János', '', '', 'missing', null];
     }
 
+    /** @param list<string> $locales */
     #[DataProvider('comparisons')]
     public function testComparatorLevels(array $locales, ?string $probe, ?string $candidate, ?string $alt, string $level, ?string $note): void
     {

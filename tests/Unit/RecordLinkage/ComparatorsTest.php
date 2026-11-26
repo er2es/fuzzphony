@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\RecordLinkage;
 
-use Fuzzphony\RecordLinkage\Compare\Comparator;
 use Fuzzphony\RecordLinkage\Compare\CompanyNameComparator;
+use Fuzzphony\RecordLinkage\Compare\Comparator;
 use Fuzzphony\RecordLinkage\Compare\DateComparator;
 use Fuzzphony\RecordLinkage\Compare\ExactComparator;
 use Fuzzphony\RecordLinkage\Compare\IdentifierComparator;
@@ -164,7 +164,7 @@ final class ComparatorsTest extends TestCase
         self::assertSame($note, $result->note);
     }
 
-    /** @return iterable<string, array{string, ?string, ?string, string}> */
+    /** @return iterable<string, array{string, ?string, string}> */
     public static function strings(): iterable
     {
         yield 'exact' => ['Árvíztűrő', 'arvizturo', 'exact'];
@@ -258,7 +258,8 @@ final class ComparatorsTest extends TestCase
         }
         self::assertEqualsWithDelta(1.0, $m, 1e-9, 'm sums to 1');
         self::assertEqualsWithDelta(1.0, $u, 1e-9, 'u sums to 1');
-        self::assertGreaterThan(1.0, array_values($priors)[0][0] / array_values($priors)[0][1], 'the best level is evidence for a match');
-        self::assertLessThan(1.0, end($priors)[0] / end($priors)[1], 'disagreement is evidence against');
+        $last = end($priors);
+        self::assertGreaterThan(1.0, reset($priors)[0] / reset($priors)[1], 'the best level is evidence for a match');
+        self::assertLessThan(1.0, $last[0] / $last[1], 'disagreement is evidence against');
     }
 }

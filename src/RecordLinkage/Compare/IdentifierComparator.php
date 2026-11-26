@@ -15,9 +15,7 @@ final class IdentifierComparator implements Comparator
         'exact_valid' => [0.85, 0.000001], 'exact_invalid' => [0.03, 0.000001], 'one_edit' => [0.04, 0.00002], 'same_core' => [0.02, 0.0001], 'disagree' => [0.06, 0.999878],
     ];
 
-    public function __construct(private readonly IdScheme $scheme)
-    {
-    }
+    public function __construct(private readonly IdScheme $scheme) {}
 
     public function levels(): array
     {

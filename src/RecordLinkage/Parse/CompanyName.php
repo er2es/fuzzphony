@@ -11,8 +11,7 @@ final readonly class CompanyName
     public function __construct(
         public array $core,
         public ?string $form,
-    ) {
-    }
+    ) {}
 
     public function isEmpty(): bool
     {

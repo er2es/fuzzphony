@@ -26,8 +26,7 @@ final readonly class PersonName
         public ?string $generation = null,
         public array $titles = [],
         public array $nicknames = [],
-    ) {
-    }
+    ) {}
 
     public function isEmpty(): bool
     {

@@ -16,9 +16,7 @@ final class PersonNameParser
 {
     private const array GENERATION = ['ifj', 'id', 'jr', 'sr', 'ii', 'iii', 'iv'];
 
-    public function __construct(private readonly LocalePack $pack)
-    {
-    }
+    public function __construct(private readonly LocalePack $pack) {}
 
     /**
      * Both reading orders of an ambiguous name (the stored order is unknown). A comma form and a married form read one way only.
@@ -47,14 +45,14 @@ final class PersonNameParser
             return new PersonName([...$family, ...$given], $family, $given, [], [], false, $generation, $titles, $nicknames);
         }
         $words = [];
-        foreach (preg_split('/\s+/u', trim($raw)) ?: [] as $word) {
+        foreach (preg_split('/\s+/u', trim($raw)) ?? [] as $word) {
             $parts = $this->clean($word, $titles, $generation);
             if ($parts !== []) {
                 $words[] = $parts;
             }
         }
         // a suffix (Jr, Sr, II) only counts at the end
-        $tokens = array_merge(...$words ?: [[]]);
+        $tokens = array_merge([], ...$words);
         while ($tokens !== [] && in_array($last = $tokens[count($tokens) - 1], $this->pack->suffixes, true)) {
             $generation = $last;
             array_pop($tokens);

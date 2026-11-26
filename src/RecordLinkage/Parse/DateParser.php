@@ -12,9 +12,7 @@ use Fuzzphony\RecordLinkage\Locale\LocalePack;
  */
 final class DateParser
 {
-    public function __construct(private readonly LocalePack $pack)
-    {
-    }
+    public function __construct(private readonly LocalePack $pack) {}
 
     public function parse(string|\DateTimeInterface $value): ?PartialDate
     {

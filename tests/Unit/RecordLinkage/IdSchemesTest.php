@@ -95,7 +95,7 @@ final class IdSchemesTest extends TestCase
         self::assertSame(['generic', 'en.uk_company', 'en.uk_nino', 'en.us_ein'], $schemes->available());
         self::assertSame('en.us_ein', $schemes->get('en.us_ein')->name);
         $this->expectException(InvalidDefinition::class);
-        $this->expectExceptionMessageMatches('/unknown scheme "hu\.tax_id".*did you mean.*offered: generic, en\.uk_company/s');
+        $this->expectExceptionMessageMatches('/unknown scheme "hu\.tax_id"; offered: generic, en\.uk_company/s');
         $schemes->get('hu.tax_id');
     }
 

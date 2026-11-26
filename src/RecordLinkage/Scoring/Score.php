@@ -12,8 +12,7 @@ final readonly class Score implements \JsonSerializable
         public float $weight,
         public float $probability,
         public array $fields,
-    ) {
-    }
+    ) {}
 
     /** @return array{weight: float, probability: float, fields: list<array{name: string, level: string, weight: float, m: float, u: float, similarity: ?float, note: ?string}>} */
     public function toArray(): array

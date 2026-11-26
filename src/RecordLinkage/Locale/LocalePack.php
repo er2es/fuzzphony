@@ -40,8 +40,7 @@ final readonly class LocalePack
         public string $dateOrder = 'ymd',
         public array $idSchemes = [],
         public array $companyRegForms = [],
-    ) {
-    }
+    ) {}
 
     /** @param array<array-key, mixed> $data */
     public static function fromArray(string $name, array $data): self
