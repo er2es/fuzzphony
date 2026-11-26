@@ -58,6 +58,11 @@ final class ReindexCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        if ($this->fuzzphony->registry()->all() === []) {
+            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+
+            return Command::SUCCESS;
+        }
         $io = new SymfonyStyle($input, $output);
         $batch = max(1, Coerce::int($input->getOption('batch')));
         $from = $input->getOption('from');

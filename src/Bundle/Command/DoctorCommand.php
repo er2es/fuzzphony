@@ -55,6 +55,11 @@ final class DoctorCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        if ($this->fuzzphony->registry()->all() === []) {
+            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+
+            return Command::SUCCESS;
+        }
         $io = new SymfonyStyle($input, $output);
         $failOn = $input->getOption('fail-on');
         if (!in_array($failOn, ['error', 'warning'], true)) {
@@ -72,6 +77,10 @@ final class DoctorCommand extends Command
             $report = $this->fuzzphony->engine()->inspect($index, $options);
             if (!$this->authorizationEnabled && $index->hasGrantedField()) {
                 $report = new InspectionReport($report->index, [...$report->checks, Check::error('Authorization', RegistryFactory::GRANTED_WITHOUT_AUTHORIZATION, 'set fuzzphony.authorization.enabled: true')]);
+            }
+            $composite = CompositeKeyChecks::of($index, array_values($this->fuzzphony->registry()->all()));
+            if ($composite !== []) {
+                $report = new InspectionReport($report->index, [...$report->checks, ...$composite]);
             }
             if ($this->privileges !== null) {
                 $report = new InspectionReport($report->index, [...$report->checks, $this->privileges->check($index)]);
