@@ -126,10 +126,12 @@ final readonly class EntityLoader
      * COMPOSITE_BATCH keys (`WHERE (e.a = :a0 AND e.b = :b0) OR ...`, Doctrine has no tuple IN). A hit without `idParts`, with parts the
      * class does not have, or with a part that cannot be that field's value is skipped.
      *
-     * @param class-string $class
-     * @param list<Hit>    $hits
+     * @template T of object
      *
-     * @return array<string, object> canonical key => entity
+     * @param class-string<T> $class
+     * @param list<Hit>       $hits
+     *
+     * @return array<string, T> canonical key => entity
      */
     private function loadComposite(string $class, array $hits): array
     {
@@ -160,7 +162,9 @@ final readonly class EntityLoader
                 }
                 $or[] = '(' . implode(' AND ', $and) . ')';
             }
-            foreach ($query->where(implode(' OR ', $or))->getQuery()->getResult() as $entity) {
+            /** @var list<T> $found */
+            $found = $query->where(implode(' OR ', $or))->getQuery()->getResult();
+            foreach ($found as $entity) {
                 $identifier = $this->entityManager->getUnitOfWork()->getEntityIdentifier($entity);
                 $parts = [];
                 foreach ($columns as $column => $type) {

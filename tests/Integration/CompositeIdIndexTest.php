@@ -157,7 +157,9 @@ final class CompositeIdIndexTest extends TestCase
     public function testABadKeyIsRefusedWithAMessageThatNeverEchoesItAndChangesNothing(mixed $key): void
     {
         try {
-            $this->fuzzphony->refresh('cmp_lines', ['acme|1', $key]);
+            /** @var list<int|string|array<array-key, mixed>> $ids */
+            $ids = ['acme|1', $key];
+            $this->fuzzphony->refresh('cmp_lines', $ids);
             self::fail('a bad key must be refused');
         } catch (InvalidArgument $e) {
             self::assertStringStartsWith('Composite key refused: ', $e->getMessage());

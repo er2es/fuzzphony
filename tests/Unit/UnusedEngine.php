@@ -63,7 +63,7 @@ abstract class UnusedEngine implements Engine
     }
 
     /**
-     * @param list<int|string> $ids
+     * @param list<int|string|array<array-key, mixed>> $ids
      * @return int number of documents written
      */
     public function refresh(IndexDefinition $index, array $ids): int
