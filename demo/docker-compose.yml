@@ -89,6 +89,8 @@ services:
       - wal_compression=on
       - -c
       - log_min_duration_statement=1000
+      - -c
+      - jit=off
     # No `cpus:` limits anywhere: a hard cap fails on hosts with fewer cores than the cap, and the database (the
     # CPU-bound part of a search demo) is the service that must be able to use every core it can get.
     shm_size: 256mb # parallel query allocates dynamic shared memory in /dev/shm (Docker's default is 64 MB)
