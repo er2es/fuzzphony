@@ -772,7 +772,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             static fn(string $c): string => sprintf('%1$s = EXCLUDED.%1$s', Sql::ident($c)),
             array_slice($columns, 1),
         ));
-        $document = DocumentSql::select($index, 'p_ids');
+        $composite = $index->hasCompositeKey();
+        $document = DocumentSql::select($index, 'p_ids', canonical: $composite);
 
         return sprintf(
             <<<'SQL'
@@ -789,16 +790,13 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     SELECT DISTINCT ON (doc.fz_id)
                         %5$s
                     FROM (%6$s) AS doc
-                    CROSS JOIN LATERAL (SELECT f.*, %10$s AS fz_tsv FROM (SELECT %12$s OFFSET 0) AS f OFFSET 0) AS v
-                    WHERE doc.fz_id = ANY(p_ids)
+                    CROSS JOIN LATERAL (SELECT f.*, %10$s AS fz_tsv FROM (SELECT %12$s OFFSET 0) AS f OFFSET 0) AS v%14$s
                     ORDER BY doc.fz_id
                     ON CONFLICT (id) DO UPDATE SET
                         %7$s;
                     GET DIAGNOSTICS written = ROW_COUNT;
 
-                    DELETE FROM %3$s AS s
-                    WHERE s.id = ANY(p_ids)
-                      AND NOT EXISTS (SELECT 1 FROM (%6$s) AS doc WHERE doc.fz_id = s.id);%9$s%11$s
+                    %13$s;%9$s%11$s
 
                     RETURN written;
                 END
@@ -824,6 +822,45 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             $this->tsvectorExpression($index),
             $index->manyFields() === [] ? '' : $this->valuesRefresh($index, $table),
             $this->fieldExpressions($index),
+            $this->orphanDelete($index, $table, $document),
+            // a composite id: the documents are looked up by canonical keys only, so each has one of p_ids as its id; a filter
+            // `fz_id = ANY(p_ids)` would search the whole array for every document (hashed only for a constant array, not in the
+            // generic plan PL/pgSQL settles on after a few calls): quadratic in the batch size
+            $composite ? '' : "\n    WHERE doc.fz_id = ANY(p_ids)",
+        );
+    }
+
+    /**
+     * The refresh function's DELETE of the ids in p_ids the source no longer returns. A single-column id: an anti-join of the
+     * documents of p_ids on fz_id. A composite id cannot do that: fz_id is an expression no index serves and the planner, guessing
+     * one key, takes a nested loop that compares every candidate with every document (quadratic in the batch size). A single
+     * source's composite id instead anti-joins the canonical keys of p_ids on the source's part columns (its key index serves
+     * it); a multi-source index with a composite source looks up each candidate's own key (one probe of its source per row).
+     * The sidecar's id is COLLATE "C": the parts decoded from it would carry it and no longer match the source's key index, so
+     * the per-row form drops it, like p_ids has none.
+     */
+    private function orphanDelete(IndexDefinition $index, string $table, string $document): string
+    {
+        $key = $index->compositeKey();
+        if ($key !== null) {
+            $match = [];
+            foreach (KeySql::columns($key) as $i => $column) {
+                $match[] = sprintf('%s = x.p%d', $column, $i + 1);
+            }
+
+            return sprintf(
+                "DELETE FROM %s AS s\n    USING (%s) AS x\n    WHERE s.id = x.k\n      AND NOT EXISTS (SELECT 1 FROM (%s) AS d WHERE %s)",
+                $table,
+                KeySql::decodedRows($key, 'p_ids', canonical: true, keyed: true),
+                DocumentSql::raw($index),
+                implode(' AND ', $match),
+            );
+        }
+
+        return sprintf(
+            "DELETE FROM %s AS s\n    WHERE s.id = ANY(p_ids)\n      AND NOT EXISTS (SELECT 1 FROM (%s) AS doc WHERE doc.fz_id = s.id)",
+            $table,
+            $index->hasCompositeKey() ? DocumentSql::select($index, 'ARRAY[s.id COLLATE "default"]') : $document,
         );
     }
 

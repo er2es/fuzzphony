@@ -53,10 +53,14 @@ final class KeySql
     /**
      * The typed parts of the keys in a text[] ($ids: an SQL expression), one row per key, in key order. A key with another number of
      * parts gives no row, a part that is not a canonical value of its type gives NULL (it matches nothing, never an error).
+     * $canonical: a key that is not in its canonical spelling (`007|x`, `1|%41`) gives no row either, so every source row the
+     * keys find has one of the keys themselves as its document id (no `fz_id = ANY(keys)` filter on the documents is needed).
+     * $keyed: each row starts with the key itself (`k`) and names the parts `p1`, `p2`, ... (see orphans()).
      */
-    public static function decodedRows(CompositeKey $key, string $ids): string
+    public static function decodedRows(CompositeKey $key, string $ids, bool $canonical = false, bool $keyed = false): string
     {
         $columns = [];
+        $checks = '';
         foreach (array_values($key->parts) as $i => $type) {
             $part = sprintf('p.a[%d]', $i + 1);
             $columns[] = match ($type) {
@@ -67,20 +71,26 @@ final class KeySql
                 IdType::Uuid => sprintf("CASE WHEN %1\$s ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\$' THEN %1\$s::uuid END", $part),
                 IdType::String => self::decodePart($part),
             };
+            if ($canonical) {
+                $checks .= sprintf(' AND %s = %s', self::encodePart($columns[$i], $type), $part);
+            }
         }
 
         return sprintf(
-            "SELECT %s FROM unnest(%s) AS u(k) CROSS JOIN LATERAL (SELECT string_to_array(u.k, '|') AS a) AS p WHERE cardinality(p.a) = %d",
-            implode(', ', $columns),
+            "SELECT %s FROM unnest(%s) AS u(k) CROSS JOIN LATERAL (SELECT string_to_array(u.k, '|') AS a%s) AS p WHERE cardinality(p.a) = %d%s",
+            $keyed ? 'u.k, ' . implode(', ', array_map(static fn(string $c, int $i): string => sprintf('%s AS p%d', $c, $i + 1), $columns, array_keys($columns))) : implode(', ', $columns),
             $ids,
+            // the checks read every part twice more: the split is made once (a flattened subquery repeats it at every reference)
+            $canonical ? ' OFFSET 0' : '',
             $key->arity(),
+            $checks,
         );
     }
 
-    /** `(d.a, d.b) IN (the keys of $ids)`: the source rows of the keys, served by the source key's index. */
-    public static function rowIn(CompositeKey $key, string $ids, string $alias = 'd'): string
+    /** `(d.a, d.b) IN (the keys of $ids)`: the source rows of the keys, served by the source key's index. See decodedRows() for $canonical. */
+    public static function rowIn(CompositeKey $key, string $ids, string $alias = 'd', bool $canonical = false): string
     {
-        return self::rowInColumns($key, self::columns($key, $alias), $ids);
+        return sprintf('(%s) IN (%s)', implode(', ', self::columns($key, $alias)), self::decodedRows($key, $ids, $canonical));
     }
 
     /**

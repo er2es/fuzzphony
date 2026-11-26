@@ -23,11 +23,13 @@ final class DocumentSql
      *                         Ignored for a single-source, single-column index (the caller filters `fz_id` itself, as before).
      * @param array<string, \Closure(string): string> $text for a many field: the SQL that replaces its joined text, given the SQL of the
      *                                                    source row's id (the highlight reads the best matching value instead)
+     * @param bool $canonical a key of $ids not in its canonical spelling finds no row (see KeySql::decodedRows()): every document
+     *                        found has one of $ids as its fz_id, so the caller needs no `fz_id = ANY(...)` filter (composite and multi-source ids)
      */
-    public static function select(IndexDefinition $index, ?string $ids = null, array $text = []): string
+    public static function select(IndexDefinition $index, ?string $ids = null, array $text = [], bool $canonical = false): string
     {
         if ($index->isMultiSource()) {
-            return self::multi($index, $ids);
+            return self::multi($index, $ids, $canonical);
         }
         $key = $index->source->key;
         $columns = [($key === null ? 'd.' . Sql::ident($index->source->idColumn) : KeySql::documentId($key)) . ' AS fz_id'];
@@ -45,7 +47,7 @@ final class DocumentSql
         }
 
         // a composite id: the keys of $ids are looked up by the source's key columns (a row-IN its composite index serves)
-        $where = $key !== null && $ids !== null ? "\nWHERE " . KeySql::rowIn($key, $ids) : '';
+        $where = $key !== null && $ids !== null ? "\nWHERE " . KeySql::rowIn($key, $ids, canonical: $canonical) : '';
 
         return sprintf("SELECT %s\nFROM (%s) AS d%s", implode(', ', $columns), self::raw($index), $where);
     }
@@ -55,7 +57,7 @@ final class DocumentSql
      * stored key `<kind>:<id>` as fz_id plus fz_kind and fz_src (the sidecar's kind and src_id columns). Columns are cast to the types
      * the branches must share (fields to text, filters to their type).
      */
-    private static function multi(IndexDefinition $index, ?string $ids): string
+    private static function multi(IndexDefinition $index, ?string $ids, bool $canonical = false): string
     {
         $branches = [];
         foreach ($index->activeSources() as $one) {
@@ -83,7 +85,7 @@ final class DocumentSql
             if ($ids !== null && $key !== null) {
                 $prefix = $one->name . ':';
                 $where = "
-WHERE " . KeySql::rowIn($key, sprintf('ARRAY(SELECT substr(u.k, %d) FROM unnest(%s) AS u(k) WHERE starts_with(u.k, %s))', strlen($prefix) + 1, $ids, Sql::string($prefix)));
+WHERE " . KeySql::rowIn($key, sprintf('ARRAY(SELECT substr(u.k, %d) FROM unnest(%s) AS u(k) WHERE starts_with(u.k, %s))', strlen($prefix) + 1, $ids, Sql::string($prefix)), canonical: $canonical);
             } elseif ($ids !== null) {
                 $prefix = $one->name . ':';
                 $cast = match ($one->idType) {
@@ -93,13 +95,15 @@ WHERE " . KeySql::rowIn($key, sprintf('ARRAY(SELECT substr(u.k, %d) FROM unnest(
                 };
                 $where = sprintf(
                     "
-WHERE %s%s = ANY (ARRAY(SELECT substr(u.k, %d)%s FROM unnest(%s) AS u(k) WHERE starts_with(u.k, %s)))",
+WHERE %s%s = ANY (ARRAY(SELECT substr(u.k, %d)%s FROM unnest(%s) AS u(k) WHERE starts_with(u.k, %s)%s))",
                     $id,
                     $one->idType === IdType::String ? '::text' : '',
                     strlen($prefix) + 1,
                     $cast,
                     $ids,
                     Sql::string($prefix),
+                    // canonical: `o:007` (or an upper-case uuid) would find the document `o:7`, whose stored key is another one
+                    $canonical && $cast !== '' ? sprintf(' AND substr(u.k, %1$d)%2$s::text = substr(u.k, %1$d)', strlen($prefix) + 1, $cast) : '',
                 );
             }
             $branches[] = sprintf("SELECT %s
