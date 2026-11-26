@@ -255,12 +255,23 @@ final readonly class ManyCheck
         return $bytes >= 1_048_576 ? sprintf('%.1f MB', $bytes / 1_048_576) : sprintf('%d kB', (int) round($bytes / 1024));
     }
 
-    /** Whether a valid index of the child table starts with the key column (the lookup of one document's values). */
+    /**
+     * Whether a valid index of the child table serves the lookup of one document's values: its first N key columns (N = the number
+     * of key columns) are exactly the key columns, in any order. The lookup is an equality on every key column, so the planner uses
+     * such an index whatever the order of its leading columns; an index that starts with only some of them (or has another column
+     * among its first N) does not count, nor do INCLUDE columns.
+     */
     private function hasKeyIndex(ManyValues $many): bool
     {
+        $keys = $many->keyColumns();
+
         return $this->connection->fetchValue(
-            'SELECT EXISTS (SELECT 1 FROM pg_index AS i JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] WHERE i.indrelid = to_regclass(:t) AND a.attname = :k AND i.indisvalid)',
-            ['t' => Sql::ident($many->from), 'k' => $many->keyColumns()[0]],
+            sprintf(
+                'SELECT EXISTS (SELECT 1 FROM pg_index AS i WHERE i.indrelid = to_regclass(:t) AND i.indisvalid AND i.indnkeyatts >= %1$d AND (SELECT count(DISTINCT a.attname) FROM generate_series(0, %2$d) AS g(n) JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[g.n] WHERE a.attname = ANY (CAST(:k AS text[]))) = %1$d)',
+                count($keys),
+                count($keys) - 1,
+            ),
+            ['t' => Sql::ident($many->from), 'k' => Sql::arrayLiteral($keys)],
         ) === true;
     }
 }

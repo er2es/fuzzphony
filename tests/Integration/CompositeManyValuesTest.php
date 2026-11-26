@@ -114,6 +114,24 @@ final class CompositeManyValuesTest extends TestCase
         ], $this->valuesRows());
     }
 
+    public function testTheDoctorWantsAnIndexThatStartsWithEveryKeyColumn(): void
+    {
+        $this->install();
+        $warned = fn(): bool => array_filter(
+            $this->fuzzphony->inspect('cmv_orders')->checks,
+            static fn(Check $c): bool => str_contains($c->message, 'child table "fz_cmv_note" has no index'),
+        ) !== [];
+
+        self::assertFalse($warned(), '(tenant_id, order_no)');
+        $this->connection->execute('DROP INDEX fz_cmv_note_tenant_id_order_no_idx');
+        $this->connection->execute('CREATE INDEX fz_cmv_note_t ON fz_cmv_note (tenant_id)');
+        $this->connection->execute('CREATE INDEX fz_cmv_note_ti ON fz_cmv_note (tenant_id) INCLUDE (order_no)');
+        $this->connection->execute('CREATE INDEX fz_cmv_note_tb ON fz_cmv_note (tenant_id, body, order_no)');
+        self::assertTrue($warned(), 'only some key columns lead, or another column comes between them, or one is an INCLUDE column');
+        $this->connection->execute('CREATE INDEX fz_cmv_note_ot ON fz_cmv_note (order_no, tenant_id, body)');
+        self::assertFalse($warned(), 'every key column leads, in another order');
+    }
+
     public function testAManyFilterNarrowsAndCountsItsFacetOncePerDocument(): void
     {
         $this->install();
