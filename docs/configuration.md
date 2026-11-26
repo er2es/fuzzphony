@@ -357,7 +357,8 @@ cannot also name a `column` (the values column is `many.column`). Changing an ex
 ### Tables with a composite key
 
 An index can be identified by several columns: list them as the `id` and give each its type. A hit's `id` is the canonical text key
-`<part>|<part>` (`|` and `%` inside a part are escaped); `CompositeKey::decode()` turns it back into the parts.
+`<part>|<part>` (`|` and `%` inside a part are escaped as `%7C` and `%25`: `('ACME', 'a|b')` is `ACME|a%7Cb`), and `Hit::$idParts` holds the typed
+parts by column name (`['order_id' => 10, 'line_no' => 2]`; `null` for a single-column id, and left out of `toArray()` then).
 
 <!-- fragment -->
 ```yaml
@@ -381,6 +382,11 @@ The builder takes the same as `fromTable('order_line', ['order_id', 'line_no'])-
   a longer one by the doctor (too few columns fail every write of the watched table).
 - **A composite watch `key` binds each key column by name** (`:order_id`), case-sensitively; a `:name` inside a string literal is text. A watch
   keyed on one column binds `:id` as before.
+- **Passing a key in:** `refresh('order_lines', ['10|2', ['order_id' => 10, 'line_no' => 2]])` takes the key text or an array of every part (any order);
+  both resolve to the canonical key, so `'10|2'` and `['line_no' => '2', 'order_id' => 10]` are one document. A wrong key (wrong number of parts, a
+  missing, unknown or NULL part, a value that is not of its part's type, `acme|01`, an unescaped `%`) is an `InvalidArgument` that names the part, never
+  the value, and nothing is refreshed. `fuzzphony:reindex --from='10|2'` takes the escaped key (quote it: `|` is a shell pipe); the progress line prints
+  it quoted.
 - Every sync mode works; an update of a key part removes the old document and adds the new one. At statement level in queue sync such an index keeps
   its own triggers that queue the changed rows (the [shared change log](sync.md#one-trigger-per-table-one-change-log) stays for single-column keys);
   see [the write cost](sync.md#the-write-cost-of-a-composite-key).

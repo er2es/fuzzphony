@@ -16,6 +16,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **Composite ids and watch keys:** an index can be identified by up to 8 columns (`id: [order_id, line_no]`, `idType([...])`,
   `#[Searchable(id: [...])]`) and a watch can key on several columns (`SELECT :order_id, :line_no`); every sync mode follows them. Single-id
   indexes are unchanged; not in a multi-source index. See [Configuration](docs/configuration.md#tables-with-a-composite-key) and the [write cost](docs/sync.md#the-write-cost-of-a-composite-key).
+- **`Hit::$idParts` and composite keys in the PHP API:** a composite hit's `id` is its canonical text key (`"10|2"`) and the new `idParts` the typed parts
+  (`null` for a single-column id; a single-id `Hit` JSON is unchanged). `refresh()` takes a composite key as text or as an array of its parts and
+  canonicalises it (a wrong key is an `InvalidArgument` without the value), `fuzzphony:reindex --from='10|2'` the escaped key, and Doctrine entities with
+  a composite identifier (also through a `ManyToOne` with one join column) are indexed, synced (`orm`) and loaded by `EntityLoader`. See [Configuration](docs/configuration.md#tables-with-a-composite-key).
 - **The doctor counts the columns of a composite index's watch queries:** one column short fails every write of the watched table (an error),
   extra columns are ignored (a warning).
 
