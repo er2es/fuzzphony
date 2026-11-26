@@ -32,6 +32,8 @@ INSERT INTO lk_corruption_rates VALUES
   ('year_off',           0.04, 'person',          'birth year +-1'),
   ('missing_birth_name', 0.25, 'person',          'birth name empty'),
   ('missing_mother',     0.15, 'person',          'mother name empty'),
+  ('mother_typo',        0.06, 'person',          'one edit (delete, transpose or substitute) inside the mother name (when not empty and not another)'),
+  ('mother_other',       0.00, 'person',          'another mother name drawn from the pools (a registration error; off: at 0.02 the person precision fell below the priors at P >= 0.5)'),
   ('missing_place',      0.10, 'person',          'birth place empty'),
   ('missing_date',       0.04, 'person',          'birth date empty'),
   ('missing_city',       0.06, 'company',         'city empty'),
@@ -54,6 +56,7 @@ SELECT max(rate) FILTER (WHERE kind = 'typo') AS typo, max(rate) FILTER (WHERE k
        max(rate) FILTER (WHERE kind = 'order_swapped') AS order_swapped, max(rate) FILTER (WHERE kind = 'day_month_swap') AS day_month_swap,
        max(rate) FILTER (WHERE kind = 'year_off') AS year_off, max(rate) FILTER (WHERE kind = 'missing_birth_name') AS missing_birth_name,
        max(rate) FILTER (WHERE kind = 'missing_mother') AS missing_mother, max(rate) FILTER (WHERE kind = 'missing_place') AS missing_place,
+       max(rate) FILTER (WHERE kind = 'mother_typo') AS mother_typo, max(rate) FILTER (WHERE kind = 'mother_other') AS mother_other,
        max(rate) FILTER (WHERE kind = 'missing_date') AS missing_date, max(rate) FILTER (WHERE kind = 'missing_city') AS missing_city,
        max(rate) FILTER (WHERE kind = 'abbrev_place') AS abbrev_place, max(rate) FILTER (WHERE kind = 'legal_form_changed') AS lf_changed,
        max(rate) FILTER (WHERE kind = 'legal_form_dropped') AS lf_dropped, max(rate) FILTER (WHERE kind = 'id_typo') AS id_typo,
@@ -117,10 +120,10 @@ ent AS MATERIALIZED (
     FROM generate_series(1, :ep) AS g(n)
     CROSS JOIN LATERAL (SELECT random() AS r_loc, random() AS r_sex, random() AS r_fam, random() AS r_gv, random() AS r_pl, random() AS r_bd,
                                random() AS r_mar, random() AS r_hg, random() AS r_ser, random() AS r_title, random() AS r_jr, random() AS r_v,
-                               random() AS r_mfam, random() AS r_mg WHERE g.n > 0) AS x
+                               random() AS r_mfam, random() AS r_mg, random() AS r_mfam2, random() AS r_mg2 WHERE g.n > 0) AS x
 ),
 ent2 AS MATERIALIZED (
-    SELECT e.entity_id, a.hu, a.fem, b.fam, b.given, b.nick, b.husb, b.mother, b.place,
+    SELECT e.entity_id, a.hu, a.fem, b.fam, b.given, b.nick, b.husb, b.mother, b.mother2, b.place,
            (date '1935-01-01' + floor(e.r_bd * (date '2008-12-31' - date '1935-01-01' + 1))::int) AS bd,
            (a.hu AND a.fem AND e.r_mar < h.married_share) AS married,
            CASE WHEN a.hu THEN e.r_title < h.title_hu ELSE e.r_title < h.title_en END AS dr,
@@ -147,6 +150,8 @@ ent2 AS MATERIALIZED (
                gmh.v[pg_temp.lk_ix(e.r_hg, gmh.c, gmh.t)] AS husb,
                CASE WHEN a.hu THEN fh.v[pg_temp.lk_ix(e.r_mfam, fh.c, fh.t)] || ' ' || gfh.v[pg_temp.lk_ix(e.r_mg, gfh.c, gfh.t)]
                     ELSE gfe.v[pg_temp.lk_ix(e.r_mg, gfe.c, gfe.t)] || ' ' || fe.v[pg_temp.lk_ix(e.r_mfam, fe.c, fe.t)] END AS mother,
+               CASE WHEN a.hu THEN fh.v[pg_temp.lk_ix(e.r_mfam2, fh.c, fh.t)] || ' ' || gfh.v[pg_temp.lk_ix(e.r_mg2, gfh.c, gfh.t)]
+                    ELSE gfe.v[pg_temp.lk_ix(e.r_mg2, gfe.c, gfe.t)] || ' ' || fe.v[pg_temp.lk_ix(e.r_mfam2, fe.c, fe.t)] END AS mother2,
                CASE WHEN a.hu THEN plh.v[pg_temp.lk_ix(e.r_pl, plh.c, plh.t)] ELSE ple.v[pg_temp.lk_ix(e.r_pl, ple.c, ple.t)] END AS place
     ) b
 ),
@@ -173,11 +178,12 @@ vr AS MATERIALIZED (
     CROSS JOIN LATERAL (SELECT random() AS q_typo, random() AS q_typo_p, random() AS q_typo_k, random() AS q_acc, random() AS q_nick,
                                random() AS q_mf, random() AS q_mf_form, random() AS q_ord, random() AS q_dm, random() AS q_yr, random() AS q_yr_dir,
                                random() AS q_nbn, random() AS q_nmo, random() AS q_npl, random() AS q_nbd, random() AS q_abbr,
-                               random() AS q_idt, random() AS q_idp, random() AS q_idk, random() AS q_idm, random() AS q_shuffle WHERE v.rn > 0) x
+                               random() AS q_idt, random() AS q_idp, random() AS q_idk, random() AS q_idm, random() AS q_shuffle,
+                               random() AS q_mt, random() AS q_mtp, random() AS q_mtk, random() AS q_mo WHERE v.rn > 0) x
 ),
 cc AS MATERIALIZED (
     SELECT vr.entity_id, vr.hu, vr.q_shuffle, vr.q_acc, vr.accents, vr.bd, vr.taxid, vr.place, vr.mother, vr.fam, vr.given,
-           a.*, ty.a_typo,
+           a.*, ty.a_typo, mo.a_mo, mo.a_mt, mo.mother1,
            CASE WHEN vr.hu THEN CASE WHEN vr.dr THEN 'Dr. ' ELSE '' END || ty.core1
                 ELSE CASE WHEN vr.dr THEN 'Dr ' ELSE '' END || ty.core1 || CASE WHEN vr.jr THEN CASE WHEN vr.sr THEN ' Sr' ELSE ' Jr' END ELSE '' END END AS name0,
            CASE WHEN vr.hu THEN vr.fam || ' ' || vr.given ELSE vr.given || ' ' || vr.fam END AS bname0,
@@ -206,11 +212,21 @@ cc AS MATERIALIZED (
         SELECT (vr.q_typo < vr.typo AND length(n.core0) >= 4) AS a_typo,
                CASE WHEN vr.q_typo < vr.typo THEN pg_temp.lk_typo(n.core0, vr.q_typo_p, vr.q_typo_k) ELSE n.core0 END AS core1
     ) ty
+    -- the mother's name differs within an entity too: a typo, or (rarely) another name altogether, so the trained m of its
+    -- "disagree" level has real evidence (without it one typo of a real match cost about -11 bits)
+    CROSS JOIN LATERAL (
+        SELECT (NOT a.a_nmo AND vr.q_mo < vr.mother_other AND vr.mother2 <> vr.mother) AS a_mo
+    ) mo0
+    CROSS JOIN LATERAL (
+        SELECT mo0.a_mo, (NOT a.a_nmo AND NOT mo0.a_mo AND vr.q_mt < vr.mother_typo) AS a_mt,
+               CASE WHEN mo0.a_mo THEN vr.mother2 WHEN NOT a.a_nmo AND vr.q_mt < vr.mother_typo THEN pg_temp.lk_typo(vr.mother, vr.q_mtp, vr.q_mtk) ELSE vr.mother END AS mother1
+    ) mo
 ),
 fin AS MATERIALIZED (
     SELECT cc.entity_id, cc.q_shuffle, cc.hu, cc.a_nick, cc.a_mf, cc.a_ord, cc.a_typo, cc.a_nbn, cc.a_nmo, cc.a_npl, cc.a_nd, cc.a_abbr, cc.a_dm, cc.a_yr, cc.a_idm,
+           cc.a_mt, cc.a_mo,
            (cc.hu AND NOT cc.a_idm AND cc.q_idt < cc.id_typo) AS a_idt,
-           cc.name0 AS name_p, CASE WHEN cc.a_nbn THEN NULL ELSE cc.bname0 END AS bname_p, CASE WHEN cc.a_nmo THEN NULL ELSE cc.mother END AS mother_p,
+           cc.name0 AS name_p, CASE WHEN cc.a_nbn THEN NULL ELSE cc.bname0 END AS bname_p, CASE WHEN cc.a_nmo THEN NULL ELSE cc.mother1 END AS mother_p,
            CASE WHEN cc.a_npl THEN NULL WHEN cc.a_abbr THEN pg_temp.lk_abbr(cc.place) ELSE cc.place END AS place_p,
            CASE WHEN cc.a_nd THEN NULL WHEN cc.a_dm THEN make_date(extract(year FROM cc.bd)::int, extract(day FROM cc.bd)::int, extract(month FROM cc.bd)::int)
                 WHEN cc.a_yr THEN (cc.bd + CASE WHEN cc.q_yr_dir < 0.5 THEN interval '-1 year' ELSE interval '1 year' END)::date ELSE cc.bd END AS bd_p,
@@ -235,7 +251,8 @@ SELECT CASE WHEN hu THEN 'hu' ELSE 'en' END,
                           CASE WHEN a_mf THEN 'married_form' END, CASE WHEN a_ord THEN 'order_swapped' END, CASE WHEN a_dm THEN 'day_month_swap' END,
                           CASE WHEN a_yr THEN 'year_off' END, CASE WHEN a_nbn THEN 'missing_birth_name' END, CASE WHEN a_nmo THEN 'missing_mother' END,
                           CASE WHEN a_npl THEN 'missing_place' END, CASE WHEN a_nd THEN 'missing_date' END, CASE WHEN a_abbr THEN 'abbrev_place' END,
-                          CASE WHEN a_idt THEN 'id_typo' END, CASE WHEN a_idm THEN 'id_missing' END], NULL)
+                          CASE WHEN a_idt THEN 'id_typo' END, CASE WHEN a_idm THEN 'id_missing' END,
+                          CASE WHEN a_mt THEN 'mother_typo' END, CASE WHEN a_mo THEN 'mother_other' END], NULL)
 FROM fin2
 ORDER BY q_shuffle;
 

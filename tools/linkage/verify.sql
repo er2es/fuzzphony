@@ -55,6 +55,7 @@ WITH p AS (
            count(*) FILTER (WHERE 'married_form' = ANY(flags)) AS mf, count(*) FILTER (WHERE 'missing_place' = ANY(flags)) AS mp,
            count(*) FILTER (WHERE 'missing_date' = ANY(flags)) AS md, count(*) FILTER (WHERE 'id_missing' = ANY(flags)) AS im,
            count(*) FILTER (WHERE 'day_month_swap' = ANY(flags)) AS dm,
+           count(*) FILTER (WHERE 'missing_mother' = ANY(flags)) AS mmo, count(*) FILTER (WHERE 'mother_other' = ANY(flags)) AS mo,
            count(*) FILTER (WHERE birth_date IS NOT NULL AND extract(day FROM birth_date) <= 12 AND extract(day FROM birth_date) <> extract(month FROM birth_date)) AS dm_elig,
            count(*) FILTER (WHERE locale = 'hu' AND (name || coalesce(birth_name, '') || coalesce(mother_name, '') || coalesce(birth_place, '') ~ '[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]' OR 'accents' = ANY(flags))) AS acc_elig
     FROM lk_person
@@ -76,6 +77,8 @@ WITH p AS (
     UNION ALL SELECT 'person', 'year_off', 'year_off', n - md - dm FROM p
     UNION ALL SELECT 'person', 'missing_birth_name', 'missing_birth_name', n FROM p
     UNION ALL SELECT 'person', 'missing_mother', 'missing_mother', n FROM p
+    UNION ALL SELECT 'person', 'mother_typo', 'mother_typo', n - mmo - mo FROM p
+    UNION ALL SELECT 'person', 'mother_other', 'mother_other', n - mmo FROM p
     UNION ALL SELECT 'person', 'missing_place', 'missing_place', n FROM p
     UNION ALL SELECT 'person', 'missing_date', 'missing_date', n FROM p
     UNION ALL SELECT 'person', 'abbrev_place', 'abbrev_place', n - mp FROM p

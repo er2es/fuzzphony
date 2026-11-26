@@ -30,7 +30,7 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
   benchmark and the demo's Ground-truth badge join on it.
 * **`flags`**: `text[]` with the corruptions applied to that row (empty = the row is the clean entity record). The demo's example chips and
   the verification use it. Names: person `typo accents nickname married_form order_swapped day_month_swap year_off missing_birth_name
-  missing_mother missing_place missing_date abbrev_place id_typo id_missing`; company `typo accents missing_city abbrev_place
+  missing_mother mother_typo mother_other missing_place missing_date abbrev_place id_typo id_missing`; company `typo accents missing_city abbrev_place
   legal_form_changed legal_form_dropped tax_typo tax_missing reg_typo reg_missing`.
 * Every variant (also the first of an entity) is corrupted independently, so no row is guaranteed clean.
 
@@ -58,6 +58,7 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
 | day/month swap | 0.04 | person (day <= 12, day != month) |
 | year +-1 | 0.04 | person |
 | missing birth name / mother / place / date | 0.25 / 0.15 / 0.10 / 0.04 | person |
+| mother name typo (one edit) / another mother name (a registration error) | 0.06 / 0.00 (off, see below) | person (mother name not empty) |
 | missing city | 0.06 | company |
 | abbreviated place (Bp., Debr.) | 0.06 | person, company |
 | legal form changed / dropped | 0.06 / 0.08 | company |
@@ -89,15 +90,27 @@ Probes are 2 000 rows in md5 order among all rows (singletons too); a predicted 
 has no own `birth_name` comparator: for the unmarried it is a copy of the name and would count an exact name twice (FS assumes
 independence); `name` reaches it through `alsoAgainst`.
 
-Measured at 100k rows, seed 42, default samples (throwaway postgres:17, Windows PHP): training person 213 s, company 106 s.
+Measured at 20k rows, seed 42, default samples (throwaway postgres:17, Windows PHP), after the phase-4 review fixes: training person
+108 s, company 26 s.
 
 | profile | weights | P>=0.50 | P>=0.80 | P>=0.90 | P>=0.95 | P>=0.99 |
 |---|---|---|---|---|---|---|
-| person | priors | 58.6 / 99.5 | 70.9 / 99.4 | 77.2 / 99.4 | 84.4 / 99.3 | 95.2 / 99.1 |
-| person | trained | 85.8 / 99.5 | 90.6 / 99.5 | 92.5 / 99.5 | 95.8 / 99.5 | 98.2 / 99.3 |
-| company | priors | 26.5 / 99.2 | 52.8 / 99.1 | 58.5 / 99.0 | 62.3 / 99.0 | 82.4 / 98.0 |
-| company | trained | 34.0 / 99.3 | 50.0 / 99.2 | 59.1 / 99.2 | 63.4 / 99.1 | 88.0 / 98.9 |
+| person | priors | 87.3 / 99.2 | 92.2 / 99.2 | 93.7 / 99.1 | 96.1 / 98.9 | 98.7 / 98.5 |
+| person | trained | 90.2 / 99.2 | 95.3 / 99.2 | 96.5 / 99.2 | 96.8 / 99.2 | 98.3 / 99.1 |
+| company | priors | 58.8 / 98.8 | 83.1 / 98.7 | 86.4 / 98.4 | 87.2 / 98.4 | 95.5 / 97.5 |
+| company | trained | 71.6 / 98.9 | 81.3 / 98.9 | 87.2 / 98.9 | 90.9 / 98.7 | 96.9 / 98.6 |
 
-(precision % / recall %). The trained m is within 0.04 of the truth's m on every level that carries matches. Company precision stays low
-in both: the generator's company names come from small word pools, so many different companies share name and city and differ only in
-ids that are often missing; that is the data, not the weights.
+(precision % / recall %). The trained m is within 0.05 of the truth's m on every level that carries matches (name
+family_given_close 0.10 vs 0.15 is capped by the monotonic order). Trained person precision is below the priors at P>=0.99, trained
+company precision below them at P>=0.80; recall is never lower.
+
+Company lambda was an identifiability artefact, not "the data": EM on the candidate union with the blocking key in the likelihood
+took look-alikes (same name and city, other or missing ids) for matches: lambda 0.44 against a true share <= 0.24, trained precision
+59.7 / 72.4 / 81.3 / 82.7 / 94.6 (below the priors from P>=0.80). The final lambda now leaves out what the passes that found a pair
+blocked on (lambda 0.19); holding the identifiers at their prior m instead made it worse (0.57). The generator's company names still
+come from small word pools, so many different companies share name and city and differ only in often missing ids: company
+precision stays the lowest. A training with lambda above `TrainOptions::$lambdaWarning` (0.3) warns in the train output and the doctor.
+
+The mother names carry typos (`mother_typo`); `mother_other` = 0.02 (a wrong mother name 2 % of the time) lowered person precision
+below the priors at P>=0.5 (86.0 vs 87.3), so it is off by default. Before, a mother name never differed within an entity and the
+trained m of every non-exact level was < 0.0005 (-11 bits: one real typo vetoed a match); trained m is now floored at 1e-3.
