@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\Bundle;
 
+use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Bundle\Command\LinkageTrainCommand;
+use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
+use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\FuzzphonyBundle;
 use Fuzzphony\Bundle\Security\LinkAuthorization;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -13,8 +17,11 @@ use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
+use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
@@ -75,14 +82,46 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'alias:' . Linker::class,
             'alias:' . WeightsProvider::class,
             'service:' . LinkageMatchCommand::class,
+            'service:' . LinkageTrainCommand::class,
+            'service:' . LinkageWeightsCommand::class,
             'service:fuzzphony.linkage.linker',
             'service:fuzzphony.linkage.linker.operator',
             'service:fuzzphony.linkage.profiles',
+            'service:fuzzphony.linkage.store',
+            'service:fuzzphony.linkage.trainer',
             'service:fuzzphony.linkage.weights',
             'tag:' . LinkageMatchCommand::class . ':console.command',
+            'tag:' . LinkageTrainCommand::class . ':console.command',
+            'tag:' . LinkageWeightsCommand::class . ':console.command',
+            'tag:fuzzphony.linkage.weights:kernel.reset',
         ], $added);
         self::assertSame([], array_diff_key($without, $with), 'and removes nothing');
         self::assertSame([], array_diff_assoc(array_intersect_key($with, $without), $without), 'and changes nothing else');
+    }
+
+    public function testOnlyWithTheKeyTheSchemaGrantsAndDoctorCarryTheLinkageObjects(): void
+    {
+        $without = $this->buildContainer();
+        $with = $this->buildContainer(['linkage' => null]);
+
+        self::assertCount(3, $without->getDefinition(SchemaCommand::class)->getArguments(), 'the same arguments as before linkage existed');
+        self::assertCount(5, $without->getDefinition(DoctorCommand::class)->getArguments());
+        self::assertCount(2, self::inline($without->getDefinition(SchemaCommand::class)->getArgument(2))->getArguments(), 'grants without the weights table');
+
+        self::assertCount(4, $with->getDefinition(SchemaCommand::class)->getArguments());
+        self::assertSame([WeightsStore::class, 'schema'], self::inline($with->getDefinition(SchemaCommand::class)->getArgument(3))->getFactory());
+        self::assertTrue(self::inline($with->getDefinition(SchemaCommand::class)->getArgument(2))->getArgument(2));
+        self::assertSame(LinkageDoctor::class, self::inline($with->getDefinition(DoctorCommand::class)->getArgument(5))->getClass());
+        self::assertSame(PostgresWeights::class, $with->getDefinition('fuzzphony.linkage.weights')->getClass());
+        self::assertSame('fuzzphony.connection', self::ref($with->getDefinition('fuzzphony.linkage.weights')->getArgument(0)), 'lookups read the weights with the search role');
+        self::assertSame('fuzzphony', self::ref($with->getDefinition('fuzzphony.linkage.trainer')->getArgument(0)), 'without an admin connection, the one everything shares');
+    }
+
+    private static function inline(mixed $argument): \Symfony\Component\DependencyInjection\Definition
+    {
+        self::assertInstanceOf(\Symfony\Component\DependencyInjection\Definition::class, $argument);
+
+        return $argument;
     }
 
     public function testTheLinkerAsksTheVoterOnlyWithAuthorizationAndTheCommandUsesTheOperatorGate(): void

@@ -42,6 +42,8 @@ final class SchemaCommand extends Command
         private readonly Fuzzphony $fuzzphony,
         private readonly Connection $connection,
         private readonly Grants $grants = new Grants(new Names(), false),
+        /** The record-linkage objects (the weights table); null = linkage is not configured. */
+        private readonly ?SchemaPlan $linkage = null,
     ) {
         parent::__construct();
     }
@@ -93,6 +95,9 @@ final class SchemaCommand extends Command
             }
         } else {
             $plan = $engine->globalSchema(...$indexes);
+            if ($this->linkage !== null) {
+                $plan = $plan->merge($this->linkage);
+            }
             foreach ($indexes as $index) {
                 $plan = $plan->merge($engine->indexSchema($index));
             }

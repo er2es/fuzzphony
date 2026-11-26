@@ -91,7 +91,7 @@ foreach ($sets as $profile => [$table, $columns]) {
     $definition = $registry->get($profile);
     $started = microtime(true);
     $result = $trainer->train($profile, null, $train);
-    printf("%s: trained in %.1f s (sample %d, union pairs %d, lambda %.4f, converged %s, fallbacks %s, capped %s)\n", $profile, microtime(true) - $started, $result->stats['sample'], $result->stats['union_pairs'], $result->model->lambda, json_encode($result->stats['converged']), json_encode($result->stats['fallbacks']), json_encode($result->stats['capped']));
+    printf("%s: trained in %.1f s (sample %d, union pairs %d, lambda %.4f, converged %s, fallbacks %s, capped %s)\n", $profile, microtime(true) - $started, Coerce::int($result->stats['sample']), Coerce::int($result->stats['union_pairs']), $result->model->lambda, json_encode($result->stats['converged']), json_encode($result->stats['fallbacks']), json_encode($result->stats['capped']));
     foreach ($result->model->params as $field => $levels) {
         printf("  %-12s %s\n", $field, implode('  ', array_map(static fn(string $l, array $mu): string => sprintf('%s %.3f/%.5f', $l, $mu[0], $mu[1]), array_keys($levels), $levels)));
     }

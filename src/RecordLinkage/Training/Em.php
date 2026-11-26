@@ -28,7 +28,7 @@ final class Em
     public const float EPSILON = 1e-6;
 
     /**
-     * @param array<string, int|float> $patterns pattern => count
+     * @param array<int|string, int|float> $patterns pattern => count
      * @param array<int, array<int, float>>        $u        per comparator, u per level (fixed)
      * @param array<int, array<int, float>>        $prior    per comparator, the prior m per level (normalised here)
      * @param array<int, bool>               $free     per comparator: estimated in this pass
@@ -121,7 +121,7 @@ final class Em
     /**
      * Lambda alone (m and u fixed, every comparator used): the share of true matches among the pairs, e.g. among all blocked candidates.
      *
-     * @param array<string, int|float> $patterns
+     * @param array<int|string, int|float> $patterns
      * @param array<int, array<int, float>>        $m
      * @param array<int, array<int, float>>        $u
      *
@@ -204,7 +204,7 @@ final class Em
     }
 
     /**
-     * @param array<string, int|float> $patterns
+     * @param array<int|string, int|float> $patterns
      *
      * @return list<array{list<int>, float}>
      */

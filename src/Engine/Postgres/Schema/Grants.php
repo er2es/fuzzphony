@@ -21,6 +21,8 @@ final readonly class Grants
     public function __construct(
         private Names $names,
         private bool $searchLog,
+        /** Record linkage is configured: its weights table is read by lookups and owned by the admin role. */
+        private bool $linkage = false,
     ) {}
 
     /**
@@ -37,11 +39,16 @@ final readonly class Grants
             $grants[] = new Grant(Grant::SCHEMA, $n->extension(), ['USAGE'], 'the operators and functions of pg_trgm and unaccent');
         }
 
-        return [...$grants, ...match ($role) {
+        $grants = [...$grants, ...match ($role) {
             GrantRole::Search => $this->search($indexes),
             GrantRole::Worker => $this->worker($indexes),
             GrantRole::Admin => $this->admin($indexes, $database),
         }];
+        if ($this->linkage && $role === GrantRole::Search) {
+            $grants[] = new Grant(Grant::TABLE, $this->names->linkageWeights(), ['SELECT'], 'record-linkage lookups read the active trained weights');
+        }
+
+        return $grants;
     }
 
     /**
@@ -66,6 +73,9 @@ final readonly class Grants
         }
         if ($this->searchLog) {
             $tables[] = $this->names->searchLog();
+        }
+        if ($this->linkage) {
+            $tables[] = $this->names->linkageWeights(); // fuzzphony:linkage:train writes and activates versions
         }
 
         return array_values(array_unique($tables));

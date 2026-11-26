@@ -29,7 +29,7 @@ final class PostgresWeights implements WeightsProvider
         $cached = $this->cache[$key] ?? null;
         $rows = $this->connection->fetchAll(
             sprintf('SELECT version, CASE WHEN version = :cached THEN NULL ELSE CAST(params AS text) END AS params FROM %s WHERE profile = :profile AND tenant = :tenant AND active', $this->names->linkageWeights()),
-            ['cached' => $cached?->version ?? 0, 'profile' => $profile, 'tenant' => Weights::tenantKey($tenant)],
+            ['cached' => $cached === null ? 0 : $cached->version, 'profile' => $profile, 'tenant' => Weights::tenantKey($tenant)],
         );
         if ($rows === []) {
             unset($this->cache[$key]);

@@ -15,6 +15,8 @@ use Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter;
 use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Bundle\Command\LinkageTrainCommand;
+use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\Command\SearchCommand;
@@ -47,6 +49,7 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Schema\SchemaPlan;
 use Fuzzphony\Core\Search\ActorResolver;
 use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\Core\Support\Coerce;
@@ -62,9 +65,12 @@ use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
+use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Fuzzphony\RecordLinkage\Linker;
-use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
+use Fuzzphony\RecordLinkage\Training\Trainer;
+use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -448,7 +454,7 @@ final class FuzzphonyBundle extends AbstractBundle
                 $listener->tag('doctrine.event_listener', ['event' => $event, 'connection' => $settings->connectionName]);
             }
         }
-        $this->registerConsole($services, $builder, $settings);
+        $this->registerConsole($services, $builder, $settings, array_key_exists('linkage', $config));
         if (array_key_exists('linkage', $config)) {
             $this->registerLinkage($services, is_array($config['linkage']) ? $config['linkage'] : [], $settings);
         }
@@ -471,8 +477,11 @@ final class FuzzphonyBundle extends AbstractBundle
             ->factory([ProfileRegistryFactory::class, 'create'])
             ->args([service('fuzzphony.registry'), $profiles, $paths, tagged_iterator(self::LINK_PROFILE_TAG)]);
         $services->alias(ProfileRegistry::class, 'fuzzphony.linkage.profiles')->public();
-        // until the stored weights arrive with the training, an application sets its own provider (or weights) here
-        $services->set('fuzzphony.linkage.weights', InMemoryWeights::class);
+        $names = inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]);
+        // the active trained versions, read by the application's (search) role; an application may set its own provider here
+        $services->set('fuzzphony.linkage.weights', PostgresWeights::class)
+            ->args([service('fuzzphony.connection'), $names])
+            ->tag('kernel.reset', ['method' => 'resetCaches']);
         $services->alias(WeightsProvider::class, 'fuzzphony.linkage.weights');
         if ($settings->authorizationEnabled) {
             $services->set('fuzzphony.linkage.authorizer', LinkAuthorization::class)
@@ -485,6 +494,13 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set('fuzzphony.linkage.linker.operator', Linker::class)
             ->args([service('fuzzphony.operator'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), null]);
         $services->set(LinkageMatchCommand::class)->args([service('fuzzphony.linkage.linker.operator')])->tag('console.command');
+        // training and the versions run as system with the admin connection (DDL-owning role, like fuzzphony:reindex)
+        $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
+        $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
+        $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
+        $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names]);
+        $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        $services->set(LinkageWeightsCommand::class)->args([service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
     }
 
     /** The service of a role: its own when fuzzphony.connections gives the role another connection, otherwise the one everything shares. */
@@ -691,7 +707,7 @@ final class FuzzphonyBundle extends AbstractBundle
     }
 
     /** The console commands, and the search log with its commands when it is enabled. */
-    private function registerConsole(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings): void
+    private function registerConsole(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings, bool $linkage): void
     {
         $applicationSchemaFilter = $builder->hasParameter('fuzzphony.app_schema_filter')
             ? Coerce::str($builder->getParameter('fuzzphony.app_schema_filter'))
@@ -699,10 +715,10 @@ final class FuzzphonyBundle extends AbstractBundle
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
         $commands = [
-            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled])],
+            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true] : [])])],
             DoctorCommand::class => [service($admin), $applicationSchemaFilter, $settings->names->schema, $settings->authorizationEnabled, inline_service(PrivilegeCheck::class)->args([
                 service($adminConnection),
-                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled]),
+                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true] : [])]),
                 // the roles in use: the application's, the worker's, and the admin's only when it is a user of its own (an admin that is the application user is not asked for DDL)
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
             ])],
@@ -711,6 +727,12 @@ final class FuzzphonyBundle extends AbstractBundle
             SearchCommand::class => [service('fuzzphony.operator')],
             WizardCommand::class => [service('fuzzphony.introspector'), service('fuzzphony.engine'), service('fuzzphony.connection')],
         ];
+        if ($linkage) {
+            // only with `linkage:` configured: the weights table in the schema and the grants, the linkage checks in the doctor
+            $names = inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]);
+            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([WeightsStore::class, 'schema'])->args([$names]);
+            $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names]);
+        }
         if ($settings->searchLogEnabled) {
             $services->set('fuzzphony.search_log', BufferedSearchLog::class)
                 ->args([service_closure('fuzzphony.engine'), service('fuzzphony.metrics'), service('logger')])

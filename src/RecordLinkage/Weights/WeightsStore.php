@@ -142,6 +142,30 @@ final readonly class WeightsStore
         ], $rows);
     }
 
+    /**
+     * Runs a training of one profile and tenant at a time (a session-level advisory lock on the admin connection).
+     *
+     * @template T
+     *
+     * @param callable(): T $train
+     *
+     * @return T
+     *
+     * @throws TrainingRefused another training of the same profile and tenant is running
+     */
+    public function exclusively(string $profile, string $tenantKey, callable $train): mixed
+    {
+        $key = 'fuzzphony:linkage-train:' . $profile . "\x1f" . $tenantKey;
+        if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:key))', ['key' => $key]) !== true) {
+            throw new TrainingRefused(sprintf('A training of linkage profile "%s"%s is already running.', $profile, $tenantKey === '' ? '' : ' for this tenant'));
+        }
+        try {
+            return $train();
+        } finally {
+            $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:key))', ['key' => $key]);
+        }
+    }
+
     /** Whether the weights table exists (schema applied with linkage configured). */
     public function exists(): bool
     {
