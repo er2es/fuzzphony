@@ -24,7 +24,8 @@ spl_autoload_register(static function (string $class): void {
 use Fuzzphony\RecordLinkage\Compare\IdSchemes;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 
-$dsn = $argv[1] ?? getenv('FUZZPHONY_LINKAGE_DSN') ?: 'pgsql:host=127.0.0.1;port=55439;dbname=fz_test;user=postgres;password=pw';
+$env = getenv('FUZZPHONY_LINKAGE_DSN');
+$dsn = $argv[1] ?? (is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55439;dbname=fz_test;user=postgres;password=pw');
 $pdo = new PDO($dsn, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $schemes = new IdSchemes(PackLoader::load(['hu', 'en']));
 
@@ -45,8 +46,8 @@ foreach ($checks as [$table, $column, $name, $locale, $typoFlag, $missingFlag, $
     $stmt->execute([$locale]);
     $clean = $cleanOk = $typo = $typoFail = 0;
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        $ok = $scheme->isValid($scheme->normalize((string) $row['id']));
-        if ($row['typo']) {
+        $ok = $scheme->isValid($scheme->normalize(is_string($row['id']) ? $row['id'] : ''));
+        if ($row['typo'] === true) {
             ++$typo;
             $typoFail += $ok ? 0 : 1;
         } else {
@@ -54,7 +55,7 @@ foreach ($checks as [$table, $column, $name, $locale, $typoFlag, $missingFlag, $
             $cleanOk += $ok ? 1 : 0;
         }
     }
-    printf("%-12s %-11s %-15s %9d %8.2f%% %9d %8.2f%%%s\n", $table, $column, $name, $clean, $clean ? 100 * $cleanOk / $clean : 0, $typo, $typo ? 100 * $typoFail / $typo : 0, $checksummed ? '' : '  (format only: typos can stay valid)');
+    printf("%-12s %-11s %-15s %9d %8.2f%% %9d %8.2f%%%s\n", $table, $column, $name, $clean, $clean > 0 ? 100 * $cleanOk / $clean : 0, $typo, $typo > 0 ? 100 * $typoFail / $typo : 0, $checksummed ? '' : '  (format only: typos can stay valid)');
     if ($cleanOk !== $clean || ($checksummed && $typoFail !== $typo)) {
         ++$bad;
     }

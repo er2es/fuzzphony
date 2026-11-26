@@ -50,6 +50,7 @@ final readonly class PostgresEngine implements Engine
     private IndexMaintenance $maintenance;
     private bool $searchLogEnabled;
     private PostgresIntrospector $introspector;
+    private SearchSession $session;
 
     /**
      * @param string $extensionSchema schema of the pg_trgm and unaccent extensions
@@ -70,7 +71,7 @@ final readonly class PostgresEngine implements Engine
         $this->searchLogEnabled = $searchLog;
         $this->schema = new PostgresSchemaGenerator($this->names, $searchLog);
         $this->guard = new EngineGuard($metrics);
-        $session = new SearchSession($connection, $this->guard);
+        $this->session = $session = new SearchSession($connection, $this->guard);
         $this->caches = new TextConfigCache($connection, $this->names, $this->guard);
         $this->vocabulary = new VocabularyService($connection, $this->names, $session, $this->guard);
         $this->searches = new SearchRunner($connection, $this->names, $session, $this->caches, $this->vocabulary, new FacetRunner($session), $this->guard);
@@ -122,6 +123,26 @@ final readonly class PostgresEngine implements Engine
     public function dropSchema(IndexDefinition $index): SchemaPlan
     {
         return $this->schema->drop($index);
+    }
+
+    /** @internal the names of Fuzzphony's objects (record linkage builds its statements with them) */
+    public function names(): Names
+    {
+        return $this->names;
+    }
+
+    /**
+     * @internal One statement of record linkage on the search connection, at the word similarity its `<%` comparisons need (set
+     * transaction-locally, the previous value put back, as for a search). A failure is an EngineFailure that carries the exception
+     * class and SQLSTATE, never the driver's message (it could quote a bound value).
+     *
+     * @param array<string, scalar|null> $params
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function linkageRows(string $sql, array $params, float $wordSimilarity): array
+    {
+        return $this->guard->run('linkage', fn(): array => $this->session->fetch($sql, $params, $wordSimilarity, SearchSession::WORD_SIMILARITY, true), Hints::INDEX);
     }
 
     /** @internal */

@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Lookup;
+
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\RecordLinkage\Candidate;
+use Fuzzphony\RecordLinkage\Compare\Comparator;
+use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\LinkResult;
+use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
+use Fuzzphony\RecordLinkage\Scoring\Scorer;
+use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\Verdict;
+use Fuzzphony\RecordLinkage\Weights\Weights;
+
+/**
+ * @internal (experimental) Runs the blocking statement of a probe and scores its candidates with the trained model. Only what the viewer
+ * may see is read, compared, scored and explained; a comparator left out is exactly marginalised (weight 0), so the probability is the
+ * posterior on the visible evidence. Candidates are ordered by probability, then by id: the same data gives the same answer.
+ */
+final readonly class Lookup
+{
+    /** @param array<string, Comparator> $comparators field => working comparator */
+    public function __construct(
+        private PostgresEngine $engine,
+        private IndexDefinition $index,
+        private ProfileDefinition $profile,
+        private Blocking $blocking,
+        private array $comparators,
+    ) {}
+
+    /**
+     * @param list<string>               $visible the compared fields the viewer may see, in the profile's order
+     * @param list<string>|null          $allowed the index fields the viewer may see (null = every one)
+     * @param bool|int|float|string|null $tenant  normalised for the tenant filter
+     */
+    public function run(Probe $probe, array $visible, ?array $allowed, bool|int|float|string|null $tenant, Weights $weights, Thresholds $thresholds, int $limit, bool $nonMatches, float $started): LinkResult
+    {
+        $statement = $this->blocking->statement($probe, $visible, $allowed, $tenant, $this->profile->candidates);
+        $rows = $statement === null ? [] : $this->engine->linkageRows($statement['sql'], $statement['params'], Blocking::TEXT_SIMILARITY);
+        $capped = [];
+        $found = [];
+        foreach ($rows as $row) {
+            $pass = Coerce::int($row['p']);
+            if (Coerce::int($row['rn']) > $this->profile->candidates) {
+                $capped[$pass] = true;
+                continue;
+            }
+            $key = Coerce::str($row['k']);
+            $found[$key] ??= ['key' => $key, 'row' => $row, 'passes' => []]; // a numeric key becomes an int array key: the text is kept
+            $found[$key]['passes'][$pass] = true;
+        }
+        $passes = $statement['passes'] ?? [];
+        $scorer = new Scorer($weights->model);
+        $candidates = [];
+        $matched = 0;
+        foreach ($found as $hit) {
+            $comparisons = [];
+            foreach ($probe->values as $field => $value) {
+                $column = $statement['columns'][$field] ?? null; // a usable probe value is a visible field: it has a column
+                $alt = isset($statement['alt'][$field]) ? self::text($hit['row'][$statement['alt'][$field]] ?? null) : null;
+                $comparisons[$field] = $this->comparators[$field]->compare($value, self::text($hit['row'][(string) $column] ?? null), $alt);
+            }
+            $score = $scorer->score($comparisons);
+            $verdict = $thresholds->verdict($score->probability);
+            if ($verdict !== Verdict::NonMatch) {
+                ++$matched;
+            }
+            [$kind, $id] = $this->index->parseKey($hit['key']);
+            ksort($hit['passes']);
+            $candidates[] = new Candidate(
+                $kind,
+                $id,
+                $score->probability,
+                $verdict,
+                $score->weight,
+                array_values(array_filter($score->fields, static fn(FieldComparison $f): bool => in_array($f->name, $visible, true))),
+                array_map(static fn(int $p): string => $passes[$p], array_keys($hit['passes'])),
+            );
+        }
+        usort($candidates, self::order(...));
+        $scored = count($candidates);
+        if (!$nonMatches) {
+            $candidates = array_values(array_filter($candidates, static fn(Candidate $c): bool => $c->verdict !== Verdict::NonMatch));
+        }
+        ksort($capped);
+
+        return new LinkResult(
+            $this->profile->name,
+            array_slice($candidates, 0, $limit),
+            round((hrtime(true) - $started) / 1e6, 3),
+            $scored,
+            $matched,
+            $weights->version,
+            $probe->ignored,
+            array_map(static fn(int $p): string => $passes[$p], array_keys($capped)),
+        );
+    }
+
+    private static function order(Candidate $a, Candidate $b): int
+    {
+        if ($a->probability !== $b->probability) {
+            return $b->probability <=> $a->probability;
+        }
+        if ($a->kind !== $b->kind) {
+            return strcmp($a->kind, $b->kind);
+        }
+
+        return is_int($a->id) && is_int($b->id) ? $a->id <=> $b->id : strcmp((string) $a->id, (string) $b->id);
+    }
+
+    private static function text(mixed $value): ?string
+    {
+        return $value === null ? null : Coerce::str($value);
+    }
+}

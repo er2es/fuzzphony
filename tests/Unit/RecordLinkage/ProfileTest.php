@@ -109,6 +109,10 @@ final class ProfileTest extends TestCase
             static fn() => new ProfileDefinition('p', 'i', ['name' => C::personName(), 'born' => C::date(), 'city' => C::place()], ['hu'], [new Block('nmae'), new Block('name', with: 'name'), new Block('city', swapped: true), new Block('born', with: 'zzzz_far')]),
             ['block "nmae" is not a compared field (did you mean "name"?); compared: name, born, city', 'cannot be combined with itself', 'block "city": swapped is for date', 'block "zzzz_far" is not a compared field; compared'],
         );
+        self::assertProblems(
+            static fn() => new ProfileDefinition('p', 'i', ['name' => C::personName(), 'born' => C::date()], ['hu'], [new Block('name', with: 'born')]),
+            ['block "name": with "born" must be a text comparator'],
+        );
     }
 
     public function testDedupeChecksItsNumbers(): void

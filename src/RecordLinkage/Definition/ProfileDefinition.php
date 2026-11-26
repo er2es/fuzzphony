@@ -61,6 +61,9 @@ final readonly class ProfileDefinition
             if ($block->with === $block->key) {
                 $problems[] = sprintf('block "%s" cannot be combined with itself', $block->key);
             }
+            if ($block->with !== null && isset($compare[$block->with]) && !in_array($compare[$block->with]->type, Comparator::TEXT_TYPES, true)) {
+                $problems[] = sprintf('block "%s": with "%s" must be a text comparator (%s), its similarity rechecks the pass', $block->key, $block->with, implode(', ', Comparator::TEXT_TYPES));
+            }
             if ($block->swapped && isset($compare[$block->key]) && $compare[$block->key]->type !== Comparator::DATE) {
                 $problems[] = sprintf('block "%s": swapped is for date comparators', $block->key);
             }

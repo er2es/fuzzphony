@@ -1,0 +1,332 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Lookup;
+
+use Fuzzphony\Core\Definition\FilterType;
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Schema\OpenClass;
+use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
+use Fuzzphony\Engine\Postgres\Sql\ParameterBag;
+use Fuzzphony\Engine\Postgres\Sql\Sql;
+use Fuzzphony\RecordLinkage\Compare\IdSchemes;
+use Fuzzphony\RecordLinkage\Definition\Block;
+use Fuzzphony\RecordLinkage\Definition\Comparator;
+use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Locale\LocalePack;
+use Fuzzphony\RecordLinkage\Parse\CompanyNameParser;
+use Fuzzphony\RecordLinkage\Parse\DateParser;
+use Fuzzphony\RecordLinkage\Parse\PersonNameParser;
+use Fuzzphony\RecordLinkage\Text\Normalizer;
+
+/**
+ * @internal (experimental) The blocking statement of a lookup: one round trip, a UNION ALL of the profile's passes, each over the
+ * sidecar with the tenant condition, ordered by a key computed from the compared (visible) columns only, then the id, and cut at the
+ * candidate limit plus one (the extra row tells a capped pass). Every probe value is a bound parameter; identifiers come from the
+ * validated definition. Passes:
+ *
+ *   exact key  `f_tax_id = ANY(:values)` (the btree every filter has); an identifier on a fuzzy field compares its `z_` column
+ *   date       `f_birth_date = ANY(:date, :day/month swap)` AND, with `with:`, a probe name token of word similarity >= 0.3 on that field
+ *   text       per alternative of the probe (name orders, nickname forms, married/birth name): every token `<%` the trigram GIN (`fz`, or
+ *              the open-class expression of an index with granted fields) and each token's word similarity >= 0.5 on the field's
+ *              own `z_` column (or the alsoAgainst field's): the GIN finds a superset, the visible recheck decides
+ *
+ * Frequent-value guards: an identifier shorter than 4 characters or one repeated character is no key; a text pass needs two tokens of
+ * at least 2 characters (a company or place name: one of at least 4); a date pass whose `with:` value is not given is not run.
+ */
+final class Blocking
+{
+    /** The word similarity a token must reach in a text pass (and the pg_trgm threshold of the statement's `<%`). */
+    public const float TEXT_SIMILARITY = 0.5;
+    /** The word similarity of a name token in a date pass (the date already narrows to a few hundred rows). */
+    public const float WITH_SIMILARITY = 0.3;
+    /** The most probe alternatives of one text pass. */
+    public const int MAX_ALTERNATIVES = 6;
+
+    private readonly PersonNameParser $names;
+    private readonly CompanyNameParser $companies;
+    private readonly DateParser $dates;
+    private readonly IdSchemes $schemes;
+    /** @var list<string>|null the index fields the viewer may see, for the statement being built */
+    private ?array $allowed = null;
+
+    public function __construct(
+        private readonly IndexDefinition $index,
+        private readonly Names $sql,
+        private readonly ProfileDefinition $profile,
+        private readonly LocalePack $pack,
+    ) {
+        $this->names = new PersonNameParser($pack);
+        $this->companies = new CompanyNameParser($pack);
+        $this->dates = new DateParser($pack);
+        $this->schemes = new IdSchemes($pack);
+    }
+
+    /**
+     * @param list<string> $visible the compared fields the viewer may see (a pass that needs another one is not run, its columns are not read)
+     * @param list<string>|null $allowed the index fields the viewer may see (null = every one): an alsoAgainst field outside it is not read
+     * @param bool|int|float|string|null $tenant normalised for the tenant filter; null on an index without tenant scoping
+     *
+     * @return array{sql: string, params: array<string, scalar|null>, passes: list<string>, columns: array<string, string>, alt: array<string, string>}|null
+     *         null when no pass can run; `columns` maps a compared field to its result column, `alt` an alsoAgainst field to its own
+     */
+    public function statement(Probe $probe, array $visible, ?array $allowed, bool|int|float|string|null $tenant, int $limit): ?array
+    {
+        $this->allowed = $allowed;
+        $params = new ParameterBag();
+        [$select, $columns, $alt] = $this->select($visible);
+        $where = $tenant === null || $this->index->tenant === null ? 'TRUE' : sprintf('s.%s = %s', FilterCompiler::column($this->index->tenant), $params->add($tenant));
+        $passes = [];
+        $parts = [];
+        foreach ($this->profile->blocks as $block) {
+            if (!in_array($block->key, $visible, true) || ($block->with !== null && !in_array($block->with, $visible, true))) {
+                continue;
+            }
+            $pass = $this->pass($block, $probe, $params);
+            if ($pass === null) {
+                continue;
+            }
+            [$condition, $order] = $pass;
+            $parts[] = sprintf(
+                'SELECT y.*, row_number() OVER (ORDER BY y.o DESC, y.id) AS rn FROM (SELECT s.id, %d AS p, %s AS o, %s FROM %s s WHERE %s AND %s ORDER BY 3 DESC, s.id LIMIT %d) y',
+                count($passes),
+                $order,
+                $select,
+                $this->sql->sidecar($this->index),
+                $where,
+                $condition,
+                $limit + 1,
+            );
+            $passes[] = self::label($block);
+        }
+        if ($parts === []) {
+            return null;
+        }
+
+        return ['sql' => implode("\nUNION ALL\n", $parts), 'params' => $params->all(), 'passes' => $passes, 'columns' => $columns, 'alt' => $alt];
+    }
+
+    public static function label(Block $block): string
+    {
+        return $block->key . ($block->with !== null ? '+' . $block->with : '');
+    }
+
+    /**
+     * @param list<string> $visible
+     *
+     * @return array{string, array<string, string>, array<string, string>}
+     */
+    private function select(array $visible): array
+    {
+        $select = ['CAST(s.id AS text) AS k'];
+        $columns = [];
+        $alt = [];
+        foreach ($visible as $i => $field) {
+            $columns[$field] = 'c' . $i;
+            $select[] = $this->column($field) . ' AS c' . $i;
+            $also = $this->alsoAgainst($field);
+            if ($also !== null) {
+                $alt[$field] = 'a' . $i;
+                $select[] = $this->column($also) . ' AS a' . $i;
+            }
+        }
+
+        return [implode(', ', $select), $columns, $alt];
+    }
+
+    /** The alsoAgainst field of a compared one, when the viewer may see it (a hidden one is never read). */
+    private function alsoAgainst(string $field): ?string
+    {
+        $also = $this->profile->compare[$field]->alsoAgainst;
+
+        return $also !== null && ($this->allowed === null || in_array($also, $this->allowed, true)) ? $also : null;
+    }
+
+    /** The expression of a compared name: a fuzzy field's normalised text, or a filter as text (a date as ISO). */
+    private function column(string $name): string
+    {
+        if ($this->index->field($name) !== null) {
+            return $this->sql->fieldFuzzy($this->index, $name, 's.');
+        }
+        $filter = $this->index->filter($name);
+
+        return $filter->type === FilterType::Date
+            ? sprintf("to_char(s.%s, 'YYYY-MM-DD')", FilterCompiler::column($name))
+            : sprintf('CAST(s.%s AS text)', FilterCompiler::column($name));
+    }
+
+    /** @return array{string, string}|null the condition and the order key of one pass, null when the probe gives it nothing to look up */
+    private function pass(Block $block, Probe $probe, ParameterBag $params): ?array
+    {
+        $value = $probe->values[$block->key] ?? null;
+        if ($value === null) {
+            return null;
+        }
+        $type = $this->profile->compare[$block->key]->type;
+
+        return match (true) {
+            $type === Comparator::DATE => $this->datePass($block, $value, $probe, $params),
+            in_array($type, Comparator::TEXT_TYPES, true) => $this->textPass($block->key, Probe::text($value), $params),
+            default => $this->exactPass($block->key, Probe::text($value), $params),
+        };
+    }
+
+    /** @return array{string, string}|null */
+    private function exactPass(string $field, string $value, ParameterBag $params): ?array
+    {
+        $spec = $this->profile->compare[$field];
+        $normal = $spec->type === Comparator::IDENTIFIER ? $this->schemes->get($spec->scheme ?? 'generic')->normalize($value) : Normalizer::normalize($value);
+        if (mb_strlen($normal) < 4 || preg_match('/^(.)\1*$/u', $normal) === 1) {
+            return null; // a frequent placeholder ("0000", "x") or too short to be a key
+        }
+        if ($this->index->field($field) !== null) {
+            $lookup = $this->lookupColumn();
+            $ext = $this->sql->extension();
+            $norm = $this->sql->normFunction();
+
+            return [sprintf('%1$s(%2$s) OPERATOR(%3$s.<%%) %4$s AND %5$s = %1$s(%6$s)', $norm, $params->add($value), $ext, $lookup, $this->column($field), $params->add($value)), '0'];
+        }
+        $filter = $this->index->filter($field);
+        $column = 's.' . FilterCompiler::column($field);
+        if ($filter->type === FilterType::Int) {
+            return preg_match('/^\d{1,18}$/', $normal) === 1 ? [sprintf('%s = %s', $column, $params->add((int) $normal)), '0'] : null;
+        }
+        if ($filter->type !== FilterType::String) {
+            return null; // a key of another type is compared, never looked up
+        }
+        $values = array_values(array_unique([$normal, trim($value)]));
+
+        return [sprintf('%s = ANY(CAST(%s AS text[]))', $column, $params->add(Sql::arrayLiteral($values))), '0'];
+    }
+
+    /** @return array{string, string}|null */
+    private function datePass(Block $block, string|\DateTimeInterface $value, Probe $probe, ParameterBag $params): ?array
+    {
+        $date = $this->dates->parse($value);
+        if ($date === null || $date->month === null || $date->day === null) {
+            return null; // a partial date is scored, not looked up
+        }
+        $dates = [sprintf('%04d-%02d-%02d', $date->year, $date->month, $date->day)];
+        if ($block->swapped && $date->day <= 12 && $date->day !== $date->month) {
+            $dates[] = sprintf('%04d-%02d-%02d', $date->year, $date->day, $date->month);
+        }
+        $condition = sprintf('s.%s = ANY(CAST(%s AS date[]))', FilterCompiler::column($block->key), $params->add(Sql::arrayLiteral($dates)));
+        if ($block->with === null) {
+            return [$condition, '0'];
+        }
+        $with = $probe->values[$block->with] ?? null;
+        $tokens = $with === null ? [] : array_slice(array_values(array_unique(array_filter(Normalizer::tokens(Probe::text($with)), static fn(string $t): bool => mb_strlen($t) >= 2))), 0, 4);
+        if ($tokens === []) {
+            return null; // a date alone is not a key: the name it is paired with is missing
+        }
+        $similarities = [];
+        foreach ($this->textColumns($block->with) as $column) {
+            foreach ($tokens as $token) {
+                $similarities[] = sprintf('%s.word_similarity(%s(%s), %s)', $this->sql->extension(), $this->sql->normFunction(), $params->add($token), $column);
+            }
+        }
+        $best = count($similarities) === 1 ? $similarities[0] : 'GREATEST(' . implode(', ', $similarities) . ')';
+
+        return [sprintf('%s AND %s >= %s', $condition, $best, Sql::float(self::WITH_SIMILARITY)), $best];
+    }
+
+    /** @return array{string, string}|null */
+    private function textPass(string $field, string $value, ParameterBag $params): ?array
+    {
+        $alternatives = $this->alternatives($field, $value);
+        if ($alternatives === []) {
+            return null;
+        }
+        $ext = $this->sql->extension();
+        $norm = $this->sql->normFunction();
+        $lookup = $this->lookupColumn();
+        $conditions = [];
+        $scores = [];
+        foreach ($alternatives as $tokens) {
+            $found = array_map(static fn(string $t): string => sprintf('%s(%s) OPERATOR(%s.<%%) %s', $norm, $params->add($t), $ext, $lookup), $tokens);
+            $rechecks = [];
+            foreach ($this->textColumns($field) as $column) {
+                $similarities = array_map(static fn(string $t): string => sprintf('%s.word_similarity(%s(%s), %s)', $ext, $norm, $params->add($t), $column), $tokens);
+                $rechecks[] = '(' . implode(' AND ', array_map(static fn(string $s): string => $s . ' >= ' . Sql::float(self::TEXT_SIMILARITY), $similarities)) . ')';
+                $scores[] = implode(' + ', array_map(static fn(string $t): string => sprintf('%s.word_similarity(%s(%s), %s)', $ext, $norm, $params->add($t), $column), $tokens));
+            }
+            $conditions[] = '(' . implode(' AND ', $found) . ' AND ' . (count($rechecks) === 1 ? $rechecks[0] : '(' . implode(' OR ', $rechecks) . ')') . ')';
+        }
+
+        return [
+            count($conditions) === 1 ? $conditions[0] : '(' . implode(' OR ', $conditions) . ')',
+            count($scores) === 1 ? $scores[0] : 'GREATEST(' . implode(', ', $scores) . ')',
+        ];
+    }
+
+    /** @return list<string> the columns a text pass rechecks: the field's own `z_`, and the alsoAgainst field's when the viewer may see it */
+    private function textColumns(string $field): array
+    {
+        $also = $this->alsoAgainst($field);
+
+        return $also === null ? [$this->column($field)] : [$this->column($field), $this->column($also)];
+    }
+
+    /** The trigram GIN's expression: the open-class one of an index with granted fuzzy fields (it holds every compared text), else `fz`. */
+    private function lookupColumn(): string
+    {
+        $open = OpenClass::trigram($this->index, $this->sql, 's.');
+
+        return $open === null ? 's.fz' : (str_contains($open, ' || ') ? '(' . $open . ')' : $open);
+    }
+
+    /**
+     * The token sets a text pass looks up, each a list of 1-2 normalised tokens (sorted, distinct sets), at most MAX_ALTERNATIVES.
+     *
+     * @return list<list<string>>
+     */
+    private function alternatives(string $field, string $value): array
+    {
+        $usable = static fn(string $t): bool => mb_strlen($t) >= 2;
+        $sets = [];
+        switch ($this->profile->compare[$field]->type) {
+            case Comparator::PERSON_NAME:
+                foreach ($this->names->variants($value) as $name) {
+                    $givens = $name->given !== [] ? [$name->given[0]] : array_slice($name->husband, 1, 1);
+                    foreach (array_slice($name->family, 0, 2) as $family) {
+                        foreach ($givens as $given) {
+                            foreach ([$given, ...$this->nicknameForms($given)] as $form) {
+                                $sets[] = [$family, $form];
+                            }
+                        }
+                    }
+                    if (count($name->birth) >= 2) {
+                        $sets[] = [$name->birth[0], $name->birth[1]];
+                    }
+                }
+                break;
+            case Comparator::COMPANY_NAME:
+                $core = $this->companies->parse($value)->core;
+                $sets[] = array_slice($core, 0, 2);
+                break;
+            default:
+                $sets[] = array_slice(Normalizer::tokens($value), 0, 2);
+        }
+        $unique = [];
+        foreach ($sets as $set) {
+            $set = array_values(array_unique(array_filter($set, $usable)));
+            sort($set);
+            $single = count($set) === 1 && $this->profile->compare[$field]->type !== Comparator::PERSON_NAME && mb_strlen($set[0]) >= 4;
+            if (count($set) === 2 || $single) {
+                $unique[implode(' ', $set)] = $set;
+            }
+        }
+
+        return array_slice(array_values($unique), 0, self::MAX_ALTERNATIVES);
+    }
+
+    /** @return list<string> the canonical form of a nickname and up to two nicknames of a canonical name (the pack's map) */
+    private function nicknameForms(string $given): array
+    {
+        $forms = isset($this->pack->nicknames[$given]) ? [$this->pack->nicknames[$given]] : [];
+
+        return [...$forms, ...array_slice(array_map(strval(...), array_keys($this->pack->nicknames, $given, true)), 0, 2)];
+    }
+}
