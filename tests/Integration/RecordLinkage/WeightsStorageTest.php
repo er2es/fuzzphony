@@ -117,6 +117,12 @@ final class WeightsStorageTest extends TestCase
         return ['rows' => 1200, 'sample' => 100, 'random_pairs' => 100, 'union_pairs' => 10, 'passes' => ['name' => ['pairs' => 10, 'lambda' => $lambda, 'iterations' => 3, 'converged' => $converged, 'free' => []]], 'lambda_iterations' => 2, 'converged' => $converged, 'fallbacks' => $fallbacks, 'capped' => [], 'frequent_values' => [], 'warnings' => $warnings];
     }
 
+    /** The command output without SymfonyStyle's line wrapping. */
+    private static function flat(string $display): string
+    {
+        return (string) preg_replace('/\s+/', ' ', $display);
+    }
+
     /** @return list<array{int, bool}> version, active */
     private function rows(string $profile = 'person'): array
     {
@@ -299,16 +305,16 @@ final class WeightsStorageTest extends TestCase
 
         self::assertSame(1, $tester->execute(['profile' => 'person', '--sample' => '600', '--random-pairs' => '3000', '--max-iterations' => '1']));
         self::assertStringContainsString('EM did not converge within --max-iterations.', $tester->getDisplay());
-        self::assertStringContainsString('Stored version 1 of profile "person" but did NOT activate it', $tester->getDisplay());
-        self::assertStringContainsString('fuzzphony:linkage:weights person --activate=1 --force.', $tester->getDisplay());
+        self::assertStringContainsString('Stored version 1 of profile "person" but did NOT activate it', self::flat($tester->getDisplay()));
+        self::assertStringContainsString('fuzzphony:linkage:weights person --activate=1 --force.', self::flat($tester->getDisplay()));
         self::assertSame([[1, false]], $this->rows(), 'a run that did not converge is stored, not activated');
         self::assertSame(0, $tester->execute(['profile' => 'person', '--sample' => '600', '--random-pairs' => '3000', '--max-iterations' => '1', '--force' => true]));
-        self::assertStringContainsString('Stored and activated version 2 of profile "person" (--force: EM did not converge).', $tester->getDisplay());
+        self::assertStringContainsString('Stored and activated version 2 of profile "person" (--force: EM did not converge).', self::flat($tester->getDisplay()));
         self::assertSame([[1, false], [2, true]], $this->rows());
         self::assertSame(0, $tester->execute(['profile' => 'person', '--sample' => '600', '--random-pairs' => '3000']));
         self::assertStringContainsString('Stored and activated version 3 of profile "person".', $tester->getDisplay());
         self::assertSame(1, $tester->execute(['profile' => 'tenants', '--tenant' => 'a', '--sample' => '300', '--random-pairs' => '1000', '--min-rows' => '500', '--max-iterations' => '1']));
-        self::assertStringContainsString('--activate=1 --force --tenant=a.', $tester->getDisplay());
+        self::assertStringContainsString('--activate=1 --force --tenant=a.', self::flat($tester->getDisplay()));
         $this->connection->execute(sprintf("DELETE FROM %s WHERE profile = 'tenants'", $this->names->linkageWeights()));
 
         self::assertSame(1, $tester->execute(['profile' => 'tenants', '--all-tenants' => true, '--sample' => '300', '--random-pairs' => '1000', '--min-rows' => '500']));
@@ -352,11 +358,11 @@ final class WeightsStorageTest extends TestCase
         self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '1']));
         self::assertSame([[1, true], [2, false]], $this->rows());
         self::assertSame(1, $tester->execute(['profile' => 'person', '--activate' => '2']));
-        self::assertStringContainsString('Version 2 of profile "person" was not activated: EM did not converge in that training. Retrain, or give --force.', $tester->getDisplay());
+        self::assertStringContainsString('Version 2 of profile "person" was not activated: EM did not converge in that training. Retrain, or give --force.', self::flat($tester->getDisplay()));
         self::assertSame([[1, true], [2, false]], $this->rows());
         $this->store->save(new TrainingResult('person', 'lkw_people', '', $this->trained()->model, ['tax_id' => 'something else'] + $this->trained()->hashes, 1200, 42, self::stats()), false);
         self::assertSame(1, $tester->execute(['profile' => 'person', '--activate' => '3']));
-        self::assertStringContainsString('was not activated: it was trained for other comparators, its lookups would be refused (field "tax_id": the comparator changed since the training)', $tester->getDisplay());
+        self::assertStringContainsString('was not activated: it was trained for other comparators, its lookups would be refused (field "tax_id": the comparator changed since the training)', self::flat($tester->getDisplay()));
         self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '3', '--force' => true]), $tester->getDisplay());
         self::assertSame([[1, false], [2, false], [3, true]], $this->rows());
         self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '1']));

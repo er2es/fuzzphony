@@ -37,7 +37,8 @@ use Random\Randomizer;
  *    statement, self excluded); a comparator the pass blocks on (its key, its `with` and the key's alsoAgainst field) is not estimated
  *    there. A comparator's m is the evidence-weighted mean over the passes where it is free; one never free keeps its prior;
  * 4. per comparator, m floored at TrainOptions::$minM, then sanity (Em::sanity): the best level must favour matches, else the comparator
- *    keeps its priors (m and u); a weaker level whose Bayes factor exceeds the last level with evidence gets its m lowered to it;
+ *    keeps its priors (m and u); a weaker level whose Bayes factor exceeds the last level with evidence is capped at it (its u
+ *    raised when the random pairs (almost) never saw the level, else its m lowered);
  * 5. lambda with m and u fixed on the union of the candidates (what a lookup scores), each pair without the comparators the passes that
  *    found it blocked on (selected agreement is no evidence; with them lambda took look-alikes for matches);
  * 6. frequent values of the name comparators (TermFrequency) from a seeded sample, floor and top N (Model::$freq).
@@ -119,7 +120,7 @@ final class Trainer
         $priors = array_map(static fn(Working $c): array => $c->priors(), $comparators);
         $order = array_keys($comparators);
 
-        $u = $this->estimateU($records, $comparators, $levels, $priors, $options);
+        [$u, $uCounts] = $this->estimateU($records, $comparators, $levels, $priors, $options);
         [$passes, $union, $pairCounts] = $this->candidates($records, $profile, $blocking, $comparators, $levels, $tenant);
         if ($union === []) {
             throw new TrainingRefused(sprintf('Linkage profile "%s": the blocking found no candidate pairs among %d sample rows; nothing to learn from.', $profile->name, count($records)));
@@ -171,7 +172,7 @@ final class Trainer
                 continue;
             }
             $m[$k] = Em::floor(array_map(static fn(float $sum): float => $sum / $weight[$k], $sumM[$k]), $options->minM);
-            $sanity = Em::sanity($m[$k], $uList[$k], $levelEvidence[$k]);
+            $sanity = Em::sanity($m[$k], $uList[$k], $levelEvidence[$k], $uCounts[$field]);
             if (!$sanity['ok']) {
                 $m[$k] = $prior[$k];
                 $uList[$k] = array_map(static fn(string $l): float => $priors[$field][$l][1], $levels[$field]);
@@ -221,7 +222,7 @@ final class Trainer
      * @param array<string, array<string, array{float, float}>> $priors
      * @param list<array{key: string, values: array<string, ?string>, alt: array<string, ?string>}> $records
      *
-     * @return array<string, array<int, float>> field => u per level
+     * @return array{array<string, array<int, float>>, array<string, array<int, float>>} field => u per level, field => random pairs per level
      */
     private function estimateU(array $records, array $comparators, array $levels, array $priors, TrainOptions $options): array
     {
@@ -243,7 +244,7 @@ final class Trainer
             }
         }
 
-        return array_map(static fn(string $field): array => Em::smooth($counts[$field], array_map(static fn(string $l): float => $priors[$field][$l][1], $levels[$field])), array_combine(array_keys($levels), array_keys($levels)));
+        return [array_map(static fn(string $field): array => Em::smooth($counts[$field], array_map(static fn(string $l): float => $priors[$field][$l][1], $levels[$field])), array_combine(array_keys($levels), array_keys($levels))), $counts];
     }
 
     /**

@@ -179,6 +179,25 @@ final class EmTest extends TestCase
         self::assertSame([], Em::sanity([0.5, 0.4, 0.1], [0.01, 0.1, 0.89], [500.0, Em::NEGLIGIBLE_EVIDENCE, 100.0])['capped'], 'at the bound it counts');
     }
 
+    public function testALevelTheRandomPairsNeverSawHasItsURaisedNotItsMLowered(): void
+    {
+        // an identifier: exact factor 0.9 / 1e-4 = 9000; one edit 0.09 / 1e-6 = 90000, but no random pair of 100 000 was one edit apart,
+        // so u = 1e-6 is the prior's guess: raising it to 0.09 / 9000 = 1e-5 (one expected pair) fits the data, the measured m stays
+        $m = [0.9, 0.09, 0.01];
+        $u = [0.0001, 0.000001, 0.999899];
+        $checked = Em::sanity($m, $u, [900.0, 90.0, 10.0], [10.0, 0.0, 99990.0]);
+        self::assertSame([1], $checked['capped']);
+        self::assertEqualsWithDelta(0.09, $checked['m'][1], 1e-12, 'm as measured');
+        self::assertEqualsWithDelta(1.0, array_sum($checked['u']), 1e-12);
+        self::assertEqualsWithDelta($checked['m'][0] / $checked['u'][0], $checked['m'][1] / $checked['u'][1], 1e-3);
+
+        // a million random pairs: u = 1e-5 would mean ten at that level, one was seen: u is measured, m is lowered instead
+        $measured = Em::sanity($m, $u, [900.0, 90.0, 10.0], [100.0, 1.0, 999899.0]);
+        self::assertLessThan(0.09, $measured['m'][1]);
+        $wouldNeedMore = Em::sanity([0.5, 0.45, 0.05], [0.01, 0.0001, 0.9899], [], [1000.0, 0.0, 98990.0]);
+        self::assertLessThan(0.45, $wouldNeedMore['m'][1], 'u 0.009 would mean 900 random pairs at that level, none was seen: m is lowered');
+    }
+
     public function testTheFloorKeepsEveryLevelAboveMinMAndTheSumAtOne(): void
     {
         $m = Em::floor([0.9, 0.0995, 0.0005]);

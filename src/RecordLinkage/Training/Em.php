@@ -182,24 +182,27 @@ final class Em
 
     /**
      * The sanity check of one comparator: the best level must be more likely among matches than among non-matches (else EM took another
-     * class for the matches: the caller keeps the priors), and the Bayes factor m/u must not rise along the declared order: a later, weaker
-     * level whose factor exceeds the last level with evidence is capped at that factor by LOWERING its m (u is measured on random pairs and
-     * stays), then m is renormalised (which scales every factor alike, so the order holds). A level with negligible evidence
-     * (NEGLIGIBLE_EVIDENCE expected matched pairs, from $levelEvidence) is capped like any other but is never the reference of the levels
-     * after it. Both m and u come back normalised.
+     * class for the matches: the caller keeps the priors), and the Bayes factor m/u must not rise along the declared order. A later,
+     * weaker level whose factor exceeds the reference (the factor of the last level with evidence) is capped at it on the side the data
+     * says least about: its u is raised when the random pairs are consistent with the raised u (the level was (almost) never seen among
+     * them: u was the prior's guess, e.g. an identifier one edit apart), else its m is lowered (u is measured). A level with negligible
+     * evidence among the matches (NEGLIGIBLE_EVIDENCE expected matched pairs, $levelEvidence) is capped like any other but never
+     * becomes the reference. m and u come back normalised (which scales every factor alike, so the order holds).
      *
      * @param array<int, float> $m
      * @param array<int, float> $u
      * @param array<int, float> $levelEvidence per level, the expected matched pairs behind m (none given = every level has evidence)
+     * @param array<int, float> $uCounts       per level, the random pairs that measured u (none given = u is measured on every level)
      *
      * @return array{ok: bool, m: array<int, float>, u: array<int, float>, capped: list<int>}
      */
-    public static function sanity(array $m, array $u, array $levelEvidence = []): array
+    public static function sanity(array $m, array $u, array $levelEvidence = [], array $uCounts = []): array
     {
         $u = self::normalise($u);
         if (!($m[0] > $u[0])) {
             return ['ok' => false, 'm' => $m, 'u' => $u, 'capped' => []];
         }
+        $pairs = array_sum($uCounts);
         $capped = [];
         $reference = $m[0] / max($u[0], self::EPSILON);
         foreach ($m as $level => $value) {
@@ -208,7 +211,12 @@ final class Em
             }
             $factor = $value / max($u[$level], self::EPSILON);
             if ($factor > $reference) {
-                $m[$level] = $reference * max($u[$level], self::EPSILON);
+                $raised = $value / $reference;
+                if ($uCounts !== [] && $raised * $pairs <= max($uCounts[$level] ?? 0.0, self::NEGLIGIBLE_EVIDENCE)) {
+                    $u[$level] = $raised;
+                } else {
+                    $m[$level] = $reference * max($u[$level], self::EPSILON);
+                }
                 $capped[] = $level;
                 $factor = $reference;
             }
@@ -217,7 +225,7 @@ final class Em
             }
         }
 
-        return ['ok' => true, 'm' => self::normalise($m), 'u' => $u, 'capped' => $capped];
+        return ['ok' => true, 'm' => self::normalise($m), 'u' => self::normalise($u), 'capped' => $capped];
     }
 
     /**
