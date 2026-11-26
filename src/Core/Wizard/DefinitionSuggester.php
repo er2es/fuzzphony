@@ -173,7 +173,7 @@ final class DefinitionSuggester
                 Identifier::quote($fk->column),
             );
             $fields[] = [$fieldName, $hasTitle ? 'B' : 'A', true, sprintf('%s.%s', $alias, Identifier::quote($label)), $fieldName];
-            $watches[] = [$fk->referencedTable, sprintf('SELECT %s FROM %s WHERE %s = :id', Identifier::quote($table->primaryKey), Identifier::quote($table->table), Identifier::quote($fk->column)), $fk->referencedColumn];
+            $watches[] = [$fk->referencedTable, sprintf('SELECT %s FROM %s WHERE %s = :id', Identifier::quote($keyColumns[0]), Identifier::quote($table->table), Identifier::quote($fk->column)), $fk->referencedColumn];
             $this->decide($fk->column, sprintf('join %s.%s -> field %s', $fk->referencedTable, $label, $fieldName), 'related label (brand, category, author, ...) is searchable; changes in that table are watched');
         }
 
@@ -184,7 +184,7 @@ final class DefinitionSuggester
         $builder = IndexDefinition::builder($name)->idType($composite ? array_combine($keyColumns, array_map(fn(string $c): IdType => $this->idType($table->column($c)), $keyColumns)) : $this->idType($pk))->language($language);
         if ($joins === []) {
             // Plain table: keep the real column names, map them to normalised field names.
-            $builder->fromTable($table->table, $composite ? $keyColumns : (string) $table->primaryKey);
+            $builder->fromTable($table->table, $composite ? $keyColumns : (string) $keyColumns[0]);
             foreach ($fields as [$field, $weight, $fuzzy, , $column]) {
                 $builder->field($field, $weight, $fuzzy, column: $column !== $field ? $column : null);
             }
@@ -193,7 +193,7 @@ final class DefinitionSuggester
             }
         } else {
             // Joins: one SELECT with stable aliases; the main table and every joined table are watched.
-            $select = [sprintf('t.%s', Identifier::quote($table->primaryKey))];
+            $select = [sprintf('t.%s', Identifier::quote($keyColumns[0]))];
             foreach ($fields as [$alias, , , $expression]) {
                 $select[] = $expression === 't.' . Identifier::quote($alias) ? $expression : sprintf('%s AS %s', $expression, Identifier::quote($alias));
             }
@@ -203,8 +203,8 @@ final class DefinitionSuggester
             foreach (array_filter([$boost, $recency]) as $extra) {
                 $select[] = 't.' . Identifier::quote($extra->name);
             }
-            $builder->fromQuery(sprintf("SELECT %s\nFROM %s t\n%s", implode(', ', array_unique($select)), Identifier::quote($table->table), implode("\n", $joins)), $table->primaryKey);
-            $builder->watch($table->table, 'SELECT :id', $table->primaryKey);
+            $builder->fromQuery(sprintf("SELECT %s\nFROM %s t\n%s", implode(', ', array_unique($select)), Identifier::quote($table->table), implode("\n", $joins)), $keyColumns[0]);
+            $builder->watch($table->table, 'SELECT :id', $keyColumns[0]);
             foreach ($watches as [$watchTable, $ids, $key]) {
                 $builder->watch($watchTable, $ids, $key);
             }

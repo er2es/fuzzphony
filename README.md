@@ -163,6 +163,28 @@ current (see [sync modes](https://github.com/er2es/fuzzphony/blob/main/docs/sync
 Symfony, define indexes with `IndexDefinition::builder()` and a `PdoConnection`
 ([plain PHP setup](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md#builder-plain-php)).
 
+## Composite keys
+
+A table identified by several columns needs no surrogate id: list the columns and a type for each. A hit's `id` is the text key
+(`"10|2"`), `idParts` the typed parts.
+
+```yaml
+fuzzphony:
+    indexes:
+        order_lines:
+            source: { table: order_line, id: [order_id, line_no] }
+            id_type: { order_id: int, line_no: int }
+            fields: { description: A }
+            watch:
+                order_line:
+                    ids: "SELECT :order_id, :line_no"
+                    key: [order_id, line_no]
+```
+
+The same works for a tenant and a SKU (`id: [tenant_id, sku]`, `id_type: { tenant_id: int, sku: string }`). See
+[Tables with a composite key](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md#tables-with-a-composite-key) and
+[the write cost](https://github.com/er2es/fuzzphony/blob/main/docs/sync.md#the-write-cost-of-a-composite-key).
+
 ## Query syntax
 
 Search text from end users never throws. Malformed input is repaired and reported in

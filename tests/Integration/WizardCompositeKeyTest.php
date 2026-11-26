@@ -32,6 +32,7 @@ final class WizardCompositeKeyTest extends TestCase
         self::assertSame(['order_id', 'line_no'], $index->source->idColumns());
 
         $array = (new ArrayExporter())->export($index);
+        self::assertIsArray($array['source']);
         self::assertSame(['order_id', 'line_no'], $array['source']['id']);
         self::assertSame(['order_id' => 'int', 'line_no' => 'int'], $array['id_type']);
         $back = (new ArrayDefinitionLoader())->load('wiz_lines', $array);

@@ -27,6 +27,8 @@ final class CompositeExportersTest extends TestCase
         $array = (new ArrayExporter())->export(self::index());
         $back = (new ArrayDefinitionLoader())->load('lines', $array);
 
+        self::assertIsArray($array['watch']);
+        self::assertIsArray($array['watch']['order_line_tag']);
         self::assertSame(['order_id', 'line_no'], $array['watch']['order_line_tag']['key']);
         self::assertSame(['order_id', 'line_no'], $back->source->idColumns());
         self::assertSame(['order_id', 'line_no'], $back->watches[0]->keyColumns);

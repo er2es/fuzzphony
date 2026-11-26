@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\Bundle\Command;
 
-use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Bundle\Command\CompositeKeyChecks;
 use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
+use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Engine\Engine;
 use Fuzzphony\Core\Fuzzphony;
