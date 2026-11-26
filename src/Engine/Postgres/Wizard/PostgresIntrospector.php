@@ -105,7 +105,26 @@ final readonly class PostgresIntrospector implements SourceIntrospector
             estimatedRows: $rows,
             foreignKeys: $withRelations ? $this->foreignKeys($table) : [],
             notes: $notes,
+            idColumns: $this->compositeKey($table),
         );
+    }
+
+    /** @return list<string> the columns of a composite primary key (2 to 8), in key order */
+    private function compositeKey(string $table): array
+    {
+        $rows = $this->connection->fetchAll(
+            <<<'SQL'
+                SELECT a.attname
+                FROM pg_index i
+                CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+                JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+                WHERE i.indrelid = to_regclass(:t) AND i.indisprimary AND i.indnkeyatts > 1
+                ORDER BY k.ord
+                SQL,
+            ['t' => $table],
+        );
+
+        return array_map(static fn(array $r): string => Coerce::str($r['attname']), $rows);
     }
 
     private function primaryKey(string $table): ?string

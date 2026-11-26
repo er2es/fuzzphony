@@ -25,9 +25,11 @@ final class ArrayExporter
         $out['source'] = array_filter([
             'table' => $source->table,
             'query' => $source->query,
-            'id' => $source->idColumn !== 'id' ? $source->idColumn : null,
+            'id' => $source->key !== null ? $source->key->names() : ($source->idColumn !== 'id' ? $source->idColumn : null),
         ], static fn(mixed $v): bool => $v !== null);
-        if ($index->idType->value !== 'int') {
+        if ($source->key !== null) {
+            $out['id_type'] = array_map(static fn(\Fuzzphony\Core\Definition\IdType $t): string => $t->value, $source->key->parts);
+        } elseif ($index->idType->value !== 'int') {
             $out['id_type'] = $index->idType->value;
         }
 
@@ -47,11 +49,11 @@ final class ArrayExporter
             $out['filters'][$filter->name] = $filter->column === null && $filter->many === null ? $filter->type->value : array_filter(['type' => $filter->type->value, 'column' => $filter->column, 'many' => $filter->many?->toArray()], static fn(mixed $v): bool => $v !== null);
         }
         foreach ($index->watches as $watch) {
-            $out['watch'][$watch->table] = $watch->keyColumn === 'id' && $watch->columns === null
+            $out['watch'][$watch->table] = $watch->keyColumn === 'id' && $watch->keyColumns === [] && $watch->columns === null
                 ? $watch->affectedIds
                 : array_filter([
                     'ids' => $watch->affectedIds,
-                    'key' => $watch->keyColumn !== 'id' ? $watch->keyColumn : null,
+                    'key' => $watch->keyColumns !== [] ? $watch->keyColumns : ($watch->keyColumn !== 'id' ? $watch->keyColumn : null),
                     'columns' => $watch->columns,
                 ], static fn(mixed $v): bool => $v !== null);
         }

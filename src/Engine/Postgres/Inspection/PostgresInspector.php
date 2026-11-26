@@ -395,18 +395,21 @@ final readonly class PostgresInspector
         $checks = [];
         $known = implode(', ', array_keys($columns));
 
-        $id = $index->source->idColumn;
-        $idTypes = match ($index->idType) {
-            IdType::Int => ['smallint', 'integer', 'bigint'],
-            IdType::Uuid => ['uuid'],
-            IdType::String => ['text', 'character varying', 'character'],
-        };
-        if (!isset($columns[$id])) {
-            $checks[] = Check::error('Id column', sprintf('Column "%s" not found in the source. Available: %s.', $id, $known));
-        } elseif (!in_array($columns[$id], $idTypes, true)) {
-            $checks[] = Check::error('Id column', sprintf('"%s" is %s, but the index expects id type "%s".', $id, $columns[$id], $index->idType->value));
-        } else {
-            $checks[] = Check::ok('Id column', sprintf('%s (%s)', $id, $columns[$id]));
+        $composite = $index->source->key;
+        foreach ($index->source->idColumns() as $id) {
+            $type = $composite !== null ? $composite->parts[$id] : $index->idType;
+            $idTypes = match ($type) {
+                IdType::Int => ['smallint', 'integer', 'bigint'],
+                IdType::Uuid => ['uuid'],
+                IdType::String => ['text', 'character varying', 'character'],
+            };
+            if (!isset($columns[$id])) {
+                $checks[] = Check::error('Id column', sprintf('Column "%s" not found in the source. Available: %s.', $id, $known));
+            } elseif (!in_array($columns[$id], $idTypes, true)) {
+                $checks[] = Check::error('Id column', sprintf('"%s" is %s, but the index expects id type "%s".', $id, $columns[$id], $type->value));
+            } else {
+                $checks[] = Check::ok('Id column', sprintf('%s (%s)', $id, $columns[$id]));
+            }
         }
 
         $missing = [];
@@ -458,6 +461,9 @@ final readonly class PostgresInspector
 
     private function sourceKey(IndexDefinition $index): Check
     {
+        if ($index->source->key !== null) {
+            return $this->compositeSourceKey($index, $index->source->key->names());
+        }
         $indexed = (bool) $this->connection->fetchValue(
             <<<'SQL'
                 SELECT count(*) > 0
@@ -475,6 +481,41 @@ final readonly class PostgresInspector
                 sprintf('"%s" is not a primary or unique key: refreshes will scan the table and duplicate ids are ambiguous.', $index->source->idColumn),
                 sprintf('CREATE UNIQUE INDEX CONCURRENTLY ON %s (%s);', Sql::ident((string) $index->source->table), Sql::ident($index->source->idColumn)),
             );
+    }
+
+    /** @param list<string> $parts the id columns in key order */
+    private function compositeSourceKey(IndexDefinition $index, array $parts): Check
+    {
+        $rows = $this->connection->fetchAll(
+            <<<'SQL'
+                SELECT array_to_string(array_agg(a.attname ORDER BY k.ord), ',') AS cols
+                FROM pg_index i
+                CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+                JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+                WHERE i.indrelid = to_regclass(:table) AND (i.indisprimary OR i.indisunique) AND i.indnkeyatts = :arity AND i.indpred IS NULL AND k.ord <= i.indnkeyatts
+                GROUP BY i.indexrelid
+                SQL,
+            ['table' => Sql::ident((string) $index->source->table), 'arity' => count($parts)],
+        );
+        $wanted = implode(',', $parts);
+        $sorted = $parts;
+        sort($sorted);
+        $sameSet = false;
+        foreach ($rows as $row) {
+            $cols = Coerce::str($row['cols']);
+            if ($cols === $wanted) {
+                return Check::ok('Source key', sprintf('(%s) is a primary/unique key', $wanted));
+            }
+            $have = explode(',', $cols);
+            sort($have);
+            $sameSet = $sameSet || $have === $sorted;
+        }
+
+        $fix = sprintf('CREATE UNIQUE INDEX CONCURRENTLY ON %s (%s);', Sql::ident((string) $index->source->table), implode(', ', array_map(Sql::ident(...), $parts)));
+
+        return $sameSet
+            ? Check::warning('Source key', sprintf('a unique key on (%s) exists, but not in the id\'s column order: keyset paging of a reindex scans the table; declare the id in the key\'s order or add the index.', $wanted), $fix)
+            : Check::warning('Source key', sprintf('(%s) is not a primary or unique key: refreshes will scan the table and duplicate ids are ambiguous.', $wanted), $fix);
     }
 
     /** @return list<Check> */

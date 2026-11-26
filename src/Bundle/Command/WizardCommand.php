@@ -46,6 +46,7 @@ final class WizardCommand extends Command
             ->addArgument('table', InputArgument::OPTIONAL, 'Source table (asked interactively when omitted)')
             ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Index name (default: derived from the table)')
             ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Stemming language: english, hungarian, german, simple, ...', 'english')
+            ->addOption('id', null, InputOption::VALUE_REQUIRED, 'Composite id: the key columns of the table, comma-separated in key order (a composite primary key is found by itself)')
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'yaml | builder | attributes', 'yaml')
             ->addOption('write', null, InputOption::VALUE_REQUIRED, 'Write the output to this file instead of printing it')
             ->addOption('try', null, InputOption::VALUE_NONE, 'Create the index now, reindex, run the doctor and a sample search');
@@ -68,7 +69,7 @@ final class WizardCommand extends Command
         }
 
         $profile = $this->introspector->describe($table);
-        $suggestion = (new DefinitionSuggester())->suggest($profile, is_string($input->getOption('name')) ? $input->getOption('name') : null, Coerce::str($input->getOption('language')));
+        $suggestion = (new DefinitionSuggester())->suggest($profile, is_string($input->getOption('name')) ? $input->getOption('name') : null, Coerce::str($input->getOption('language')), self::idColumns($input->getOption('id')));
 
         $io->title(sprintf('Suggested index for "%s" (~%s rows)', $table, number_format($profile->estimatedRows)));
         $io->table(['Column', 'Role', 'Why'], array_map(static fn($d): array => [$d->column, $d->role, $d->reason], $suggestion->decisions));
@@ -119,6 +120,12 @@ final class WizardCommand extends Command
         }
 
         return Command::SUCCESS;
+    }
+
+    /** @return list<string> */
+    private static function idColumns(mixed $option): array
+    {
+        return is_string($option) && $option !== '' ? array_map(trim(...), explode(',', $option)) : [];
     }
 
     private function tryIt(SymfonyStyle $io, IndexDefinition $index): void
