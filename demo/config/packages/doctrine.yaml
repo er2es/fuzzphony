@@ -1,6 +1,9 @@
 doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'
+        # a connection per FPM child instead of one per request (about 9 ms of SCRAM connect saved on a loopback Windows client); the search keeps no
+        # session state (see docs/production.md)
+        persistent: '%env(bool:DEMO_DB_PERSISTENT)%'
         # PDO::ATTR_TIMEOUT (2) is the connect timeout of pdo_pgsql: with the database down a page answers after 3 s with the error page,
         # not after the ~10 s of the operating system's own timeout
         options:

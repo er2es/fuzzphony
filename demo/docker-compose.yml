@@ -138,6 +138,7 @@ services:
     <<: [*hardened, *php-image]
     environment:
       <<: *app-env
+      DEMO_DB_PERSISTENT: "1" # PDO persistent connection per FPM child (the worker and init stay non-persistent)
       PHP_INI_SCAN_DIR: ":/usr/local/etc/php/fpm.d" # adds opcache preload for FPM only
       PHP_FPM_MAX_CHILDREN: ${PHP_FPM_MAX_CHILDREN:-16}
       PHP_FPM_START_SERVERS: ${PHP_FPM_START_SERVERS:-4}
