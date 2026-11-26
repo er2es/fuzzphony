@@ -555,7 +555,7 @@ final class LinkerTest extends TestCase
         $query = $linker->profile('flat')->includeNonMatches()->limit(100);
         self::assertSame([1], self::ids($query->match(['code' => '8123456786'])), 'an identifier on a fuzzy field');
         self::assertSame([7], self::ids($query->match(['tax_int' => 8999999999])), 'an int filter');
-        self::assertSame([], self::ids($query->match(['tax_int' => '89999x99999', 'score' => '1.5'])), 'not digits; a float filter is no key');
+        self::assertSame([], self::ids($query->match(['tax_int' => '89999x99999', 'score' => '1.5555'])), 'not digits; a float filter is no key');
         self::assertContains(5, self::ids($query->match(['birth_place' => 'Szeged'])));
         self::assertContains(3, self::ids($query->match(['name' => 'Kovácsné Kft.'])), 'a single company token of 4+ characters');
         self::assertNotSame([], self::ids($query->match(['birth_date' => '1990-01-01'])), 'a date pass without with:');

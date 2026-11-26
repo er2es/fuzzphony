@@ -101,16 +101,12 @@ final readonly class Lookup
         );
     }
 
+    /** Probability first, then the kind (a multi-source index) and the id: ints by value, any other id byte by byte. */
     private static function order(Candidate $a, Candidate $b): int
     {
-        if ($a->probability !== $b->probability) {
-            return $b->probability <=> $a->probability;
-        }
-        if ($a->kind !== $b->kind) {
-            return strcmp($a->kind, $b->kind);
-        }
+        $byId = is_int($a->id) && is_int($b->id) ? $a->id <=> $b->id : strcmp((string) $a->id, (string) $b->id);
 
-        return is_int($a->id) && is_int($b->id) ? $a->id <=> $b->id : strcmp((string) $a->id, (string) $b->id);
+        return [$b->probability, strcmp($a->kind, $b->kind), $byId] <=> [$a->probability, 0, 0];
     }
 
     private static function text(mixed $value): ?string
