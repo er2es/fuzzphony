@@ -6,6 +6,7 @@ namespace Fuzzphony\RecordLinkage\Doctor;
 
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
 use Fuzzphony\Core\Support\Coerce;
@@ -66,7 +67,12 @@ final readonly class LinkageDoctor
     {
         $name = sprintf('Linkage "%s" weights', $profile->name);
         $train = sprintf('run bin/console fuzzphony:linkage:train %s%s', $profile->name, $index->tenant === null ? '' : ' --all-tenants');
-        $active = array_values(array_filter($store->versions($profile->name), static fn(array $v): bool => $v['active']));
+        try {
+            $versions = $store->versions($profile->name);
+        } catch (\JsonException|FuzzphonyException $e) {
+            return Check::error($name, 'a stored weights row cannot be read (hand-edited?): ' . $e->getMessage(), $train . ' (retrain), or delete the row');
+        }
+        $active = array_values(array_filter($versions, static fn(array $v): bool => $v['active']));
         $rows = $this->rows($index);
         $untrained = array_values(array_diff(array_keys($rows), array_map(static fn(array $v): string => $v['tenant'], $active)));
         if ($active === []) {
@@ -87,8 +93,13 @@ final readonly class LinkageDoctor
                 $drift[] = sprintf('%d rows at training, %d now', $version['rows_at_train'], $now);
             }
             $fallbacks = is_array($version['stats']['fallbacks'] ?? null) ? array_keys($version['stats']['fallbacks']) : [];
-            if (($version['stats']['converged'] ?? false) !== true || $fallbacks !== []) {
-                $unhealthy[] = $fallbacks === [] ? 'EM did not converge' : 'kept at priors: ' . implode(', ', array_map(strval(...), $fallbacks));
+            $warnings = is_array($version['stats']['warnings'] ?? null) ? $version['stats']['warnings'] : [];
+            if (($version['stats']['converged'] ?? false) !== true || $fallbacks !== [] || $warnings !== []) {
+                $unhealthy[] = match (true) {
+                    $fallbacks !== [] => 'kept at priors: ' . implode(', ', array_map(strval(...), $fallbacks)),
+                    $warnings !== [] => Coerce::str(reset($warnings)),
+                    default => 'EM did not converge',
+                };
             }
         }
         $scope = static fn(array $list): string => count($active) === 1 ? '' : sprintf(' (%d of %d tenants)', count($list), count($active));

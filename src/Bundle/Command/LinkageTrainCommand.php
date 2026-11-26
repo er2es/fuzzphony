@@ -50,10 +50,12 @@ final class LinkageTrainCommand extends Command
             ->addOption('seed', null, InputOption::VALUE_REQUIRED, 'Sampling seed (the same data and seed give the same weights)', (string) $defaults->seed)
             ->addOption('min-rows', null, InputOption::VALUE_REQUIRED, 'Refuse a profile or tenant with fewer rows', (string) $defaults->minRows)
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Train and print, store nothing')
+            ->addOption('force', null, InputOption::VALUE_NONE, 'Activate the new version even when EM did not converge')
             ->setHelp(<<<'HELP'
                 Trains from the index itself: u from random pairs, m and lambda by EM on the blocking candidates of a seeded sample. The
                 time depends on the sample sizes, not on the table. A new version is stored and activated in one transaction; roll back
-                with <info>fuzzphony:linkage:weights <profile> --activate=<version></info>.
+                with <info>fuzzphony:linkage:weights <profile> --activate=<version></info>. A run that did not converge is stored but not
+                activated (exit code 1) unless <info>--force</info> is given.
                 HELP);
     }
 
@@ -84,7 +86,7 @@ final class LinkageTrainCommand extends Command
             }
             $failed = 0;
             foreach ($tenants as $each) {
-                $failed += $this->trainOne($io, $profile, $each, $options, $input->getOption('dry-run') === true, $all) ? 0 : 1;
+                $failed += $this->trainOne($io, $profile, $each, $options, $input->getOption('dry-run') === true, $all, $input->getOption('force') === true) ? 0 : 1;
             }
         } catch (FuzzphonyException $e) {
             $io->error($e->getMessage());
@@ -96,7 +98,7 @@ final class LinkageTrainCommand extends Command
     }
 
     /** With --all-tenants a tenant that cannot be trained is reported and the others go on. */
-    private function trainOne(SymfonyStyle $io, string $profile, int|string|null $tenant, TrainOptions $options, bool $dryRun, bool $all): bool
+    private function trainOne(SymfonyStyle $io, string $profile, int|string|null $tenant, TrainOptions $options, bool $dryRun, bool $all, bool $force): bool
     {
         $key = $this->trainer->tenantKey($profile, $tenant);
         if ($tenant !== null) {
@@ -119,8 +121,21 @@ final class LinkageTrainCommand extends Command
 
             return true;
         }
-        $version = $this->store->save($result);
-        $io->success(sprintf('Stored and activated version %d of profile "%s".', $version, $profile));
+        $converged = $result->stats['converged'] === true;
+        $version = $this->store->save($result, $converged || $force);
+        if (!$converged && !$force) {
+            $io->error(sprintf(
+                'Stored version %d of profile "%s" but did NOT activate it: EM did not converge (the active version is unchanged). Train again with more --max-iterations, or activate it anyway with fuzzphony:linkage:weights %s --activate=%d --force%s.',
+                $version,
+                $profile,
+                $profile,
+                $version,
+                $tenant === null ? '' : ' --tenant=' . $tenant,
+            ));
+
+            return false;
+        }
+        $io->success(sprintf('Stored and activated version %d of profile "%s"%s.', $version, $profile, $converged ? '' : ' (--force: EM did not converge)'));
 
         return true;
     }
@@ -146,6 +161,9 @@ final class LinkageTrainCommand extends Command
         $io->table(['Pass', 'Pairs', 'Iterations', 'Converged', 'Lambda'], $passes);
         foreach (is_array($stats['fallbacks']) ? $stats['fallbacks'] : [] as $field => $why) {
             $io->warning(sprintf('"%s": %s', (string) $field, Coerce::str($why)));
+        }
+        foreach ($stats['warnings'] as $warning) {
+            $io->warning($warning);
         }
         if ($stats['converged'] !== true) {
             $io->warning('EM did not converge within --max-iterations.');

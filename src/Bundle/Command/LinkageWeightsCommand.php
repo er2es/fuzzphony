@@ -6,9 +6,13 @@ namespace Fuzzphony\Bundle\Command;
 
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
+use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Training\Trainer;
+use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -38,7 +42,8 @@ final class LinkageWeightsCommand extends Command
             ->addArgument('profile', InputArgument::REQUIRED, 'Linkage profile name')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'Only this tenant (needed by --activate on a tenant-scoped index)')
             ->addOption('version', null, InputOption::VALUE_REQUIRED, 'Show this version\'s m/u table')
-            ->addOption('activate', null, InputOption::VALUE_REQUIRED, 'Make this version the active one');
+            ->addOption('activate', null, InputOption::VALUE_REQUIRED, 'Make this version the active one')
+            ->addOption('force', null, InputOption::VALUE_NONE, 'With --activate: also a version trained for other comparators (its lookups are refused) or one that did not converge');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -59,7 +64,14 @@ final class LinkageWeightsCommand extends Command
             $this->profiles->get($profile);
             $key = is_string($tenant) ? $this->trainer->tenantKey($profile, $tenant) : null;
             if (is_string($activate)) {
-                $this->store->activate($profile, $key ?? $this->trainer->tenantKey($profile, null), (int) $activate);
+                $key ??= $this->trainer->tenantKey($profile, null);
+                $problem = $input->getOption('force') === true ? null : $this->activationProblem($profile, $key, (int) $activate);
+                if ($problem !== null) {
+                    $io->error(sprintf('Version %d of profile "%s" was not activated: %s. Retrain, or give --force.', (int) $activate, $profile, $problem));
+
+                    return Command::FAILURE;
+                }
+                $this->store->activate($profile, $key, (int) $activate);
                 $io->success(sprintf('Version %d of profile "%s" is active.', (int) $activate, $profile));
 
                 return Command::SUCCESS;
@@ -97,6 +109,23 @@ final class LinkageWeightsCommand extends Command
         ], $versions));
 
         return Command::SUCCESS;
+    }
+
+    /** Why a stored version should not become active (null: it may): its comparators changed since, or EM did not converge. */
+    private function activationProblem(string $name, string $key, int $version): ?string
+    {
+        $stored = $this->store->versions($name, $key, $version);
+        if ($stored === []) {
+            return null; // activate() reports the missing version
+        }
+        $profile = $this->profiles->get($name);
+        $comparators = ComparatorFactory::build($profile, PackLoader::load($profile->locales, $this->profiles->localePaths()));
+        $problems = [...ProfileValidator::modelProblems($comparators, $stored[0]['weights']->model), ...ProfileValidator::hashProblems(Weights::hashes($profile, $comparators), $stored[0]['weights']->hashes)];
+        if ($problems !== []) {
+            return 'it was trained for other comparators, its lookups would be refused (' . $problems[0] . ')';
+        }
+
+        return ($stored[0]['stats']['converged'] ?? false) === true ? null : 'EM did not converge in that training';
     }
 
     /** The m/u table of a model: per field and level, m, u and the weight in bits; the frequent values per field. */

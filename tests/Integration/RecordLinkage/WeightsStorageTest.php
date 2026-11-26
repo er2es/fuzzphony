@@ -108,12 +108,13 @@ final class WeightsStorageTest extends TestCase
 
     /**
      * @param array<string, string> $fallbacks
+     * @param list<string>          $warnings
      *
-     * @return array{rows: int, sample: int, random_pairs: int, union_pairs: int, passes: array<string, array{pairs: int, lambda: float, iterations: int, converged: bool, free: list<string>}>, lambda_iterations: int, converged: bool, fallbacks: array<string, string>, capped: array<string, list<string>>, frequent_values: array<string, int>}
+     * @return array{rows: int, sample: int, random_pairs: int, union_pairs: int, passes: array<string, array{pairs: int, lambda: float, iterations: int, converged: bool, free: list<string>}>, lambda_iterations: int, converged: bool, fallbacks: array<string, string>, capped: array<string, list<string>>, frequent_values: array<string, int>, warnings: list<string>}
      */
-    private static function stats(bool $converged = true, array $fallbacks = [], float $lambda = 0.1): array
+    private static function stats(bool $converged = true, array $fallbacks = [], float $lambda = 0.1, array $warnings = []): array
     {
-        return ['rows' => 1200, 'sample' => 100, 'random_pairs' => 100, 'union_pairs' => 10, 'passes' => ['name' => ['pairs' => 10, 'lambda' => $lambda, 'iterations' => 3, 'converged' => $converged, 'free' => []]], 'lambda_iterations' => 2, 'converged' => $converged, 'fallbacks' => $fallbacks, 'capped' => [], 'frequent_values' => []];
+        return ['rows' => 1200, 'sample' => 100, 'random_pairs' => 100, 'union_pairs' => 10, 'passes' => ['name' => ['pairs' => 10, 'lambda' => $lambda, 'iterations' => 3, 'converged' => $converged, 'free' => []]], 'lambda_iterations' => 2, 'converged' => $converged, 'fallbacks' => $fallbacks, 'capped' => [], 'frequent_values' => [], 'warnings' => $warnings];
     }
 
     /** @return list<array{int, bool}> version, active */
@@ -146,6 +147,8 @@ final class WeightsStorageTest extends TestCase
         $this->store->activate('person', '', 4);
         $this->store->save($this->trained());
         self::assertSame([[5, false], [6, false], [7, false], [8, false], [9, true]], $this->rows());
+        self::assertSame(10, $this->store->save($this->trained(), false));
+        self::assertSame([[6, false], [7, false], [8, false], [9, true], [10, false]], $this->rows(), 'stored, not activated: the active version stays');
         self::assertSame(1, $this->store->save($this->trained('tenants', 'string:a')), 'versions count per profile');
         self::assertSame(1, $this->store->save($this->trained('tenants', 'string:b')), 'and per tenant');
         self::assertCount(2, $this->store->versions('tenants'));
@@ -229,6 +232,10 @@ final class WeightsStorageTest extends TestCase
         foreach (array_keys($freq) as $term) {
             self::assertMatchesRegularExpression('/^[nf]:/', $term);
         }
+        self::assertSame([], $result->stats['warnings']);
+        $warned = $this->trainer()->train('person', null, new TrainOptions(sample: 1200, randomPairs: 5000, lambdaWarning: 1e-6));
+        self::assertCount(1, $warned->stats['warnings']);
+        self::assertStringStartsWith(sprintf('lambda %.3f is above 0.00: ', $warned->model->lambda), $warned->stats['warnings'][0]);
         self::assertSame([], $this->trainer()->train('person', null, new TrainOptions(sample: 1200, randomPairs: 5000, frequencyTop: 1, frequencyFloor: 1000))->model->freq);
         $ids = $this->trainer()->train('ids', null, new TrainOptions(sample: 1200, randomPairs: 5000));
         self::assertSame([], $ids->model->freq, 'no name comparator: no frequent values');
@@ -240,6 +247,21 @@ final class WeightsStorageTest extends TestCase
     {
         $this->expectException(InvalidConfiguration::class);
         new TrainOptions(frequencyFloor: 1);
+    }
+
+    public function testTheMFloorAndTheLambdaWarningAreBounded(): void
+    {
+        $cases = ['m 0' => static fn(): TrainOptions => new TrainOptions(minM: 0.0), 'm 0.1' => static fn(): TrainOptions => new TrainOptions(minM: 0.1), 'lambda 0' => static fn(): TrainOptions => new TrainOptions(lambdaWarning: 0.0), 'lambda 1.5' => static fn(): TrainOptions => new TrainOptions(lambdaWarning: 1.5)];
+        foreach ($cases as $label => $bad) {
+            try {
+                $bad();
+                self::fail($label);
+            } catch (InvalidConfiguration $e) {
+                self::assertStringStartsWith('Linkage training: the ', $e->getMessage());
+            }
+        }
+        $ok = new TrainOptions(minM: 0.0999, lambdaWarning: 1.0);
+        self::assertSame([0.0999, 1.0], [$ok->minM, $ok->lambdaWarning]);
     }
 
     public function testTrainingOptionsMustBePositive(): void
@@ -275,10 +297,19 @@ final class WeightsStorageTest extends TestCase
         self::assertStringContainsString('Frequent values (term-frequency adjusted): name', $tester->getDisplay());
         self::assertSame([], $this->rows());
 
-        self::assertSame(0, $tester->execute(['profile' => 'person', '--sample' => '600', '--random-pairs' => '3000', '--max-iterations' => '1']));
-        self::assertStringContainsString('Stored and activated version 1 of profile "person".', $tester->getDisplay());
+        self::assertSame(1, $tester->execute(['profile' => 'person', '--sample' => '600', '--random-pairs' => '3000', '--max-iterations' => '1']));
         self::assertStringContainsString('EM did not converge within --max-iterations.', $tester->getDisplay());
-        self::assertSame([[1, true]], $this->rows());
+        self::assertStringContainsString('Stored version 1 of profile "person" but did NOT activate it', $tester->getDisplay());
+        self::assertStringContainsString('fuzzphony:linkage:weights person --activate=1 --force.', $tester->getDisplay());
+        self::assertSame([[1, false]], $this->rows(), 'a run that did not converge is stored, not activated');
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--sample' => '600', '--random-pairs' => '3000', '--max-iterations' => '1', '--force' => true]));
+        self::assertStringContainsString('Stored and activated version 2 of profile "person" (--force: EM did not converge).', $tester->getDisplay());
+        self::assertSame([[1, false], [2, true]], $this->rows());
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--sample' => '600', '--random-pairs' => '3000']));
+        self::assertStringContainsString('Stored and activated version 3 of profile "person".', $tester->getDisplay());
+        self::assertSame(1, $tester->execute(['profile' => 'tenants', '--tenant' => 'a', '--sample' => '300', '--random-pairs' => '1000', '--min-rows' => '500', '--max-iterations' => '1']));
+        self::assertStringContainsString('--activate=1 --force --tenant=a.', $tester->getDisplay());
+        $this->connection->execute(sprintf("DELETE FROM %s WHERE profile = 'tenants'", $this->names->linkageWeights()));
 
         self::assertSame(1, $tester->execute(['profile' => 'tenants', '--all-tenants' => true, '--sample' => '300', '--random-pairs' => '1000', '--min-rows' => '500']));
         self::assertStringContainsString('Tenant a', $tester->getDisplay());
@@ -320,6 +351,18 @@ final class WeightsStorageTest extends TestCase
 
         self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '1']));
         self::assertSame([[1, true], [2, false]], $this->rows());
+        self::assertSame(1, $tester->execute(['profile' => 'person', '--activate' => '2']));
+        self::assertStringContainsString('Version 2 of profile "person" was not activated: EM did not converge in that training. Retrain, or give --force.', $tester->getDisplay());
+        self::assertSame([[1, true], [2, false]], $this->rows());
+        $this->store->save(new TrainingResult('person', 'lkw_people', '', $this->trained()->model, ['tax_id' => 'something else'] + $this->trained()->hashes, 1200, 42, self::stats()), false);
+        self::assertSame(1, $tester->execute(['profile' => 'person', '--activate' => '3']));
+        self::assertStringContainsString('was not activated: it was trained for other comparators, its lookups would be refused (field "tax_id": the comparator changed since the training)', $tester->getDisplay());
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '3', '--force' => true]), $tester->getDisplay());
+        self::assertSame([[1, false], [2, false], [3, true]], $this->rows());
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '1']));
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '2', '--force' => true]));
+        self::assertSame([[1, false], [2, true], [3, false]], $this->rows());
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--activate' => '1']));
         self::assertSame(1, $tester->execute(['profile' => 'person', '--activate' => '7']));
         self::assertSame(2, $tester->execute(['profile' => 'person', '--activate' => 'one']));
         self::assertSame(1, $tester->execute(['profile' => 'nope']));
@@ -333,7 +376,11 @@ final class WeightsStorageTest extends TestCase
         self::assertSame(['person', 'tenants', 'ids', 'unique'], $completion->complete(['']));
     }
 
-    /** @return array<string, array{CheckStatus, string}> */
+    /**
+     * @return array<string, array{CheckStatus, string}>
+     *
+     * @phpstan-impure the database answers, not the arguments
+     */
     private function checks(string $index = 'lkw_people', ?IndexDefinition $definition = null): array
     {
         $doctor = new LinkageDoctor($this->fuzzphony, $this->profiles, $this->connection, $this->names);
@@ -359,6 +406,19 @@ final class WeightsStorageTest extends TestCase
         self::assertSame([CheckStatus::Warning, 'the training was not clean: EM did not converge'], $this->checks()['Linkage "person" weights']);
         $this->connection->execute(sprintf("UPDATE %s SET stats = '{\"converged\": true, \"fallbacks\": {\"tax_id\": \"x\"}}' WHERE profile = 'person'", $this->names->linkageWeights()));
         self::assertSame([CheckStatus::Warning, 'the training was not clean: kept at priors: tax_id'], $this->checks()['Linkage "person" weights']);
+        $this->connection->execute(sprintf("UPDATE %s SET stats = '{\"converged\": true, \"fallbacks\": [], \"warnings\": [\"lambda 0.440 is above 0.30\"]}' WHERE profile = 'person'", $this->names->linkageWeights()));
+        self::assertSame([CheckStatus::Warning, 'the training was not clean: lambda 0.440 is above 0.30'], $this->checks()['Linkage "person" weights']);
+        // a hand-edited row that does not decode: reported, and the other profiles are still checked
+        $this->store->save($this->trained('tenants', 'string:a'));
+        $this->connection->execute(sprintf("UPDATE %s SET params = jsonb_set(params, '{lambda}', '5') WHERE profile = 'person'", $this->names->linkageWeights()));
+        $broken = $this->checks()['Linkage "person" weights'];
+        self::assertSame(CheckStatus::Error, $broken[0]);
+        self::assertStringStartsWith('a stored weights row cannot be read (hand-edited?): ', $broken[1]);
+        self::assertStringContainsString('lambda must be between 0 and 1', $broken[1]);
+        self::assertSame(CheckStatus::Warning, $this->checks('lkw_tenants')['Linkage "tenants" weights'][0]);
+        $this->connection->execute(sprintf("DELETE FROM %s WHERE profile = 'tenants'", $this->names->linkageWeights()));
+        $this->connection->execute(sprintf("UPDATE %s SET params = jsonb_set(params, '{lambda}', '0.1') WHERE profile = 'person'", $this->names->linkageWeights()));
+        self::assertSame(CheckStatus::Warning, $this->checks()['Linkage "person" weights'][0], $this->checks()['Linkage "person" weights'][1]);
         $this->connection->execute(sprintf("UPDATE %s SET params = jsonb_set(params, '{comparators,0,hash}', '\"old\"') WHERE profile = 'person'", $this->names->linkageWeights()));
         self::assertSame([CheckStatus::Error, 'the profile changed since the training, lookups are refused: field "name": the comparator changed since the training'], $this->checks()['Linkage "person" weights']);
 

@@ -65,13 +65,14 @@ final readonly class WeightsStore
     }
 
     /**
-     * Stores a training result as the next version of its profile and tenant and activates it (one transaction).
+     * Stores a training result as the next version of its profile and tenant and activates it (one transaction); with $activate false it
+     * is only stored (a run that did not converge: the active version stays, `--activate=<n> --force` takes it later).
      *
      * @return int the new version
      */
-    public function save(TrainingResult $result): int
+    public function save(TrainingResult $result, bool $activate = true): int
     {
-        return $this->connection->transactional(function (Connection $c) use ($result): int {
+        return $this->connection->transactional(function (Connection $c) use ($result, $activate): int {
             $this->lock($c, $result->profile, $result->tenantKey);
             $key = ['profile' => $result->profile, 'tenant' => $result->tenantKey];
             $version = Coerce::int($c->fetchValue(sprintf('SELECT coalesce(max(version), 0) + 1 FROM %s WHERE profile = :profile AND tenant = :tenant', $this->names->linkageWeights()), $key));
@@ -79,7 +80,9 @@ final readonly class WeightsStore
                 sprintf('INSERT INTO %s (profile, tenant, version, index_name, rows_at_train, seed, params, stats) VALUES (:profile, :tenant, :version, :index, :rows, :seed, CAST(:params AS jsonb), CAST(:stats AS jsonb))', $this->names->linkageWeights()),
                 [...$key, 'version' => $version, 'index' => $result->index, 'rows' => $result->rows, 'seed' => $result->seed, 'params' => json_encode(self::encode($result->model, $result->hashes), \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION), 'stats' => json_encode($result->stats, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION)],
             );
-            $this->switchTo($c, $result->profile, $result->tenantKey, $version);
+            if ($activate) {
+                $this->switchTo($c, $result->profile, $result->tenantKey, $version);
+            }
             $c->execute(
                 sprintf('DELETE FROM %1$s WHERE profile = :profile AND tenant = :tenant AND NOT active AND version NOT IN (SELECT version FROM %1$s WHERE profile = :profile AND tenant = :tenant ORDER BY version DESC LIMIT %2$d)', $this->names->linkageWeights(), self::KEEP),
                 $key,
