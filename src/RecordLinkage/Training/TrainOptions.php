@@ -27,11 +27,24 @@ final readonly class TrainOptions
         public int $frequencyFloor = 50,
         /** The most frequent values stored per field. */
         public int $frequencyTop = 2000,
+        /** The floor of every trained m (Em::MIN_M): a level never seen among the sampled matches must not veto a match over one typo. */
+        public float $minM = Em::MIN_M,
+        /**
+         * A trained lambda above this is reported (train output, stats warnings, doctor): a match share that high among the blocking
+         * candidates usually means EM took look-alikes (same name and city, other identifiers) for matches, not that the data has them.
+         */
+        public float $lambdaWarning = 0.3,
     ) {
         foreach (['sample' => $sample, 'random pairs' => $randomPairs, 'max iterations' => $maxIterations, 'min rows' => $minRows, 'frequency sample' => $frequencySample, 'frequency top' => $frequencyTop] as $name => $value) {
             if ($value < 1) {
                 throw new InvalidConfiguration(sprintf('Linkage training: %s must be at least 1, got %d.', $name, $value));
             }
+        }
+        if (!($minM > 0.0 && $minM < 0.1)) {
+            throw new InvalidConfiguration(sprintf('Linkage training: the m floor must be above 0 and below 0.1, got %s.', $minM));
+        }
+        if (!($lambdaWarning > 0.0 && $lambdaWarning <= 1.0)) {
+            throw new InvalidConfiguration(sprintf('Linkage training: the lambda warning must be above 0 and at most 1, got %s.', $lambdaWarning));
         }
         if ($frequencyFloor < 2) {
             throw new InvalidConfiguration(sprintf('Linkage training: the frequency floor must be at least 2 (one row is an individual), got %d.', $frequencyFloor));

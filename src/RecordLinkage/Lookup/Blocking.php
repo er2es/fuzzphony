@@ -107,7 +107,9 @@ final class Blocking
             return null;
         }
 
-        return ['sql' => implode("\nUNION ALL\n", $parts), 'params' => $params->all(), 'passes' => $passes, 'columns' => $columns, 'alt' => $alt];
+        // the outer ORDER BY fixes the row order of the union (the parts have no order of their own once appended): the training and the
+        // lookup then see the same rows in the same order on every run and plan (pass, then rank within the pass; rn is unique per pass)
+        return ['sql' => implode("\nUNION ALL\n", $parts) . "\nORDER BY p, rn", 'params' => $params->all(), 'passes' => $passes, 'columns' => $columns, 'alt' => $alt];
     }
 
     public static function label(Block $block): string

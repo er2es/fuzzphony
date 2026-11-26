@@ -36,8 +36,10 @@ use Random\Randomizer;
  * 3. per blocking pass, MAP-EM of m and lambda with u fixed on the pass's candidate pairs of the sample rows (the lookup's own blocking
  *    statement, self excluded); a comparator the pass blocks on (its key, its `with` and the key's alsoAgainst field) is not estimated
  *    there. A comparator's m is the evidence-weighted mean over the passes where it is free; one never free keeps its prior;
- * 4. sanity per comparator (Em::sanity): the best level must favour matches, else the comparator keeps its priors (m and u);
- * 5. lambda with m and u fixed on the union of the candidates (what a lookup scores);
+ * 4. per comparator, m floored at TrainOptions::$minM, then sanity (Em::sanity): the best level must favour matches, else the comparator
+ *    keeps its priors (m and u); a weaker level whose Bayes factor exceeds the last level with evidence gets its m lowered to it;
+ * 5. lambda with m and u fixed on the union of the candidates (what a lookup scores), each pair without the comparators the passes that
+ *    found it blocked on (selected agreement is no evidence; with them lambda took look-alikes for matches);
  * 6. frequent values of the name comparators (TermFrequency) from a seeded sample, floor and top N (Model::$freq).
  */
 final class Trainer
@@ -128,6 +130,7 @@ final class Trainer
         $anchors = array_keys(array_filter(array_map(static fn(string $f): bool => $profile->compare[$f]->type === Comparator::IDENTIFIER, $order)));
         $sumM = array_map(static fn(array $l): array => array_fill(0, count($l), 0.0), $prior);
         $weight = array_fill(0, count($order), 0.0);
+        $levelEvidence = $sumM;
         $passStats = [];
         $converged = true;
         foreach ($profile->blocks as $block) {
@@ -145,6 +148,7 @@ final class Trainer
                     $weight[$k] += $fit['evidence'][$k];
                     foreach ($fit['m'][$k] as $l => $value) {
                         $sumM[$k][$l] += $fit['evidence'][$k] * $value;
+                        $levelEvidence[$k][$l] += $fit['counts'][$k][$l];
                     }
                 }
             }
@@ -166,14 +170,15 @@ final class Trainer
                 $fallbacks[$field] = 'never free in a pass with pairs: m keeps its prior';
                 continue;
             }
-            $m[$k] = array_map(static fn(float $sum): float => $sum / $weight[$k], $sumM[$k]);
-            $sanity = Em::sanity($m[$k], $uList[$k]);
+            $m[$k] = Em::floor(array_map(static fn(float $sum): float => $sum / $weight[$k], $sumM[$k]), $options->minM);
+            $sanity = Em::sanity($m[$k], $uList[$k], $levelEvidence[$k]);
             if (!$sanity['ok']) {
                 $m[$k] = $prior[$k];
                 $uList[$k] = array_map(static fn(string $l): float => $priors[$field][$l][1], $levels[$field]);
                 $fallbacks[$field] = 'the best level does not favour matches: m and u keep their priors';
                 continue;
             }
+            $m[$k] = $sanity['m'];
             $uList[$k] = $sanity['u'];
             if ($sanity['capped'] !== []) {
                 $capped[$field] = array_map(static fn(int $l): string => $levels[$field][$l], $sanity['capped']);
@@ -181,6 +186,10 @@ final class Trainer
         }
         $lambda = Em::lambda($union, $m, $uList, $options->maxIterations);
         $converged = $converged && $lambda['converged'];
+        $warnings = [];
+        if ($lambda['lambda'] > $options->lambdaWarning) {
+            $warnings[] = sprintf('lambda %.3f is above %.2f: a match share that high among the candidates usually means EM took look-alikes (same name and place, other or missing identifiers) for matches; check the precision on known pairs before relying on P', $lambda['lambda'], $options->lambdaWarning);
+        }
 
         $trained = [];
         foreach ($order as $k => $field) {
@@ -202,6 +211,7 @@ final class Trainer
             'fallbacks' => $fallbacks,
             'capped' => $capped,
             'frequent_values' => array_map(count(...), $freq),
+            'warnings' => $warnings,
         ]);
     }
 
@@ -253,6 +263,10 @@ final class Trainer
         $union = [];
         $pairs = [];
         $pack = PackLoader::load($profile->locales, $this->profiles->localePaths());
+        $forcedBy = [];
+        foreach ($profile->blocks as $block) {
+            $forcedBy[Blocking::label($block)] = array_filter([$block->key, $block->with, $profile->compare[$block->key]->alsoAgainst], static fn(?string $f): bool => $f !== null);
+        }
         foreach ($records as $record) {
             try {
                 $probe = Probe::of($profile, $fields, $pack, array_filter($record['values'], static fn(?string $v): bool => $v !== null));
@@ -281,8 +295,13 @@ final class Trainer
                     $level = $value === null ? Comparison::MISSING : $comparator->compare($value, self::text($hit['row'][$column] ?? null), $alt)->level;
                     $pattern[] = $level === Comparison::MISSING ? -1 : $index[$field][$level];
                 }
+                // the union (lambda) leaves out what the passes that found the pair blocked on: their agreement is selected, not
+                // evidence, and u from random pairs would take it for a match signal (an agreeing name lifted lambda to 0.44 on the
+                // generator's companies, true share <= 0.24)
+                $off = array_merge(...array_map(static fn(string $l): array => $forcedBy[$l], array_keys($hit['passes'])));
+                $unforced = implode(',', array_map(static fn(string $field, int $level): int => in_array($field, $off, true) ? -1 : $level, array_keys($comparators), $pattern));
+                $union[$unforced] = ($union[$unforced] ?? 0) + 1;
                 $pattern = implode(',', $pattern);
-                $union[$pattern] = ($union[$pattern] ?? 0) + 1;
                 foreach (array_keys($hit['passes']) as $label) {
                     $passes[$label][$pattern] = ($passes[$label][$pattern] ?? 0) + 1;
                     $pairs[$label] = ($pairs[$label] ?? 0) + 1;
