@@ -8,7 +8,7 @@ use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Text\Normalizer;
 
 /**
- * @internal Company name = core tokens + legal form. Dotted abbreviations ("K.f.t.") are joined first, "&" is the stop word
+ * @internal Company name = core tokens + legal form. Dotted abbreviations ("K.f.t.") are joined first, "&" is dropped like the stop word
  * "and", multi-word legal forms ("korlátolt felelősségű társaság") are matched longest first.
  */
 final class CompanyNameParser
@@ -26,7 +26,7 @@ final class CompanyNameParser
     public function parse(string $raw): CompanyName
     {
         $raw = (string) preg_replace('/(?<=\b\p{L})\.(?=\p{L}\b)/u', '', $raw);
-        $tokens = Normalizer::tokens(str_replace('&', ' and ', $raw));
+        $tokens = Normalizer::tokens(str_replace('&', ' ', $raw));
         $form = null;
         $core = [];
         for ($i = 0, $n = count($tokens); $i < $n; ++$i) {
