@@ -13,12 +13,17 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
-- **Composite ids and watch keys (in progress):** an index can be identified by several columns (`id: [order_id, line_no]`,
-  `idType([...])`, `#[Searchable(id: [...])]`). Single-id indexes are unchanged; nothing to do for existing installs.
-  Every sync mode follows a composite id or watch key (`watch('order_line', 'SELECT :order_id, :line_no', ['order_id', 'line_no'])`);
-  an update of a key part removes the old document and adds the new one. In queue sync at statement level such an index keeps its
-  own triggers that queue the changed rows (the shared change log stays for single-column keys). A watch that only selects
-  placeholders must select one per id part.
+- **Composite ids and watch keys:** an index can be identified by up to 8 columns (`id: [order_id, line_no]`, `idType([...])`,
+  `#[Searchable(id: [...])]`) and a watch can key on several columns (`SELECT :order_id, :line_no`); every sync mode follows them. Single-id
+  indexes are unchanged; not in a multi-source index. See [Configuration](docs/configuration.md#tables-with-a-composite-key) and the [write cost](docs/sync.md#the-write-cost-of-a-composite-key).
+- **The doctor counts the columns of a composite index's watch queries:** one column short fails every write of the watched table (an error),
+  extra columns are ignored (a warning).
+
+### Fixed
+
+- **A writer with the search role's grants could not write a table watched by a `trigger_level: row` queue index** ("permission denied for table
+  fuzzphony_queue": the trigger's `ON CONFLICT` needs `SELECT` on the queue's key columns). `--dump-grants --role=search` now prints
+  `SELECT (index_name, doc_id)` on the queue as well; run it again and apply the new line. See [Database roles](docs/roles.md).
 
 ## [1.0.2] - 2026-11-23
 

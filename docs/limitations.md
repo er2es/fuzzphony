@@ -12,7 +12,7 @@ and some are things to do when you deploy. The statements here were checked agai
   [scores](#scores-are-not-stable), [query limits](#long-queries-are-cut), [very long texts](#very-long-texts-limit-where-a-phrase-is-found),
   [did you mean](#did-you-mean-and-completions-come-from-a-vocabulary-that-ages)
 - [Data and sync](#data-and-sync): [partitions](#attaching-or-detaching-a-partition-is-not-followed), [sync modes](#what-each-sync-mode-sees),
-  [document ids](#one-id-column-per-document), [full reindex](#a-full-reindex-needs-room-and-a-session-connection)
+  [document ids](#the-id-of-a-document), [full reindex](#a-full-reindex-needs-room-and-a-session-connection)
 - [Operations](#operations): [registry cache](#the-registry-cache-in-production-needs-cacheclear),
   [process caches](#text-search-configuration-caches-assume-the-configuration-does-not-change-in-a-process),
   [explain()](#explain-and-its-statement-labels-are-not-a-stable-api), [rescued searches in the log](#a-rescued-search-is-not-a-zero-result-search-in-the-log), [search log](#the-search-log-is-best-effort)
@@ -270,8 +270,8 @@ things take more writing than with one entity per index.
 
 - **Several tables in one list: use sources.** A hand-written `UNION ALL` with prefixed ids still works, but its hits carry only a string id and every
   watch is yours to get right. An index with [several sources](configuration.md#several-sources-in-one-index) gives each hit its `kind` and typed id.
-- **A watch `key` must be one plain column.** An expression or a composite key is refused ("is not a valid column name"). Key on one column of the group
-  (`order_no`) and return all documents of that group with an `ids` query, or key on the column that points at the document.
+- **A watch `key` is one plain column or a list of them** ([composite key](configuration.md#tables-with-a-composite-key)). An expression is refused
+  ("is not a valid column name"): key on the columns the expression is built from.
 - **A one-to-many join** that returns several rows for one id makes the id repeat. Declare the field [`many`](configuration.md#several-values-per-document-many),
   or `string_agg(...) ... GROUP BY` in the query, one row per document.
 - **Every joined table needs its own watch.** Nothing is derived from the join; a table you do not list is not followed (the doctor warns, see
@@ -324,10 +324,14 @@ A field or filter declared [`many`](configuration.md#several-values-per-document
 - **Filters on a many field are not hidden by `granted`:** a filter is a separate declaration and filters are never role-gated. Do not declare a many
   filter over a column a viewer may not see.
 
-### One id column per document
+### The id of a document
 
-A document is identified by one column (`id` by default) of an integer, UUID or string type, and the string `*` is reserved. A table with a composite key
-needs a source query that builds one id (a string id type, for example `a || '-' || b AS id`).
+A document is identified by one column (`id` by default) of an integer, UUID or string type, and the string `*` is reserved; or by up to 8 columns
+([composite key](configuration.md#tables-with-a-composite-key)), whose hits carry the text key `a|b`. A composite id is refused in a multi-source
+index: there a source builds one string id in its query (`a || '-' || b AS id`). A composite-keyed index queues its changes in the writing statement
+([write cost and lock waits](sync.md#the-write-cost-of-a-composite-key)). After a change between a single and a composite id (or of an id type) the
+refresh functions of the old id type stay in the database unused; `DROP FUNCTION fuzzphony_refresh_<index>(<old type>[])` and
+`fuzzphony_refresh_<index>__next(<old type>[])` remove them.
 
 ### One unreadable document does not stop its index's queue
 
