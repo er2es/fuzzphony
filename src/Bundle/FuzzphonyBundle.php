@@ -14,6 +14,7 @@ use Fuzzphony\Bundle\Analytics\BufferedSearchLog;
 use Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter;
 use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\Command\SearchCommand;
@@ -28,6 +29,7 @@ use Fuzzphony\Bundle\Observability\MetricsCollectorFactory;
 use Fuzzphony\Bundle\Registry\RegistryCacheWarmer;
 use Fuzzphony\Bundle\Registry\RegistryFactory;
 use Fuzzphony\Bundle\Security\AuthorizationGuard;
+use Fuzzphony\Bundle\Security\LinkAuthorization;
 use Fuzzphony\Bundle\Security\NullActorResolver;
 use Fuzzphony\Bundle\Security\PropertyPathActorResolver;
 use Fuzzphony\Bundle\Security\RateLimitGuard;
@@ -60,6 +62,9 @@ use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
+use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
+use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -445,7 +450,7 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         $this->registerConsole($services, $builder, $settings);
         if (array_key_exists('linkage', $config)) {
-            $this->registerLinkage($services, is_array($config['linkage']) ? $config['linkage'] : []);
+            $this->registerLinkage($services, is_array($config['linkage']) ? $config['linkage'] : [], $settings);
         }
     }
 
@@ -454,7 +459,7 @@ final class FuzzphonyBundle extends AbstractBundle
      *
      * @param array<array-key, mixed> $linkage
      */
-    private function registerLinkage(DefaultsConfigurator $services, array $linkage): void
+    private function registerLinkage(DefaultsConfigurator $services, array $linkage, BundleSettings $settings): void
     {
         $profiles = is_array($linkage['profiles'] ?? null) ? $linkage['profiles'] : [];
         foreach ($profiles as $name => $profile) {
@@ -466,6 +471,20 @@ final class FuzzphonyBundle extends AbstractBundle
             ->factory([ProfileRegistryFactory::class, 'create'])
             ->args([service('fuzzphony.registry'), $profiles, $paths, tagged_iterator(self::LINK_PROFILE_TAG)]);
         $services->alias(ProfileRegistry::class, 'fuzzphony.linkage.profiles')->public();
+        // until the stored weights arrive with the training, an application sets its own provider (or weights) here
+        $services->set('fuzzphony.linkage.weights', InMemoryWeights::class);
+        $services->alias(WeightsProvider::class, 'fuzzphony.linkage.weights');
+        if ($settings->authorizationEnabled) {
+            $services->set('fuzzphony.linkage.authorizer', LinkAuthorization::class)
+                ->args([service('security.authorization_checker'), service('security.token_storage')]);
+        }
+        $services->set('fuzzphony.linkage.linker', Linker::class)
+            ->args([service('fuzzphony'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), $settings->authorizationEnabled ? service('fuzzphony.linkage.authorizer') : null]);
+        $services->alias(Linker::class, 'fuzzphony.linkage.linker')->public();
+        // fuzzphony:linkage:match is an operator tool like fuzzphony:search: the operator gate runs no guard and asks no voter
+        $services->set('fuzzphony.linkage.linker.operator', Linker::class)
+            ->args([service('fuzzphony.operator'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), null]);
+        $services->set(LinkageMatchCommand::class)->args([service('fuzzphony.linkage.linker.operator')])->tag('console.command');
     }
 
     /** The service of a role: its own when fuzzphony.connections gives the role another connection, otherwise the one everything shares. */

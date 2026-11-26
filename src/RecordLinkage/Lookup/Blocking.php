@@ -29,9 +29,11 @@ use Fuzzphony\RecordLinkage\Text\Normalizer;
  *
  *   exact key  `f_tax_id = ANY(:values)` (the btree every filter has); an identifier on a fuzzy field compares its `z_` column
  *   date       `f_birth_date = ANY(:date, :day/month swap)` AND, with `with:`, a probe name token of word similarity >= 0.3 on that field
+ *              (with `with:` also the same days a year earlier and later: a year off by one is a frequent slip)
  *   text       per alternative of the probe (name orders, nickname forms, married/birth name): every token `<%` the trigram GIN (`fz`, or
  *              the open-class expression of an index with granted fields) and each token's word similarity >= 0.5 on the field's
- *              own `z_` column (or the alsoAgainst field's): the GIN finds a superset, the visible recheck decides
+ *              own `z_` column (or the alsoAgainst field's): the GIN finds a superset, the visible recheck decides; the probe's value of
+ *              the alsoAgainst field (a birth name) gives alternatives too
  *
  * Frequent-value guards: an identifier shorter than 4 characters or one repeated character is no key; a text pass needs two tokens of
  * at least 2 characters (a company or place name: one of at least 4); a date pass whose `with:` value is not given is not run.
@@ -88,13 +90,14 @@ final class Blocking
             if ($pass === null) {
                 continue;
             }
-            [$condition, $order] = $pass;
+            [$condition, $order, $lateral] = $pass + [2 => ''];
             $parts[] = sprintf(
-                'SELECT y.*, row_number() OVER (ORDER BY y.o DESC, y.id) AS rn FROM (SELECT s.id, %d AS p, %s AS o, %s FROM %s s WHERE %s AND %s ORDER BY 3 DESC, s.id LIMIT %d) y',
+                'SELECT y.*, row_number() OVER (ORDER BY y.o DESC, y.id) AS rn FROM (SELECT s.id, %d AS p, %s AS o, %s FROM %s s%s WHERE %s AND %s ORDER BY 3 DESC, s.id LIMIT %d) y',
                 count($passes),
                 $order,
                 $select,
                 $this->sql->sidecar($this->index),
+                $lateral,
                 $where,
                 $condition,
                 $limit + 1,
@@ -157,20 +160,23 @@ final class Blocking
             : sprintf('CAST(s.%s AS text)', FilterCompiler::column($name));
     }
 
-    /** @return array{string, string}|null the condition and the order key of one pass, null when the probe gives it nothing to look up */
+    /** @return array{string, string, string}|array{string, string}|null the condition, the order key (and a LATERAL) of one pass, null when the probe gives it nothing to look up */
     private function pass(Block $block, Probe $probe, ParameterBag $params): ?array
     {
+        $type = $this->profile->compare[$block->key]->type;
+        if (in_array($type, Comparator::TEXT_TYPES, true)) {
+            // the probe's value of the alsoAgainst field (a birth name) is looked up as well: the candidate's name may be that one
+            $also = $this->alsoAgainst($block->key);
+            $texts = array_map(Probe::text(...), array_values(array_filter([$probe->values[$block->key] ?? null, $also === null ? null : $probe->values[$also] ?? null], static fn(string|\DateTimeInterface|null $v): bool => $v !== null)));
+
+            return $texts === [] ? null : $this->textPass($block->key, $texts, $params);
+        }
         $value = $probe->values[$block->key] ?? null;
         if ($value === null) {
             return null;
         }
-        $type = $this->profile->compare[$block->key]->type;
 
-        return match (true) {
-            $type === Comparator::DATE => $this->datePass($block, $value, $probe, $params),
-            in_array($type, Comparator::TEXT_TYPES, true) => $this->textPass($block->key, Probe::text($value), $params),
-            default => $this->exactPass($block->key, Probe::text($value), $params),
-        };
+        return $type === Comparator::DATE ? $this->datePass($block, $value, $probe, $params) : $this->exactPass($block->key, Probe::text($value), $params);
     }
 
     /** @return array{string, string}|null */
@@ -208,9 +214,19 @@ final class Blocking
         if ($date === null || $date->month === null || $date->day === null) {
             return null; // a partial date is scored, not looked up
         }
-        $dates = [sprintf('%04d-%02d-%02d', $date->year, $date->month, $date->day)];
+        // with a name to recheck, a year off by one is looked up too (a frequent slip); the date alone keeps the exact day
+        $years = $block->with === null ? [$date->year] : [$date->year, $date->year - 1, $date->year + 1];
+        $days = [[$date->month, $date->day]];
         if ($block->swapped && $date->day <= 12 && $date->day !== $date->month) {
-            $dates[] = sprintf('%04d-%02d-%02d', $date->year, $date->day, $date->month);
+            $days[] = [$date->day, $date->month];
+        }
+        $dates = [];
+        foreach ($years as $year) {
+            foreach ($days as [$month, $day]) {
+                if (checkdate($month, $day, $year)) {
+                    $dates[] = sprintf('%04d-%02d-%02d', $year, $month, $day);
+                }
+            }
         }
         $condition = sprintf('s.%s = ANY(CAST(%s AS date[]))', FilterCompiler::column($block->key), $params->add(Sql::arrayLiteral($dates)));
         if ($block->with === null) {
@@ -221,43 +237,64 @@ final class Blocking
         if ($tokens === []) {
             return null; // a date alone is not a key: the name it is paired with is missing
         }
-        $similarities = [];
-        foreach ($this->textColumns($block->with) as $column) {
-            foreach ($tokens as $token) {
-                $similarities[] = sprintf('%s.word_similarity(%s(%s), %s)', $this->sql->extension(), $this->sql->normFunction(), $params->add($token), $column);
-            }
-        }
-        $best = count($similarities) === 1 ? $similarities[0] : 'GREATEST(' . implode(', ', $similarities) . ')';
+        [$lateral, $refs] = $this->similarities($tokens, $block->with, $params);
+        $best = count($refs) === 1 ? reset($refs) : 'GREATEST(' . implode(', ', $refs) . ')';
 
-        return [sprintf('%s AND %s >= %s', $condition, $best, Sql::float(self::WITH_SIMILARITY)), $best];
+        return [sprintf('%s AND %s >= %s', $condition, $best, Sql::float(self::WITH_SIMILARITY)), $best, $lateral];
     }
 
-    /** @return array{string, string}|null */
-    private function textPass(string $field, string $value, ParameterBag $params): ?array
+    /**
+     * The word similarity of each token to the text of a field (and its alsoAgainst field), computed once per row in a LATERAL that is not
+     * flattened (OFFSET 0): the recheck and the order key read the same values instead of calling word_similarity() again.
+     *
+     * @param list<string> $tokens
+     *
+     * @return array{string, array<string, string>} the LATERAL clause and, per token, the reference to its similarity
+     */
+    private function similarities(array $tokens, string $field, ParameterBag $params): array
     {
-        $alternatives = $this->alternatives($field, $value);
+        $columns = $this->textColumns($field);
+        $text = count($columns) === 1 ? $columns[0] : sprintf("concat_ws(' ', %s)", implode(', ', $columns));
+        $select = [];
+        $refs = [];
+        foreach (array_values($tokens) as $i => $token) {
+            $select[] = sprintf('%s.word_similarity(%s(%s), %s) AS w%d', $this->sql->extension(), $this->sql->normFunction(), $params->add($token), $text, $i);
+            $refs[$token] = 'w.w' . $i;
+        }
+
+        return [sprintf(' CROSS JOIN LATERAL (SELECT %s OFFSET 0) w', implode(', ', $select)), $refs];
+    }
+
+    /**
+     * @param non-empty-list<string> $values
+     *
+     * @return array{string, string, string}|null
+     */
+    private function textPass(string $field, array $values, ParameterBag $params): ?array
+    {
+        $alternatives = array_slice(array_values(array_unique(array_merge(...array_map(fn(string $v): array => $this->alternatives($field, $v), $values)), \SORT_REGULAR)), 0, self::MAX_ALTERNATIVES);
         if ($alternatives === []) {
             return null;
         }
         $ext = $this->sql->extension();
         $norm = $this->sql->normFunction();
         $lookup = $this->lookupColumn();
-        $conditions = [];
+        [$lateral, $refs] = $this->similarities(array_values(array_unique(array_merge(...$alternatives))), $field, $params);
+        $found = [];
+        $rechecks = [];
         $scores = [];
         foreach ($alternatives as $tokens) {
-            $found = array_map(static fn(string $t): string => sprintf('%s(%s) OPERATOR(%s.<%%) %s', $norm, $params->add($t), $ext, $lookup), $tokens);
-            $rechecks = [];
-            foreach ($this->textColumns($field) as $column) {
-                $similarities = array_map(static fn(string $t): string => sprintf('%s.word_similarity(%s(%s), %s)', $ext, $norm, $params->add($t), $column), $tokens);
-                $rechecks[] = '(' . implode(' AND ', array_map(static fn(string $s): string => $s . ' >= ' . Sql::float(self::TEXT_SIMILARITY), $similarities)) . ')';
-                $scores[] = implode(' + ', array_map(static fn(string $t): string => sprintf('%s.word_similarity(%s(%s), %s)', $ext, $norm, $params->add($t), $column), $tokens));
-            }
-            $conditions[] = '(' . implode(' AND ', $found) . ' AND ' . (count($rechecks) === 1 ? $rechecks[0] : '(' . implode(' OR ', $rechecks) . ')') . ')';
+            $found[] = '(' . implode(' AND ', array_map(static fn(string $t): string => sprintf('%s(%s) OPERATOR(%s.<%%) %s', $norm, $params->add($t), $ext, $lookup), $tokens)) . ')';
+            $rechecks[] = '(' . implode(' AND ', array_map(static fn(string $t): string => $refs[$t] . ' >= ' . Sql::float(self::TEXT_SIMILARITY), $tokens)) . ')';
+            $scores[] = implode(' + ', array_map(static fn(string $t): string => $refs[$t], $tokens));
         }
 
+        // the trigram lookup is a condition on the sidecar alone (so the GIN serves it); the recheck, on the LATERAL, implies it (the
+        // lookup text holds the field's), so splitting the OR of (lookup AND recheck) into two ORs keeps the same rows
         return [
-            count($conditions) === 1 ? $conditions[0] : '(' . implode(' OR ', $conditions) . ')',
+            sprintf('(%s) AND (%s)', implode(' OR ', $found), implode(' OR ', $rechecks)),
             count($scores) === 1 ? $scores[0] : 'GREATEST(' . implode(', ', $scores) . ')',
+            $lateral,
         ];
     }
 
@@ -292,7 +329,8 @@ final class Blocking
                     $givens = $name->given !== [] ? [$name->given[0]] : array_slice($name->husband, 1, 1);
                     foreach (array_slice($name->family, 0, 2) as $family) {
                         foreach ($givens as $given) {
-                            foreach ([$given, ...$this->nicknameForms($given)] as $form) {
+                            // a nickname also as its canonical name (the other way round, one name would fan out into its nicknames: the date pass covers it)
+                            foreach (array_unique([$given, $this->pack->nicknames[$given] ?? $given]) as $form) {
                                 $sets[] = [$family, $form];
                             }
                         }
@@ -319,14 +357,6 @@ final class Blocking
             }
         }
 
-        return array_slice(array_values($unique), 0, self::MAX_ALTERNATIVES);
-    }
-
-    /** @return list<string> the canonical form of a nickname and up to two nicknames of a canonical name (the pack's map) */
-    private function nicknameForms(string $given): array
-    {
-        $forms = isset($this->pack->nicknames[$given]) ? [$this->pack->nicknames[$given]] : [];
-
-        return [...$forms, ...array_slice(array_map(strval(...), array_keys($this->pack->nicknames, $given, true)), 0, 2)];
+        return array_values($unique);
     }
 }

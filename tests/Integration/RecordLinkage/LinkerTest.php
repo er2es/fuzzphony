@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
+use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Core\Analytics\RecordStatus;
 use Fuzzphony\Core\Analytics\SearchLog;
 use Fuzzphony\Core\Analytics\SearchRecord;
@@ -39,6 +40,8 @@ use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
+use Symfony\Component\Console\Tester\CommandCompletionTester;
+use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * Lookup end to end on a small corpus: candidates and explanations, tenant isolation, independence from hidden fields, probe values
@@ -550,6 +553,55 @@ final class LinkerTest extends TestCase
         self::assertNotSame([], self::ids($query->match(['birth_date' => '1990-01-01'])), 'a date pass without with:');
         $this->expectException(InvalidQuery::class);
         $linker->profile('flat')->forTenant('a')->match(['name' => 'x']);
+    }
+
+    public function testTheMatchCommandPrintsTheCandidatesAndTheirExplanation(): void
+    {
+        $tester = new CommandTester(new LinkageMatchCommand($this->linker($this->gate(false))));
+        self::assertSame(0, $tester->execute(['profile' => 'person', '-s' => ['name=Kovács János', 'birth_date=1975-03-12', 'birth_place='], '--tenant' => 'a', '--user' => 'ops', '-l' => '2', '--match' => '0.9', '--review' => '0.2']));
+        $out = $tester->getDisplay();
+        self::assertStringContainsString('#1 lk_people 1  P=', $out);
+        self::assertStringContainsString('(passes: birth_date+name, name)', $out);
+        self::assertStringContainsString('Not used: birth_place (empty)', $out);
+        self::assertMatchesRegularExpression('/name\s+exact\s+\+\d/', $out);
+        self::assertSame([], $this->records, 'unlogged unless --log');
+
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--probe' => '{"name": "Kovács János", "tax_id": null}', '--tenant' => 'a', '--json' => true, '--all' => true, '--log' => true]));
+        $json = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($json);
+        self::assertSame('person', $json['profile']);
+        self::assertCount(1, $this->records);
+
+        $capped = new CommandTester(new LinkageMatchCommand($this->linker($this->gate(false), candidates: 1)));
+        $capped->execute(['profile' => 'person', '-s' => ['name=Kovács János'], '--tenant' => 'a']);
+        self::assertStringContainsString('Capped passes (their best candidates were kept): name', $capped->getDisplay());
+    }
+
+    public function testTheMatchCommandRefusesBadInputWithoutEchoingValues(): void
+    {
+        $tester = new CommandTester(new LinkageMatchCommand($this->linker($this->gate(false))));
+        $cases = [
+            [['-s' => ['name']], 2, '-s takes key=value'],
+            [['-s' => ['=x']], 2, '-s takes key=value'],
+            [[], 2, 'Give the probe with -s key=value'],
+            [['--probe' => '[1]'], 2, '--probe must be a JSON object'],
+            [['--probe' => '{bad'], 2, '--probe must be a JSON object'],
+            [['--probe' => '{"name": ["Zebulon"]}'], 2, 'the value of "name" must be a string'],
+            [['--tenant' => '', '-s' => ['name=x']], 2, '--tenant needs a value'],
+            [['-s' => ['nmae=Zebulon'], '--tenant' => 'a'], 1, 'has no probe key "nmae"'],
+            [['-s' => ['name=Zebulon']], 1, 'requires forTenant()'],
+            [['-s' => ['name=Zebulon'], '--tenant' => 'c'], 1, 'has no trained weights for this tenant'],
+        ];
+        foreach ($cases as [$input, $code, $message]) {
+            self::assertSame($code, $tester->execute(['profile' => 'person', ...$input]), $message);
+            $out = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
+            self::assertStringContainsString($message, $out);
+            self::assertStringNotContainsString('Zebulon', $out);
+        }
+        self::assertSame(1, $tester->execute(['profile' => 'persn', '-s' => ['name=x']]));
+        self::assertStringContainsString('did you mean "person"', $tester->getDisplay());
+        $completion = new CommandCompletionTester(new LinkageMatchCommand($this->linker()));
+        self::assertSame(['person'], $completion->complete(['']));
     }
 
     public function testPlainPhpTakesProfileClassesAndNeedsPostgres(): void

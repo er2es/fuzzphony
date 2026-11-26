@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\Bundle;
 
+use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\FuzzphonyBundle;
+use Fuzzphony\Bundle\Security\LinkAuthorization;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
+use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
-/** The opt-in of record linkage: without `fuzzphony.linkage` the container has nothing of it; with it, exactly the profile registry. */
+/** The opt-in of record linkage: without `fuzzphony.linkage` the container has nothing of it; with it, the profile registry, the linker, the weights provider and fuzzphony:linkage:match. */
 final class FuzzphonyBundleLinkageTest extends TestCase
 {
     use BuildsBundleContainer;
@@ -59,16 +63,49 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         self::assertSame($everything, $this->everything($this->buildContainer(['indexes' => []])), 'an empty section changes nothing');
     }
 
-    public function testTheKeyAddsExactlyTheProfileRegistry(): void
+    public function testTheKeyAddsExactlyTheLinkageServices(): void
     {
         $without = $this->everything($this->buildContainer());
         $with = $this->everything($this->buildContainer(['linkage' => null]));
 
         $added = array_keys(array_diff_key($with, $without));
         sort($added);
-        self::assertSame(['alias:' . ProfileRegistry::class, 'service:fuzzphony.linkage.profiles'], $added);
+        self::assertSame([
+            'alias:' . ProfileRegistry::class,
+            'alias:' . Linker::class,
+            'alias:' . WeightsProvider::class,
+            'service:' . LinkageMatchCommand::class,
+            'service:fuzzphony.linkage.linker',
+            'service:fuzzphony.linkage.linker.operator',
+            'service:fuzzphony.linkage.profiles',
+            'service:fuzzphony.linkage.weights',
+            'tag:' . LinkageMatchCommand::class . ':console.command',
+        ], $added);
         self::assertSame([], array_diff_key($without, $with), 'and removes nothing');
         self::assertSame([], array_diff_assoc(array_intersect_key($with, $without), $without), 'and changes nothing else');
+    }
+
+    public function testTheLinkerAsksTheVoterOnlyWithAuthorizationAndTheCommandUsesTheOperatorGate(): void
+    {
+        $plain = $this->buildContainer(['linkage' => null]);
+        self::assertNull($plain->getDefinition('fuzzphony.linkage.linker')->getArgument(4));
+        self::assertFalse($plain->hasDefinition('fuzzphony.linkage.authorizer'));
+        self::assertSame('fuzzphony.operator', self::ref($plain->getDefinition('fuzzphony.linkage.linker.operator')->getArgument(0)));
+        self::assertSame('fuzzphony.linkage.linker.operator', self::ref($plain->getDefinition(LinkageMatchCommand::class)->getArgument(0)));
+        self::assertTrue($plain->getAlias(Linker::class)->isPublic());
+
+        $guarded = $this->buildContainer(['linkage' => null, 'authorization' => ['enabled' => true]]);
+        self::assertSame(LinkAuthorization::class, $guarded->getDefinition('fuzzphony.linkage.authorizer')->getClass());
+        self::assertSame('fuzzphony.linkage.authorizer', self::ref($guarded->getDefinition('fuzzphony.linkage.linker')->getArgument(4)));
+        self::assertNull($guarded->getDefinition('fuzzphony.linkage.linker.operator')->getArgument(4));
+        self::assertFalse($this->buildContainer(['authorization' => ['enabled' => true]])->hasDefinition('fuzzphony.linkage.authorizer'));
+    }
+
+    private static function ref(mixed $argument): string
+    {
+        self::assertInstanceOf(\Symfony\Component\DependencyInjection\Reference::class, $argument);
+
+        return (string) $argument;
     }
 
     public function testTheRegistryServiceTakesTheYamlProfilesAndTheTaggedClasses(): void
