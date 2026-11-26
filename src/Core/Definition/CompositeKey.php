@@ -111,6 +111,10 @@ final readonly class CompositeKey
         foreach ($this->parts as $name => $type) {
             $typed[$name] = self::typed($name, $type, $raw[$name]);
         }
+        // the same limit for both forms: the length of the canonical encoded key (a key string is checked up front, too, before it is split)
+        if (strlen(self::encode(array_map(static fn(int|string $v): string => (string) $v, array_values($typed)))) > self::MAX_BYTES) {
+            throw self::refused(sprintf('the key is longer than %d bytes', self::MAX_BYTES));
+        }
 
         return $typed;
     }
@@ -161,6 +165,10 @@ final readonly class CompositeKey
             if (!is_int($value) && !is_string($value)) {
                 throw self::refused(sprintf('part %s is not %s', $name, self::what($this->parts[$name])));
             }
+            if (is_string($value) && strlen($value) > self::MAX_BYTES) {
+                // longer than any key may be whatever the other parts are: refused before it is validated (parts() checks the whole key)
+                throw self::refused(sprintf('the key is longer than %d bytes', self::MAX_BYTES));
+            }
             $raw[$name] = $value;
         }
 
@@ -180,10 +188,6 @@ final readonly class CompositeKey
         if ($typed === null) {
             throw self::refused(sprintf('part %s is not %s', $name, self::what($type)));
         }
-        if (is_string($typed) && strlen($typed) > self::MAX_BYTES) {
-            throw self::refused(sprintf('the key is longer than %d bytes', self::MAX_BYTES));
-        }
-
         return $typed;
     }
 

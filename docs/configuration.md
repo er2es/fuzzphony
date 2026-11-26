@@ -388,7 +388,8 @@ The builder takes the same as `fromTable('order_line', ['order_id', 'line_no'])-
   keyed on one column binds `:id` as before.
 - **Passing a key in:** `refresh('order_lines', ['10|2', ['order_id' => 10, 'line_no' => 2]])` takes the key text or an array of every part (any order);
   both resolve to the canonical key, so `'10|2'` and `['line_no' => '2', 'order_id' => 10]` are one document. A wrong key (wrong number of parts, a
-  missing, unknown or NULL part, a value that is not of its part's type, `acme|01`, an unescaped `%`) is an `InvalidArgument` that names the part, never
+  missing, unknown or NULL part, a value that is not of its part's type, `acme|01`, an unescaped `%`, a key whose escaped text is longer than 8192
+  bytes, in either form) is an `InvalidArgument` that names the part, never
   the value, and nothing is refreshed. `fuzzphony:reindex --from='10|2'` takes the escaped key (quote it: `|` is a shell pipe); the progress line prints
   it quoted.
 - Every sync mode works; an update of a key part removes the old document and adds the new one. At statement level in queue sync such an index keeps

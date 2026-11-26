@@ -165,6 +165,35 @@ final class CompositeKeyTest extends TestCase
         (new CompositeKey(['tenant' => IdType::Uuid, 'id' => IdType::Int]))->canonical('0a0b0c0d00004000800000000000ff00|1');
     }
 
+    public function testTheLengthLimitIsTheSameForAKeyStringAndAnArrayOfParts(): void
+    {
+        $key = new CompositeKey(['a' => IdType::String, 'b' => IdType::String]);
+        // two parts of 4096 bytes: each fits alone, the encoded key "<a>|<b>" (8193 bytes) does not
+        $half = str_repeat('x', CompositeKey::MAX_BYTES / 2);
+        foreach ([$half . '|' . $half, ['a' => $half, 'b' => $half]] as $input) {
+            try {
+                $key->canonical($input);
+                self::fail('accepted');
+            } catch (InvalidArgument $e) {
+                self::assertStringContainsString('longer than 8192 bytes', $e->getMessage());
+                self::assertStringNotContainsString('xxxx', $e->getMessage());
+            }
+        }
+        // escaping counts: 2730 "%" become 8190 bytes, one more part byte and the delimiter pass the limit in both forms
+        $escaped = str_repeat('%', 2730);
+        foreach ([CompositeKey::encode([$escaped, 'yz']), ['a' => $escaped, 'b' => 'yz']] as $input) {
+            try {
+                $key->canonical($input);
+                self::fail('accepted');
+            } catch (InvalidArgument $e) {
+                self::assertStringContainsString('longer than 8192 bytes', $e->getMessage());
+            }
+        }
+        $fits = str_repeat('x', CompositeKey::MAX_BYTES - 2);
+        self::assertSame($fits . '|y', $key->canonical($fits . '|y'));
+        self::assertSame($fits . '|y', $key->canonical(['a' => $fits, 'b' => 'y']));
+    }
+
     public function testNamesAndArity(): void
     {
         self::assertSame(['order_id', 'line_no'], self::orderLines()->names());
