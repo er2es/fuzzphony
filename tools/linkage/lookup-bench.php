@@ -9,6 +9,9 @@ declare(strict_types=1);
  *
  * --apply runs the schema apply only (builds or drops the per-field GINs on filled sidecars, no reindex).
  * --trigram turns on trigram_index in both profiles (with --setup the apply builds the per-field GINs; --setup without it drops them).
+ * --explain-name=<name> explains the lookup of the first row with that name (with --explain) instead of the first probe.
+ * --dump=<file> writes every result (candidates, scores, order, explanations; no timing) as JSON lines: a before/after diff of a change
+ *   to the comparators or the scoring must be empty.
  * --frequent adds that many probes taken from the most frequent names (the slow tail of the name pass).
  * The latency is split: SQL = the blocking statement round trip, PHP = parsing the probe, comparing and scoring the candidates.
  *
@@ -39,7 +42,7 @@ use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
-$options = getopt('', ['setup', 'probes:', 'explain', 'trigram', 'frequent:', 'apply']);
+$options = getopt('', ['setup', 'probes:', 'explain', 'trigram', 'frequent:', 'apply', 'dump:', 'explain-name:']);
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55437;dbname=fz_test;user=postgres;password=pw';
 $pdo = new PDO($dsn, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -70,7 +73,14 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
 
     public function transactional(callable $callback): mixed
     {
-        return $this->inner->transactional(fn(): mixed => $callback($this));
+        // the whole transaction counts as SQL (BEGIN, the pg_trgm setting, the statement, COMMIT: round trips); what ran inside is in it
+        $before = $this->ms;
+        $started = hrtime(true);
+        try {
+            return $this->inner->transactional(fn(): mixed => $callback($this));
+        } finally {
+            $this->ms = $before + (hrtime(true) - $started) / 1e6;
+        }
     }
 
     public function inTransaction(): bool
@@ -80,6 +90,7 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
 };
 $frequent = isset($options['frequent']) && is_string($options['frequent']) ? (int) $options['frequent'] : 0;
 $trigram = isset($options['trigram']);
+$dump = isset($options['dump']) && is_string($options['dump']) ? fopen($options['dump'], 'w') : null;
 $probes = isset($options['probes']) && is_string($options['probes']) ? (int) $options['probes'] : 2000;
 
 $people = IndexDefinition::builder('lk_people')
@@ -141,7 +152,7 @@ foreach ($sets as $profile => [$table, $columns]) {
     ));
     $query = $linker->profile($profile)->unlogged()->includeNonMatches()->limit(100);
     /** @param list<array<string, mixed>> $rows */
-    $run = static function (array $rows, int $warmup) use ($query, $columns, $connection): array {
+    $run = static function (array $rows, int $warmup) use ($query, $columns, $connection, $dump): array {
         $stats = ['times' => [], 'sql' => [], 'php' => [], 'pairs' => 0, 'found' => 0, 'any' => 0, 'matched' => 0, 'true' => 0, 'scored' => 0, 'capped' => 0, 'slow' => []];
         foreach ($rows as $n => $row) {
             assert(is_array($row));
@@ -153,13 +164,19 @@ foreach ($sets as $profile => [$table, $columns]) {
             $started = hrtime(true);
             $result = $query->match($probe);
             $ms = (hrtime(true) - $started) / 1e6;
+            if ($dump !== null && $dump !== false) {
+                $array = $result->toArray();
+                unset($array['took_ms']);
+                fwrite($dump, json_encode($array, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION) . "
+");
+            }
             if ($n < $warmup) {
                 continue;
             }
             $stats['times'][] = $ms;
             $stats['sql'][] = $connection->ms;
             $stats['php'][] = $ms - $connection->ms;
-            $stats['slow'][] = [$ms, Coerce::str($row['name'] ?? '')];
+            $stats['slow'][] = [$ms, Coerce::str($row['name'] ?? ''), $connection->ms, $result->candidatesScored];
             $others = $row['others'] === null ? [] : array_map(intval(...), explode(',', trim(Coerce::str($row['others']), '{}')));
             $ids = array_map(static fn($c): int => (int) $c->id, $result->candidates);
             $hits = count(array_intersect($others, $ids));
@@ -192,7 +209,7 @@ foreach ($sets as $profile => [$table, $columns]) {
     printf(
         "%-8s rows %d, probes %d: candidate recall (pairs) %.2f%%, probes with >= 1 true match %.2f%%, avg scored %.1f, capped %.1f%%\n"
         . "         latency ms p50 %.2f  p95 %.2f  p99 %.2f  max %.2f | SQL p50 %.2f p95 %.2f | PHP p50 %.2f p95 %.2f (%.2f ms per 600 candidates)\n"
-        . "         untrained verdicts: match+review precision %.2f%%, recall %.2f%%\n",
+        . "         untrained verdicts: match+review precision %.2f%%, recall %.2f%% | slowest: %s\n",
         $profile,
         $total,
         $measured,
@@ -211,6 +228,7 @@ foreach ($sets as $profile => [$table, $columns]) {
         600 * array_sum($s['php']) / max(1, $s['scored']),
         100 * $s['true'] / max(1, $s['matched']),
         100 * $s['true'] / max(1, $s['pairs']),
+        implode(', ', array_map(static fn(array $x): string => sprintf('%s %.0f ms (SQL %.0f, %d scored)', $x[1], $x[0], $x[2], $x[3]), array_slice($s['slow'], 0, 3))),
     );
     if ($frequent > 0) {
         // one row of each of the most frequent names (the name pass's worst case), warm: the first 20 again
@@ -244,6 +262,9 @@ foreach ($sets as $profile => [$table, $columns]) {
         assert($engine instanceof PostgresEngine);
         $pack = PackLoader::load($definition->locales);
         $sample = $rows[0];
+        if (isset($options['explain-name']) && is_string($options['explain-name'])) {
+            $sample = $connection->fetchAll(sprintf('SELECT %s FROM %s t WHERE t.name = :n LIMIT 1', implode(', ', array_map(static fn(string $c): string => 't.' . $c . ($c === 'birth_date' ? '::text' : ''), $columns)), $table), ['n' => $options['explain-name']])[0] ?? $sample;
+        }
         $input = [];
         foreach ($columns as $c) {
             $input[$c] = is_string($sample[$c]) ? $sample[$c] : null;

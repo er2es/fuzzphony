@@ -9,6 +9,8 @@ use Fuzzphony\RecordLinkage\Text\Normalizer;
 /** @internal Generic exact field (a code, a category): equal after normalisation, or not. */
 final class ExactComparator implements Comparator
 {
+    use RemembersComparisons;
+
     public const array LEVELS = ['exact', 'disagree', Comparison::MISSING];
 
     private const array PRIORS = ['exact' => [0.9, 0.001], 'disagree' => [0.1, 0.999]];
@@ -23,7 +25,7 @@ final class ExactComparator implements Comparator
         return self::PRIORS;
     }
 
-    public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
+    private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {
             return Comparison::missing();

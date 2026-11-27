@@ -25,15 +25,31 @@ final class PersonNameParser
      */
     public function variants(string $raw): array
     {
-        $first = $this->parse($raw);
-        $other = $this->parse($raw, $this->pack->nameOrder === 'family_given' ? 'given_family' : 'family_given');
+        $read = $this->read($raw);
+        if ($read instanceof PersonName) {
+            return [$read];
+        }
+        $first = $this->ordered($read, $this->pack->nameOrder);
+        $other = $this->ordered($read, $this->pack->nameOrder === 'family_given' ? 'given_family' : 'family_given');
 
         return $first->family === $other->family && $first->given === $other->given ? [$first] : [$first, $other];
     }
 
     public function parse(string $raw, ?string $order = null): PersonName
     {
-        $order ??= $this->pack->nameOrder;
+        $read = $this->read($raw);
+
+        return $read instanceof PersonName ? $read : $this->ordered($read, $order ?? $this->pack->nameOrder);
+    }
+
+    /**
+     * Everything of a name that does not depend on the reading order (read once for both variants): the name itself when it reads one
+     * way only (a comma form, a married form, at most one word), else its tokens and words for ordered().
+     *
+     * @return PersonName|array{list<string>, list<list<string>>, ?string, list<string>, list<string>} tokens, words, generation, titles, nicknames
+     */
+    private function read(string $raw): PersonName|array
+    {
         [$raw, $nicknames] = $this->takeNicknames($raw);
         $titles = [];
         $generation = null;
@@ -70,6 +86,15 @@ final class PersonNameParser
         if ($n === 1) {
             return new PersonName($tokens, $words[0], [], [], [], false, $generation, $titles, $nicknames);
         }
+
+        return [$tokens, $words, $generation, $titles, $nicknames];
+    }
+
+    /** @param array{list<string>, list<list<string>>, ?string, list<string>, list<string>} $read */
+    private function ordered(array $read, string $order): PersonName
+    {
+        [$tokens, $words, $generation, $titles, $nicknames] = $read;
+        $n = count($words);
         $familyFirst = $order === 'family_given';
         $family = $familyFirst ? $words[0] : $words[$n - 1];
         $given = array_merge(...array_slice($words, $familyFirst ? 1 : 0, $n - 1));
@@ -102,6 +127,9 @@ final class PersonNameParser
     private function takeNicknames(string $raw): array
     {
         $nicknames = [];
+        if (strpbrk($raw, "\"('") === false && !str_contains($raw, "\u{201C}") && mb_check_encoding($raw, 'UTF-8')) {
+            return [$raw, $nicknames]; // no quote or bracket: nothing to take (the common case; invalid UTF-8 still fails the regex as before)
+        }
         $raw = (string) preg_replace_callback('/(?:"([^"]+)"|\x{201C}([^\x{201D}]+)\x{201D}|\(([^)]+)\)|(?<=\s)\'([^\']+)\'(?=\s|$))/u', static function (array $m) use (&$nicknames): string {
             foreach (Normalizer::tokens(implode(' ', array_slice($m, 1))) as $token) {
                 $nicknames[] = $token;

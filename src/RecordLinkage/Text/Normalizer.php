@@ -32,6 +32,10 @@ final class Normalizer
 
     public static function normalize(string $text): string
     {
+        $length = strlen($text);
+        if ($length > 0 && strspn($text, 'abcdefghijklmnopqrstuvwxyz0123456789 ') === $length && $text[0] !== ' ' && $text[$length - 1] !== ' ' && !str_contains($text, '  ')) {
+            return $text; // already normal (the sidecar's z_ columns, a probe token): every step below would leave it as it is
+        }
         $text = mb_scrub($text, 'UTF-8');
         $text = mb_strtolower(strtr($text, self::map()), 'UTF-8');
         // combining marks (decomposed accents) are dropped by unaccent, not turned into separators

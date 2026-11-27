@@ -9,6 +9,8 @@ use Fuzzphony\RecordLinkage\Text\Similarity;
 /** @internal Identifiers of one scheme (checksum aware): an equal invalid id is weaker evidence, and a one-edit difference counts only when a checksum explains the typo. */
 final class IdentifierComparator implements Comparator
 {
+    use RemembersComparisons;
+
     public const array LEVELS = ['exact_valid', 'exact_invalid', 'one_edit', 'same_core', 'disagree', Comparison::MISSING];
 
     private const array PRIORS = [
@@ -27,7 +29,7 @@ final class IdentifierComparator implements Comparator
         return self::PRIORS;
     }
 
-    public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
+    private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {
             return Comparison::missing();

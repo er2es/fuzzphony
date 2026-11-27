@@ -9,9 +9,15 @@ use Fuzzphony\RecordLinkage\Parse\PersonName;
 use Fuzzphony\RecordLinkage\Parse\PersonNameParser;
 use Fuzzphony\RecordLinkage\Text\Similarity;
 
-/** @internal Person names. The written order is never a disagreement: both reading orders of both sides are tried and the best level wins. */
+/**
+ * @internal Person names. The written order is never a disagreement: both reading orders of both sides are tried and the best level wins.
+ * Every step is a pure function of the values, so a value is parsed once (Prepared), a token pair's similarity computed once and a
+ * (probe, candidate, alt) triple compared once per memo (bounded): the probe of a lookup, a frequent candidate name, a training sample.
+ */
 final class PersonNameComparator implements Comparator, TermFrequency
 {
+    use RemembersComparisons;
+
     public const array LEVELS = ['exact', 'same_tokens', 'nickname', 'via_birth_name', 'family_given_close', 'close', 'family_only', 'similar', 'disagree', Comparison::MISSING];
 
     private const array PRIORS = [
@@ -20,6 +26,10 @@ final class PersonNameComparator implements Comparator, TermFrequency
     ];
 
     private readonly PersonNameParser $parser;
+    /** @var array<string, list<Prepared>> a value => its reading orders with what the levels read */
+    private array $prepared = [];
+    /** @var array<string, float> "a\0b" => Jaro-Winkler of the two texts */
+    private array $similar = [];
 
     public function __construct(private readonly LocalePack $pack)
     {
@@ -44,10 +54,10 @@ final class PersonNameComparator implements Comparator, TermFrequency
             return [];
         }
 
-        return array_values(array_unique(['n:' . $this->bagText($name->tokens), ...array_map(static fn(string $f): string => 'f:' . $f, $name->family)]));
+        return array_values(array_unique(['n:' . $name->bagText, ...array_map(static fn(string $f): string => 'f:' . $f, $name->name->family)]));
     }
 
-    public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
+    private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         $a = $this->variants($probe);
         $b = $this->variants($candidate);
@@ -63,96 +73,111 @@ final class PersonNameComparator implements Comparator, TermFrequency
         return $best ?? Comparison::missing();
     }
 
-    /** @return list<PersonName> */
+    /** @return list<Prepared> */
     private function variants(string|\DateTimeInterface|null $value): array
     {
         if (!is_string($value)) {
             return [];
         }
+        if (isset($this->prepared[$value])) {
+            return $this->prepared[$value];
+        }
+        if (count($this->prepared) >= Comparator::MEMO) {
+            $this->prepared = [];
+        }
         $variants = $this->parser->variants($value);
 
-        return $variants[0]->isEmpty() ? [] : $variants;
+        return $this->prepared[$value] = $variants[0]->isEmpty() ? [] : array_map($this->prepare(...), $variants);
+    }
+
+    private function prepare(PersonName $name): Prepared
+    {
+        $sorted = $name->tokens;
+        sort($sorted);
+        $bag = $this->bag($name->tokens);
+
+        return new Prepared($name, $sorted, $bag, implode(' ', $bag), $this->canon($name->given), $name->birth === [] ? null : $this->bag($name->birth));
     }
 
     /**
-     * @param list<PersonName> $a
-     * @param list<PersonName> $b
+     * @param list<Prepared> $a
+     * @param list<Prepared> $b
      */
     private function main(array $a, array $b): Comparison
     {
-        $similarity = Similarity::jaroWinkler($this->bagText($a[0]->tokens), $this->bagText($b[0]->tokens));
+        // the whole names' similarity decides only levels 7 and 8 and is reported for every level but exact: computed when needed
+        $similarity = null;
         $best = 9;
         $pair = [$a[0], $b[0]];
         foreach ($a as $x) {
             foreach ($b as $y) {
-                $level = $this->level($x, $y, $similarity);
+                $level = $this->level($x, $y, $a[0], $b[0], $similarity);
                 if ($level < $best) {
                     [$best, $pair] = [$level, [$x, $y]];
+                    if ($best === 0) {
+                        break 2; // nothing comes before exact (and a later pair would not replace it)
+                    }
                 }
             }
         }
         $level = self::LEVELS[$best];
 
-        return new Comparison($level, $best === 0 ? 1.0 : $similarity, match ($level) {
+        return new Comparison($level, $best === 0 ? 1.0 : ($similarity ?? $this->similarity($a[0]->bagText, $b[0]->bagText)), match ($level) {
             'same_tokens' => 'other_order',
             'nickname' => 'nickname',
             default => null,
-        }, $this->term($best, $pair[0], $pair[1]));
+        }, $this->term($best, $pair[0]->name, $pair[1]));
     }
 
     /** The agreed value of a level whose strength depends on its frequency: the whole name (levels 0-2) or the shared family name (4, 6). */
-    private function term(int $level, PersonName $x, PersonName $y): ?string
+    private function term(int $level, PersonName $x, Prepared $y): ?string
     {
         if ($level <= 2) {
-            return 'n:' . $this->bagText($y->tokens);
+            return 'n:' . $y->bagText;
         }
         if ($level !== 4 && $level !== 6) {
             return null;
         }
-        $shared = array_values(array_intersect($x->family, $y->family));
+        $shared = array_values(array_intersect($x->family, $y->name->family));
         sort($shared);
 
         return 'f:' . $shared[0];
     }
 
-    private function level(PersonName $x, PersonName $y, float $similarity): int
+    /** @param float|null $similarity the whole names' similarity (of $a and $b, the first readings), filled in when a level reads it */
+    private function level(Prepared $x, Prepared $y, Prepared $a, Prepared $b, ?float &$similarity): int
     {
-        if ($x->tokens === $y->tokens) {
+        if ($x->name->tokens === $y->name->tokens) {
             return 0;
         }
-        $bagX = $this->bag($x->tokens);
-        $bagY = $this->bag($y->tokens);
-        if ($this->sorted($x->tokens) === $this->sorted($y->tokens)) {
+        if ($x->sorted === $y->sorted) {
             return 1;
         }
-        if ($bagX === $bagY) {
+        if ($x->bag === $y->bag) {
             return 2;
         }
-        $familyExact = array_intersect($x->family, $y->family) !== [];
-        $familySimilarity = $this->best($x->family, $y->family);
-        $givenSimilarity = $this->best($this->canon($x->given), $this->canon($y->given));
-        if ($familyExact && $givenSimilarity >= 0.92) {
-            return 4;
+        // the levels' order, each similarity computed only when a level still depends on it
+        $givenClose = $this->best($x->canonGiven, $y->canonGiven) >= 0.92;
+        if (array_intersect($x->name->family, $y->name->family) !== []) {
+            return $givenClose ? 4 : 6;
         }
-        if ($familySimilarity >= 0.92 && $givenSimilarity >= 0.92) {
+        if ($givenClose && $this->best($x->name->family, $y->name->family) >= 0.92) {
             return 5;
         }
-        if ($familyExact) {
-            return 6;
-        }
+
+        $similarity ??= $this->similarity($a->bagText, $b->bagText);
 
         return $similarity >= 0.80 ? 7 : 8;
     }
 
-    /** @param list<PersonName|null> $others */
-    private function via(PersonName $a, array $others): bool
+    /** @param list<Prepared|null> $others */
+    private function via(Prepared $a, array $others): bool
     {
-        $bagA = $this->bag($a->tokens);
         foreach ($others as $other) {
             if ($other === null) {
                 continue;
             }
-            if (($a->birth !== [] && $this->bag($a->birth) === $this->bag($other->tokens)) || ($other->birth !== [] && $this->bag($other->birth) === $bagA)) {
+            if (($a->birthBag !== null && $a->birthBag === $other->bag) || ($other->birthBag !== null && $other->birthBag === $a->bag)) {
                 return true;
             }
         }
@@ -166,16 +191,10 @@ final class PersonNameComparator implements Comparator, TermFrequency
      */
     private function canon(array $tokens): array
     {
-        return array_map(fn(string $t): string => $this->pack->nicknames[$t] ?? $t, $tokens);
-    }
-
-    /**
-     * @param list<string> $tokens
-     * @return list<string>
-     */
-    private function sorted(array $tokens): array
-    {
-        sort($tokens);
+        $nicknames = $this->pack->nicknames;
+        foreach ($tokens as $i => $token) {
+            $tokens[$i] = $nicknames[$token] ?? $token;
+        }
 
         return $tokens;
     }
@@ -186,13 +205,10 @@ final class PersonNameComparator implements Comparator, TermFrequency
      */
     private function bag(array $tokens): array
     {
-        return $this->sorted(array_values(array_unique($this->canon($tokens))));
-    }
+        $bag = array_values(array_unique($this->canon($tokens)));
+        sort($bag);
 
-    /** @param list<string> $tokens */
-    private function bagText(array $tokens): string
-    {
-        return implode(' ', $this->bag($tokens));
+        return $bag;
     }
 
     /**
@@ -204,10 +220,23 @@ final class PersonNameComparator implements Comparator, TermFrequency
         $best = 0.0;
         foreach ($a as $x) {
             foreach ($b as $y) {
-                $best = max($best, Similarity::jaroWinkler($x, $y));
+                $best = max($best, $this->similarity($x, $y));
             }
         }
 
         return $best;
+    }
+
+    private function similarity(string $a, string $b): float
+    {
+        $key = $a . "\0" . $b;
+        if (isset($this->similar[$key])) {
+            return $this->similar[$key];
+        }
+        if (count($this->similar) >= Comparator::MEMO) {
+            $this->similar = [];
+        }
+
+        return $this->similar[$key] = Similarity::jaroWinkler($a, $b);
     }
 }

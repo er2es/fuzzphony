@@ -11,6 +11,8 @@ use Fuzzphony\RecordLinkage\Parse\PartialDate;
 /** @internal Dates (string in the pack's formats, or a DateTimeInterface). An unparsable value is `missing` with the note `unparsable`. */
 final class DateComparator implements Comparator
 {
+    use RemembersComparisons;
+
     public const array LEVELS = ['exact', 'swapped', 'one_off', 'same_year_month', 'same_year', 'disagree', Comparison::MISSING];
 
     private const array PRIORS = [
@@ -35,7 +37,7 @@ final class DateComparator implements Comparator
         return self::PRIORS;
     }
 
-    public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
+    private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if ($probe === null || $candidate === null || $probe === '' || $candidate === '') {
             return Comparison::missing();

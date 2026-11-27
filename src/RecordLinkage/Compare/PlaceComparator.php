@@ -11,6 +11,11 @@ use Fuzzphony\RecordLinkage\Text\Similarity;
 /** @internal Places: equal after the alias map, close spelling, or the same region (when the pack knows both). */
 final class PlaceComparator implements Comparator
 {
+    use RemembersComparisons;
+
+    /** @var array<string, string> a value => its parse (the probe's is read once per lookup) */
+    private array $parsed = [];
+
     public const array LEVELS = ['exact', 'close', 'same_region', 'disagree', Comparison::MISSING];
 
     private const array PRIORS = ['exact' => [0.80, 0.01], 'close' => [0.08, 0.005], 'same_region' => [0.04, 0.08], 'disagree' => [0.08, 0.905]];
@@ -32,13 +37,13 @@ final class PlaceComparator implements Comparator
         return self::PRIORS;
     }
 
-    public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
+    private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {
             return Comparison::missing();
         }
-        $a = $this->parser->parse($probe);
-        $b = $this->parser->parse($candidate);
+        $a = $this->parsed($probe);
+        $b = $this->parsed($candidate);
         if ($a === '' || $b === '') {
             return Comparison::missing();
         }
@@ -52,5 +57,14 @@ final class PlaceComparator implements Comparator
         $region = $this->parser->region($a);
 
         return $region !== null && $region === $this->parser->region($b) ? new Comparison('same_region', $similarity) : new Comparison('disagree', $similarity);
+    }
+
+    private function parsed(string $value): string
+    {
+        if (count($this->parsed) >= Comparator::MEMO) {
+            $this->parsed = [];
+        }
+
+        return $this->parsed[$value] ??= $this->parser->parse($value);
     }
 }

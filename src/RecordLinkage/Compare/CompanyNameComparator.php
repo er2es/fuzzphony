@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Compare;
 
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
+use Fuzzphony\RecordLinkage\Parse\CompanyName;
 use Fuzzphony\RecordLinkage\Parse\CompanyNameParser;
 use Fuzzphony\RecordLinkage\Text\Similarity;
 
 /** @internal Company names: the core (legal form and stop words removed) and the legal form are separate pieces of evidence. */
 final class CompanyNameComparator implements Comparator, TermFrequency
 {
+    use RemembersComparisons;
+
+    /** @var array<string, CompanyName> a value => its parse (the probe's is read once per lookup) */
+    private array $parsed = [];
+
     public const array LEVELS = ['core_same_form', 'core_form_differs', 'token_set', 'close', 'disagree', Comparison::MISSING];
 
     private const array PRIORS = [
@@ -42,13 +48,13 @@ final class CompanyNameComparator implements Comparator, TermFrequency
         return $name->isEmpty() ? [] : ['c:' . $name->coreText()];
     }
 
-    public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
+    private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {
             return Comparison::missing();
         }
-        $a = $this->parser->parse($probe);
-        $b = $this->parser->parse($candidate);
+        $a = $this->parsed($probe);
+        $b = $this->parsed($candidate);
         if ($a->isEmpty() || $b->isEmpty()) {
             return Comparison::missing();
         }
@@ -64,5 +70,14 @@ final class CompanyNameComparator implements Comparator, TermFrequency
         }
 
         return $jaroWinkler >= 0.90 ? new Comparison('close', $jaroWinkler) : new Comparison('disagree', $jaroWinkler);
+    }
+
+    private function parsed(string $value): CompanyName
+    {
+        if (count($this->parsed) >= Comparator::MEMO) {
+            $this->parsed = [];
+        }
+
+        return $this->parsed[$value] ??= $this->parser->parse($value);
     }
 }

@@ -12,6 +12,9 @@ namespace Fuzzphony\RecordLinkage\Compare;
  */
 interface Comparator
 {
+    /** The most entries a comparator's memo keeps before it starts over (RemembersComparisons). */
+    public const int MEMO = 20000;
+
     /** @return list<string> best first, ending with `missing` */
     public function levels(): array;
 
