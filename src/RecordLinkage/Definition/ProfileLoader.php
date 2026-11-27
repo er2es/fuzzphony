@@ -71,10 +71,10 @@ final class ProfileLoader
             $problems[] = 'granted: must be a Symfony authorization attribute (a non-empty string) or empty';
             $granted = null;
         }
-        $trigram = $config['trigram_index'] ?? false;
-        if (!is_bool($trigram)) {
+        $trigram = $config['trigram_index'] ?? null;
+        if ($trigram !== null && !is_bool($trigram)) {
             $problems[] = 'trigram_index: must be true or false';
-            $trigram = false;
+            $trigram = null;
         }
         $dedupe = self::guard(static fn(): ?Dedupe => self::dedupe($config['dedupe'] ?? null), $problems);
 

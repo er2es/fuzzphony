@@ -19,7 +19,7 @@ final class LinkProfile
     private int $candidates = ProfileDefinition::DEFAULT_CANDIDATES;
     private ?Dedupe $dedupe = null;
     private ?string $granted = null;
-    private bool $trigramIndex = false;
+    private ?bool $trigramIndex = null;
 
     public function __construct(private readonly string $name, private readonly string $index)
     {
@@ -79,9 +79,9 @@ final class LinkProfile
     }
 
     /**
-     * Opt-in: a trigram GIN over each text pass field (and its alsoAgainst field) of its own, built by `schema --apply`. The lookup then
-     * reads a few rows per name instead of every row `fz` holds the name in (any fuzzy field, a mother's or a place name too): the
-     * same candidates, faster for frequent names; costs disk and write time (docs/benchmarks.md, Linkage).
+     * The text passes' own trigram GINs (over the field and its alsoAgainst field, built by `schema --apply`): on by default for a profile
+     * with a text pass. The lookup then reads the rows that hold the name in that field instead of every row `fz` holds it in (a mother's
+     * or a place name too): the same candidates, a smaller recheck and cheaper planning; costs disk and write time (docs/benchmarks.md).
      */
     public function trigramIndex(bool $on = true): self
     {

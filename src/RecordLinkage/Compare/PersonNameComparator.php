@@ -233,7 +233,7 @@ final class PersonNameComparator implements Comparator, TermFrequency
         if (isset($this->similar[$key])) {
             return $this->similar[$key];
         }
-        if (count($this->similar) >= Comparator::MEMO) {
+        if (count($this->similar) >= Comparator::SCALAR_MEMO) {
             $this->similar = [];
         }
 

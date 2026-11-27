@@ -82,7 +82,9 @@ final class ProfileTest extends TestCase
         self::assertSame(50, $p->candidates);
         self::assertSame(20, $p->dedupe?->maxClusterSize);
         self::assertSame('ROLE_LINK', $p->granted);
-        self::assertFalse($p->trigramIndex);
+        self::assertTrue($p->trigramIndex, 'on by default with a text pass');
+        self::assertFalse(ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a']])->trigramIndex, 'no text pass, nothing to index');
+        self::assertFalse((new LinkProfile('p', 'i'))->locales('hu')->compare('name', C::personName())->block('name')->trigramIndex(false)->build()->trigramIndex);
         self::assertSame(['name'], $p->textBlockKeys());
         self::assertTrue((new LinkProfile('p', 'i'))->locales('hu')->compare('name', C::personName())->block('name')->block('name')->trigramIndex()->build()->trigramIndex);
     }

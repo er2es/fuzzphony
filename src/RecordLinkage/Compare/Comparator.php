@@ -12,8 +12,14 @@ namespace Fuzzphony\RecordLinkage\Compare;
  */
 interface Comparator
 {
-    /** The most entries a comparator's memo keeps before it starts over (RemembersComparisons). */
-    public const int MEMO = 20000;
+    /**
+     * The most entries a comparator's memo of objects keeps before it starts over (RemembersComparisons, parsed names): about one
+     * lookup's worth. Larger memos of objects cost more in PHP's cycle collector than they save (measured at 1M rows: PHP p95 58 ms with
+     * 20 000 entries, 17 ms with 1 000).
+     */
+    public const int MEMO = 1000;
+    /** The same for a memo of scalars (a similarity, a canonical place): the cycle collector never walks those. */
+    public const int SCALAR_MEMO = 20000;
 
     /** @return list<string> best first, ending with `missing` */
     public function levels(): array;

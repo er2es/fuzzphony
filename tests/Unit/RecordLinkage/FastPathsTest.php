@@ -127,7 +127,7 @@ final class FastPathsTest extends TestCase
             self::assertInstanceOf(Comparator::class, $comparator);
             $fresh = clone $comparator;
             $first = $comparator->compare($probe, $value(5));
-            for ($i = 0; $i <= Comparator::MEMO; ++$i) {
+            for ($i = 0; $i <= Comparator::SCALAR_MEMO; ++$i) {
                 $comparator->compare($probe, $value($i));
             }
             self::assertEquals($first, $comparator->compare($probe, $value(5)), $comparator::class);

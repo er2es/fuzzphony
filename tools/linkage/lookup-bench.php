@@ -9,6 +9,7 @@ declare(strict_types=1);
  *
  * --apply runs the schema apply only (builds or drops the per-field GINs on filled sidecars, no reindex).
  * --trigram turns on trigram_index in both profiles (with --setup the apply builds the per-field GINs; --setup without it drops them).
+ * --profile=person|company runs one profile only.
  * --explain-name=<name> explains the lookup of the first row with that name (with --explain) instead of the first probe.
  * --dump=<file> writes every result (candidates, scores, order, explanations; no timing) as JSON lines: a before/after diff of a change
  *   to the comparators or the scoring must be empty.
@@ -42,7 +43,7 @@ use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
-$options = getopt('', ['setup', 'probes:', 'explain', 'trigram', 'frequent:', 'apply', 'dump:', 'explain-name:']);
+$options = getopt('', ['setup', 'probes:', 'explain', 'trigram', 'frequent:', 'apply', 'dump:', 'explain-name:', 'profile:']);
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55437;dbname=fz_test;user=postgres;password=pw';
 $pdo = new PDO($dsn, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -137,11 +138,18 @@ if (isset($options['setup']) || isset($options['apply'])) {
     $connection->execute('ANALYZE');
 }
 
+// the probe selection joins every row to the others of its entity: without these a 1M run spends minutes there
+$connection->execute('CREATE INDEX IF NOT EXISTS lk_person_entity ON lk_person (entity_id)');
+$connection->execute('CREATE INDEX IF NOT EXISTS lk_company_entity ON lk_company (entity_id)');
+
 $sets = [
     'person' => ['lk_person', ['name', 'birth_name', 'mother_name', 'birth_date', 'birth_place', 'tax_id']],
     'company' => ['lk_company', ['name', 'tax_number', 'reg_number', 'city']],
 ];
 foreach ($sets as $profile => [$table, $columns]) {
+    if (isset($options['profile']) && $options['profile'] !== $profile) {
+        continue;
+    }
     $total = Coerce::int($connection->fetchValue("SELECT count(*) FROM {$table}"));
     $rows = $connection->fetchAll(sprintf(
         'SELECT t.id, t.entity_id, %1$s, (SELECT array_agg(o.id ORDER BY o.id) FROM %2$s o WHERE o.entity_id = t.entity_id AND o.id <> t.id) AS others

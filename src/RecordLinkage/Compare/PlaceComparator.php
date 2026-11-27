@@ -61,7 +61,7 @@ final class PlaceComparator implements Comparator
 
     private function parsed(string $value): string
     {
-        if (count($this->parsed) >= Comparator::MEMO) {
+        if (count($this->parsed) >= Comparator::SCALAR_MEMO) {
             $this->parsed = [];
         }
 

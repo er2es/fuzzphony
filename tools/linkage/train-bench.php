@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Training on the generator's tables, and what it buys: precision and recall of the lookup at the verdict thresholds, with the
  * comparators' priors only vs the trained weights (spec section 8: "the gain must be visible, otherwise EM is not worth its code").
  *
- *   php tools/linkage/train-bench.php [--setup] [--probes=2000] [--sample=20000] [--random-pairs=200000] [--seed=42] [--profile=person] [--dump=<prefix>]
+ *   php tools/linkage/train-bench.php [--setup] [--probes=2000] [--sample=20000] [--random-pairs=200000] [--seed=42] [--profile=person] [--dump=<prefix>] [--trigram]
  *   (env FUZZPHONY_LINKAGE_DSN; the tables come from generate.sql)
  *
  * Probes are rows drawn deterministically (md5 order) among ALL rows (singletons too, so a false match on a probe without a duplicate
@@ -21,17 +21,19 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
+use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Lookup\LinkageIndexes;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Training\TrainOptions;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
-$options = getopt('', ['setup', 'probes:', 'sample:', 'random-pairs:', 'seed:', 'profile:', 'dump:']);
+$options = getopt('', ['setup', 'probes:', 'sample:', 'random-pairs:', 'seed:', 'profile:', 'dump:', 'trigram']);
 $int = static fn(string $name, int $default): int => isset($options[$name]) && is_string($options[$name]) ? (int) $options[$name] : $default;
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55437;dbname=fz_test;user=postgres;password=pw';
@@ -45,15 +47,6 @@ $companies = IndexDefinition::builder('lk_companies')
     ->fromQuery("SELECT id, name, city, regexp_replace(coalesce(tax_number, ''), '[^0-9]', '', 'g') AS tax_number, upper(regexp_replace(coalesce(reg_number, ''), '[^0-9A-Za-z]', '', 'g')) AS reg_number FROM lk_company")
     ->field('name', 'A', fuzzy: true)->field('city', 'C', fuzzy: true)
     ->filter('tax_number', 'string')->filter('reg_number', 'string')->language('simple')->sync('manual')->build();
-$fuzzphony = Fuzzphony::postgres($connection, [$people, $companies]);
-if (isset($options['setup'])) {
-    $started = microtime(true);
-    $fuzzphony->schema()->apply($connection);
-    $fuzzphony->reindex('lk_people');
-    $fuzzphony->reindex('lk_companies');
-    printf("setup (schema + reindex of both): %.1f s\n", microtime(true) - $started);
-}
-
 $profiles = [
     'person' => [
         'index' => 'lk_people', 'locales' => ['hu', 'en'],
@@ -64,21 +57,33 @@ $profiles = [
             'birth_date' => 'date', 'birth_place' => 'place', 'tax_id' => ['comparator' => 'identifier', 'scheme' => 'hu.tax_id'],
         ],
         'block' => ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name'],
+        'trigram_index' => isset($options['trigram']),
     ],
     'company' => [
         'index' => 'lk_companies', 'locales' => ['hu', 'en'],
         'compare' => ['name' => 'company_name', 'tax_number' => ['comparator' => 'identifier', 'scheme' => 'hu.tax_number'], 'reg_number' => ['comparator' => 'identifier', 'scheme' => 'hu.company_reg'], 'city' => 'place'],
         'block' => ['tax_number', 'reg_number', 'name'],
+        'trigram_index' => isset($options['trigram']),
     ],
 ];
 $sets = [
     'person' => ['lk_person', ['name', 'mother_name', 'birth_date', 'birth_place', 'tax_id']],
     'company' => ['lk_company', ['name', 'tax_number', 'reg_number', 'city']],
 ];
+$definitions = array_values(array_map(static fn(string $name, array $config): ProfileDefinition => ProfileLoader::fromArray($name, $config), array_keys($profiles), $profiles));
+$fuzzphony = Fuzzphony::postgres($connection, [$people, $companies], indexRequirements: new LinkageIndexes(static fn(): array => $definitions));
+if (isset($options['setup'])) {
+    $started = microtime(true);
+    $fuzzphony->schema()->apply($connection);
+    $fuzzphony->reindex('lk_people');
+    $fuzzphony->reindex('lk_companies');
+    printf("setup (schema + reindex of both): %.1f s\n", microtime(true) - $started);
+}
+
 $only = isset($options['profile']) && is_string($options['profile']) ? $options['profile'] : null;
 $registry = new ProfileRegistry($fuzzphony->registry());
-foreach ($profiles as $name => $profile) {
-    $registry->register(ProfileLoader::fromArray($name, $profile), 'train-bench');
+foreach ($definitions as $definition) {
+    $registry->register($definition, 'train-bench');
 }
 $trainer = new Trainer($fuzzphony, $connection, $registry);
 $train = new TrainOptions(sample: $int('sample', 20000), randomPairs: $int('random-pairs', 200000), seed: $int('seed', 42));

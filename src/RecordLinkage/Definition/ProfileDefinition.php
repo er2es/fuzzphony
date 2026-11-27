@@ -16,11 +16,15 @@ final readonly class ProfileDefinition
 {
     public const int DEFAULT_CANDIDATES = 200;
 
+    /** Whether the profile's text passes have trigram GINs of their own (see the constructor). */
+    public bool $trigramIndex;
+
     /**
      * @param array<string, Comparator> $compare field => comparator (the field is a field or filter of the index)
      * @param list<string> $locales first = default parse order
      * @param list<Block> $blocks
-     * @param bool $trigramIndex opt-in: a trigram GIN over each text pass field (with its alsoAgainst field), built by `schema --apply` (LinkageIndexes)
+     * @param bool|null $trigramIndex a trigram GIN of its own over each text pass field (with its alsoAgainst field), built by `schema --apply`
+     *                                (LinkageIndexes); null = on when the profile has a text pass (docs/benchmarks.md, Linkage), false = off
      */
     public function __construct(
         public string $name,
@@ -32,8 +36,9 @@ final readonly class ProfileDefinition
         public int $candidates = self::DEFAULT_CANDIDATES,
         public ?Dedupe $dedupe = null,
         public ?string $granted = null,
-        public bool $trigramIndex = false,
+        ?bool $trigramIndex = null,
     ) {
+        $this->trigramIndex = $trigramIndex ?? self::textKeys($compare, $blocks) !== [];
         $problems = [];
         if (preg_match('/^[a-z][a-z0-9_]{0,40}$/', $name) !== 1) {
             $problems[] = sprintf('the profile name "%s" must match [a-z][a-z0-9_]* (max 41 chars)', $name);
@@ -70,7 +75,7 @@ final readonly class ProfileDefinition
                 $problems[] = sprintf('block "%s": swapped is for date comparators', $block->key);
             }
         }
-        if ($trigramIndex && self::textKeys($compare, $blocks) === []) {
+        if ($trigramIndex === true && self::textKeys($compare, $blocks) === []) {
             $problems[] = 'trigram_index: the profile has no text block (a name pass) for the index to serve';
         }
         if ($problems !== []) {
