@@ -67,7 +67,10 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
+use Fuzzphony\RecordLinkage\Maintenance\RetrainSchedule;
 use Fuzzphony\RecordLinkage\Training\Trainer;
+use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
@@ -247,6 +250,15 @@ final class FuzzphonyBundle extends AbstractBundle
                             ->info('Link profiles by name; validated by Fuzzphony with precise error messages')
                             ->useAttributeAsKey('name')
                             ->variablePrototype()->end()
+                        ->end()
+                        ->arrayNode('retrain')
+                            ->info('The worker (fuzzphony:worker) retrains the weights by itself when the doctor would ask for it (rows without weights, a changed profile, a row count 25 % off); `retrain: false` turns it off, then run fuzzphony:linkage:train <profile> --if-stale yourself')
+                            ->canBeDisabled()
+                            ->children()
+                                ->integerNode('interval')->defaultValue(3600)->min(1)->info('Seconds between two checks')->end()
+                                ->integerNode('max_per_day')->defaultValue(1)->min(1)->max(5)->info('Automatic trainings per profile and tenant in 24 hours')->end()
+                                ->scalarNode('window')->defaultNull()->info('Only retrain in this daily window, server time, "HH:MM-HH:MM" (e.g. "02:00-05:00"); null = any time')->end()
+                            ->end()
                         ->end()
                     ->end()
                 ->end()
@@ -454,18 +466,21 @@ final class FuzzphonyBundle extends AbstractBundle
                 $listener->tag('doctrine.event_listener', ['event' => $event, 'connection' => $settings->connectionName]);
             }
         }
-        $this->registerConsole($services, $builder, $settings, array_key_exists('linkage', $config));
-        if (array_key_exists('linkage', $config)) {
-            $this->registerLinkage($services, is_array($config['linkage']) ? $config['linkage'] : [], $settings);
+        $linkage = array_key_exists('linkage', $config) ? (is_array($config['linkage']) ? $config['linkage'] : []) : null;
+        $retrain = is_array($linkage['retrain'] ?? null) && ($linkage['retrain']['enabled'] ?? true) !== false ? $linkage['retrain'] : null;
+        $this->registerConsole($services, $builder, $settings, $linkage !== null, $retrain !== null);
+        if ($linkage !== null) {
+            $this->registerLinkage($services, $linkage, $settings, $retrain);
         }
     }
 
     /**
      * Only called when `fuzzphony.linkage` is configured: nothing of record linkage exists in the container otherwise.
      *
-     * @param array<array-key, mixed> $linkage
+     * @param array<array-key, mixed>      $linkage
+     * @param array<array-key, mixed>|null $retrain the worker's retraining (null = `retrain: false`)
      */
-    private function registerLinkage(DefaultsConfigurator $services, array $linkage, BundleSettings $settings): void
+    private function registerLinkage(DefaultsConfigurator $services, array $linkage, BundleSettings $settings, ?array $retrain): void
     {
         $profiles = is_array($linkage['profiles'] ?? null) ? $linkage['profiles'] : [];
         foreach ($profiles as $name => $profile) {
@@ -499,8 +514,25 @@ final class FuzzphonyBundle extends AbstractBundle
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
         $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names]);
-        $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names]);
+        $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.freshness')])->tag('console.command');
         $services->set(LinkageWeightsCommand::class)->args([service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        if ($retrain !== null) {
+            $window = is_string($retrain['window'] ?? null) ? $retrain['window'] : null;
+            $schedule = new RetrainSchedule(Coerce::int($retrain['interval'] ?? 3600), Coerce::int($retrain['max_per_day'] ?? 1), $window); // a wrong value fails the container build
+            // the worker's job registry: retraining; the dedupe schedule (linkage.dedupe.schedule, default off) is the next entry here
+            $services->set('fuzzphony.linkage.retrain', RetrainJob::class)
+                ->args([
+                    service($admin),
+                    service('fuzzphony.linkage.trainer'),
+                    service('fuzzphony.linkage.store'),
+                    service('fuzzphony.linkage.freshness'),
+                    service('fuzzphony.linkage.profiles'),
+                    inline_service(RetrainSchedule::class)->args([$schedule->interval, $schedule->maxPerDay, $window]),
+                    service('logger')->nullOnInvalid(),
+                ])
+                ->tag('monolog.logger', ['channel' => 'fuzzphony']);
+        }
     }
 
     /** The service of a role: its own when fuzzphony.connections gives the role another connection, otherwise the one everything shares. */
@@ -707,7 +739,7 @@ final class FuzzphonyBundle extends AbstractBundle
     }
 
     /** The console commands, and the search log with its commands when it is enabled. */
-    private function registerConsole(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings, bool $linkage): void
+    private function registerConsole(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings, bool $linkage, bool $retrain = false): void
     {
         $applicationSchemaFilter = $builder->hasParameter('fuzzphony.app_schema_filter')
             ? Coerce::str($builder->getParameter('fuzzphony.app_schema_filter'))
@@ -723,7 +755,7 @@ final class FuzzphonyBundle extends AbstractBundle
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
             ])],
             ReindexCommand::class => [service($admin), service('fuzzphony.metrics')],
-            WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics')],
+            WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics'), ...($retrain ? [[service('fuzzphony.linkage.retrain')]] : [])],
             SearchCommand::class => [service('fuzzphony.operator')],
             WizardCommand::class => [service('fuzzphony.introspector'), service('fuzzphony.engine'), service('fuzzphony.connection')],
         ];

@@ -42,11 +42,18 @@ final class Worker
     /** @var array<string, \Throwable> */
     private array $queueFailures = [];
 
-    /** @param (\Closure(): float)|null $clock seconds, for the rebuild back-off (default microtime(true)) */
+    /** @var list<string> what the maintenance jobs reported in the last runOnce() (or run() cycle) */
+    private array $jobReports = [];
+
+    /**
+     * @param (\Closure(): float)|null $clock seconds, for the rebuild back-off (default microtime(true))
+     * @param list<MaintenanceJob>     $jobs  the job registry: run after each cycle (and once after runOnce()); empty unless an optional feature (record linkage's retraining) adds one
+     */
     public function __construct(
         private readonly Engine $engine,
         ?\Closure $clock = null,
         private readonly MetricsCollector $metrics = new NullMetricsCollector(),
+        private readonly array $jobs = [],
     ) {
         $this->reindexer = new Reindexer($engine);
         $this->clock = $clock ?? static fn(): float => microtime(true);
@@ -66,7 +73,40 @@ final class Worker
      */
     public function runOnce(array $indexes, int $batchSize = 500): int
     {
-        return $this->drain($indexes, $batchSize, null, true);
+        $processed = $this->drain($indexes, $batchSize, null, true);
+        $this->maintain();
+
+        return $processed;
+    }
+
+    /**
+     * The one-line reports of the maintenance jobs that did something (or failed) in the last runOnce() or run() cycle. A job that throws
+     * never stops the worker: the failure is reported here and the next cycle goes on.
+     *
+     * @return list<string>
+     */
+    public function jobReports(): array
+    {
+        return $this->jobReports;
+    }
+
+    private function maintain(): void
+    {
+        $this->jobReports = [];
+        foreach ($this->jobs as $job) {
+            if (!$this->keepRunning()) {
+                break;
+            }
+            try {
+                $report = $job->run();
+            } catch (\Throwable $e) {
+                $this->metrics->increment('fuzzphony.worker.job_failures');
+                $report = sprintf('A maintenance job (%s) failed: %s', $job::class, ErrorSummary::describe($e));
+            }
+            if ($report !== null) {
+                $this->jobReports[] = $report;
+            }
+        }
     }
 
     /**
@@ -273,6 +313,7 @@ final class Worker
         while ($this->keepRunning()) {
             $processed = $this->drain($indexes, $batchSize, $deadline, false);
             $total += $processed;
+            $this->maintain();
             if ($onCycle !== null) {
                 $onCycle($processed);
             }

@@ -9,15 +9,12 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
-use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
-use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
-use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
-use Fuzzphony\RecordLinkage\Locale\PackLoader;
-use Fuzzphony\RecordLinkage\Weights\Weights;
+use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
+use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 /**
@@ -27,9 +24,6 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
  */
 final readonly class LinkageDoctor
 {
-    /** A row count this much off the one at training time asks for a new training. */
-    public const float DRIFT = 0.25;
-
     public function __construct(
         private Fuzzphony $fuzzphony,
         private ProfileRegistry $profiles,
@@ -58,6 +52,12 @@ final readonly class LinkageDoctor
             $checks[] = $exists
                 ? $this->weights($profile, $index, $store)
                 : Check::error($name . ' weights', 'the weights table is missing', 'run bin/console fuzzphony:schema --apply');
+            if ($exists) {
+                $auto = $this->lastAutoTrain($profile, $store);
+                if ($auto !== null) {
+                    $checks[] = $auto;
+                }
+            }
         }
 
         return $checks;
@@ -73,35 +73,14 @@ final readonly class LinkageDoctor
             return Check::error($name, 'a stored weights row cannot be read (hand-edited?): ' . $e->getMessage(), $train . ' (retrain), or delete the row');
         }
         $active = array_values(array_filter($versions, static fn(array $v): bool => $v['active']));
-        $rows = $this->rows($index);
-        $untrained = array_values(array_diff(array_keys($rows), array_map(static fn(array $v): string => $v['tenant'], $active)));
         if ($active === []) {
             return Check::warning($name, 'not trained: lookups are refused (LinkageNotTrained)', $train);
         }
-        $comparators = ComparatorFactory::build($profile, PackLoader::load($profile->locales, $this->profiles->localePaths()));
-        $hashes = Weights::hashes($profile, $comparators);
-        $stale = [];
-        $drift = [];
-        $unhealthy = [];
-        foreach ($active as $version) {
-            $problems = [...ProfileValidator::modelProblems($comparators, $version['weights']->model), ...ProfileValidator::hashProblems($hashes, $version['weights']->hashes)];
-            if ($problems !== []) {
-                $stale[] = $problems[0];
-            }
-            $now = $rows[$version['tenant']] ?? 0;
-            if (abs($now - $version['rows_at_train']) > self::DRIFT * max(1, $version['rows_at_train'])) {
-                $drift[] = sprintf('%d rows at training, %d now', $version['rows_at_train'], $now);
-            }
-            $fallbacks = is_array($version['stats']['fallbacks'] ?? null) ? array_keys($version['stats']['fallbacks']) : [];
-            $warnings = is_array($version['stats']['warnings'] ?? null) ? $version['stats']['warnings'] : [];
-            if (($version['stats']['converged'] ?? false) !== true || $fallbacks !== [] || $warnings !== []) {
-                $unhealthy[] = match (true) {
-                    $fallbacks !== [] => 'kept at priors: ' . implode(', ', array_map(strval(...), $fallbacks)),
-                    $warnings !== [] => Coerce::str(reset($warnings)),
-                    default => 'EM did not converge',
-                };
-            }
-        }
+        $found = (new Freshness($this->fuzzphony, $this->profiles, $this->connection, $this->names))->assess($profile, $index, $versions);
+        $stale = array_values($found->stale);
+        $drift = array_values($found->drift);
+        $unhealthy = array_values($found->unhealthy);
+        $untrained = $found->untrained;
         $scope = static fn(array $list): string => count($active) === 1 ? '' : sprintf(' (%d of %d tenants)', count($list), count($active));
         if ($stale !== []) {
             return Check::error($name, sprintf('the profile changed since the training, lookups are refused%s: %s', $scope($stale), $stale[0]), $train . ' (retrain)');
@@ -110,7 +89,7 @@ final readonly class LinkageDoctor
             return Check::warning($name, sprintf('%d tenant(s) with rows have no trained weights: their lookups are refused', count($untrained)), $train);
         }
         if ($drift !== []) {
-            return Check::warning($name, sprintf('the row count drifted more than %d %% since the training%s: %s', (int) (self::DRIFT * 100), $scope($drift), $drift[0]), $train . ' (retrain)');
+            return Check::warning($name, sprintf('the row count drifted more than %d %% since the training%s: %s', (int) (Freshness::DRIFT * 100), $scope($drift), $drift[0]), $train . ' (retrain)');
         }
         if ($unhealthy !== []) {
             return Check::warning($name, sprintf('the training was not clean%s: %s', $scope($unhealthy), $unhealthy[0]), 'look at fuzzphony:linkage:weights ' . $profile->name . ' --version=<n>, then train again (more --sample, --max-iterations)');
@@ -119,19 +98,29 @@ final readonly class LinkageDoctor
         return Check::ok($name, count($active) === 1 ? sprintf('version %d active', $active[0]['version']) : sprintf('%d tenants trained', count($active)));
     }
 
-    /** @return array<string, int> tenant key => rows of the index now */
-    private function rows(IndexDefinition $index): array
+    /** The worker's last retraining of the profile (any tenant), when there was one. */
+    private function lastAutoTrain(ProfileDefinition $profile, WeightsStore $store): ?Check
     {
-        $sidecar = $this->names->sidecar($index);
-        if ($index->tenant === null) {
-            return ['' => Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s', $sidecar)))];
+        try {
+            $versions = $store->versions($profile->name);
+        } catch (\JsonException|FuzzphonyException) {
+            return null; // the weights check reports it
         }
-        $rows = [];
-        $column = FilterCompiler::column($index->tenant);
-        foreach ($this->connection->fetchAll(sprintf('SELECT %1$s AS t, count(*) AS n FROM %2$s WHERE %1$s IS NOT NULL GROUP BY 1', $column, $sidecar)) as $row) {
-            $rows[Weights::tenantKey(is_int($row['t']) ? $row['t'] : Coerce::str($row['t']))] = Coerce::int($row['n']);
+        $last = null;
+        foreach ($versions as $version) {
+            if (($version['stats']['trigger'] ?? null) === RetrainJob::TRIGGER && ($last === null || $version['trained_at'] > $last['trained_at'])) {
+                $last = $version;
+            }
+        }
+        if ($last === null) {
+            return null;
+        }
+        $name = sprintf('Linkage "%s" auto-retrain', $profile->name);
+        $when = sprintf('last on %s: version %d%s', $last['trained_at'], $last['version'], $last['tenant'] === '' ? '' : ' (' . $last['tenant'] . ')');
+        if (($last['stats']['converged'] ?? false) !== true) {
+            return Check::warning($name, $when . ' was stored but not activated (EM did not converge)', 'train again by hand with more --max-iterations: fuzzphony:linkage:train ' . $profile->name);
         }
 
-        return $rows;
+        return Check::ok($name, $when . ' activated');
     }
 }
