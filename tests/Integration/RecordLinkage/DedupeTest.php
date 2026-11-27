@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
+use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
@@ -19,6 +21,7 @@ use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Doctor\DedupeDoctor;
 use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Linker;
@@ -29,6 +32,9 @@ use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Tester\CommandCompletionTester;
+use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * Batch dedupe end to end on the generator's people (tools/linkage/generate.sql, 8 000 rows, seed 42), with the comparators' priors as
@@ -441,6 +447,74 @@ final class DedupeTest extends TestCase
                 }
             }
         }
+    }
+
+    /** @depends testAResumedRunGivesTheSameClustersAsAnUninterruptedOne */
+    public function testTheCommandRunsEveryTenantAndRefusesBadInput(): void
+    {
+        $tester = new CommandTester(new LinkageDedupeCommand(self::runner(), self::$profiles));
+        self::assertSame(0, $tester->execute(['profile' => 'ddp_tenant', '--batch' => '4000'], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]));
+        $out = $tester->getDisplay();
+        self::assertStringContainsString('tenant en', $out);
+        self::assertStringContainsString('tenant hu', $out);
+        self::assertStringContainsString('cluster ids', $out);
+        self::assertStringContainsString('score:', $out, 'progress in verbose mode');
+        self::assertSame(0, $tester->execute(['profile' => 'ddp_tenant', '--tenant' => 'hu', '--dry-run' => true]));
+        self::assertStringContainsString('dry_run', $tester->getDisplay());
+        self::assertSame(2, $tester->execute(['profile' => 'ddp', '--batch' => '0']));
+        self::assertSame(1, $tester->execute(['profile' => 'ddp', '--resume' => true, '--restart' => true]));
+        self::assertStringContainsString('exclude each other', $tester->getDisplay());
+        self::assertSame(1, $tester->execute(['profile' => 'ddp_off']));
+
+        $completion = new CommandCompletionTester(new LinkageDedupeCommand(self::runner(), self::$profiles));
+        $suggested = $completion->complete(['']);
+        self::assertContains('ddp', $suggested);
+        self::assertNotContains('ddp_off', $suggested);
+    }
+
+    /** @depends testAResumedRunGivesTheSameClustersAsAnUninterruptedOne */
+    public function testTheDoctorReportsTablesRunsWeightsAndDecisions(): void
+    {
+        $doctor = new DedupeDoctor(self::$connection, self::$names);
+        self::assertSame([], $doctor->checks(self::$profiles->get('ddp_off')));
+        $ok = $doctor->checks(self::$profiles->get('ddp_resume'));
+        self::assertCount(1, $ok);
+        self::assertSame(CheckStatus::Ok, $ok[0]->status);
+        self::assertStringContainsString('clusters', $ok[0]->message);
+
+        // tables missing; tables there but never run
+        self::$profiles->register(ProfileLoader::fromArray('ddp_new', self::PERSON), 'test');
+        $missing = $doctor->checks(self::$profiles->get('ddp_new'));
+        self::assertSame(CheckStatus::Error, $missing[0]->status);
+        self::assertStringContainsString('runs', $missing[0]->message);
+        DedupeSchema::tables(self::$names, self::$profiles->get('ddp_new'), self::$fuzzphony->definition('lkdd_people'))->apply(self::$connection);
+        $never = $doctor->checks(self::$profiles->get('ddp_new'));
+        self::assertSame(CheckStatus::Warning, $never[0]->status);
+        self::assertStringContainsString('no completed dedupe run', $never[0]->message);
+
+        // an unfinished run (free lock: --resume; held lock: running), newer active weights, conflicts and skipped giant blocks
+        $runs = self::$names->linkageDedupe('ddp_resume', 'runs');
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, status, cursor) VALUES ('', 'failed', '{\"phase\": \"score\"}')", $runs));
+        $left = $doctor->checks(self::$profiles->get('ddp_resume'));
+        self::assertSame(CheckStatus::Warning, $left[0]->status);
+        self::assertStringContainsString('left failed in phase score', $left[0]->message);
+        $other = PostgresTestCase::connect();
+        $other->fetchValue('SELECT pg_advisory_lock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_resume"]);
+        self::assertSame(CheckStatus::Ok, $doctor->checks(self::$profiles->get('ddp_resume'))[0]->status);
+        $other->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_resume"]);
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE status = 'failed'", $runs));
+        self::$connection->execute(sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('ddp_resume', '', 7, true, 'lkdd_people', 1, 1, '{}', '{}')", self::$names->linkageWeights()));
+        self::$connection->execute(sprintf("UPDATE %s SET stats = stats || '{\"decision_conflicts\": 2, \"giant_blocks_skipped\": 3, \"edges\": 100, \"guard_cuts\": 5}' WHERE status = 'done'", $runs));
+        $warn = $doctor->checks(self::$profiles->get('ddp_resume'));
+        self::assertSame(CheckStatus::Warning, $warn[0]->status);
+        foreach (['weights version 1, version 7 is active', 'conflict', 'skipped', 'cut 5 of 100'] as $part) {
+            self::assertStringContainsString($part, $warn[0]->message);
+        }
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE profile = 'ddp_resume'", self::$names->linkageWeights()));
+        foreach (DedupeSchema::objects() as $object) {
+            self::$connection->execute(sprintf('DROP TABLE IF EXISTS %s', self::$names->linkageDedupe('ddp_new', $object)));
+        }
+        self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe('ddp_new', 'cluster_seq')));
     }
 
     private static function text(mixed $value): ?string
