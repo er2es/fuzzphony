@@ -436,8 +436,69 @@ final class DedupeTest extends TestCase
         } catch (LinkageNotTrained) {
             $this->addToAssertionCount(1);
         }
+        // stale weights (another comparator set) are refused like a lookup's
+        $stale = (new InMemoryWeights())->set('ddp_secret', null, new Weights(3, new Model(0.1, ['name' => ['exact' => [0.9, 0.1]]])));
+        try {
+            (new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, $stale))->run('ddp_secret', null);
+            self::fail('stale');
+        } catch (LinkageNotTrained $e) {
+            self::assertStringContainsString('ddp_secret', $e->getMessage());
+        }
+        try {
+            self::runner()->run('ddp', 'hu');
+            self::fail('a tenant on an index without tenant scoping');
+        } catch (InvalidQuery) {
+            $this->addToAssertionCount(1);
+        }
+        // tables not applied yet
+        self::$profiles->register(ProfileLoader::fromArray('ddp_bare', self::PERSON), 'test');
+        try {
+            self::runner()->run('ddp_bare', null);
+            self::fail('no tables');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('schema --apply', $e->getMessage());
+        }
+        // an unfinished run whose weights changed since it started needs --restart
+        $runs = self::$names->linkageDedupe('ddp_secret', 'runs');
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, weights_version, status, cursor) VALUES ('', 99, 'failed', '{\"phase\": \"keys\", \"last\": null, \"rows\": 0, \"keys\": 0}')", $runs));
+        try {
+            self::runner()->run('ddp_secret', null, new DedupeOptions(resume: true));
+            self::fail('weights changed');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('--restart', $e->getMessage());
+        }
+        self::assertSame('done', self::runner()->run('ddp_secret', null, new DedupeOptions(restart: true))->status);
+        self::assertSame('aborted', self::$connection->fetchValue(sprintf('SELECT status FROM %s WHERE weights_version = 99', $runs)));
+
         $this->expectException(InvalidQuery::class);
         new DedupeOptions(resume: true, restart: true);
+    }
+
+    /** @depends testNoClusterCrossesTenantsAndEachTenantIsItsOwnRun */
+    public function testAnOverlongValueIsNoProbeAndARowDeletedDuringTheRunIsSkipped(): void
+    {
+        $sidecar = 'fuzzphony_lkdd_tenants';
+        $clusters = self::$names->linkageDedupe('ddp_tenant', 'clusters');
+        $long = Coerce::int(self::$connection->fetchValue(sprintf("SELECT min(id) FROM %s WHERE tenant = 'string:hu'", $clusters)));
+        $gone = Coerce::int(self::$connection->fetchValue(sprintf("SELECT min(id) FROM %s WHERE tenant = 'string:hu' AND id > :l", $clusters), ['l' => $long]));
+        self::$connection->execute(sprintf('CREATE TEMP TABLE dd_backup AS SELECT * FROM %s WHERE id IN (:a, :b)', $sidecar), ['a' => $long, 'b' => $gone]);
+        try {
+            // a stored value longer than a probe may be: match() could not probe with that row, neither does the run
+            self::$connection->execute(sprintf("UPDATE %s SET z_mother_name = repeat('x', 300) WHERE id = :id", $sidecar), ['id' => $long]);
+            $deleted = false;
+            $result = self::runner()->run('ddp_tenant', 'hu', new DedupeOptions(batch: 500), static function (string $phase) use (&$deleted, $sidecar, $gone): void {
+                if ($phase === 'keys' && !$deleted) {
+                    $deleted = true;
+                    self::$connection->execute(sprintf('DELETE FROM %s WHERE id = :id', $sidecar), ['id' => $gone]);
+                }
+            });
+            self::assertGreaterThan(0, $result->stats['pairs_unprobed']);
+            self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE id = :id', $clusters), ['id' => $gone])), 'a row gone since the key phase is no member');
+        } finally {
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE id IN (:a, :b)', $sidecar), ['a' => $long, 'b' => $gone]);
+            self::$connection->execute(sprintf('INSERT INTO %s SELECT * FROM dd_backup', $sidecar));
+            self::$connection->execute('DROP TABLE dd_backup');
+        }
     }
 
     /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
