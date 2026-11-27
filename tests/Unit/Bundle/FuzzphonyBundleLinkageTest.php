@@ -84,6 +84,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:' . LinkageMatchCommand::class,
             'service:' . LinkageTrainCommand::class,
             'service:' . LinkageWeightsCommand::class,
+            'service:fuzzphony.linkage.index_requirements',
             'service:fuzzphony.linkage.linker',
             'service:fuzzphony.linkage.linker.operator',
             'service:fuzzphony.linkage.profiles',
@@ -115,6 +116,8 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         self::assertSame(PostgresWeights::class, $with->getDefinition('fuzzphony.linkage.weights')->getClass());
         self::assertSame('fuzzphony.connection', self::ref($with->getDefinition('fuzzphony.linkage.weights')->getArgument(0)), 'lookups read the weights with the search role');
         self::assertSame('fuzzphony', self::ref($with->getDefinition('fuzzphony.linkage.trainer')->getArgument(0)), 'without an admin connection, the one everything shares');
+        self::assertCount(6, $without->getDefinition('fuzzphony.engine')->getArguments(), 'no index requirements without linkage');
+        self::assertSame('fuzzphony.linkage.index_requirements', self::ref($with->getDefinition('fuzzphony.engine')->getArgument(6)), 'the engine builds and checks the trigram GINs profiles ask for');
     }
 
     private static function inline(mixed $argument): \Symfony\Component\DependencyInjection\Definition

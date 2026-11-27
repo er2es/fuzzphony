@@ -11,7 +11,7 @@ use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 /** @internal (experimental) Builds a ProfileDefinition from a YAML/array entry or from a class with #[AsLinkProfile]; all problems of one profile in one InvalidDefinition. */
 final class ProfileLoader
 {
-    private const array KEYS = ['index', 'locales', 'compare', 'block', 'thresholds', 'candidates', 'granted', 'dedupe'];
+    private const array KEYS = ['index', 'locales', 'compare', 'block', 'thresholds', 'candidates', 'granted', 'dedupe', 'trigram_index'];
 
     /** @param array<array-key, mixed> $config */
     public static function fromArray(string $name, array $config): ProfileDefinition
@@ -71,13 +71,18 @@ final class ProfileLoader
             $problems[] = 'granted: must be a Symfony authorization attribute (a non-empty string) or empty';
             $granted = null;
         }
+        $trigram = $config['trigram_index'] ?? false;
+        if (!is_bool($trigram)) {
+            $problems[] = 'trigram_index: must be true or false';
+            $trigram = false;
+        }
         $dedupe = self::guard(static fn(): ?Dedupe => self::dedupe($config['dedupe'] ?? null), $problems);
 
         if ($problems !== [] || !is_string($index)) {
             throw new InvalidDefinition($where, $problems);
         }
 
-        return new ProfileDefinition($name, $index, $compare, $locales, $blocks, $thresholds ?? new Thresholds(), $candidates, $dedupe, $granted);
+        return new ProfileDefinition($name, $index, $compare, $locales, $blocks, $thresholds ?? new Thresholds(), $candidates, $dedupe, $granted, $trigram);
     }
 
     /** @param object $instance a class with #[AsLinkProfile] and a build(LinkProfile $profile): void method */

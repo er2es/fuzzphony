@@ -21,6 +21,7 @@ use Fuzzphony\Core\Wizard\SourceIntrospector;
 use Fuzzphony\Engine\Postgres\Inspection\ManyProbe;
 use Fuzzphony\Engine\Postgres\Inspection\PostgresInspector;
 use Fuzzphony\Engine\Postgres\Inspection\SourceProbe;
+use Fuzzphony\Engine\Postgres\Schema\IndexRequirements;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
 use Fuzzphony\Engine\Postgres\Search\FacetRunner;
@@ -57,6 +58,7 @@ final readonly class PostgresEngine implements Engine
      * @param string $schema          schema of Fuzzphony's own tables, functions and text search configurations
      * @param bool   $searchLog       whether the schema includes the search log table (and the doctor checks it)
      * @param int    $searchLogRetentionDays the age after which the doctor suggests purging log rows
+     * @param IndexRequirements|null $indexRequirements (experimental) extra sidecar indexes record linkage asks for (LinkageIndexes)
      */
     public function __construct(
         private Connection $connection,
@@ -65,11 +67,12 @@ final readonly class PostgresEngine implements Engine
         private MetricsCollector $metrics = new NullMetricsCollector(),
         bool $searchLog = false,
         private int $searchLogRetentionDays = 90,
+        ?IndexRequirements $indexRequirements = null,
     ) {
         $this->names = new Names($extensionSchema, $schema);
         $this->introspector = new PostgresIntrospector($connection, $schema);
         $this->searchLogEnabled = $searchLog;
-        $this->schema = new PostgresSchemaGenerator($this->names, $searchLog);
+        $this->schema = new PostgresSchemaGenerator($this->names, $searchLog, $indexRequirements);
         $this->guard = new EngineGuard($metrics);
         $this->session = $session = new SearchSession($connection, $this->guard);
         $this->caches = new TextConfigCache($connection, $this->names, $this->guard);

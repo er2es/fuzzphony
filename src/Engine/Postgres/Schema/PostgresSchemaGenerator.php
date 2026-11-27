@@ -67,7 +67,8 @@ final readonly class PostgresSchemaGenerator
     public const string LOCK_TIMEOUT = '3s';
 
     /** @param bool $searchLog whether the shared schema includes the search log table (the engine was built with searchLog: true) */
-    public function __construct(private Names $names = new Names(), private bool $searchLog = false) {}
+    /** @param IndexRequirements|null $requirements extra sidecar indexes another part asks for (record linkage); null = none */
+    public function __construct(private Names $names = new Names(), private bool $searchLog = false, private ?IndexRequirements $requirements = null) {}
 
     public function names(): Names
     {
@@ -343,6 +344,20 @@ final readonly class PostgresSchemaGenerator
                 'ARRAY[' . implode(', ', array_map(Sql::string(...), [...OpenClass::expectedNames($index, $this->names), ''])) . ']::text[]',
             ),
         );
+        if ($this->requirements !== null) {
+            // the same for a required index (a linkage profile's per-field trigram GIN) that no profile asks for any more, or asks for another body
+            $statements[] = new Statement(
+                'DROP INDEX CONCURRENTLY IF EXISTS {name}',
+                'Drop a linkage trigram index no profile needs',
+                transactional: false,
+                forEach: sprintf(
+                    'SELECT quote_ident(n.nspname) || \'.\' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass(%1$s) AND c.relname ~ %2$s AND c.relname <> ALL (%3$s)',
+                    Sql::string($table),
+                    Sql::string('_' . IndexRequirements::NAME_TAIL . '$'),
+                    'ARRAY[' . implode(', ', array_map(Sql::string(...), [...array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys($this->requirements->indexes($index, $this->names))), ''])) . ']::text[]',
+                ),
+            );
+        }
         if ($index->manyFields() !== []) {
             // the partial index of a field that no longer ranks through its best value (or is gone): the names are read when the plan is applied
             $statements[] = new Statement(
@@ -587,6 +602,9 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         foreach ($index->filters as $filter) {
             // a many filter holds the array of its values: "any of them" is containment, which a GIN index answers
             $indexes[$this->names->indexName($index, 'f_' . $filter->name)] = sprintf($filter->many !== null ? 'USING gin (%s)' : '(%s)', FilterCompiler::column($filter->name));
+        }
+        foreach ($this->requirements?->indexes($index, $this->names) ?? [] as $suffix => $definition) {
+            $indexes[$this->names->indexName($index, $suffix)] = $definition;
         }
 
         return $indexes;

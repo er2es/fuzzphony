@@ -19,6 +19,7 @@ use Fuzzphony\Core\Ranking\FuzzyMode;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\ColumnMap;
 use Fuzzphony\Engine\Postgres\Schema\Fingerprint;
+use Fuzzphony\Engine\Postgres\Schema\IndexRequirements;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\OpenClass;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
@@ -672,6 +673,8 @@ final readonly class PostgresInspector
         foreach (array_keys($valid) as $name) {
             if (!in_array($name, $expected, true) && OpenClass::isOpenClassName($name)) {
                 $checks[] = Check::error('Index ' . $name, 'STALE (built for other granted fields; no search uses it)', sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply"', $this->names->index($name)));
+            } elseif (!in_array($name, $expected, true) && preg_match('/_' . IndexRequirements::NAME_TAIL . '$/', $name) === 1) {
+                $checks[] = Check::warning('Index ' . $name, 'STALE (a linkage trigram index no profile asks for; it costs every write)', sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply" (with linkage configured)', $this->names->index($name)));
             }
         }
 

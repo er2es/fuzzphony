@@ -67,6 +67,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Lookup\LinkageIndexes;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
@@ -477,6 +478,13 @@ final class FuzzphonyBundle extends AbstractBundle
             ->factory([ProfileRegistryFactory::class, 'create'])
             ->args([service('fuzzphony.registry'), $profiles, $paths, tagged_iterator(self::LINK_PROFILE_TAG)]);
         $services->alias(ProfileRegistry::class, 'fuzzphony.linkage.profiles')->public();
+        // the trigram GINs of the profiles that opt in (trigram_index): every engine that builds or checks a schema (apply, shadow rebuild, doctor) knows them
+        $services->set('fuzzphony.linkage.index_requirements', LinkageIndexes::class)->args([service_closure('fuzzphony.linkage.profiles')]);
+        foreach (['fuzzphony.engine' => true, 'fuzzphony.engine.worker' => $settings->hasSeparateWorker(), 'fuzzphony.engine.admin' => $settings->hasSeparateAdmin()] as $engine => $exists) {
+            if ($exists) {
+                $services->get($engine)->arg(6, service('fuzzphony.linkage.index_requirements'));
+            }
+        }
         $names = inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]);
         // the active trained versions, read by the application's (search) role; an application may set its own provider here
         $services->set('fuzzphony.linkage.weights', PostgresWeights::class)

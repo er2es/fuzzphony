@@ -82,6 +82,9 @@ final class ProfileTest extends TestCase
         self::assertSame(50, $p->candidates);
         self::assertSame(20, $p->dedupe?->maxClusterSize);
         self::assertSame('ROLE_LINK', $p->granted);
+        self::assertFalse($p->trigramIndex);
+        self::assertSame(['name'], $p->textBlockKeys());
+        self::assertTrue((new LinkProfile('p', 'i'))->locales('hu')->compare('name', C::personName())->block('name')->block('name')->trigramIndex()->build()->trigramIndex);
     }
 
     public function testTheComparatorKindsAndTheirDefaults(): void
@@ -112,6 +115,10 @@ final class ProfileTest extends TestCase
         self::assertProblems(
             static fn() => new ProfileDefinition('p', 'i', ['name' => C::personName(), 'born' => C::date()], ['hu'], [new Block('name', with: 'born')]),
             ['block "name": with "born" must be a text comparator'],
+        );
+        self::assertProblems(
+            static fn() => new ProfileDefinition('p', 'i', ['born' => C::date()], ['hu'], [new Block('born')], trigramIndex: true),
+            ['trigram_index: the profile has no text block'],
         );
     }
 
@@ -149,6 +156,7 @@ final class ProfileTest extends TestCase
         self::assertSame(50, $minimal->dedupe?->maxClusterSize);
         self::assertNull(ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a'], 'dedupe' => false])->dedupe);
         self::assertSame(0.95, $minimal->thresholds->match);
+        self::assertTrue(ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'string'], 'block' => ['a'], 'trigram_index' => true])->trigramIndex);
     }
 
     /** @return iterable<string, array{array<array-key, mixed>, string}> */
@@ -180,6 +188,7 @@ final class ProfileTest extends TestCase
         yield 'dedupe key' => [['dedupe' => ['max_size' => 5]] + $ok, 'dedupe: unknown key "max_size"'];
         yield 'dedupe number type' => [['dedupe' => ['veto' => 'x']] + $ok, 'max_cluster_size must be an integer and veto a number'];
         yield 'dedupe range' => [['dedupe' => ['veto' => 2]] + $ok, 'veto must be between 0 and 1'];
+        yield 'trigram_index type' => [['trigram_index' => 'yes'] + $ok, 'trigram_index: must be true or false'];
     }
 
     /** @param array<array-key, mixed> $config */

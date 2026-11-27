@@ -34,6 +34,7 @@ use Fuzzphony\RecordLinkage\Text\Normalizer;
  *              the open-class expression of an index with granted fields) and each token's word similarity >= 0.5 on the field's
  *              own `z_` column (or the alsoAgainst field's): the GIN finds a superset, the visible recheck decides; the probe's value of
  *              the alsoAgainst field (a birth name) gives alternatives too
+ *              (a profile with trigram_index looks up its own GIN over the field and its alsoAgainst field instead, LinkageIndexes)
  *
  * Frequent-value guards: an identifier shorter than 4 characters or one repeated character is no key; a text pass needs two tokens of
  * at least 2 characters (a company or place name: one of at least 4); a date pass whose `with:` value is not given is not run.
@@ -284,7 +285,9 @@ final class Blocking
         }
         $ext = $this->sql->extension();
         $norm = $this->sql->normFunction();
-        $lookup = $this->lookupColumn();
+        // an opted-in profile looks the tokens up in its own trigram GIN over the field (and its alsoAgainst field): the text the recheck reads
+        $own = LinkageIndexes::expression($this->index, $this->sql, $this->profile, $field, 's.');
+        $lookup = $own === null ? $this->lookupColumn() : '(' . $own . ')';
         [$lateral, $refs] = $this->similarities(array_values(array_unique(array_merge(...$alternatives))), $field, $params);
         $found = [];
         $rechecks = [];

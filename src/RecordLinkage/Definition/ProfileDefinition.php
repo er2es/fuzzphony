@@ -20,6 +20,7 @@ final readonly class ProfileDefinition
      * @param array<string, Comparator> $compare field => comparator (the field is a field or filter of the index)
      * @param list<string> $locales first = default parse order
      * @param list<Block> $blocks
+     * @param bool $trigramIndex opt-in: a trigram GIN over each text pass field (with its alsoAgainst field), built by `schema --apply` (LinkageIndexes)
      */
     public function __construct(
         public string $name,
@@ -31,6 +32,7 @@ final readonly class ProfileDefinition
         public int $candidates = self::DEFAULT_CANDIDATES,
         public ?Dedupe $dedupe = null,
         public ?string $granted = null,
+        public bool $trigramIndex = false,
     ) {
         $problems = [];
         if (preg_match('/^[a-z][a-z0-9_]{0,40}$/', $name) !== 1) {
@@ -68,6 +70,9 @@ final readonly class ProfileDefinition
                 $problems[] = sprintf('block "%s": swapped is for date comparators', $block->key);
             }
         }
+        if ($trigramIndex && self::textKeys($compare, $blocks) === []) {
+            $problems[] = 'trigram_index: the profile has no text block (a name pass) for the index to serve';
+        }
         if ($problems !== []) {
             throw new InvalidDefinition('linkage profile ' . $name, $problems);
         }
@@ -79,6 +84,30 @@ final readonly class ProfileDefinition
         $closest = Closest::of($needle, $candidates);
 
         return $closest !== null ? sprintf(' (did you mean "%s"?)', $closest) : '';
+    }
+
+    /** @return list<string> the keys of the text passes (a block on a text comparator), each once, in block order */
+    public function textBlockKeys(): array
+    {
+        return self::textKeys($this->compare, $this->blocks);
+    }
+
+    /**
+     * @param array<string, Comparator> $compare
+     * @param list<Block> $blocks
+     *
+     * @return list<string>
+     */
+    private static function textKeys(array $compare, array $blocks): array
+    {
+        $keys = [];
+        foreach ($blocks as $block) {
+            if (isset($compare[$block->key]) && in_array($compare[$block->key]->type, Comparator::TEXT_TYPES, true)) {
+                $keys[$block->key] = $block->key;
+            }
+        }
+
+        return array_values($keys);
     }
 
     /** @return list<string> the compared field names */
