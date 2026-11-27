@@ -90,8 +90,14 @@ Probes are 2 000 rows in md5 order among all rows (singletons too); a predicted 
 has no own `birth_name` comparator: for the unmarried it is a copy of the name and would count an exact name twice (FS assumes
 independence); `name` reaches it through `alsoAgainst`.
 
-Measured at 20k rows, seed 42, default samples (throwaway postgres:17, Windows PHP), after the phase-4 review fixes: training person
-108 s, company 26 s.
+Measured at 20k rows, seed 42, default samples (throwaway postgres:17, Windows PHP 8.4 without opcache): training person 129.8 s,
+company 27.1 s before phase 5; now 38.5 s / 11.8 s with the per-field trigram index (the default), 77.0 s / 19.0 s with
+`trigram_index: false`. The trained weights are byte-identical (`--dump=<prefix>` writes the whole model; old and new diff empty).
+Where the time went: the planner, not the round trips. Each `<%` condition on `fz` costs about 1 ms of planning (pg_trgm's selectivity
+runs word_similarity() over the column's 100 most common values and histogram), so a name pass planned in 2.2 ms and ran in 0.7 ms.
+The trigram index's expression gets statistics target 10 (planning 0.14 ms per condition) and the training sends its blocking
+statements in batches of 50 (one transaction, one pg_trgm setting). u from 200 000 random pairs takes ~11-20 s of the rest
+(a person name is parsed once per memo, see Comparator::MEMO); the sample defaults stay (20 000 rows, 200 000 pairs).
 
 | profile | weights | P>=0.50 | P>=0.80 | P>=0.90 | P>=0.95 | P>=0.99 |
 |---|---|---|---|---|---|---|
@@ -114,3 +120,50 @@ precision stays the lowest. A training with lambda above `TrainOptions::$lambdaW
 The mother names carry typos (`mother_typo`); `mother_other` = 0.02 (a wrong mother name 2 % of the time) lowered person precision
 below the priors at P>=0.5 (86.0 vs 87.3), so it is off by default. Before, a mother name never differed within an entity and the
 trained m of every non-exact level was < 0.0005 (-11 bits: one real typo vetoed a match); trained m is now floored at 1e-3.
+
+## Lookup bench (`lookup-bench.php`)
+
+```bash
+php tools/linkage/lookup-bench.php [--setup|--apply] [--trigram] [--probes=2000] [--frequent=200] [--explain] [--profile=person] [--dump=<file>]
+```
+
+2 000 probes (md5 order among rows with a duplicate, 200 warm-up probes first) with the comparators' priors; candidate recall = true pairs
+(the probe row and another row of its entity) among the returned candidates (limit 100). Latency is split into SQL (the whole
+transaction: BEGIN, the pg_trgm setting, the statement, COMMIT) and PHP (probe, statement, comparing, scoring). `--frequent` adds one
+probe per most frequent name (the name pass's worst case). `--dump` writes every result without timing: a change to the comparators
+or the scoring must diff empty (phase 5 did: 4 400 results byte-identical before/after).
+
+Seed 42, warm, throwaway postgres:17 (shared_buffers 1-2 GB, fsync off) on Docker Desktop, Windows PHP 8.4 without opcache:
+
+| rows | profile | trigram index | recall | p50 | p95 | p99 | SQL p95 | PHP p95 | frequent names p95 (SQL p95) | capped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 100k | person | before phase 5 | 99.76 % | 7.4 | 35.8 | 67.4 | 16.4 | 18.9 | 43.0 (15.7) | 1.9 % |
+| 100k | person | off | 99.76 % | 7.1 | 23.8 | 41.8 | 17.2 | 8.6 | 33.3 (17.8) | 1.9 % |
+| 100k | person | on | 99.76 % | 5.0 | 15.5 | 27.1 | 7.2 | 8.8 | 23.6 (8.7) | 1.9 % |
+| 100k | company | before phase 5 | 99.26 % | 4.4 | 9.1 | 18.5 | 3.4 | 4.7 | 17.0 (5.2) | 1.1 % |
+| 100k | company | on | 99.26 % | 3.4 | 7.2 | 12.3 | 4.7 | 2.3 | 7.6 (4.5) | 1.1 % |
+| 1M | person | off | 99.68 % | 23.0 | 113.2 | 262.2 | 97.5 | 17.9 | 164.8 (151.5) | 19.8 % |
+| 1M | person | on | 99.68 % | 13.7 | 42.4 | 62.4 | 25.1 | 18.4 | 48.9 (33.5) | 19.8 % |
+| 1M | company | off | 98.89 % | 9.6 | 23.7 | 39.1 | 15.4 | 9.5 | 32.6 (23.9) | 12.7 % |
+| 1M | company | on | 98.89 % | 7.0 | 15.8 | 25.3 | 10.0 | 6.0 | 21.5 (17.1) | 12.7 % |
+
+(ms; "off" = the phase-5 code with `trigram_index: false`, i.e. the name pass on `fz`; in the "before" rows BEGIN/COMMIT still counted as PHP.) The candidates are the same with and without
+the index (the recheck reads the same text the index holds), so recall never moves. EXPLAIN: no Seq Scan on a sidecar in any run.
+
+Findings and tuning:
+
+* The slow tail was the `fz` superset: `fz` holds every fuzzy field, so a frequent name is also found where it is a mother's name or a
+  place, and a short token (`marti`) reaches `mary`. "Marti Molly" at 100k: 17 906 rows rechecked on `fz` (596 ms), 7 521 on the
+  index (158 ms). At 1M the frequent-name SQL p95 drops 152 -> 34 ms.
+* PHP scoring, comparators + scoring per 600 candidates (300 probes, a fresh comparator set per probe, no opcache): 135-148 ms before,
+  23.5 ms now; with opcache + tracing JIT 74 -> 15.5 ms. The spec's 5 ms is out of reach for interpreted PHP on this machine (one
+  Jaro-Winkler of two names is ~3.4 us). Memos of objects are bounded at 1 000 entries: with 20 000 the cycle collector walked them
+  and PHP p95 at 1M was 58 ms (17 ms at 1 000; 16 ms with the collector off).
+* Thresholds and limits stay: text similarity 0.5 (0.6 would drop one-letter typos in 5-letter names, `szabo`/`szbo` is exactly 0.5),
+  date pass 0.3, 200 candidates per pass. Person recall >= 99.68 % at 1M; company 98.89 % at 1M: the lost pairs sit in capped name
+  passes of the generator's small company word pools (`Tóth és Társa Bt.` hundreds of times); a larger cap costs PHP linearly, so the
+  dedupe phase (which reads the same passes) decides with its own numbers.
+* Disk at 1M: the person index 32 MB next to `fz` 61 MB (sidecar 254 MB), the company index 13 MB next to 19 MB.
+
+Decision: the per-field trigram index is the default for a linkage profile with a text pass (`trigram_index: true` unless set to
+`false`). It is still scoped: built only when `linkage` is configured and only on an index such a profile links against.

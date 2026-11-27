@@ -299,3 +299,22 @@ query of one word; the typo check always reads the values (a typo word must not 
 take part, so a second named field whose values hold none adds almost nothing (1 000 documents of 50 addresses and 50 tags, `alpha beta` where no address
 holds both: address + tag 48 ms, address alone 33 ms). Otherwise it reads the candidate's values of the field once more; a search that keeps fewer documents
 can be faster than the default mode, because fewer are ranked.
+
+## Linkage (experimental)
+
+The record-linkage lookup on the synthetic generator (`tools/linkage/generate.sql`, seed 42; method, corruption rates and the full
+table in [tools/linkage/README.md](../tools/linkage/README.md)). 2 000 probes per profile, warm, priors as weights, Windows PHP 8.4
+without opcache against a throwaway postgres:17:
+
+| rows | profile | recall of the true match | p50 | p95 | p99 | p95 without the trigram index |
+|---|---|---|---|---|---|---|
+| 100k | person | 99.76 % | 5.0 ms | 15.5 ms | 27.1 ms | 23.8 ms |
+| 100k | company | 99.26 % | 3.4 ms | 7.2 ms | 12.3 ms | 9.8 ms |
+| 1M | person | 99.68 % | 13.7 ms | 42.4 ms | 62.4 ms | 113.2 ms |
+| 1M | company | 98.89 % | 7.0 ms | 15.8 ms | 25.3 ms | 23.7 ms |
+
+The trigram index (`trigram_index`, on by default for a profile with a name pass) is a GIN over the name field joined with its
+alsoAgainst field: the name pass looks up only the rows that hold the name there, not every row whose `fz` holds it (a mother's name, a
+place), and its statistics target of 10 keeps the planning of a trigram condition at ~0.1 ms instead of ~1 ms. It returns the same
+candidates. At 1M it costs 32 MB next to `fz` 61 MB (persons) and 13 MB next to 19 MB (companies). Training at 20k rows: person 130 s ->
+39 s, company 27 s -> 12 s, with byte-identical weights.
