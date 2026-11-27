@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+{% block title %}Linkage · Fuzzphony{% endblock %}
+{% block body %}
+    <div class="page stack">
+        <div class="hero">
+            <h1>Linkage</h1>
+            <p class="lede">Is this record already in the register? Fuzzphony scores the candidates of a lookup with trained Fellegi-Sunter weights and shows each field's evidence in bits. Experimental.</p>
+            <div class="segmented" role="group" aria-label="Profile">
+                {% for key, label in {person: 'Person', company: 'Company'} %}
+                    <a href="{{ path('linkage', key == 'person' ? {} : {p: key}) }}"{% if app.request.query.get('p', 'person') == key %} aria-current="page"{% endif %} data-loading-message="Opening {{ label|lower }}…">{{ label }}</a>
+                {% endfor %}
+            </div>
+        </div>
+        <twig:Linkage />
+    </div>
+{% endblock %}

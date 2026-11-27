@@ -1,0 +1,160 @@
+{% set active = this.activeProfile %}
+{% set weights = this.weights %}
+<div {{ attributes.defaults(stimulus_controller('history')) }} class="lk" data-loading-message="Matching…">
+    {% if this.rows == 0 %}
+        <p class="callout" role="status">This stack was started with <code>DEMO_LINKAGE=0</code>: the linkage tables are empty. Start it with <code>DEMO_LINKAGE=1</code> (and a fresh volume, or <code>docker compose down -v</code>) to seed and train them.</p>
+    {% elseif weights is null %}
+        <p class="callout" role="status">The {{ active }} profile has no trained weights yet (the init job trains them at the first start; the worker retrains them when the data changes). Reload in a minute.</p>
+    {% endif %}
+
+    <form class="lk-form" aria-label="The record to look up" onsubmit="return false">
+        <div class="lk-fields">
+            {% for field, control in this.controls %}
+                <div class="lk-field">
+                    <label for="lk-{{ field }}">{{ control.label }}</label>
+                    <input type="text" id="lk-{{ field }}" data-model="debounce(350)|{{ {name: 'name', birth_name: 'birthName', birth_date: 'birthDate', birth_place: 'birthPlace', mother_name: 'motherName', tax_id: 'taxId', tax_number: 'taxNumber', reg_number: 'regNumber', city: 'city'}[field] }}" value="{{ control.value }}" placeholder="{{ control.hint }}" autocomplete="off" spellcheck="false" maxlength="100">
+                </div>
+            {% endfor %}
+        </div>
+    </form>
+
+    {% set chips = this.chips %}
+    {% if chips %}
+        <div class="lk-examples" role="group" aria-label="Example records">
+            {% for locale, localeLabel in {hu: 'Hungarian', en: 'English'} %}
+                <div class="chips example-chips">
+                    <span class="muted">{{ localeLabel }}</span>
+                    {% for key, chip in chips|filter(c => c.locale == locale) %}
+                        <button type="button" class="chip" aria-pressed="{{ key == this.chip and this.activeChip ? 'true' : 'false' }}" data-action="history#push live#action" data-live-action-param="tryChip" data-live-key-param="{{ key }}">{{ chip.label }}{% if chip.size > 0 %} <small>{{ chip.size - 1 }} other{{ chip.size > 2 ? 's' }}</small>{% endif %}</button>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if this.filterCount > 0 %}
+        <div class="chips" aria-label="The probe">
+            {% for field, value in this.probe %}
+                <button type="button" class="token" data-action="history#push live#action" data-live-action-param="clearField" data-live-name-param="{{ field }}" aria-label="Remove {{ field|replace({'_': ' '}) }}: {{ value }}">{{ field|replace({'_': ' '}) }}: {{ value }}<svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></button>
+            {% endfor %}
+            {% if this.filterCount > 1 %}<button type="button" class="token token-clear" data-action="history#push live#action" data-live-action-param="clearAll">Clear all</button>{% endif %}
+        </div>
+    {% endif %}
+
+    <div class="lk-pane">
+        <fieldset class="segmented" data-live-ignore>
+            <legend class="sr-only">View</legend>
+            {% for key, label in {results: 'Results', sql: 'SQL / EXPLAIN', weights: 'Trained weights', clusters: 'Clusters'} %}
+                <input type="radio" name="view" id="view-{{ key }}" value="{{ key }}" data-model="norender|view" data-action="change->history#param"{{ (view == key or (key == 'results' and view not in ['sql', 'weights', 'clusters'])) ? ' checked' }}>
+                <label for="view-{{ key }}">{{ label }}</label>
+            {% endfor %}
+        </fieldset>
+
+        <div class="panels busy-region">
+            <div class="panel panel-results">
+                {% if this.error %}
+                    <p class="s-error" role="alert">{{ this.error }}</p>
+                {% elseif this.outcome %}
+                    {% set o = this.outcome %}
+                    {% set r = o.result %}
+                    <div class="stat summary" aria-live="polite">
+                        <span class="stat-value">{{ r.tookMs < 10 ? r.tookMs|number_format(1) : r.tookMs|number_format(0) }}</span><span class="stat-unit">ms</span>
+                        <span class="stat-caption">
+                            blocking SQL {{ o.sqlMs|number_format(1) }} ms · scoring {{ o.scoreMs|number_format(1) }} ms · {{ r.candidatesScored|number_format }} candidates scored · {{ r.matched }} match or review
+                            {% if o.statement %}· passes <code>{{ o.statement.passes|join(', ') }}</code>{% endif %}
+                            {% if r.capped %}· capped: <code>{{ r.capped|join(', ') }}</code>{% endif %}
+                            · weights v{{ r.weightsVersion }}
+                        </span>
+                    </div>
+                    {% if o.of is not null %}
+                        <p class="lk-truth" role="status"><strong>True duplicates found: {{ o.found }} of {{ o.of }}</strong> <span class="muted">({{ o.foundAsMatch }} as match, the rest to review). The example was taken from a row of the register; that row is listed as the source.</span></p>
+                    {% endif %}
+                    {% if r.ignored %}<p class="muted">Not used: {% for k, why in r.ignored %}{{ k }} ({{ why }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+                    {% set comparators = this.comparators %}
+                    <ol class="lk-list" aria-label="Candidates">
+                        {% for item in o.candidates %}
+                            {% set c = item.c %}
+                            {% set row = item.row %}
+                            <li class="lk-cand">
+                                <div class="lk-record">
+                                    <div class="lk-title">
+                                        <span class="row-title">{{ row.name ?? c.id }}</span>
+                                        <span class="badge verdict-{{ c.verdict.value }}">{{ c.verdict.value == 'non_match' ? 'non-match' : c.verdict.value }}</span>
+                                        {% if item.same %}<span class="badge truth">Ground truth: same entity</span>{% endif %}
+                                        {% if item.source %}<span class="badge source">source row</span>{% endif %}
+                                        {% if row.entity_id is defined and this.activeChip and not item.same and not item.source %}<span class="badge other">different entity</span>{% endif %}
+                                    </div>
+                                    <div class="row-sub">
+                                        {% for field in this.controls|keys if field != 'name' and row[field] is defined and row[field] %}{{ row[field] }}{% if not loop.last %} · {% endif %}{% endfor %}
+                                    </div>
+                                    <div class="lk-prob"><strong>{{ (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1) }} %</strong> <span class="muted">{{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
+                                </div>
+                                <ul class="lk-fields-explained" aria-label="Evidence per field">
+                                    {% for f in c.fields %}
+                                        {% set missing = f.level == 'missing' %}
+                                        <li class="{{ missing ? 'is-missing' : (f.weight >= 0 ? 'is-pos' : 'is-neg') }}">
+                                            <span class="lk-f-name">{{ f.name|replace({'_': ' '}) }}<small class="muted"> {{ comparators[f.name]|default('') }}</small></span>
+                                            <span class="lk-f-level">{{ f.level }}{% if f.note %} <small class="muted">{{ f.note|replace({'_': ' '}) }}</small>{% endif %}</span>
+                                            <span class="lk-f-bar" role="img" aria-label="{{ missing ? 'no evidence' : f.weight|number_format(1) ~ ' bits' }}"><i style="width: {{ missing ? 0 : min(100, abs(f.weight) / 14 * 100) }}%"></i></span>
+                                            <span class="lk-f-bits">{{ missing ? '–' : (f.weight >= 0 ? '+' : '') ~ f.weight|number_format(1) }}</span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </li>
+                        {% else %}
+                            <li class="lk-cand"><span class="muted">No candidate: nothing in the register shares a blocking key with this record. It is new.</span></li>
+                        {% endfor %}
+                    </ol>
+                    <ul class="legend muted" aria-label="Bar colours"><li><i class="lk-pos"></i>evidence for (bits)</li><li><i class="lk-neg"></i>evidence against</li><li><i class="lk-none"></i>missing: no evidence</li></ul>
+                {% elseif this.rows > 0 %}
+                    <p class="muted lk-hint">Pick an example above, or type a record. Every example is a real corrupted row of the register; the lookup finds its other rows.</p>
+                {% endif %}
+            </div>
+
+            <div class="panel panel-sql">
+                {% if this.outcome %}
+                    {% if this.analyzeAllowed %}
+                        <label class="check"><input type="checkbox" data-model="analyze" {{ analyze ? 'checked' }}> EXPLAIN ANALYZE (runs the statement again to time each plan node)</label>
+                    {% else %}
+                        <p class="muted">EXPLAIN ANALYZE is off in this demo (it runs the statement a second time). Start the stack with <code>DEMO_ALLOW_ANALYZE=1</code> to enable it.</p>
+                    {% endif %}
+                    {% if this.outcome.statement %}
+                        <h3>Blocking statement ({{ this.outcome.statement.passes|join(', ') }})</h3>
+                        <pre>{{ this.outcome.statement.sql }}</pre>
+                        <pre>params: {{ this.outcome.statement.params|json_encode }}</pre>
+                        <h3>Plan</h3>
+                        <pre>{{ this.outcome.plan|join("\n") }}</pre>
+                    {% else %}
+                        <p class="muted">No blocking pass can run for this record (every key it needs is empty).</p>
+                    {% endif %}
+                {% else %}
+                    <p class="muted">Look a record up first: this tab shows the one SQL statement that finds its candidates, and its plan.</p>
+                {% endif %}
+            </div>
+
+            <div class="panel panel-weights">
+                {% if weights %}
+                    <p class="muted">The active weights of the <strong>{{ active }}</strong> profile: version {{ weights.version }}, trained {{ weights.trained_at|replace({'T': ' ', 'Z': ' UTC'}) }} on {{ weights.rows|number_format }} rows, lambda (prior share of true matches among candidates) {{ weights.lambda|number_format(4) }}, {{ weights.iterations }} EM iterations{{ weights.converged ? ', converged' : ', not converged' }}{% if weights.fallbacks %}, sanity fallbacks: {{ weights.fallbacks|keys|join(', ') }}{% else %}, no sanity fallbacks{% endif %}. m = P(level | same entity), u = P(level | different entities), weight = log2(m / u).</p>
+                    <div class="table-scroll">
+                    <table class="erp-table lk-weights">
+                        <thead><tr><th scope="col">Comparator</th><th scope="col">Level</th><th scope="col">m</th><th scope="col">u</th><th scope="col">Weight (bits)</th></tr></thead>
+                        <tbody>
+                            {% for field, levels in weights.comparators %}
+                                {% for level, p in levels %}
+                                    <tr><th scope="row">{% if loop.first %}{{ field|replace({'_': ' '}) }} <small class="muted">{{ this.comparators[field]|default('') }}</small>{% endif %}</th><td>{{ level }}</td><td>{{ p.m|number_format(4) }}</td><td>{{ p.u < 0.0001 ? p.u|number_format(6) : p.u|number_format(4) }}</td><td class="{{ p.weight >= 0 ? 's-ok' : 's-error' }}">{{ (p.weight >= 0 ? '+' : '') ~ p.weight|number_format(2) }}</td></tr>
+                                {% endfor %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    </div>
+                {% else %}
+                    <p class="muted">No trained weights for this profile.</p>
+                {% endif %}
+            </div>
+
+            <div class="panel panel-clusters">
+                <p class="muted">Clusters: coming with the dedupe run (duplicate groups of the whole register, a review sample and the precision against the ground truth).</p>
+            </div>
+        </div>
+    </div>
+</div>
