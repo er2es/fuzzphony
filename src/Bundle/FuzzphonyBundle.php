@@ -14,6 +14,7 @@ use Fuzzphony\Bundle\Analytics\BufferedSearchLog;
 use Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter;
 use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
 use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
@@ -62,6 +63,8 @@ use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Wizard\PostgresIntrospector;
 use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
@@ -525,10 +528,15 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
         $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.freshness')])->tag('console.command');
         $services->set(LinkageWeightsCommand::class)->args([service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        // batch dedupe (profiles with dedupe:), as system with the admin connection; it reads the active weights there too
+        $services->set('fuzzphony.linkage.dedupe', DedupeRun::class)
+            ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(PostgresWeights::class)->args([service($adminConnection), $names()])]);
+        $services->set(LinkageDedupeCommand::class)->args([service('fuzzphony.linkage.dedupe'), service('fuzzphony.linkage.profiles')])->tag('console.command');
         if ($retrain !== null) {
             $window = is_string($retrain['window'] ?? null) ? $retrain['window'] : null;
             $schedule = new RetrainSchedule(Coerce::int($retrain['interval'] ?? 3600), Coerce::int($retrain['max_per_day'] ?? 1), $window); // a wrong value fails the container build
-            // the worker's job registry: retraining; the dedupe schedule (linkage.dedupe.schedule, default off) is the next entry here
+            // the worker's job registry: retraining; the dedupe schedule (linkage.dedupe.schedule, default off, a MaintenanceJob around
+            // fuzzphony.linkage.dedupe with an --if-stale condition) is the next entry here: not wired in 1.1.0
             $services->set('fuzzphony.linkage.retrain', RetrainJob::class)
                 ->args([
                     service($admin),
@@ -770,7 +778,7 @@ final class FuzzphonyBundle extends AbstractBundle
         if ($linkage) {
             // only with `linkage:` configured: the weights table in the schema and the grants, the linkage checks in the doctor
             $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
-            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([WeightsStore::class, 'schema'])->args([$names()]);
+            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([DedupeSchema::class, 'plan'])->args([$names(), service('fuzzphony.linkage.profiles'), service($admin)]);
             $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
         }
         if ($settings->searchLogEnabled) {

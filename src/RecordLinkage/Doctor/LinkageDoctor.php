@@ -20,7 +20,8 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 /**
  * @internal (experimental) The record-linkage checks of fuzzphony:doctor, per profile on an index: the profile fits the index; the weights
  * table exists; trained weights are there (per tenant on a tenant-scoped index), fit the profile's comparators (else lookups are refused:
- * retrain), were trained on about as many rows as there are now (25 %), converged and kept no comparator at its priors.
+ * retrain), were trained on about as many rows as there are now (25 %), converged and kept no comparator at its priors; with dedupe, the
+ * DedupeDoctor checks.
  */
 final readonly class LinkageDoctor
 {
@@ -58,6 +59,7 @@ final readonly class LinkageDoctor
                     $checks[] = $auto;
                 }
             }
+            array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
         }
 
         return $checks;

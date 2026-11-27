@@ -127,12 +127,12 @@ final class DedupeTest extends TestCase
         return new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, self::$weights);
     }
 
-    /** @return array<string, int> member id => cluster id */
+    /** @return array<int, int> member id => cluster id */
     private static function clusters(string $profile, string $tenant = ''): array
     {
         $out = [];
         foreach (self::$connection->fetchAll(sprintf('SELECT CAST(id AS text) AS id, cluster_id FROM %s WHERE tenant = :t ORDER BY id', self::$names->linkageDedupe($profile, 'clusters')), ['t' => $tenant]) as $row) {
-            $out[Coerce::str($row['id'])] = Coerce::int($row['cluster_id']);
+            $out[Coerce::int($row['id'])] = Coerce::int($row['cluster_id']);
         }
 
         return $out;
@@ -174,7 +174,7 @@ final class DedupeTest extends TestCase
         $pairs = self::$connection->fetchAll(sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability FROM %s WHERE verdict IN ('m', 'r') ORDER BY md5(CAST(a AS text) || CAST(b AS text)) LIMIT 150", self::$names->linkageDedupe('ddp', 'pairs')));
         $checked = 0;
         foreach ($pairs as $pair) {
-            $row = self::$connection->fetchAll('SELECT z_name, z_mother_name, to_char(f_birth_date, \'YYYY-MM-DD\') AS birth_date, z_birth_place, f_tax_id FROM fuzzphony_lkdd_people WHERE id = :id', ['id' => (int) $pair['a']])[0] ?? null;
+            $row = self::$connection->fetchAll('SELECT z_name, z_mother_name, to_char(f_birth_date, \'YYYY-MM-DD\') AS birth_date, z_birth_place, f_tax_id FROM fuzzphony_lkdd_people WHERE id = :id', ['id' => Coerce::int($pair['a'])])[0] ?? null;
             if ($row === null) {
                 continue;
             }
@@ -182,7 +182,7 @@ final class DedupeTest extends TestCase
             $found = $linker->profile('ddp')->asSystem()->unlogged()->includeNonMatches()->limit(100)->match($probe);
             foreach ($found->candidates as $candidate) {
                 if ((string) $candidate->id === $pair['b']) {
-                    self::assertEqualsWithDelta($candidate->probability, Coerce::float($pair['probability']), 1e-6, 'pair ' . $pair['a'] . '-' . $pair['b']);
+                    self::assertEqualsWithDelta($candidate->probability, Coerce::float($pair['probability']), 1e-6, 'pair ' . Coerce::str($pair['a']) . '-' . Coerce::str($pair['b']));
                     ++$checked;
                 }
             }
@@ -274,7 +274,7 @@ final class DedupeTest extends TestCase
         $clusters = self::clusters('ddp');
         $by = [];
         foreach ($clusters as $id => $cluster) {
-            $by[$cluster][] = (int) $id;
+            $by[$cluster][] = $id;
         }
         $pairsOf = array_values(array_filter($by, static fn(array $m): bool => count($m) === 2));
         self::assertGreaterThanOrEqual(6, count($pairsOf));
@@ -293,15 +293,15 @@ final class DedupeTest extends TestCase
         $result = self::runner()->run('ddp', null);
         $after = self::clusters('ddp');
 
-        self::assertFalse(isset($after[(string) $split[0]], $after[(string) $split[1]]) && $after[(string) $split[0]] === $after[(string) $split[1]], 'split');
-        self::assertSame($after[(string) $j1[0]], $after[(string) $j2[0]], 'joined');
-        self::assertSame($after[(string) $a], $after[(string) $b]);
-        self::assertNotSame($after[(string) $a], $after[(string) $c] ?? -1, '"different" wins over the chain of "same"');
+        self::assertFalse(isset($after[$split[0]], $after[$split[1]]) && $after[$split[0]] === $after[$split[1]], 'split');
+        self::assertSame($after[$j1[0]], $after[$j2[0]], 'joined');
+        self::assertSame($after[$a], $after[$b]);
+        self::assertNotSame($after[$a], $after[$c] ?? -1, '"different" wins over the chain of "same"');
         self::assertSame(1, $result->stats['decision_conflicts']);
         self::assertSame(5, $result->stats['decisions']);
         self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s r JOIN %s d USING (tenant, a, b)', self::$names->linkageDedupe('ddp', 'review'), $decisions))), 'a decided pair is not in the review queue');
         // the cluster that kept most of its members kept its id
-        self::assertContains($after[(string) $j1[0]], [$clusters[(string) $j1[0]], $clusters[(string) $j2[0]]]);
+        self::assertContains($after[$j1[0]], [$clusters[$j1[0]], $clusters[$j2[0]]]);
         self::assertSame(5, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');
         self::$connection->execute(sprintf('DELETE FROM %s', $decisions));
     }
@@ -312,7 +312,7 @@ final class DedupeTest extends TestCase
         self::runner()->run('ddp_suspend', null);
         $by = [];
         foreach (self::clusters('ddp_suspend') as $id => $cluster) {
-            $by[$cluster][] = (int) $id;
+            $by[$cluster][] = $id;
         }
         $pair = array_values(array_filter($by, static fn(array $m): bool => count($m) === 2))[0];
         $decisions = self::$names->linkageDedupe('ddp_suspend', 'decisions');
@@ -335,13 +335,13 @@ final class DedupeTest extends TestCase
         self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor, fp_a, fp_b) VALUES ('', :a, :b, 'd', 'system:test', decode(:fa, 'hex'), decode(:fb, 'hex'))", $decisions), ['a' => $pair[0], 'b' => $pair[1], 'fa' => $values($pair[0]), 'fb' => $values($pair[1])]);
         $applied = self::runner()->run('ddp_suspend', null);
         self::assertSame(0, $applied->stats['decisions_changed'], 'the PHP fingerprint equals the SQL one');
-        self::assertNotSame(self::clusters('ddp_suspend')[(string) $pair[0]] ?? -1, self::clusters('ddp_suspend')[(string) $pair[1]] ?? -2);
+        self::assertNotSame(self::clusters('ddp_suspend')[$pair[0]] ?? -1, self::clusters('ddp_suspend')[$pair[1]] ?? -2);
 
         self::$connection->execute(sprintf("UPDATE %s SET fp_a = decode('00', 'hex')", $decisions));
         $suspended = self::runner()->run('ddp_suspend', null);
         self::assertSame(1, $suspended->stats['decisions_suspended']);
         self::assertSame('d', self::$connection->fetchValue(sprintf('SELECT previous FROM %s WHERE a = :a AND b = :b', self::$names->linkageDedupe('ddp_suspend', 'review')), ['a' => $pair[0], 'b' => $pair[1]]));
-        self::assertSame(self::clusters('ddp_suspend')[(string) $pair[0]], self::clusters('ddp_suspend')[(string) $pair[1]], 'not applied: the model decides again');
+        self::assertSame(self::clusters('ddp_suspend')[$pair[0]], self::clusters('ddp_suspend')[$pair[1]], 'not applied: the model decides again');
 
         // under the default (keep) the same stale decision is applied and counted as changed
         $keep = self::$names->linkageDedupe('ddp', 'decisions');
@@ -417,7 +417,7 @@ final class DedupeTest extends TestCase
             $untrained->run('ddp_secret', null, new DedupeOptions(restart: true));
             self::fail('untrained');
         } catch (LinkageNotTrained) {
-            self::assertTrue(true);
+            $this->addToAssertionCount(1);
         }
         $this->expectException(InvalidQuery::class);
         new DedupeOptions(resume: true, restart: true);

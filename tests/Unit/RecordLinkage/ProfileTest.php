@@ -131,8 +131,9 @@ final class ProfileTest extends TestCase
         self::assertSame(500, (new Dedupe())->blockCap);
         self::assertSame(Dedupe::KEEP, (new Dedupe())->onChange);
         $p = ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a'], 'dedupe' => ['block_cap' => 40, 'on_change' => 'suspend']]);
-        self::assertSame(40, $p->dedupe?->blockCap);
-        self::assertSame(Dedupe::SUSPEND, $p->dedupe?->onChange);
+        self::assertNotNull($p->dedupe);
+        self::assertSame(40, $p->dedupe->blockCap);
+        self::assertSame(Dedupe::SUSPEND, $p->dedupe->onChange);
     }
 
     public function testTheArrayLoaderReadsTheYamlShape(): void
