@@ -137,6 +137,9 @@ final class DedupeTask
             $this->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0];
         } elseif ($phase === 'score' && $this->count($this->t('cand_' . $this->run)) !== Coerce::int($this->cursor['cand'] ?? 0)) {
             $this->cursor['phase'] = 'pairs';
+        } elseif (in_array($phase, ['score', 'cluster', 'swap'], true) && $this->count($this->t('veto_' . $this->run)) !== Coerce::int($this->cursor['vetoed'] ?? 0)) {
+            $this->cursor['phase'] = 'score'; // the vetoes are gone: score again from the first pair (the candidates are intact, checked above)
+            $this->resetScoring();
         } elseif ($phase === 'swap') {
             $this->cursor['phase'] = 'cluster'; // its tables are UNLOGGED too; clustering is cheap and deterministic
         }
@@ -254,8 +257,13 @@ final class DedupeTask
         $this->stats['giant_blocks'] = Coerce::int($giant['blocks']);
         $this->stats['giant_blocks_skipped'] = Coerce::int($giant['skipped']);
         $this->cursor['phase'] = 'score';
+        $this->resetScoring();
+    }
+
+    private function resetScoring(): void
+    {
         $this->cursor['at'] = null;
-        foreach (['scored', 'stored', 'unprobed', 'thin'] as $counter) {
+        foreach (['scored', 'stored', 'vetoed', 'unprobed', 'thin'] as $counter) {
             $this->cursor[$counter] = 0;
         }
     }
@@ -271,9 +279,13 @@ final class DedupeTask
         $thresholds = $this->profile->thresholds;
         $levelIndex = array_map(static fn(Working $c): array => array_flip($c->levels()), $this->comparators);
         $fields = $this->profile->fields();
+        $veto = $this->t('veto_' . $this->run);
+        // the vetoes (P < veto) are most of the scored pairs and only the few inside a component matter: an UNLOGGED table until clustering
+        $this->connection->execute(sprintf("CREATE UNLOGGED TABLE IF NOT EXISTS %s (tenant text NOT NULL DEFAULT '', a %2\$s NOT NULL, b %2\$s NOT NULL, probability real NOT NULL, levels smallint[] NOT NULL)", $veto, $this->type));
         if ($this->cursor['at'] === null) {
             // a scoring batch commits with its cursor, so no pair of this run lies beyond it; a run restarted at this phase starts clean
             $this->connection->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $pairs), ['t' => $this->tenantKey, 'r' => $this->run]);
+            $this->connection->execute(sprintf('TRUNCATE %s', $veto));
         }
         while (true) {
             $params = ['t' => $this->tenantKey] + $this->tenantParams('x') + $this->tenantParams('y');
@@ -295,6 +307,7 @@ final class DedupeTask
                 break;
             }
             $out = ['a' => [], 'b' => [], 'p' => [], 'v' => [], 'l' => []];
+            $vetoes = ['a' => [], 'b' => [], 'p' => [], 'l' => []];
             $probeKey = null;
             $probe = null;
             foreach ($rows as $row) {
@@ -343,7 +356,13 @@ final class DedupeTask
                     $this->cursor['thin'] = Coerce::int($this->cursor['thin']) + 1;
                     continue;
                 }
-                if ($verdict === 'v' && $p >= $this->dedupe->veto) {
+                if ($verdict === 'v') {
+                    if ($p < $this->dedupe->veto) {
+                        $vetoes['a'][] = $ka;
+                        $vetoes['b'][] = Coerce::str($row['kb']);
+                        $vetoes['p'][] = $p;
+                        $vetoes['l'][] = '{' . implode(',', $levels) . '}';
+                    }
                     continue;
                 }
                 $out['a'][] = $ka;
@@ -355,7 +374,14 @@ final class DedupeTask
             $last = $rows[count($rows) - 1];
             $this->cursor['at'] = [Coerce::str($last['ka']), Coerce::str($last['kb'])];
             $this->cursor['stored'] = Coerce::int($this->cursor['stored']) + count($out['a']);
-            $this->connection->transactional(function (Connection $c) use ($pairs, $out): void {
+            $this->cursor['vetoed'] = Coerce::int($this->cursor['vetoed'] ?? 0) + count($vetoes['a']);
+            $this->connection->transactional(function (Connection $c) use ($pairs, $out, $veto, $vetoes): void {
+                if ($vetoes['a'] !== []) {
+                    $c->execute(
+                        sprintf('INSERT INTO %1$s (tenant, a, b, probability, levels) SELECT :t, CAST(x.a AS %2$s), CAST(x.b AS %2$s), x.p, CAST(x.l AS smallint[]) FROM unnest(CAST(:a AS text[]), CAST(:b AS text[]), CAST(:p AS float8[]), CAST(:l AS text[])) AS x(a, b, p, l)', $veto, $this->type),
+                        ['t' => $this->tenantKey, 'a' => self::literal($vetoes['a']), 'b' => self::literal($vetoes['b']), 'p' => self::literal($vetoes['p']), 'l' => self::literal($vetoes['l'])],
+                    );
+                }
                 if ($out['a'] !== []) {
                     $c->execute(
                         sprintf('INSERT INTO %1$s (tenant, a, b, run_id, probability, verdict, levels, weights_version, origin) SELECT :t, CAST(x.a AS %2$s), CAST(x.b AS %2$s), :r, x.p, x.v, CAST(x.l AS smallint[]), :w, \'b\' FROM unnest(CAST(:a AS text[]), CAST(:b AS text[]), CAST(:p AS float8[]), CAST(:v AS text[]), CAST(:l AS text[])) AS x(a, b, p, v, l)', $pairs, $this->type),
@@ -366,10 +392,10 @@ final class DedupeTask
             });
             $this->tick('score', Coerce::int($this->cursor['scored']));
         }
-        foreach (['scored', 'stored', 'unprobed', 'thin'] as $counter) {
-            $this->stats['pairs_' . $counter] = $this->cursor[$counter];
+        foreach (['scored', 'stored', 'vetoed', 'unprobed', 'thin'] as $counter) {
+            $this->stats['pairs_' . $counter] = Coerce::int($this->cursor[$counter] ?? 0);
         }
-        $this->cursor = ['phase' => 'cluster', 'rows' => $this->cursor['rows'], 'keys' => $this->cursor['keys'], 'cand' => $this->cursor['cand']];
+        $this->cursor = ['phase' => 'cluster', 'rows' => $this->cursor['rows'], 'keys' => $this->cursor['keys'], 'cand' => $this->cursor['cand'], 'vetoed' => Coerce::int($this->cursor['vetoed'] ?? 0)];
     }
 
     /** One side's compared columns for the scoring stream, renamed with a prefix (two sides in one row). */
@@ -404,6 +430,13 @@ final class DedupeTask
             $b = Coerce::str($row['b']);
             $pairs[$a . "\x1f" . $b] = [$a, $b, Coerce::float($row['p']), Coerce::str($row['v']), Coerce::str($row['l'])];
         }
+        foreach ($this->connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, CAST(levels AS text) AS l FROM %s ORDER BY a, b', $this->t('veto_' . $this->run))) as $row) {
+            $a = Coerce::str($row['a']);
+            $b = Coerce::str($row['b']);
+            if (isset($rank[$a], $rank[$b])) { // a row without an edge or a decision is in no component: its vetoes guard nothing
+                $pairs[$a . "\x1f" . $b] = [$a, $b, Coerce::float($row['p']), 'v', Coerce::str($row['l'])];
+            }
+        }
         [$applied, $suspended, $decisionStats] = $this->decisions();
 
         // plain components over the match edges and the applied "same" decisions
@@ -436,7 +469,7 @@ final class DedupeTask
         foreach ($nodes as $r => $key) {
             $groups[$find($r)][] = $key;
         }
-        $edges = $vetoes = $decided = [];
+        $edges = $vetoes = $decided = $kept = [];
         foreach ($pairs as [$a, $b, $p, $v]) {
             $root = $find($rank[$a]);
             if ($root !== $find($rank[$b])) {
@@ -446,6 +479,7 @@ final class DedupeTask
                 $edges[$root][] = [$a, $b, $p];
             } elseif ($v === 'v') {
                 $vetoes[$root][] = [$a, $b, $p];
+                $kept[] = $pairs[$a . "\x1f" . $b];
             }
         }
         foreach ($applied as [$a, $b, $d]) {
@@ -495,7 +529,15 @@ final class DedupeTask
         }
         ksort($histogram);
 
-        $this->connection->transactional(function (Connection $c) use ($members, $review, $pairs, $suspended): void {
+        $this->connection->transactional(function (Connection $c) use ($members, $review, $pairs, $suspended, $kept): void {
+            // the vetoes inside a component (the guard's evidence) join the stored pairs; the others go with the run-time table
+            $c->execute(sprintf("DELETE FROM %s WHERE tenant = :t AND run_id = :r AND verdict = 'v'", $this->t('pairs')), ['t' => $this->tenantKey, 'r' => $this->run]);
+            foreach (array_chunk($kept, 20000) as $chunk) {
+                $c->execute(
+                    sprintf("INSERT INTO %1\$s (tenant, a, b, run_id, probability, verdict, levels, weights_version, origin) SELECT :t, CAST(x.a AS %2\$s), CAST(x.b AS %2\$s), :r, x.p, 'v', CAST(x.l AS smallint[]), :w, 'b' FROM unnest(CAST(:a AS text[]), CAST(:b AS text[]), CAST(:p AS float8[]), CAST(:l AS text[])) AS x(a, b, p, l)", $this->t('pairs'), $this->type),
+                    ['t' => $this->tenantKey, 'r' => $this->run, 'w' => $this->model?->version, 'a' => self::literal(array_column($chunk, 0)), 'b' => self::literal(array_column($chunk, 1)), 'p' => self::literal(array_column($chunk, 2)), 'l' => self::literal(array_column($chunk, 4))],
+                );
+            }
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $this->t('clusters_next')), ['t' => $this->tenantKey, 'r' => $this->run]);
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $this->t('review_next')), ['t' => $this->tenantKey, 'r' => $this->run]);
             foreach (array_chunk($members, 20000) as $chunk) {
@@ -522,6 +564,7 @@ final class DedupeTask
         });
         $this->stats['edges'] = count(array_filter($pairs, static fn(array $p): bool => $p[3] === 'm'));
         $this->stats['vetoes'] = count(array_filter($pairs, static fn(array $p): bool => $p[3] === 'v'));
+        $this->stats['vetoes_kept'] = count($kept);
         $this->stats['clusters'] = $local;
         $this->stats['clustered_rows'] = count($members);
         $this->stats['largest_cluster'] = $largest;
@@ -621,10 +664,13 @@ final class DedupeTask
             // keys forgotten while the run ran are not taken in (the block list survives every rebuild)
             $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->salt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
             $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey];
-            $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-            $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-            $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-            $c->execute(sprintf('DELETE FROM %1$s n WHERE n.tenant = :t AND n.run_id = :r AND n.local IN (SELECT local FROM %1$s WHERE tenant = :u AND run_id = :s GROUP BY local HAVING count(*) < 2)', $next), ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run]);
+            // (only an erasure made since the run started can name a key the run took in: the key phase skipped the older ones)
+            if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND at >= (SELECT started_at FROM %s WHERE tenant = :u AND run_id = :r))', $this->t('erased'), $this->t('runs')), ['t' => $this->tenantKey, 'u' => $this->tenantKey, 'r' => $this->run]) === true) {
+                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+                $c->execute(sprintf('DELETE FROM %1$s n WHERE n.tenant = :t AND n.run_id = :r AND n.local IN (SELECT local FROM %1$s WHERE tenant = :u AND run_id = :s GROUP BY local HAVING count(*) < 2)', $next), ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run]);
+            }
 
             $this->carryOverIds($c);
 
@@ -732,7 +778,7 @@ final class DedupeTask
 
     private function dropRuntime(int $run): void
     {
-        $this->connection->execute(sprintf('DROP TABLE IF EXISTS %s, %s', $this->t('keys_' . $run), $this->t('cand_' . $run)));
+        $this->connection->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s', $this->t('keys_' . $run), $this->t('cand_' . $run), $this->t('veto_' . $run)));
     }
 
     private function t(string $object): string

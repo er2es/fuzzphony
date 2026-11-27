@@ -234,9 +234,20 @@ final class DedupeTest extends TestCase
             self::assertStringContainsString('--resume', $e->getMessage());
         }
         // a crash empties UNLOGGED tables: the resume notices it and redoes what is gone
-        self::$connection->execute(sprintf('TRUNCATE %s', self::$names->linkageDedupe('ddp_resume', 'cand_' . Coerce::int(self::$connection->fetchValue(sprintf('SELECT run_id FROM %s', $runs))))));
+        $run = Coerce::int(self::$connection->fetchValue(sprintf('SELECT run_id FROM %s', $runs)));
+        self::$connection->execute(sprintf('TRUNCATE %s', self::$names->linkageDedupe('ddp_resume', 'cand_' . $run)));
+        $calls = 0;
+        try {
+            self::runner()->run('ddp_resume', null, new DedupeOptions(batch: 1500, resume: true), $kill);
+            self::fail('killed again');
+        } catch (\RuntimeException) {
+            self::assertSame('score', self::$connection->fetchValue(sprintf("SELECT cursor->>'phase' FROM %s", $runs)));
+        }
+        // the second crash takes only the vetoes: the scoring starts over, the candidates stay
+        self::$connection->execute(sprintf('TRUNCATE %s', self::$names->linkageDedupe('ddp_resume', 'veto_' . $run)));
 
         $result = self::runner()->run('ddp_resume', null, new DedupeOptions(batch: 1500, resume: true));
+        self::assertSame($run, $result->runId);
         self::assertSame('done', $result->status);
         self::assertSame(self::clusters('ddp'), self::clusters('ddp_resume'), 'byte-identical clusters (ids from a fresh sequence in the same order)');
         $pairs = static fn(string $p): array => self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability, verdict, CAST(levels AS text) AS l FROM %s ORDER BY a, b', self::$names->linkageDedupe($p, 'pairs')));
