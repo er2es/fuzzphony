@@ -126,8 +126,13 @@ final class ProfileTest extends TestCase
 
     public function testDedupeChecksItsNumbers(): void
     {
-        self::assertProblems(static fn() => new Dedupe(1, 1.0), ['max_cluster_size must be at least 2', 'veto must be between 0 and 1']);
+        self::assertProblems(static fn() => new Dedupe(1, 1.0, 1, 'drop'), ['max_cluster_size must be at least 2', 'veto must be between 0 and 1', 'block_cap must be at least 2', 'on_change must be "keep" or "suspend"']);
         self::assertSame(0.01, (new Dedupe())->veto);
+        self::assertSame(500, (new Dedupe())->blockCap);
+        self::assertSame(Dedupe::KEEP, (new Dedupe())->onChange);
+        $p = ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a'], 'dedupe' => ['block_cap' => 40, 'on_change' => 'suspend']]);
+        self::assertSame(40, $p->dedupe?->blockCap);
+        self::assertSame(Dedupe::SUSPEND, $p->dedupe?->onChange);
     }
 
     public function testTheArrayLoaderReadsTheYamlShape(): void
@@ -188,7 +193,7 @@ final class ProfileTest extends TestCase
         yield 'granted type' => [['granted' => 5] + $ok, 'granted: must be a Symfony authorization attribute'];
         yield 'dedupe type' => [['dedupe' => 5] + $ok, 'dedupe: must be false, true or a map'];
         yield 'dedupe key' => [['dedupe' => ['max_size' => 5]] + $ok, 'dedupe: unknown key "max_size"'];
-        yield 'dedupe number type' => [['dedupe' => ['veto' => 'x']] + $ok, 'max_cluster_size must be an integer and veto a number'];
+        yield 'dedupe number type' => [['dedupe' => ['veto' => 'x']] + $ok, 'max_cluster_size and block_cap must be integers, veto a number'];
         yield 'dedupe range' => [['dedupe' => ['veto' => 2]] + $ok, 'veto must be between 0 and 1'];
         yield 'trigram_index type' => [['trigram_index' => 'yes'] + $ok, 'trigram_index: must be true or false'];
     }

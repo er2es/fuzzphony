@@ -172,20 +172,22 @@ final class ProfileLoader
         }
         $value = $value === true ? [] : $value;
         if (!is_array($value)) {
-            throw new InvalidDefinition('', ['dedupe: must be false, true or a map with max_cluster_size and veto']);
+            throw new InvalidDefinition('', ['dedupe: must be false, true or a map with max_cluster_size, veto, block_cap and on_change']);
         }
         foreach (array_keys($value) as $key) {
-            if (!in_array($key, ['max_cluster_size', 'veto'], true)) {
-                throw new InvalidDefinition('', [sprintf('dedupe: unknown key "%s"%s; known: max_cluster_size, veto', $key, ProfileDefinition::hint((string) $key, ['max_cluster_size', 'veto']))]);
+            if (!in_array($key, Dedupe::KEYS, true)) {
+                throw new InvalidDefinition('', [sprintf('dedupe: unknown key "%s"%s; known: %s', $key, ProfileDefinition::hint((string) $key, Dedupe::KEYS), implode(', ', Dedupe::KEYS))]);
             }
         }
         $size = $value['max_cluster_size'] ?? 50;
         $veto = $value['veto'] ?? 0.01;
-        if (!is_int($size) || !(is_int($veto) || is_float($veto))) {
-            throw new InvalidDefinition('', ['dedupe: max_cluster_size must be an integer and veto a number']);
+        $cap = $value['block_cap'] ?? 500;
+        $onChange = $value['on_change'] ?? Dedupe::KEEP;
+        if (!is_int($size) || !(is_int($veto) || is_float($veto)) || !is_int($cap) || !is_string($onChange)) {
+            throw new InvalidDefinition('', ['dedupe: max_cluster_size and block_cap must be integers, veto a number and on_change keep or suspend']);
         }
 
-        return new Dedupe($size, (float) $veto);
+        return new Dedupe($size, (float) $veto, $cap, $onChange);
     }
 
     /**
