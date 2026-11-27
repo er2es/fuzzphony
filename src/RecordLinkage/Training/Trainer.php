@@ -45,6 +45,9 @@ use Random\Randomizer;
  */
 final class Trainer
 {
+    /** Sample rows whose blocking statements go to the database in one round trip (BEGIN, the pg_trgm setting and COMMIT once per batch). */
+    private const int BATCH = 50;
+
     private readonly PostgresEngine $engine;
 
     public function __construct(
@@ -268,6 +271,7 @@ final class Trainer
         foreach ($profile->blocks as $block) {
             $forcedBy[Blocking::label($block)] = array_filter([$block->key, $block->with, $profile->compare[$block->key]->alsoAgainst], static fn(?string $f): bool => $f !== null);
         }
+        $lookups = [];
         foreach ($records as $record) {
             try {
                 $probe = Probe::of($profile, $fields, $pack, array_filter($record['values'], static fn(?string $v): bool => $v !== null));
@@ -275,41 +279,91 @@ final class Trainer
                 continue; // a stored value longer than a probe may be: not a probe
             }
             $statement = $blocking->statement($probe, $fields, null, $tenant, $profile->candidates);
-            if ($statement === null) {
-                continue;
-            }
-            $found = [];
-            foreach ($this->engine->linkageRows($statement['sql'], $statement['params'], Blocking::TEXT_SIMILARITY) as $row) {
-                $key = Coerce::str($row['k']);
-                if ($key === $record['key'] || Coerce::int($row['rn']) > $profile->candidates) {
-                    continue;
-                }
-                $found[$key] ??= ['row' => $row, 'passes' => []];
-                $found[$key]['passes'][$statement['passes'][Coerce::int($row['p'])]] = true;
-            }
-            foreach ($found as $hit) {
-                $pattern = [];
-                foreach ($comparators as $field => $comparator) {
-                    $value = $probe->values[$field] ?? null;
-                    $column = $statement['columns'][$field];
-                    $alt = isset($statement['alt'][$field]) ? self::text($hit['row'][$statement['alt'][$field]] ?? null) : null;
-                    $level = $value === null ? Comparison::MISSING : $comparator->compare($value, self::text($hit['row'][$column] ?? null), $alt)->level;
-                    $pattern[] = $level === Comparison::MISSING ? -1 : $index[$field][$level];
-                }
-                // the union (lambda) leaves out what the passes that found the pair blocked on: their agreement is selected, not
-                // evidence, and u from random pairs would take it for a match signal (an agreeing name lifted lambda to 0.44 on the
-                // generator's companies, true share <= 0.24)
-                $off = array_merge(...array_map(static fn(string $l): array => $forcedBy[$l], array_keys($hit['passes'])));
-                $unforced = implode(',', array_map(static fn(string $field, int $level): int => in_array($field, $off, true) ? -1 : $level, array_keys($comparators), $pattern));
-                $union[$unforced] = ($union[$unforced] ?? 0) + 1;
-                $pattern = implode(',', $pattern);
-                foreach (array_keys($hit['passes']) as $label) {
-                    $passes[$label][$pattern] = ($passes[$label][$pattern] ?? 0) + 1;
-                    $pairs[$label] = ($pairs[$label] ?? 0) + 1;
-                }
+            if ($statement !== null) {
+                $lookups[] = [$record, $probe, $statement];
             }
         }
+        foreach (array_chunk($lookups, self::BATCH) as $batch) {
+            foreach ($this->batchRows($batch) as $i => $rows) {
+                [$record, $probe, $statement] = $batch[$i];
+                $this->pairs($record, $probe, $statement, $rows, $profile, $comparators, $index, $forcedBy, $passes, $union, $pairs);
+            }
+        }
+
         return [$passes, $union, $pairs];
+    }
+
+    /**
+     * The rows of several lookups' statements in one round trip: each statement as it is (its parameters renamed apart), tagged with its
+     * place, in its own order. A statement's rows do not depend on the others, so they are the rows it returns alone.
+     *
+     * @param list<array{mixed, Probe, array{sql: string, params: array<string, scalar|null>}}> $batch
+     *
+     * @return array<int, list<array<string, mixed>>> per batch position (a statement without rows is absent)
+     */
+    private function batchRows(array $batch): array
+    {
+        $parts = [];
+        $params = [];
+        foreach ($batch as $i => [, , $statement]) {
+            $parts[] = sprintf('SELECT %d AS q, x.* FROM (%s) x', $i, (string) preg_replace('/(?<![:\w]):p(\d+)\b/', ':b' . $i . 'p$1', $statement['sql']));
+            foreach ($statement['params'] as $name => $value) {
+                $params['b' . $i . $name] = $value;
+            }
+        }
+        $rows = [];
+        foreach ($this->engine->linkageRows(implode("\nUNION ALL\n", $parts) . "\nORDER BY q, p, rn", $params, Blocking::TEXT_SIMILARITY) as $row) {
+            $rows[Coerce::int($row['q'])][] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * One sample row's candidate pairs, as level patterns per pass and over their union.
+     *
+     * @param array{key: string, values: array<string, ?string>, alt: array<string, ?string>} $record
+     * @param array{sql: string, params: array<string, scalar|null>, passes: list<string>, columns: array<string, string>, alt: array<string, string>} $statement
+     * @param list<array<string, mixed>>       $rows
+     * @param array<string, Working>           $comparators
+     * @param array<string, array<string, int>> $index
+     * @param array<string, array<int, string>> $forcedBy
+     * @param array<string, array<string, int>> $passes
+     * @param array<string, int>               $union
+     * @param array<string, int>               $pairs
+     */
+    private function pairs(array $record, Probe $probe, array $statement, array $rows, ProfileDefinition $profile, array $comparators, array $index, array $forcedBy, array &$passes, array &$union, array &$pairs): void
+    {
+        $found = [];
+        foreach ($rows as $row) {
+            $key = Coerce::str($row['k']);
+            if ($key === $record['key'] || Coerce::int($row['rn']) > $profile->candidates) {
+                continue;
+            }
+            $found[$key] ??= ['row' => $row, 'passes' => []];
+            $found[$key]['passes'][$statement['passes'][Coerce::int($row['p'])]] = true;
+        }
+        foreach ($found as $hit) {
+            $pattern = [];
+            foreach ($comparators as $field => $comparator) {
+                $value = $probe->values[$field] ?? null;
+                $column = $statement['columns'][$field];
+                $alt = isset($statement['alt'][$field]) ? self::text($hit['row'][$statement['alt'][$field]] ?? null) : null;
+                $level = $value === null ? Comparison::MISSING : $comparator->compare($value, self::text($hit['row'][$column] ?? null), $alt)->level;
+                $pattern[] = $level === Comparison::MISSING ? -1 : $index[$field][$level];
+            }
+            // the union (lambda) leaves out what the passes that found the pair blocked on: their agreement is selected, not
+            // evidence, and u from random pairs would take it for a match signal (an agreeing name lifted lambda to 0.44 on the
+            // generator's companies, true share <= 0.24)
+            $off = array_merge(...array_map(static fn(string $l): array => $forcedBy[$l], array_keys($hit['passes'])));
+            $unforced = implode(',', array_map(static fn(string $field, int $level): int => in_array($field, $off, true) ? -1 : $level, array_keys($comparators), $pattern));
+            $union[$unforced] = ($union[$unforced] ?? 0) + 1;
+            $pattern = implode(',', $pattern);
+            foreach (array_keys($hit['passes']) as $label) {
+                $passes[$label][$pattern] = ($passes[$label][$pattern] ?? 0) + 1;
+                $pairs[$label] = ($pairs[$label] ?? 0) + 1;
+            }
+        }
     }
 
     /**

@@ -314,6 +314,13 @@ final readonly class PostgresSchemaGenerator
         foreach ($this->indexes($index) as $name => $definition) {
             array_push($statements, ...$this->concurrentIndex($name, $table, $definition, sprintf('Index %s', $name)));
         }
+        foreach ($this->requiredNames($index) as $name) {
+            $statements[] = new Statement(
+                sprintf('ALTER INDEX IF EXISTS %s ALTER COLUMN 1 SET STATISTICS %d', $this->names->index($name), IndexRequirements::STATISTICS),
+                sprintf('Statistics target of %s: cheap planning of its trigram conditions', $name),
+                skipIf: sprintf('SELECT coalesce((SELECT attstattarget FROM pg_attribute WHERE attrelid = to_regclass(%s) AND attnum = 1), -1) = %d', Sql::string($this->names->index($name)), IndexRequirements::STATISTICS),
+            );
+        }
         foreach ($index->manyBestFields() as $field) {
             // the values table is small next to the sidecar and has its own partial GIN per field that ranks through its best value
             array_push($statements, ...$this->concurrentIndex(
@@ -354,7 +361,7 @@ final readonly class PostgresSchemaGenerator
                     'SELECT quote_ident(n.nspname) || \'.\' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass(%1$s) AND c.relname ~ %2$s AND c.relname <> ALL (%3$s)',
                     Sql::string($table),
                     Sql::string('_' . IndexRequirements::NAME_TAIL . '$'),
-                    'ARRAY[' . implode(', ', array_map(Sql::string(...), [...array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys($this->requirements->indexes($index, $this->names))), ''])) . ']::text[]',
+                    'ARRAY[' . implode(', ', array_map(Sql::string(...), [...$this->requiredNames($index), ''])) . ']::text[]',
                 ),
             );
         }
@@ -608,6 +615,12 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         }
 
         return $indexes;
+    }
+
+    /** @return list<string> the names of the indexes the requirements add (none without requirements) */
+    private function requiredNames(IndexDefinition $index): array
+    {
+        return array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys($this->requirements?->indexes($index, $this->names) ?? []));
     }
 
     /**
@@ -1084,6 +1097,9 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         $statements = [];
         foreach ($this->indexes($index) as $name => $definition) {
             $statements[] = sprintf('CREATE INDEX IF NOT EXISTS %s ON %s %s', Sql::ident($this->names->shadowIndexName($name)), $this->names->shadow($index), $definition);
+        }
+        foreach ($this->requiredNames($index) as $name) {
+            $statements[] = sprintf('ALTER INDEX %s ALTER COLUMN 1 SET STATISTICS %d', $this->names->index($this->names->shadowIndexName($name)), IndexRequirements::STATISTICS);
         }
         $statements[] = sprintf('ANALYZE %s', $this->names->shadow($index));
 

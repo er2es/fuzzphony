@@ -11,6 +11,7 @@ use Fuzzphony\Core\Inspection\Check;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\Engine\Postgres\Schema\IndexRequirements;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
@@ -108,9 +109,14 @@ final class TrigramIndexTest extends TestCase
         self::assertCount(1, $built);
         self::assertStringContainsString("|| z_birth_name)) gin_trgm_ops)", Coerce::str($this->connection->fetchValue('SELECT pg_get_indexdef(to_regclass(:n))', ['n' => $built[0]])));
 
-        $fz->schema()->apply($this->connection); // idempotent
+        $statistics = 'SELECT coalesce(attstattarget, -1) FROM pg_attribute WHERE attrelid = to_regclass(:n) AND attnum = 1';
+        self::assertSame(IndexRequirements::STATISTICS, Coerce::int($this->connection->fetchValue($statistics, ['n' => $built[0]])), 'cheap planning of its <% conditions');
+        $this->connection->execute(sprintf('ALTER INDEX %s ALTER COLUMN 1 SET STATISTICS 100', $built[0]));
+        $fz->schema()->apply($this->connection); // idempotent, and it puts the statistics target back
+        self::assertSame(IndexRequirements::STATISTICS, Coerce::int($this->connection->fetchValue($statistics, ['n' => $built[0]])));
         $fz->reindex('lktri_people'); // the shadow table is built with it
         self::assertSame($built, $this->linkIndexes());
+        self::assertSame(IndexRequirements::STATISTICS, Coerce::int($this->connection->fetchValue($statistics, ['n' => $built[0]])), 'the shadow index has it too');
         $checks = $this->checks($fz, 'link_fz_');
         self::assertCount(1, $checks);
         self::assertSame('valid', $checks[0]->message);

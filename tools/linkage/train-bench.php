@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Training on the generator's tables, and what it buys: precision and recall of the lookup at the verdict thresholds, with the
  * comparators' priors only vs the trained weights (spec section 8: "the gain must be visible, otherwise EM is not worth its code").
  *
- *   php tools/linkage/train-bench.php [--setup] [--probes=2000] [--sample=20000] [--random-pairs=200000] [--seed=42] [--profile=person]
+ *   php tools/linkage/train-bench.php [--setup] [--probes=2000] [--sample=20000] [--random-pairs=200000] [--seed=42] [--profile=person] [--dump=<prefix>]
  *   (env FUZZPHONY_LINKAGE_DSN; the tables come from generate.sql)
  *
  * Probes are rows drawn deterministically (md5 order) among ALL rows (singletons too, so a false match on a probe without a duplicate
@@ -31,7 +31,7 @@ use Fuzzphony\RecordLinkage\Training\TrainOptions;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
-$options = getopt('', ['setup', 'probes:', 'sample:', 'random-pairs:', 'seed:', 'profile:']);
+$options = getopt('', ['setup', 'probes:', 'sample:', 'random-pairs:', 'seed:', 'profile:', 'dump:']);
 $int = static fn(string $name, int $default): int => isset($options[$name]) && is_string($options[$name]) ? (int) $options[$name] : $default;
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55437;dbname=fz_test;user=postgres;password=pw';
@@ -91,6 +91,10 @@ foreach ($sets as $profile => [$table, $columns]) {
     $definition = $registry->get($profile);
     $started = microtime(true);
     $result = $trainer->train($profile, null, $train);
+    if (isset($options['dump']) && is_string($options['dump'])) {
+        // the whole model at full precision: a change to the training (or the comparators) that must not move the weights diffs empty
+        file_put_contents($options['dump'] . '.' . $profile . '.json', json_encode(['lambda' => $result->model->lambda, 'params' => $result->model->params, 'freq' => $result->model->freq, 'stats' => $result->stats], \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION | \JSON_PRETTY_PRINT));
+    }
     printf("%s: trained in %.1f s (sample %d, union pairs %d, lambda %.4f, converged %s, fallbacks %s, capped %s)\n", $profile, microtime(true) - $started, Coerce::int($result->stats['sample']), Coerce::int($result->stats['union_pairs']), $result->model->lambda, json_encode($result->stats['converged']), json_encode($result->stats['fallbacks']), json_encode($result->stats['capped']));
     foreach ($result->model->params as $field => $levels) {
         printf("  %-12s %s\n", $field, implode('  ', array_map(static fn(string $l, array $mu): string => sprintf('%s %.3f/%.5f', $l, $mu[0], $mu[1]), array_keys($levels), $levels)));
