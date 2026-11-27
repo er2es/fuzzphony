@@ -85,7 +85,7 @@
                                         {% if row.entity_id is defined and this.activeChip and not item.same and not item.source %}<span class="badge other">different entity</span>{% endif %}
                                     </div>
                                     <div class="row-sub">
-                                        {% for field in this.controls|keys if field != 'name' and row[field] is defined and row[field] %}{{ row[field] }}{% if not loop.last %} · {% endif %}{% endfor %}
+                                        {% set parts = this.controls|keys|filter(f => f != 'name' and row[f] is defined and row[f]) %}{% for field in parts %}{{ row[field] }}{% if not loop.last %} · {% endif %}{% endfor %}
                                     </div>
                                     <div class="lk-prob"><strong>{{ (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1) }} %</strong> <span class="muted">{{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
                                 </div>
@@ -95,7 +95,7 @@
                                         <li class="{{ missing ? 'is-missing' : (f.weight >= 0 ? 'is-pos' : 'is-neg') }}">
                                             <span class="lk-f-name">{{ f.name|replace({'_': ' '}) }}<small class="muted"> {{ comparators[f.name]|default('') }}</small></span>
                                             <span class="lk-f-level">{{ f.level }}{% if f.note %} <small class="muted">{{ f.note|replace({'_': ' '}) }}</small>{% endif %}</span>
-                                            <span class="lk-f-bar" role="img" aria-label="{{ missing ? 'no evidence' : f.weight|number_format(1) ~ ' bits' }}"><i style="width: {{ missing ? 0 : min(100, abs(f.weight) / 14 * 100) }}%"></i></span>
+                                            <span class="lk-f-bar" role="img" aria-label="{{ missing ? 'no evidence' : f.weight|number_format(1) ~ ' bits' }}"><i style="width: {{ missing ? 0 : min(100, f.weight|abs / 14 * 100) }}%"></i></span>
                                             <span class="lk-f-bits">{{ missing ? '–' : (f.weight >= 0 ? '+' : '') ~ f.weight|number_format(1) }}</span>
                                         </li>
                                     {% endfor %}

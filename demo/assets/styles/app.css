@@ -641,9 +641,9 @@
     .lk-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
     .lk-prob { margin-top: .35rem; }
     .badge { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: var(--surface-2); color: var(--label-2); }
-    .badge.verdict-match { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
-    .badge.verdict-review { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
-    .badge.verdict-non_match { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+    .badge.verdict-match { background: color-mix(in srgb, var(--ok) 12%, transparent); color: color-mix(in srgb, var(--ok) 55%, var(--label)); font-weight: 700; }
+    .badge.verdict-review { background: color-mix(in srgb, var(--warn) 12%, transparent); color: color-mix(in srgb, var(--warn) 55%, var(--label)); font-weight: 700; }
+    .badge.verdict-non_match { background: color-mix(in srgb, var(--bad) 12%, transparent); color: color-mix(in srgb, var(--bad) 55%, var(--label)); font-weight: 700; }
     .badge.truth { background: var(--accent); color: var(--on-accent); }
     .lk-fields-explained { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; font-size: .875rem; align-content: start; }
     .lk-fields-explained li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 4.5rem 3.2rem; gap: .5rem; align-items: center; }
