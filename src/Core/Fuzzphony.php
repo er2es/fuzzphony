@@ -45,7 +45,6 @@ use Fuzzphony\Core\Sync\ReindexOptions;
 use Fuzzphony\Core\Sync\ReindexResult;
 use Fuzzphony\Core\Wizard\Wizard;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
-use Fuzzphony\Engine\Postgres\Schema\IndexRequirements;
 use Psr\Log\LoggerInterface;
 
 /** The one service applications talk to. */
@@ -65,7 +64,6 @@ final readonly class Fuzzphony
      * @param ActorResolver|null    $actors          who searches when the code names no actor (asActor()): the application's current user. Without it (and with
      *                                               guards) a search that names no actor is anonymous. Every search is guarded as that actor
      * @param bool                  $allowSystem     false refuses asSystem() (AccessDenied)
-     * @param IndexRequirements|null $indexRequirements (experimental) the sidecar indexes linkage profiles ask for: `new LinkageIndexes(fn() => $profiles)`
      *
      * @throws InvalidDefinition an index has a field with `granted` and no guard that can restrict fields (a FieldRestrictingGuard, as the authorization guard is): a granted field is only hidden by such a guard
      */
@@ -84,7 +82,6 @@ final readonly class Fuzzphony
         ?LoggerInterface $logger = null,
         ?ActorResolver $actors = null,
         bool $allowSystem = true,
-        ?IndexRequirements $indexRequirements = null,
     ): self {
         $registry = new IndexRegistry();
         foreach ($indexes as $index) {
@@ -100,7 +97,7 @@ final readonly class Fuzzphony
             }
         }
         $metrics ??= new NullMetricsCollector();
-        $engine = new PostgresEngine($connection, $extensionSchema, $schema, $metrics, $searchLog, $searchLogRetentionDays, $indexRequirements);
+        $engine = new PostgresEngine($connection, $extensionSchema, $schema, $metrics, $searchLog, $searchLogRetentionDays);
         $log ??= $searchLog ? new EngineSearchLog($engine) : null;
         $gate = $guards !== [] || $log !== null || $redact !== [] || $ipMode !== IpMode::Off || $actors !== null || !$allowSystem
             ? new SearchGate($metrics, $logger, $log ?? new NullSearchLog(), $redact === [] ? null : PatternQueryRedactor::fromSettings($redact), $guards, $ipMode, $actors, $allowSystem)

@@ -28,6 +28,7 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Database\PdoConnection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
@@ -120,7 +121,8 @@ $profiles = [
     ],
 ];
 $definitions = array_values(array_map(static fn(string $name, array $config): ProfileDefinition => ProfileLoader::fromArray($name, $config), array_keys($profiles), $profiles));
-$fuzzphony = Fuzzphony::postgres($connection, [$people, $companies], indexRequirements: new LinkageIndexes(static fn(): array => $definitions));
+// the engine knows the trigram indexes the profiles ask for (the bundle wires the same when linkage is configured)
+$fuzzphony = new Fuzzphony(new PostgresEngine($connection, indexRequirements: new LinkageIndexes(static fn(): array => $definitions)), new IndexRegistry([$people, $companies]));
 $weights = new InMemoryWeights();
 $linker = Linker::postgres($fuzzphony, $definitions, $weights);
 foreach ($linker->profiles() as $name => $profile) {
@@ -175,8 +177,7 @@ foreach ($sets as $profile => [$table, $columns]) {
             if ($dump !== null && $dump !== false) {
                 $array = $result->toArray();
                 unset($array['took_ms']);
-                fwrite($dump, json_encode($array, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION) . "
-");
+                fwrite($dump, json_encode($array, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION) . "\n");
             }
             if ($n < $warmup) {
                 continue;

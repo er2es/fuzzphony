@@ -19,7 +19,9 @@ require __DIR__ . '/../../vendor/autoload.php';
 use Fuzzphony\Core\Database\PdoConnection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
@@ -71,7 +73,8 @@ $sets = [
     'company' => ['lk_company', ['name', 'tax_number', 'reg_number', 'city']],
 ];
 $definitions = array_values(array_map(static fn(string $name, array $config): ProfileDefinition => ProfileLoader::fromArray($name, $config), array_keys($profiles), $profiles));
-$fuzzphony = Fuzzphony::postgres($connection, [$people, $companies], indexRequirements: new LinkageIndexes(static fn(): array => $definitions));
+// the engine knows the trigram indexes the profiles ask for (the bundle wires the same when linkage is configured)
+$fuzzphony = new Fuzzphony(new PostgresEngine($connection, indexRequirements: new LinkageIndexes(static fn(): array => $definitions)), new IndexRegistry([$people, $companies]));
 if (isset($options['setup'])) {
     $started = microtime(true);
     $fuzzphony->schema()->apply($connection);
