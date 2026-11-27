@@ -24,10 +24,10 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 
 /** The opt-in of record linkage: without `fuzzphony.linkage` the container has nothing of it; with it, the profile registry, the linker, the weights provider and fuzzphony:linkage:match. */
 final class FuzzphonyBundleLinkageTest extends TestCase

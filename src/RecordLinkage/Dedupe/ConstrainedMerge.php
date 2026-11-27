@@ -48,7 +48,7 @@ final class ConstrainedMerge
         }
         ksort($decided, \SORT_STRING);
         foreach ($decided as $id => $decision) {
-            [$x, $y] = array_map(intval(...), explode(':', (string) $id));
+            [$x, $y] = array_map(intval(...), explode(':', $id));
             if ($decision === 's') {
                 $same[] = [$x, $y];
             } else {

@@ -1,0 +1,450 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\Tests\Integration\RecordLinkage;
+
+use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\InvalidQuery;
+use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeOptions;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
+use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
+use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
+use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
+use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
+use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Lookup\Blocking;
+use Fuzzphony\RecordLinkage\Scoring\Model;
+use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
+use Fuzzphony\RecordLinkage\Weights\Weights;
+use Fuzzphony\Tests\Integration\PostgresTestCase;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Batch dedupe end to end on the generator's people (tools/linkage/generate.sql, 8 000 rows, seed 42), with the comparators' priors as
+ * weights: consistency with match(), stable cluster ids, resume = an uninterrupted run, tenant separation, decisions (split, join,
+ * conflicts, suspend), the erasure block list, hidden-field independence, the run lock and readers during a run. `entity_id` (the truth)
+ * is read only by the measurements here.
+ */
+final class DedupeTest extends TestCase
+{
+    private const array PERSON = [
+        'index' => 'lkdd_people', 'locales' => ['hu', 'en'],
+        'compare' => [
+            'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'], 'mother_name' => 'person_name',
+            'birth_date' => 'date', 'birth_place' => 'place', 'tax_id' => ['comparator' => 'identifier', 'scheme' => 'hu.tax_id'],
+        ],
+        'block' => ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name'],
+        'thresholds' => ['match' => 0.95, 'review' => 0.5],
+        'dedupe' => ['max_cluster_size' => 20],
+    ];
+    private const string SOURCE = "SELECT id, locale, name, birth_name, mother_name, birth_place, birth_date, regexp_replace(coalesce(tax_id, ''), '[^0-9]', '', 'g') AS tax_id, entity_id::text AS secret FROM lk_person";
+
+    private static Connection $connection;
+    private static Fuzzphony $fuzzphony;
+    private static ProfileRegistry $profiles;
+    private static InMemoryWeights $weights;
+    private static Names $names;
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$connection = PostgresTestCase::connect();
+        LinkageGenerator::run(self::$connection, 8000, 42);
+        $build = static function (string $name, bool $tenant = false, bool $secret = false): IndexDefinition {
+            $b = IndexDefinition::builder($name)->fromQuery(self::SOURCE)
+                ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother_name', 'C', fuzzy: true)->field('birth_place', 'C', fuzzy: true)
+                ->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('locale', 'string');
+            if ($secret) {
+                $b = $b->field('secret', 'D', fuzzy: true, granted: 'ROLE_SECRET'); // the truth itself, hidden: must change nothing
+            }
+            if ($tenant) {
+                $b = $b->tenant('locale');
+            }
+
+            return $b->language('simple')->sync('manual')->build();
+        };
+        $indexes = [$build('lkdd_people'), $build('lkdd_tenants', tenant: true), $build('lkdd_secret', secret: true)];
+        self::$fuzzphony = new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry($indexes));
+        self::$fuzzphony->schema()->apply(self::$connection);
+        foreach ($indexes as $index) {
+            self::$fuzzphony->reindex($index->name);
+        }
+        self::$profiles = new ProfileRegistry(self::$fuzzphony->registry());
+        self::$profiles->register(ProfileLoader::fromArray('ddp', self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_resume', self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_tenant', ['index' => 'lkdd_tenants'] + self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_secret', ['index' => 'lkdd_secret'] + self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_suspend', ['dedupe' => ['max_cluster_size' => 20, 'on_change' => 'suspend']] + self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_off', array_diff_key(self::PERSON, ['dedupe' => true])), 'test');
+        self::$names = new Names();
+        DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony)->apply(self::$connection);
+        DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony)->apply(self::$connection); // idempotent
+        self::$weights = new InMemoryWeights();
+        $definition = self::$profiles->get('ddp');
+        $weights = new Weights(1, Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.2));
+        foreach (['ddp', 'ddp_resume', 'ddp_secret', 'ddp_suspend'] as $profile) {
+            self::$weights->set($profile, null, $weights);
+        }
+        self::$weights->set('ddp_tenant', 'hu', $weights)->set('ddp_tenant', 'en', $weights);
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        $tables = ['lk_person', 'lk_company', 'lk_corruption_rates', 'lk_h'];
+        foreach (['ddp', 'ddp_resume', 'ddp_tenant', 'ddp_secret', 'ddp_suspend'] as $profile) {
+            foreach (DedupeSchema::objects() as $object) {
+                $tables[] = self::$names->linkageDedupe($profile, $object);
+            }
+            foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE :p", ['p' => 'fuzzphony_lk_' . $profile . '\_\_keys\_%']) as $row) {
+                $tables[] = Coerce::str($row['tablename']);
+            }
+            foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE :p", ['p' => 'fuzzphony_lk_' . $profile . '\_\_cand\_%']) as $row) {
+                $tables[] = Coerce::str($row['tablename']);
+            }
+            self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe($profile, 'cluster_seq')));
+        }
+        self::$connection->execute('DROP TABLE IF EXISTS ' . implode(', ', $tables) . ', ' . self::$names->linkageMeta() . ', ' . self::$names->linkageWeights() . ' CASCADE');
+        foreach (['lkdd_people', 'lkdd_tenants', 'lkdd_secret'] as $index) {
+            foreach (self::$fuzzphony->engine()->dropSchema(self::$fuzzphony->definition($index))->statements as $statement) {
+                self::$connection->execute($statement->sql);
+            }
+        }
+        self::$connection->execute('DISCARD TEMP');
+    }
+
+    private static function runner(): DedupeRun
+    {
+        return new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, self::$weights);
+    }
+
+    /** @return array<string, int> member id => cluster id */
+    private static function clusters(string $profile, string $tenant = ''): array
+    {
+        $out = [];
+        foreach (self::$connection->fetchAll(sprintf('SELECT CAST(id AS text) AS id, cluster_id FROM %s WHERE tenant = :t ORDER BY id', self::$names->linkageDedupe($profile, 'clusters')), ['t' => $tenant]) as $row) {
+            $out[Coerce::str($row['id'])] = Coerce::int($row['cluster_id']);
+        }
+
+        return $out;
+    }
+
+    public function testARunClustersTheTruthWellAndAgreesWithLookup(): void
+    {
+        $result = self::runner()->run('ddp', null);
+        $stats = $result->stats;
+
+        self::assertSame('done', $result->status);
+        self::assertSame(6000, $stats['rows']);
+        self::assertGreaterThan(0, $stats['clusters']);
+        self::assertLessThanOrEqual(20, $stats['largest_cluster'], 'no cluster above the cap');
+        self::assertSame($stats['clustered_rows'], count(self::clusters('ddp')));
+        self::assertSame('{}', Coerce::str(self::$connection->fetchValue(sprintf('SELECT CAST(cursor AS text) FROM %s WHERE run_id = :r', self::$names->linkageDedupe('ddp', 'runs')), ['r' => $result->runId])), 'the cursor (a key) is cleared at the end');
+        self::assertSame(0, Coerce::int(self::$connection->fetchValue("SELECT count(*) FROM pg_tables WHERE tablename LIKE 'fuzzphony_lk_ddp\\_\\_keys\\_%' OR tablename LIKE 'fuzzphony_lk_ddp\\_\\_cand\\_%'")), 'the run-time tables are dropped');
+
+        // pairwise precision and recall against the truth, at the cluster level
+        $truth = self::$connection->fetchAll(sprintf('SELECT CAST(c.id AS text) AS id, c.cluster_id, p.entity_id FROM %s c JOIN lk_person p ON p.id = c.id', self::$names->linkageDedupe('ddp', 'clusters')));
+        $byCluster = [];
+        foreach ($truth as $row) {
+            $byCluster[Coerce::int($row['cluster_id'])][] = Coerce::int($row['entity_id']);
+        }
+        $predicted = $correct = 0;
+        foreach ($byCluster as $entities) {
+            $n = count($entities);
+            $predicted += $n * ($n - 1) / 2;
+            foreach (array_count_values($entities) as $k) {
+                $correct += $k * ($k - 1) / 2;
+            }
+        }
+        $true = Coerce::int(self::$connection->fetchValue('SELECT sum(n * (n - 1) / 2) FROM (SELECT count(*) AS n FROM lk_person GROUP BY entity_id) g'));
+        self::assertGreaterThan(0.9, $correct / $predicted, 'pairwise precision');
+        self::assertGreaterThan(0.75, $correct / $true, 'pairwise recall');
+
+        // every stored pair has exactly the probability match() gives row b for a probe of row a's values
+        $linker = new Linker(self::$fuzzphony, self::$profiles, self::$weights);
+        $pairs = self::$connection->fetchAll(sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability FROM %s WHERE verdict IN ('m', 'r') ORDER BY md5(CAST(a AS text) || CAST(b AS text)) LIMIT 150", self::$names->linkageDedupe('ddp', 'pairs')));
+        $checked = 0;
+        foreach ($pairs as $pair) {
+            $row = self::$connection->fetchAll('SELECT z_name, z_mother_name, to_char(f_birth_date, \'YYYY-MM-DD\') AS birth_date, z_birth_place, f_tax_id FROM fuzzphony_lkdd_people WHERE id = :id', ['id' => (int) $pair['a']])[0] ?? null;
+            if ($row === null) {
+                continue;
+            }
+            $probe = array_filter(['name' => $row['z_name'], 'mother_name' => $row['z_mother_name'], 'birth_date' => $row['birth_date'], 'birth_place' => $row['z_birth_place'], 'tax_id' => $row['f_tax_id']], static fn(mixed $v): bool => is_string($v) && trim($v) !== '');
+            $found = $linker->profile('ddp')->asSystem()->unlogged()->includeNonMatches()->limit(100)->match($probe);
+            foreach ($found->candidates as $candidate) {
+                if ((string) $candidate->id === $pair['b']) {
+                    self::assertEqualsWithDelta($candidate->probability, Coerce::float($pair['probability']), 1e-6, 'pair ' . $pair['a'] . '-' . $pair['b']);
+                    ++$checked;
+                }
+            }
+        }
+        self::assertGreaterThan(50, $checked, 'stored pairs the lookup finds too (the set-based blocking pairs more widely: a year off by any amount, prefixes)');
+    }
+
+    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
+    public function testARerunOnUnchangedDataKeepsEveryClusterId(): void
+    {
+        $before = self::clusters('ddp');
+        $result = self::runner()->run('ddp', null);
+
+        self::assertSame($before, self::clusters('ddp'));
+        self::assertSame(0, $result->stats['ids_new']);
+        self::assertSame(0, $result->stats['ids_retired']);
+        self::assertSame(1, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(DISTINCT run_id) FROM %s', self::$names->linkageDedupe('ddp', 'pairs')))), 'only the last run keeps its pairs');
+    }
+
+    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
+    public function testAResumedRunGivesTheSameClustersAsAnUninterruptedOne(): void
+    {
+        $calls = 0;
+        $kill = static function (string $phase) use (&$calls): void {
+            if ($phase === 'score' && ++$calls === 2) {
+                throw new \RuntimeException('killed');
+            }
+        };
+        try {
+            self::runner()->run('ddp_resume', null, new DedupeOptions(batch: 1500), $kill);
+            self::fail('the run was killed');
+        } catch (\RuntimeException $e) {
+            self::assertSame('killed', $e->getMessage());
+        }
+        $runs = self::$names->linkageDedupe('ddp_resume', 'runs');
+        self::assertSame('failed', self::$connection->fetchValue(sprintf('SELECT status FROM %s', $runs)));
+        self::assertStringContainsString('RuntimeException', Coerce::str(self::$connection->fetchValue(sprintf('SELECT CAST(stats AS text) FROM %s', $runs))));
+        self::assertSame([], self::clusters('ddp_resume'), 'nothing is visible before the swap');
+        try {
+            self::runner()->run('ddp_resume', null);
+            self::fail('an unfinished run needs --resume or --restart');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('--resume', $e->getMessage());
+        }
+        // a crash empties UNLOGGED tables: the resume notices it and redoes what is gone
+        self::$connection->execute(sprintf('TRUNCATE %s', self::$names->linkageDedupe('ddp_resume', 'cand_' . Coerce::int(self::$connection->fetchValue(sprintf('SELECT run_id FROM %s', $runs))))));
+
+        $result = self::runner()->run('ddp_resume', null, new DedupeOptions(batch: 1500, resume: true));
+        self::assertSame('done', $result->status);
+        self::assertSame(self::clusters('ddp'), self::clusters('ddp_resume'), 'byte-identical clusters (ids from a fresh sequence in the same order)');
+        $pairs = static fn(string $p): array => self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability, verdict, CAST(levels AS text) AS l FROM %s ORDER BY a, b', self::$names->linkageDedupe($p, 'pairs')));
+        self::assertSame($pairs('ddp'), $pairs('ddp_resume'));
+    }
+
+    public function testNoClusterCrossesTenantsAndEachTenantIsItsOwnRun(): void
+    {
+        $runner = self::runner();
+        self::assertSame(['en', 'hu'], $runner->tenants('ddp_tenant'));
+        self::assertSame([], $runner->tenants('ddp'));
+        foreach ($runner->tenants('ddp_tenant') as $tenant) {
+            self::assertSame('done', $runner->run('ddp_tenant', $tenant)->status);
+        }
+        $mixed = self::$connection->fetchValue(sprintf('SELECT count(*) FROM (SELECT c.cluster_id FROM %s c JOIN lk_person p ON p.id = c.id GROUP BY c.cluster_id HAVING count(DISTINCT p.locale) > 1 OR count(DISTINCT c.tenant) > 1) x', self::$names->linkageDedupe('ddp_tenant', 'clusters')));
+        self::assertSame(0, Coerce::int($mixed));
+        $wrong = self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s c JOIN lk_person p ON p.id = c.id WHERE c.tenant <> 'string:' || p.locale", self::$names->linkageDedupe('ddp_tenant', 'clusters')));
+        self::assertSame(0, Coerce::int($wrong));
+        self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s r JOIN lk_person a ON a.id = r.a JOIN lk_person b ON b.id = r.b WHERE a.locale <> b.locale', self::$names->linkageDedupe('ddp_tenant', 'pairs')))));
+
+        $this->expectException(InvalidQuery::class);
+        $runner->run('ddp_tenant', null);
+    }
+
+    public function testAHiddenFieldChangesNothingStored(): void
+    {
+        self::runner()->run('ddp_secret', null);
+        if (self::clusters('ddp') === []) {
+            self::runner()->run('ddp', null);
+        }
+        $pairs = static fn(string $p): array => self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability, verdict, CAST(levels AS text) AS l FROM %s ORDER BY a, b', self::$names->linkageDedupe($p, 'pairs')));
+        $members = static fn(string $p): array => array_values(array_map(static fn(array $r): string => Coerce::str($r['m']), self::$connection->fetchAll(sprintf("SELECT string_agg(CAST(id AS text), ',' ORDER BY id) AS m FROM %s GROUP BY cluster_id ORDER BY 1", self::$names->linkageDedupe($p, 'clusters')))));
+
+        self::assertSame($pairs('ddp'), $pairs('ddp_secret'), 'the granted field (here the truth itself) is never read');
+        self::assertSame($members('ddp'), $members('ddp_secret'));
+    }
+
+    /** @depends testARerunOnUnchangedDataKeepsEveryClusterId */
+    public function testDecisionsSplitJoinAndConflictsResolveDifferentWins(): void
+    {
+        $clusters = self::clusters('ddp');
+        $by = [];
+        foreach ($clusters as $id => $cluster) {
+            $by[$cluster][] = (int) $id;
+        }
+        $pairsOf = array_values(array_filter($by, static fn(array $m): bool => count($m) === 2));
+        self::assertGreaterThanOrEqual(6, count($pairsOf));
+        [$split, $j1, $j2] = $pairsOf;
+        $decisions = self::$names->linkageDedupe('ddp', 'decisions');
+        $put = static function (int $a, int $b, string $d) use ($decisions): void {
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('', :a, :b, :d, 'system:test')", $decisions), ['a' => min($a, $b), 'b' => max($a, $b), 'd' => $d]);
+        };
+        $put($split[0], $split[1], 'd');      // a "different" decision splits a cluster
+        $put($j1[0], $j2[0], 's');            // a "same" decision joins two clusters
+        // same A-B, same B-C, different A-C (three rows of three other clusters): C stays out of {A, B}
+        [$a, $b, $c] = [$pairsOf[3][0], $pairsOf[4][0], $pairsOf[5][0]];
+        $put($a, $b, 's');
+        $put($b, $c, 's');
+        $put($a, $c, 'd');
+        $result = self::runner()->run('ddp', null);
+        $after = self::clusters('ddp');
+
+        self::assertFalse(isset($after[(string) $split[0]], $after[(string) $split[1]]) && $after[(string) $split[0]] === $after[(string) $split[1]], 'split');
+        self::assertSame($after[(string) $j1[0]], $after[(string) $j2[0]], 'joined');
+        self::assertSame($after[(string) $a], $after[(string) $b]);
+        self::assertNotSame($after[(string) $a], $after[(string) $c] ?? -1, '"different" wins over the chain of "same"');
+        self::assertSame(1, $result->stats['decision_conflicts']);
+        self::assertSame(5, $result->stats['decisions']);
+        self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s r JOIN %s d USING (tenant, a, b)', self::$names->linkageDedupe('ddp', 'review'), $decisions))), 'a decided pair is not in the review queue');
+        // the cluster that kept most of its members kept its id
+        self::assertContains($after[(string) $j1[0]], [$clusters[(string) $j1[0]], $clusters[(string) $j2[0]]]);
+        self::assertSame(5, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');
+        self::$connection->execute(sprintf('DELETE FROM %s', $decisions));
+    }
+
+    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
+    public function testUnderSuspendAChangedRowSendsItsDecisionBackToReview(): void
+    {
+        self::runner()->run('ddp_suspend', null);
+        $by = [];
+        foreach (self::clusters('ddp_suspend') as $id => $cluster) {
+            $by[$cluster][] = (int) $id;
+        }
+        $pair = array_values(array_filter($by, static fn(array $m): bool => count($m) === 2))[0];
+        $decisions = self::$names->linkageDedupe('ddp_suspend', 'decisions');
+        // fingerprints of the rows as they are now: the decision applies; then one stored fingerprint is stale: suspended
+        $salt = Coerce::str(self::$connection->fetchValue(sprintf("SELECT encode(value, 'hex') FROM %s WHERE name = 'salt'", self::$names->linkageMeta())));
+        $definition = self::$profiles->get('ddp_suspend');
+        [$select, $columns, $alt] = (new Blocking(self::$fuzzphony->definition('lkdd_people'), self::$names, $definition, PackLoader::load($definition->locales)))->select($definition->fields());
+        $values = static function (int $id) use ($salt, $select, $columns, $alt, $definition): string {
+            $r = self::$connection->fetchAll(sprintf('SELECT %s FROM fuzzphony_lkdd_people s WHERE s.id = :id', $select), ['id' => $id])[0];
+            $list = [];
+            foreach ($definition->fields() as $field) {
+                $list[] = self::text($r[$columns[$field]]);
+                if (isset($alt[$field])) {
+                    $list[] = self::text($r[$alt[$field]]);
+                }
+            }
+
+            return bin2hex(Fingerprint::of((string) hex2bin($salt), '', (string) $id, $list));
+        };
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor, fp_a, fp_b) VALUES ('', :a, :b, 'd', 'system:test', decode(:fa, 'hex'), decode(:fb, 'hex'))", $decisions), ['a' => $pair[0], 'b' => $pair[1], 'fa' => $values($pair[0]), 'fb' => $values($pair[1])]);
+        $applied = self::runner()->run('ddp_suspend', null);
+        self::assertSame(0, $applied->stats['decisions_changed'], 'the PHP fingerprint equals the SQL one');
+        self::assertNotSame(self::clusters('ddp_suspend')[(string) $pair[0]] ?? -1, self::clusters('ddp_suspend')[(string) $pair[1]] ?? -2);
+
+        self::$connection->execute(sprintf("UPDATE %s SET fp_a = decode('00', 'hex')", $decisions));
+        $suspended = self::runner()->run('ddp_suspend', null);
+        self::assertSame(1, $suspended->stats['decisions_suspended']);
+        self::assertSame('d', self::$connection->fetchValue(sprintf('SELECT previous FROM %s WHERE a = :a AND b = :b', self::$names->linkageDedupe('ddp_suspend', 'review')), ['a' => $pair[0], 'b' => $pair[1]]));
+        self::assertSame(self::clusters('ddp_suspend')[(string) $pair[0]], self::clusters('ddp_suspend')[(string) $pair[1]], 'not applied: the model decides again');
+
+        // under the default (keep) the same stale decision is applied and counted as changed
+        $keep = self::$names->linkageDedupe('ddp', 'decisions');
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor, fp_a) VALUES ('', :a, :b, 'd', 'system:test', decode('00', 'hex'))", $keep), ['a' => $pair[0], 'b' => $pair[1]]);
+        $kept = self::runner()->run('ddp', null);
+        self::assertSame(1, $kept->stats['decisions_changed']);
+        self::assertSame(0, $kept->stats['decisions_suspended']);
+        self::$connection->execute(sprintf('DELETE FROM %s', $keep));
+    }
+
+    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
+    public function testAnErasedKeyNeverReentersAndAForgetDuringARunIsFiltered(): void
+    {
+        $members = self::clusters('ddp');
+        $victims = array_slice(array_keys($members), 0, 2);
+        $erased = self::$names->linkageDedupe('ddp', 'erased');
+        $erase = static function (string $key) use ($erased): void {
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, digest, actor, reason) SELECT '', %s, 'system:test', 'erasure'", $erased, Fingerprint::digestSql(sprintf("(SELECT value FROM %s WHERE name = 'salt')", self::$names->linkageMeta()), "''", 'CAST(:k AS text)')), ['k' => $key]);
+        };
+        $erase((string) $victims[0]);
+        // the second key is forgotten while the run is in its scoring phase: the swap filters it
+        $once = false;
+        self::runner()->run('ddp', null, new DedupeOptions(batch: 3000), static function (string $phase) use (&$once, $erase, $victims): void {
+            if ($phase === 'score' && !$once) {
+                $once = true;
+                $erase((string) $victims[1]);
+            }
+        });
+        foreach ($victims as $key) {
+            foreach (['clusters' => 'id = :k', 'pairs' => 'a = :k OR b = :k', 'review' => 'a = :k OR b = :k'] as $table => $where) {
+                self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE %s', self::$names->linkageDedupe('ddp', $table), str_replace(':k', 'CAST(:k AS bigint)', $where)), ['k' => $key])), $table . ' of ' . $key);
+            }
+        }
+        $salt = (string) hex2bin(Coerce::str(self::$connection->fetchValue(sprintf("SELECT encode(value, 'hex') FROM %s WHERE name = 'salt'", self::$names->linkageMeta()))));
+        self::assertSame(bin2hex(Fingerprint::digest($salt, '', (string) $victims[0])), Coerce::str(self::$connection->fetchValue(sprintf("SELECT encode(digest, 'hex') FROM %s ORDER BY at LIMIT 1", $erased))), 'the PHP digest equals the SQL one');
+        self::$connection->execute(sprintf('DELETE FROM %s', $erased));
+    }
+
+    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
+    public function testReadersSeeTheLastCompletedRunWhileARunRuns(): void
+    {
+        $before = self::clusters('ddp');
+        $seen = [];
+        self::runner()->run('ddp', null, new DedupeOptions(batch: 2000), static function (string $phase) use (&$seen): void {
+            $seen[] = self::clusters('ddp');
+        });
+        self::assertNotSame([], $seen);
+        foreach ($seen as $snapshot) {
+            self::assertSame($before, $snapshot);
+        }
+    }
+
+    public function testTheRunIsRefusedWhenItCannotRun(): void
+    {
+        $other = PostgresTestCase::connect();
+        $other->fetchValue('SELECT pg_advisory_lock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_secret\x1f"]);
+        try {
+            self::runner()->run('ddp_secret', null);
+            self::fail('a second run must be refused');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('already running', $e->getMessage());
+        } finally {
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_secret\x1f"]);
+        }
+        try {
+            self::runner()->run('ddp_off', null);
+            self::fail('a profile without dedupe');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('has no dedupe', $e->getMessage());
+        }
+        $untrained = new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, new InMemoryWeights());
+        try {
+            $untrained->run('ddp_secret', null, new DedupeOptions(restart: true));
+            self::fail('untrained');
+        } catch (LinkageNotTrained) {
+            self::assertTrue(true);
+        }
+        $this->expectException(InvalidQuery::class);
+        new DedupeOptions(resume: true, restart: true);
+    }
+
+    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
+    public function testADryRunLeavesTheLiveClustersAndNothingStoredHoldsAValue(): void
+    {
+        $before = self::clusters('ddp');
+        $result = self::runner()->run('ddp', null, new DedupeOptions(dryRun: true));
+        self::assertSame('dry_run', $result->status);
+        self::assertSame($before, self::clusters('ddp'));
+        self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE run_id = :r', self::$names->linkageDedupe('ddp', 'pairs')), ['r' => $result->runId])));
+        // no name, place or id of the data in the run rows (stats and cursor are counts and phase names)
+        $text = Coerce::str(self::$connection->fetchValue(sprintf("SELECT string_agg(CAST(cursor AS text) || CAST(stats AS text), ' ') FROM %s", self::$names->linkageDedupe('ddp', 'runs'))));
+        $sample = self::$connection->fetchAll('SELECT name, tax_id FROM lk_person ORDER BY id LIMIT 50');
+        foreach ($sample as $row) {
+            foreach (explode(' ', mb_strtolower(Coerce::str($row['name']))) as $token) {
+                if (mb_strlen($token) >= 4) {
+                    self::assertStringNotContainsString($token, mb_strtolower($text));
+                }
+            }
+        }
+    }
+
+    private static function text(mixed $value): ?string
+    {
+        return $value === null ? null : Coerce::str($value);
+    }
+}

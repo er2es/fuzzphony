@@ -500,7 +500,7 @@ final class FuzzphonyBundle extends AbstractBundle
                 $services->get($engine)->arg(6, service('fuzzphony.linkage.index_requirements'));
             }
         }
-        $names = static fn () => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
+        $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
         // the active trained versions, read by the application's (search) role; an application may set its own provider here
         $services->set('fuzzphony.linkage.weights', PostgresWeights::class)
             ->args([service('fuzzphony.connection'), $names()])
@@ -769,7 +769,7 @@ final class FuzzphonyBundle extends AbstractBundle
         ];
         if ($linkage) {
             // only with `linkage:` configured: the weights table in the schema and the grants, the linkage checks in the doctor
-            $names = static fn () => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
+            $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
             $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([WeightsStore::class, 'schema'])->args([$names()]);
             $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
         }
