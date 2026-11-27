@@ -500,10 +500,10 @@ final class FuzzphonyBundle extends AbstractBundle
                 $services->get($engine)->arg(6, service('fuzzphony.linkage.index_requirements'));
             }
         }
-        $names = inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]);
+        $names = static fn () => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
         // the active trained versions, read by the application's (search) role; an application may set its own provider here
         $services->set('fuzzphony.linkage.weights', PostgresWeights::class)
-            ->args([service('fuzzphony.connection'), $names])
+            ->args([service('fuzzphony.connection'), $names()])
             ->tag('kernel.reset', ['method' => 'resetCaches']);
         $services->alias(WeightsProvider::class, 'fuzzphony.linkage.weights');
         if ($settings->authorizationEnabled) {
@@ -521,8 +521,8 @@ final class FuzzphonyBundle extends AbstractBundle
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
-        $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names]);
-        $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names]);
+        $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
+        $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
         $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.freshness')])->tag('console.command');
         $services->set(LinkageWeightsCommand::class)->args([service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
         if ($retrain !== null) {
@@ -769,9 +769,9 @@ final class FuzzphonyBundle extends AbstractBundle
         ];
         if ($linkage) {
             // only with `linkage:` configured: the weights table in the schema and the grants, the linkage checks in the doctor
-            $names = inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]);
-            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([WeightsStore::class, 'schema'])->args([$names]);
-            $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names]);
+            $names = static fn () => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
+            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([WeightsStore::class, 'schema'])->args([$names()]);
+            $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
         }
         if ($settings->searchLogEnabled) {
             $services->set('fuzzphony.search_log', BufferedSearchLog::class)

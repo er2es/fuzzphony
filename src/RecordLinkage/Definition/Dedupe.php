@@ -6,12 +6,22 @@ namespace Fuzzphony\RecordLinkage\Definition;
 
 use Fuzzphony\Core\Exception\InvalidDefinition;
 
-/** @internal (experimental) Opt-in batch deduplication of a profile: the chaining guard's cluster size cap and veto probability. */
+/**
+ * @internal (experimental) Opt-in batch deduplication of a profile: the chaining guard (cluster size cap, veto probability), the largest
+ * block the pair phase expands, and what a stored decision does after one of its rows changed (`keep`: applied anyway, the doctor lists it;
+ * `suspend`: not applied while a fingerprint differs, the pair returns to the review queue with its previous decision).
+ */
 final readonly class Dedupe
 {
+    public const string KEEP = 'keep';
+    public const string SUSPEND = 'suspend';
+    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change'];
+
     public function __construct(
         public int $maxClusterSize = 50,
         public float $veto = 0.01,
+        public int $blockCap = 500,
+        public string $onChange = self::KEEP,
     ) {
         $problems = [];
         if ($maxClusterSize < 2) {
@@ -19,6 +29,12 @@ final readonly class Dedupe
         }
         if (!($veto > 0.0 && $veto < 1.0)) {
             $problems[] = 'dedupe: veto must be between 0 and 1 (exclusive)';
+        }
+        if ($blockCap < 2) {
+            $problems[] = 'dedupe: block_cap must be at least 2';
+        }
+        if (!in_array($onChange, [self::KEEP, self::SUSPEND], true)) {
+            $problems[] = sprintf('dedupe: on_change must be "%s" or "%s"', self::KEEP, self::SUSPEND);
         }
         if ($problems !== []) {
             throw new InvalidDefinition('linkage profile', $problems);

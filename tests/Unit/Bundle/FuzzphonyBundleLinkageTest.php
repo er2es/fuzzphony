@@ -24,6 +24,7 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -69,6 +70,46 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             self::assertDoesNotMatchRegularExpression('/linkage|link_profile|RecordLinkage/i', $key . ' ' . $value);
         }
         self::assertSame($everything, $this->everything($this->buildContainer(['indexes' => []])), 'an empty section changes nothing');
+    }
+
+    private function assertNoNullArgument(Definition $definition, string $where): void
+    {
+        foreach ($definition->getArguments() as $position => $argument) {
+            self::assertNotNull($argument, sprintf('%s: %s argument #%d is null', $where, $definition->getClass(), $position + 1));
+            if ($argument instanceof Definition) {
+                $this->assertNoNullArgument($argument, $where);
+            }
+        }
+    }
+
+    public function testNoLinkageServiceIsBuiltWithANullArgument(): void
+    {
+        // The Names inline service is built once per consumer: a shared configurator is consumed by its first use and the
+        // later consumers got null (WeightsStore::__construct(): Argument #2 ($names) must be of type Names, null given).
+        $container = $this->buildContainer(['linkage' => null]);
+        $checked = 0;
+        foreach ($container->getDefinitions() as $id => $definition) {
+            if (!str_starts_with($id, 'fuzzphony.linkage.')) {
+                continue;
+            }
+            foreach ($definition->getArguments() as $position => $argument) {
+                if (str_starts_with($id, 'fuzzphony.linkage.linker') && 4 === $position) {
+                    continue; // the optional LinkAuthorizer is null without authorization
+                }
+                self::assertNotNull($argument, sprintf('%s: argument #%d is null', $id, $position + 1));
+                ++$checked;
+            }
+        }
+        foreach ([SchemaCommand::class, DoctorCommand::class] as $command) {
+            foreach ($container->getDefinition($command)->getArguments() as $argument) {
+                foreach (is_array($argument) ? $argument : [$argument] as $inline) {
+                    if ($inline instanceof Definition) {
+                        $this->assertNoNullArgument($inline, $command);
+                    }
+                }
+            }
+        }
+        self::assertGreaterThan(5, $checked);
     }
 
     public function testTheKeyAddsExactlyTheLinkageServices(): void
