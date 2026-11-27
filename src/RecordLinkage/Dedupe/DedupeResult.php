@@ -7,9 +7,7 @@ namespace Fuzzphony\RecordLinkage\Dedupe;
 /**
  * @internal (experimental) What a dedupe run of one profile and tenant did: its run id, its final status (done, dry_run) and the stats
  * stored with the run (counts per phase, the cluster size histogram, guard cuts, decisions, cluster ids kept and issued, seconds per phase).
- * Counts and keys of rows only: no field value.
- *
- * @phpstan-type Stats array<string, mixed>
+ * Counts only: no key, no field value.
  */
 final readonly class DedupeResult
 {
