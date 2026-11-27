@@ -1636,13 +1636,17 @@ await secContext.close();
     await lk.waitForSelector('.lk-cand');
     check('linkage: the "no match" chip has no source row and no ground truth', (await lk.locator('.badge.source, .badge.truth').count()) === 0 && (await lk.locator('.lk-truth').count()) === 0);
     // the address reproduces the page
+    await lk.waitForFunction(() => new URL(location.href).searchParams.get('c') === 'hu-new');
     await go(lk, lk.url());
-    check('linkage: a shared address reproduces the page', (await lk.inputValue('#lk-name')) !== '');
+    check('linkage: a shared address reproduces the page', (await lk.inputValue('#lk-name')) !== '', lk.url() + ' / ' + (await lk.inputValue('#lk-name')));
     await lk.locator('.lk-examples .chip').filter({ hasText: 'typo' }).first().click();
     await lk.waitForSelector('.lk-cand');
+    await lk.waitForLoadState('networkidle');
+    await lk.waitForTimeout(500); // a pending update of the chip would rewrite the address after the tab's own change
     await lk.locator('label[for=view-sql]').click();
     check('linkage: the SQL tab shows the blocking statement and its plan', (await lk.locator('.panel-sql pre').first().isVisible()) && /SELECT/.test(await lk.locator('.panel-sql pre').first().innerText()) && (await lk.locator('.panel-sql pre').last().innerText()).length > 40 && !(await lk.locator('.panel-results').isVisible()));
-    check('linkage: the tab is in the address', new URL(lk.url()).searchParams.get('view') === 'sql');
+    await lk.waitForFunction(() => new URL(location.href).searchParams.get('view') === 'sql');
+    check('linkage: the tab is in the address', new URL(lk.url()).searchParams.get('view') === 'sql', lk.url());
     await lk.locator('label[for=view-weights]').click();
     const rowsW = await lk.locator('.lk-weights tbody tr').count();
     check('linkage: the trained weights panel lists m, u and the weight per comparator level, with version, lambda and the training time', rowsW >= 10 && /version \d+, trained \d{4}-\d\d-\d\d .* lambda/.test(await lk.locator('.panel-weights > p').innerText()), String(rowsW));
