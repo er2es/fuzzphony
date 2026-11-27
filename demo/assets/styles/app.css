@@ -654,6 +654,7 @@
     .is-pos .lk-f-bar i, .lk-pos { background: var(--ok); } .is-neg .lk-f-bar i, .lk-neg { background: var(--bad); } .lk-none { background: var(--separator); }
     .table-scroll { overflow-x: auto; }
     .lk-weights th, .lk-weights td { font-variant-numeric: tabular-nums; }
+    @media (max-width: 40rem) { .lk-weights { font-size: .8125rem; } .lk-weights th, .lk-weights td { padding: .4rem .3rem; } .lk-weights small { display: none; } .lk-weights tbody th { white-space: normal; } }
     @media (max-width: 52rem) {
         .lk-cand { grid-template-columns: minmax(0, 1fr); }
         .lk-fields-explained li { grid-template-columns: minmax(0, 1fr) auto 3.2rem; gap: .15rem .5rem; padding-bottom: .3rem; }
