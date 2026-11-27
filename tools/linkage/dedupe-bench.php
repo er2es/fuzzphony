@@ -163,10 +163,13 @@ foreach ($tables as $profile => $table) {
         }
     }
     $covered = [];
-    foreach ($blocks as $block) {
+    $perKind = [];
+    foreach ($blocks as $name => $block) {
         $all = array_merge(...array_values($block));
         $groups = count($all) <= $dedupe['block_cap'] ? [$all] : array_filter($block, static fn(array $ids, int|string $sub): bool => $sub !== '' && count($ids) <= $dedupe['block_cap'], \ARRAY_FILTER_USE_BOTH);
         foreach ($groups as $ids) {
+            $kind = strstr((string) $name, '|', true);
+            $perKind[$kind] = ($perKind[$kind] ?? 0) + intdiv(count($ids) * (count($ids) - 1), 2);
             $byEntity = [];
             foreach ($ids as $id) {
                 $byEntity[$entity[$id]][] = $id;
@@ -210,7 +213,7 @@ foreach ($tables as $profile => $table) {
         'bcubed' => ['precision' => round(100 * $b3p, 2), 'recall' => round(100 * $b3r, 2), 'f1' => round(200 * $b3p * $b3r / max(1e-9, $b3p + $b3r), 2)],
         'giant_clusters' => Coerce::int($m['giant']), 'largest' => Coerce::int($s['largest_cluster'] ?? 0),
         'sizes' => json_decode(Coerce::str($m['sizes']), true), 'truth_sizes' => json_decode(Coerce::str($m['truth_sizes']), true),
-        'key_completeness' => round(100 * $completeness, 2), 'keys_vs_lookup' => round(100 * $shared / max(1, $found), 2), 'lookup_true_pairs' => $found,
+        'key_completeness' => round(100 * $completeness, 2), 'keys_vs_lookup' => round(100 * $shared / max(1, $found), 2), 'lookup_true_pairs' => $found, 'pairs_per_kind' => $perKind,
         'php_peak_mb' => round(max($memory, memory_get_peak_usage(true)) / 1048576),
     ];
     if (!isset($options['json'])) {

@@ -167,3 +167,25 @@ Findings and tuning:
 
 Decision: the per-field trigram index is the default for a linkage profile with a text pass (`trigram_index: true` unless set to
 `false`). It is still scoped: built only when `linkage` is configured and only on an index such a profile links against.
+## Dedupe bench (`dedupe-bench.php`)
+
+```bash
+php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.1] [--block-cap=500] [--match=0.95] [--review=0.5]
+     [--batch=20000] [--weights=<file prefix>] [--priors] [--lookup=1000] [--json]
+```
+
+Trains the profile (or reads the model cached by `--weights`), runs `DedupeRun` (`fuzzphony:linkage:dedupe`) with `--restart`, and
+measures the live clusters against `entity_id` (read only here): pairwise precision / recall / F1 (pairs inside a predicted cluster vs
+pairs of the same entity, over all rows), B-cubed precision / recall (per row: the share of its cluster that is its entity, and of its
+entity that is its cluster), the cluster size histogram next to the truth's, clusters above the cap, the seconds per phase, and the
+pair completeness of the set-based block keys (the true pairs that share a key under the cap, of all true pairs and of the true pairs the
+lookup's blocking returns for `--lookup` probes; spec target >= 98 %).
+
+How a run works (spec 13; `src/RecordLinkage/Dedupe`): **keys** (the sidecar streamed by id, block keys in PHP: the identifier and its
+core; month/day (sorted when swapped) + the first 3 letters of a name token, any year; family + 3 letters of the nickname-canonical given
+name and 3 letters of the family + the given name, per reading order and birth name; the same for company cores) into an UNLOGGED table;
+**pairs** (one self-join, blocks of 2..`block_cap`, a larger block split by the birth year); **score** (both rows' compared columns, the
+lookup's own Probe/comparators/Scorer and weights: a stored pair has exactly the probability `match()` gives; edges P >= review with at
+least two compared fields present, vetoes P < `veto` kept only inside a component); **cluster** (`ConstrainedMerge` per component:
+"same" decisions, then match edges by P; cap, veto, "different" wins); **swap** (one transaction under the per-tenant lock: cluster ids
+carried over by the largest overlap, live members and review queue replaced). Each batch commits with the cursor; `--resume` continues.
