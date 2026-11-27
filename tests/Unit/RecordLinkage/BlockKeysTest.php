@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 /** The set-based block keys of dedupe: the variants a duplicate keeps a key through, the frequent-value guards, the year split. */
 final class BlockKeysTest extends TestCase
 {
+    /** @param array<string, mixed> $profile */
     private static function keys(array $profile): BlockKeys
     {
         $definition = ProfileLoader::fromArray('p', $profile + ['index' => 'i', 'locales' => ['hu', 'en']]);

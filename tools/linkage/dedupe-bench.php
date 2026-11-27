@@ -23,6 +23,7 @@ use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Dedupe\BlockKeys;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeOptions;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -78,6 +79,7 @@ $profiles = [
 ];
 $tables = ['person' => 'lk_person', 'company' => 'lk_company'];
 $definitions = array_values(array_map(static fn(string $name, array $config): ProfileDefinition => ProfileLoader::fromArray($name, $config), array_keys($profiles), $profiles));
+$names = new Names();
 $fuzzphony = new Fuzzphony(new PostgresEngine($connection, indexRequirements: new LinkageIndexes(static fn(): array => $definitions)), new IndexRegistry([$people, $companies]));
 $registry = new ProfileRegistry($fuzzphony->registry());
 foreach ($definitions as $definition) {
@@ -90,7 +92,7 @@ if (isset($options['setup'])) {
     $fuzzphony->reindex('lk_companies');
     printf("setup (schema + reindex of both): %.1f s\n", microtime(true) - $started);
 }
-DedupeSchema::plan($fuzzphony->engine()->names(), $registry, $fuzzphony)->apply($connection);
+DedupeSchema::plan($names, $registry, $fuzzphony)->apply($connection);
 
 $only = $opt('profile', '');
 $report = [];
@@ -123,7 +125,7 @@ foreach ($tables as $profile => $table) {
     $s = $run->stats;
 
     // the clusters against the truth: every row, a row outside a cluster is a cluster of its own
-    $clusters = (new Fuzzphony\Engine\Postgres\Schema\Names())->linkageDedupe($profile, 'clusters');
+    $clusters = $names->linkageDedupe($profile, 'clusters');
     $m = $connection->fetchAll(sprintf(
         <<<'SQL'
             WITH m AS (SELECT t.id, t.entity_id, coalesce(c.cluster_id, -t.id) AS cl FROM %1$s t LEFT JOIN %2$s c ON c.id = t.id),
@@ -148,11 +150,11 @@ foreach ($tables as $profile => $table) {
     $b3r = Coerce::float($m['b3r']) / $total;
 
     // pair completeness of the keys (the cap and the split by year as in the pair phase): overall, and among the lookup's true pairs
-    [$select, $columns, $alt] = (new Blocking($fuzzphony->definition($definition->index), $fuzzphony->engine()->names(), $definition, PackLoader::load($definition->locales)))->select($definition->fields());
+    [$select, $columns, $alt] = (new Blocking($fuzzphony->definition($definition->index), $names, $definition, PackLoader::load($definition->locales)))->select($definition->fields());
     $keys = new BlockKeys($definition, PackLoader::load($definition->locales));
     $blocks = [];
     $entity = [];
-    foreach ($connection->fetchAll(sprintf('SELECT %s, t.entity_id FROM %s s JOIN %s t ON t.id = s.id', $select, $fuzzphony->engine()->names()->sidecar($fuzzphony->definition($definition->index)), $table)) as $row) {
+    foreach ($connection->fetchAll(sprintf('SELECT %s, t.entity_id FROM %s s JOIN %s t ON t.id = s.id', $select, $names->sidecar($fuzzphony->definition($definition->index)), $table)) as $row) {
         $text = static fn(mixed $v): ?string => $v === null || trim(Coerce::str($v)) === '' ? null : trim(Coerce::str($v));
         $id = Coerce::int($row['k']);
         $entity[$id] = Coerce::int($row['entity_id']);
@@ -184,7 +186,7 @@ foreach ($tables as $profile => $table) {
     // the lookup's blocking on a sample of rows with a duplicate: its true candidates, and how many of those pairs share a key
     $linker = new Linker($fuzzphony, $registry, $weights);
     $found = $shared = 0;
-    foreach ($connection->fetchAll(sprintf('SELECT %s FROM %s s WHERE s.id IN (SELECT id FROM %s t WHERE EXISTS (SELECT 1 FROM %3$s o WHERE o.entity_id = t.entity_id AND o.id <> t.id) ORDER BY md5(id::text) LIMIT %d)', $select, $fuzzphony->engine()->names()->sidecar($fuzzphony->definition($definition->index)), $table, (int) $opt('lookup', '1000'))) as $row) {
+    foreach ($connection->fetchAll(sprintf('SELECT %s FROM %s s WHERE s.id IN (SELECT id FROM %s t WHERE EXISTS (SELECT 1 FROM %3$s o WHERE o.entity_id = t.entity_id AND o.id <> t.id) ORDER BY md5(id::text) LIMIT %d)', $select, $names->sidecar($fuzzphony->definition($definition->index)), $table, (int) $opt('lookup', '1000'))) as $row) {
         $probe = [];
         foreach ($columns as $field => $c) {
             if (is_string($row[$c]) && trim($row[$c]) !== '') {
@@ -202,18 +204,18 @@ foreach ($tables as $profile => $table) {
     }
 
     $report[$profile] = [
-        'rows' => $total, 'train_s' => $trainSeconds, 'run_s' => $seconds, 'seconds' => $s['seconds'], 'candidates' => $s['candidates'], 'pairs_stored' => $s['pairs_stored'],
-        'edges' => $s['edges'], 'vetoes' => $s['vetoes'], 'guard_cuts' => $s['guard_cuts'], 'review' => $s['review'], 'giant_blocks' => $s['giant_blocks'], 'giant_blocks_skipped' => $s['giant_blocks_skipped'],
+        'rows' => $total, 'train_s' => $trainSeconds, 'run_s' => $seconds, 'seconds' => $s['seconds'], 'candidates' => Coerce::int($s['candidates'] ?? 0), 'pairs_stored' => Coerce::int($s['pairs_stored'] ?? 0),
+        'edges' => Coerce::int($s['edges'] ?? 0), 'vetoes' => Coerce::int($s['vetoes'] ?? 0), 'guard_cuts' => Coerce::int($s['guard_cuts'] ?? 0), 'review' => Coerce::int($s['review'] ?? 0), 'giant_blocks' => Coerce::int($s['giant_blocks'] ?? 0), 'giant_blocks_skipped' => Coerce::int($s['giant_blocks_skipped'] ?? 0),
         'pairwise' => ['precision' => round(100 * $p, 2), 'recall' => round(100 * $r, 2), 'f1' => round(200 * $p * $r / max(1e-9, $p + $r), 2)],
         'bcubed' => ['precision' => round(100 * $b3p, 2), 'recall' => round(100 * $b3r, 2), 'f1' => round(200 * $b3p * $b3r / max(1e-9, $b3p + $b3r), 2)],
-        'giant_clusters' => Coerce::int($m['giant']), 'largest' => $s['largest_cluster'],
+        'giant_clusters' => Coerce::int($m['giant']), 'largest' => Coerce::int($s['largest_cluster'] ?? 0),
         'sizes' => json_decode(Coerce::str($m['sizes']), true), 'truth_sizes' => json_decode(Coerce::str($m['truth_sizes']), true),
         'key_completeness' => round(100 * $completeness, 2), 'keys_vs_lookup' => round(100 * $shared / max(1, $found), 2), 'lookup_true_pairs' => $found,
         'php_peak_mb' => round(max($memory, memory_get_peak_usage(true)) / 1048576),
     ];
     if (!isset($options['json'])) {
         $x = $report[$profile];
-        printf("%s: %d rows, run %.1f s %s, candidates %d, stored %d (edges %d, vetoes %d), guard cuts %d, review %d, giant blocks %d (skipped %d)\n", $profile, $total, $seconds, json_encode($x['seconds']), $x['candidates'], $x['pairs_stored'], $x['edges'], $x['vetoes'], $x['guard_cuts'], $x['review'], $x['giant_blocks'], $x['giant_blocks_skipped']);
+        printf("%s: %d rows, run %.1f s %s, candidates %d, stored %d (edges %d, vetoes %d), guard cuts %d, review %d, giant blocks %d (skipped %d)\n", $profile, $total, $seconds, json_encode($s['seconds']), $x['candidates'], $x['pairs_stored'], $x['edges'], $x['vetoes'], $x['guard_cuts'], $x['review'], $x['giant_blocks'], $x['giant_blocks_skipped']);
         printf("  pairwise P/R/F1 %.2f / %.2f / %.2f   B-cubed P/R/F1 %.2f / %.2f / %.2f   giant clusters %d, largest %d\n", $x['pairwise']['precision'], $x['pairwise']['recall'], $x['pairwise']['f1'], $x['bcubed']['precision'], $x['bcubed']['recall'], $x['bcubed']['f1'], $x['giant_clusters'], $x['largest']);
         printf("  key completeness %.2f %% of all true pairs, %.2f %% of the lookup's %d true pairs; PHP peak %d MB\n", $x['key_completeness'], $x['keys_vs_lookup'], $found, $x['php_peak_mb']);
         printf("  sizes %s\n  truth %s\n", json_encode($x['sizes']), json_encode($x['truth_sizes']));
