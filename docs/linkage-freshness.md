@@ -49,5 +49,9 @@ bin/console fuzzphony:linkage:train person --if-stale --all-tenants
 
 ## What is a snapshot
 
-Duplicate clusters (`linkage:dedupe`, when it lands) are a batch snapshot of the moment they ran: run them again after big changes.
-A scheduled run (`linkage.dedupe.schedule`, default off because it is heavy) and incremental dedupe with a golden record are roadmap.
+Duplicate clusters (`fuzzphony:linkage:dedupe <profile>`) are a batch snapshot of the moment they ran: run them again after big
+changes and after a retraining (the doctor says when the clusters use an older weights version). A run reads the index with plain
+SELECTs (searches, the sync and a reindex keep running), readers keep the last completed run until the new one is swapped in (one
+transaction per tenant), and an interrupted run continues with `--resume`. Cluster ids survive reruns (each new cluster takes the id of
+the old one it shares most rows with). A scheduled run (`linkage.dedupe.schedule`, default off because it is heavy) and incremental
+dedupe with a golden record are roadmap.
