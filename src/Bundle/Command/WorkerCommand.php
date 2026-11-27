@@ -9,6 +9,7 @@ use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
 use Fuzzphony\Core\Support\ErrorSummary;
+use Fuzzphony\Core\Sync\MaintenanceJob;
 use Fuzzphony\Core\Sync\Worker;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -30,6 +31,8 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
         private readonly int $batchSize = 500,
         private readonly float $idleSleep = 1.0,
         private readonly MetricsCollector $metrics = new NullMetricsCollector(),
+        /** @var list<MaintenanceJob> the job registry (the container adds the retraining job only when `linkage:` is configured) */
+        private readonly array $jobs = [],
     ) {
         parent::__construct();
     }
@@ -51,13 +54,13 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
             IndexArgument::resolve($this->fuzzphony, $input),
             static fn($index): bool => $index->sync === SyncMode::Queue,
         ));
-        if ($indexes === []) {
+        if ($indexes === [] && $this->jobs === []) {
             $io->note('No index uses the "queue" sync mode; nothing to do.');
 
             return Command::SUCCESS;
         }
         $batch = is_string($input->getOption('batch')) ? max(1, (int) $input->getOption('batch')) : $this->batchSize;
-        $worker = $this->worker = new Worker($this->fuzzphony->engine(), metrics: $this->metrics);
+        $worker = $this->worker = new Worker($this->fuzzphony->engine(), metrics: $this->metrics, jobs: $this->jobs);
         $errors = $io->getErrorStyle();
         $report = static function () use ($worker, $errors): bool {
             foreach ($worker->rebuildFailures() as $name => $failure) {
@@ -66,6 +69,10 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
 
             foreach ($worker->queueFailures() as $name => $failure) {
                 $errors->writeln(sprintf('<error>The queue of "%s" could not be processed; its items stay queued and the other indexes went on (see the doctor): %s</error>', $name, ErrorSummary::describe($failure)));
+            }
+
+            foreach ($worker->jobReports() as $line) {
+                $errors->writeln($line);
             }
 
             return $worker->rebuildFailures() !== [] || $worker->queueFailures() !== [];
@@ -80,7 +87,7 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
 
         $limit = $input->getOption('time-limit');
         $memoryLimit = self::bytes($input->getOption('memory-limit'));
-        $io->writeln(sprintf('Worker started for: %s (Ctrl+C / SIGTERM stops gracefully)', implode(', ', array_map(static fn($i): string => $i->name, $indexes))));
+        $io->writeln(sprintf('Worker started for: %s (Ctrl+C / SIGTERM stops gracefully)', $indexes === [] ? 'maintenance jobs only' : implode(', ', array_map(static fn($i): string => $i->name, $indexes))));
         $total = $worker->run($indexes, $batch, $this->idleSleep, is_string($limit) ? (int) $limit : null, static function (int $processed) use ($output, $report, $worker, $memoryLimit): void {
             $report();
             if ($processed > 0 && $output->isVerbose()) {

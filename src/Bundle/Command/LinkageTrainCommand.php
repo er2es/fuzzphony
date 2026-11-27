@@ -11,6 +11,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Training\TrainingResult;
 use Fuzzphony\RecordLinkage\Training\TrainOptions;
+use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -33,6 +34,7 @@ final class LinkageTrainCommand extends Command
         private readonly Trainer $trainer,
         private readonly WeightsStore $store,
         private readonly ProfileRegistry $profiles,
+        private readonly ?Freshness $freshness = null,
     ) {
         parent::__construct();
     }
@@ -50,12 +52,14 @@ final class LinkageTrainCommand extends Command
             ->addOption('seed', null, InputOption::VALUE_REQUIRED, 'Sampling seed (the same data and seed give the same weights)', (string) $defaults->seed)
             ->addOption('min-rows', null, InputOption::VALUE_REQUIRED, 'Refuse a profile or tenant with fewer rows', (string) $defaults->minRows)
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Train and print, store nothing')
+            ->addOption('if-stale', null, InputOption::VALUE_NONE, 'Train only when the doctor would ask for it (rows without weights, the profile changed, the row count drifted over 25 %); otherwise say so and exit 0')
             ->addOption('force', null, InputOption::VALUE_NONE, 'Activate the new version even when EM did not converge')
             ->setHelp(<<<'HELP'
                 Trains from the index itself: u from random pairs, m and lambda by EM on the blocking candidates of a seeded sample. The
                 time depends on the sample sizes, not on the table. A new version is stored and activated in one transaction; roll back
                 with <info>fuzzphony:linkage:weights <profile> --activate=<version></info>. A run that did not converge is stored but not
                 activated (exit code 1) unless <info>--force</info> is given.
+                <info>--if-stale</info> (for a deploy step or cron; the worker retrains by itself) trains only when a new training is due.
                 HELP);
     }
 
@@ -86,7 +90,7 @@ final class LinkageTrainCommand extends Command
             }
             $failed = 0;
             foreach ($tenants as $each) {
-                $failed += $this->trainOne($io, $profile, $each, $options, $input->getOption('dry-run') === true, $all, $input->getOption('force') === true) ? 0 : 1;
+                $failed += $this->trainOne($io, $profile, $each, $options, $input->getOption('dry-run') === true, $all, $input->getOption('force') === true, $input->getOption('if-stale') === true) ? 0 : 1;
             }
         } catch (FuzzphonyException $e) {
             $io->error($e->getMessage());
@@ -98,11 +102,20 @@ final class LinkageTrainCommand extends Command
     }
 
     /** With --all-tenants a tenant that cannot be trained is reported and the others go on. */
-    private function trainOne(SymfonyStyle $io, string $profile, int|string|null $tenant, TrainOptions $options, bool $dryRun, bool $all, bool $force): bool
+    private function trainOne(SymfonyStyle $io, string $profile, int|string|null $tenant, TrainOptions $options, bool $dryRun, bool $all, bool $force, bool $ifStale): bool
     {
         $key = $this->trainer->tenantKey($profile, $tenant);
         if ($tenant !== null) {
             $io->section(sprintf('Tenant %s', (string) $tenant));
+        }
+        if ($ifStale && $this->freshness !== null) {
+            $reason = $this->freshness->reason($profile, $key, $this->store);
+            if ($reason === null) {
+                $io->writeln(sprintf('Linkage profile "%s"%s is fresh (the active weights fit the profile, the row count is within 25 %% of the training): no training needed.', $profile, $tenant === null ? '' : ' for this tenant'));
+
+                return true;
+            }
+            $io->writeln(sprintf('Training is due: %s.', $reason));
         }
         try {
             $started = hrtime(true);

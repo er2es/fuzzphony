@@ -9,6 +9,7 @@ use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
 use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
+use Fuzzphony\Bundle\Command\WorkerCommand;
 use Fuzzphony\Bundle\FuzzphonyBundle;
 use Fuzzphony\Bundle\Security\LinkAuthorization;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -84,16 +85,19 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:' . LinkageMatchCommand::class,
             'service:' . LinkageTrainCommand::class,
             'service:' . LinkageWeightsCommand::class,
+            'service:fuzzphony.linkage.freshness',
             'service:fuzzphony.linkage.index_requirements',
             'service:fuzzphony.linkage.linker',
             'service:fuzzphony.linkage.linker.operator',
             'service:fuzzphony.linkage.profiles',
+            'service:fuzzphony.linkage.retrain',
             'service:fuzzphony.linkage.store',
             'service:fuzzphony.linkage.trainer',
             'service:fuzzphony.linkage.weights',
             'tag:' . LinkageMatchCommand::class . ':console.command',
             'tag:' . LinkageTrainCommand::class . ':console.command',
             'tag:' . LinkageWeightsCommand::class . ':console.command',
+            'tag:fuzzphony.linkage.retrain:monolog.logger',
             'tag:fuzzphony.linkage.weights:kernel.reset',
         ], $added);
         self::assertSame([], array_diff_key($without, $with), 'and removes nothing');
@@ -118,6 +122,34 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         self::assertSame('fuzzphony', self::ref($with->getDefinition('fuzzphony.linkage.trainer')->getArgument(0)), 'without an admin connection, the one everything shares');
         self::assertCount(6, $without->getDefinition('fuzzphony.engine')->getArguments(), 'no index requirements without linkage');
         self::assertSame('fuzzphony.linkage.index_requirements', self::ref($with->getDefinition('fuzzphony.engine')->getArgument(6)), 'the engine builds and checks the trigram GINs profiles ask for');
+    }
+
+    public function testTheWorkerRetrainsByDefaultAndOnlyWithLinkage(): void
+    {
+        self::assertCount(4, $this->buildContainer()->getDefinition(WorkerCommand::class)->getArguments(), 'without linkage the worker is wired as before');
+        self::assertFalse($this->buildContainer()->has('fuzzphony.linkage.retrain'));
+
+        $with = $this->buildContainer(['linkage' => null]);
+        $jobs = $with->getDefinition(WorkerCommand::class)->getArgument(4);
+        self::assertIsArray($jobs);
+        self::assertSame('fuzzphony.linkage.retrain', self::ref($jobs[0]));
+        $schedule = self::inline($with->getDefinition('fuzzphony.linkage.retrain')->getArgument(5));
+        self::assertSame([3600, 1, null], $schedule->getArguments());
+
+        $custom = $this->buildContainer(['linkage' => ['retrain' => ['interval' => 600, 'max_per_day' => 2, 'window' => '02:00-05:00']]]);
+        self::assertSame([600, 2, '02:00-05:00'], self::inline($custom->getDefinition('fuzzphony.linkage.retrain')->getArgument(5))->getArguments());
+
+        $off = $this->buildContainer(['linkage' => ['retrain' => false]]);
+        self::assertFalse($off->has('fuzzphony.linkage.retrain'));
+        self::assertCount(4, $off->getDefinition(WorkerCommand::class)->getArguments());
+        self::assertTrue($off->has('fuzzphony.linkage.freshness'), 'train --if-stale stays');
+    }
+
+    public function testAWrongRetrainWindowFailsTheContainerBuild(): void
+    {
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
+
+        $this->buildContainer(['linkage' => ['retrain' => ['window' => 'night']]]);
     }
 
     private static function inline(mixed $argument): \Symfony\Component\DependencyInjection\Definition
