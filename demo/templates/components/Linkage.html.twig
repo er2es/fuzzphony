@@ -22,11 +22,6 @@
     {% if chips %}
         <div class="lk-examples" role="group" aria-label="Example records">
             {% set lang = this.activeLang %}
-            <div class="segmented" role="group" aria-label="Language of the examples">
-                {% for locale, localeLabel in {hu: 'Hungarian', en: 'English'} %}
-                    <a href="{{ path('linkage', (active == 'person' ? {} : {p: active})|merge(locale == 'hu' ? {} : {lang: locale})) }}"{% if lang == locale %} aria-current="page"{% endif %} data-loading-message="Opening the {{ localeLabel|lower }} examples…">{{ localeLabel }}</a>
-                {% endfor %}
-            </div>
             <div class="chips example-chips">
                 {% for key, chip in chips|filter(c => c.locale == lang) %}
                     <button type="button" class="chip" aria-pressed="{{ key == this.chip and this.activeChip ? 'true' : 'false' }}" data-action="history#push live#action" data-live-action-param="tryChip" data-live-key-param="{{ key }}">{{ chip.label }}{% if chip.size > 0 %} <small>{{ chip.size - 1 }} other{{ chip.size > 2 ? 's' }}</small>{% endif %}</button>
