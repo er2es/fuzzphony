@@ -640,8 +640,15 @@
     .lk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
     .lk-cand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .5rem 1.5rem; padding: 1rem; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
     .lk-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
-    .lk-prob { margin-top: .35rem; }
-    .lk-sim { font-size: 1.5rem; font-variant-numeric: tabular-nums; margin-right: .25rem; }
+    .lk-prob { margin-top: .35rem; overflow-wrap: anywhere; }
+    .lk-cand > *, .lk-record { min-width: 0; }
+    /* the similarity bands: white text on each is >= 4.5:1, in the light and the dark theme alike (the badge colour does not change) */
+    :root { --band-red: #b42318; --band-pink: #b3236f; --band-orange: #b54708; --band-yellow: #8a6100; --band-green: #1e7a3c; --band-dark-green: #0b5a2b; }
+    .lk-sim { display: inline-block; padding: .05rem .6rem; border-radius: 999px; color: #fff; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: .25rem; }
+    .lk-legend .lk-sim { font-size: .75rem; padding: .02rem .5rem; margin-right: 0; }
+    .lk-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .8125rem; }
+    .band-red { background: var(--band-red); } .band-pink { background: var(--band-pink); } .band-orange { background: var(--band-orange); }
+    .band-yellow { background: var(--band-yellow); } .band-green { background: var(--band-green); } .band-dark-green { background: var(--band-dark-green); }
     .lk-rank { font-weight: 700; color: var(--label-2); font-variant-numeric: tabular-nums; }
     .badge.best { background: var(--accent); color: var(--on-accent); }
     .badge { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: var(--surface-2); color: var(--label-2); }

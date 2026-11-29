@@ -72,6 +72,18 @@ final class Linkage
         return $out;
     }
 
+    /** @return array{key: string, from: int, label: string} */
+    public function band(float $similarity): array
+    {
+        return Service::band($similarity);
+    }
+
+    /** @return list<array{key: string, from: int, label: string}> */
+    public function getBands(): array
+    {
+        return Service::BANDS;
+    }
+
     /** A short note under the form when the English examples lack a field. */
     public function getNote(): ?string
     {

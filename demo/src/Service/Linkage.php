@@ -51,6 +51,33 @@ final readonly class Linkage
         ],
     ];
 
+    /**
+     * The similarity bands, worst to best (the lower bound in percent): one definition for every view that shows a similarity.
+     * White text on each colour is at least 4.5:1 (see the --band-* variables in app.css).
+     */
+    public const array BANDS = [
+        ['key' => 'red', 'from' => 0, 'label' => 'very low similarity'],
+        ['key' => 'pink', 'from' => 15, 'label' => 'low similarity'],
+        ['key' => 'orange', 'from' => 35, 'label' => 'moderate similarity'],
+        ['key' => 'yellow', 'from' => 55, 'label' => 'fair similarity'],
+        ['key' => 'green', 'from' => 75, 'label' => 'high similarity'],
+        ['key' => 'dark-green', 'from' => 90, 'label' => 'very high similarity'],
+    ];
+
+    /** @return array{key: string, from: int, label: string} the band of a similarity (0..1) */
+    public static function band(float $similarity): array
+    {
+        $percent = (int) round($similarity * 100);
+        $band = self::BANDS[0];
+        foreach (self::BANDS as $candidate) {
+            if ($percent >= $candidate['from']) {
+                $band = $candidate;
+            }
+        }
+
+        return $band;
+    }
+
     /** The corruptions an example chip shows, per profile: flag => label (a chip is made for each language that has a row for it). */
     private const array KINDS = [
         'person' => ['typo' => 'typo', 'married_form' => 'married name', 'nickname' => 'nickname', 'day_month_swap' => 'day / month swapped', 'accents' => 'missing accents', 'order_swapped' => 'name order swapped'],

@@ -65,6 +65,9 @@
                             · weights v{{ r.weightsVersion }}
                         </span>
                     </div>
+                    <ul class="lk-legend" aria-label="Similarity bands">
+                        {% for b in this.bands %}<li><span class="lk-sim band-{{ b.key }}">{{ b.from }}{{ loop.last ? '+' : '' }}</span> <span class="muted">{{ b.label|replace({' similarity': ''}) }}</span></li>{% endfor %}
+                    </ul>
                     {% if o.of is not null %}
                         <p class="lk-truth" role="status"><strong>True duplicates found: {{ o.found }} of {{ o.of }}</strong> <span class="muted">({{ o.foundAsMatch }} as match, the rest to review). The example was taken from a row of the register; that row is listed as the source.</span></p>
                     {% endif %}
@@ -88,7 +91,7 @@
                                     <div class="row-sub">
                                         {% set parts = this.controls|keys|filter(f => f != 'name' and row[f] is defined and row[f]) %}{% for field in parts %}{{ row[field] }}{% if not loop.last %} · {% endif %}{% endfor %}
                                     </div>
-                                    <div class="lk-prob"><strong class="lk-sim" title="Composite similarity: the field evidence as a share of the most this probe could give">{{ (c.similarity * 100)|round }} %</strong> <span class="muted">similar · P {{ c.probability >= 0.99995 ? '> 99.99' : (c.probability < 0.00005 ? '< 0.01' : (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1)) }} % · {{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
+                                    <div class="lk-prob">{% set band = this.band(c.similarity) %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="{{ (c.similarity * 100)|round }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: the field evidence as a share of the most this probe could give">{{ (c.similarity * 100)|round }} %</strong> <span class="muted">P {{ c.probability >= 0.99995 ? '> 99.99' : (c.probability < 0.00005 ? '< 0.01' : (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1)) }} % · {{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
                                 </div>
                                 <ul class="lk-fields-explained" aria-label="Evidence per field">
                                     {% for f in c.fields %}

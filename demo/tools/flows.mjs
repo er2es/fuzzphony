@@ -1624,10 +1624,27 @@ await secContext.close();
         const n = await lk.locator('.lk-cand').count();
         check(`linkage: the chip "${label}" lists candidates with bars per field`, n > 0 && (await lk.locator('.lk-cand').first().locator('.lk-fields-explained li').count()) >= 4, String(n));
         check(`linkage: the chip "${label}" shows the source row, verdict badges and "true duplicates found k of n"`, (await lk.locator('.badge.source').count()) === 1 && (await lk.locator('.badge[class*=verdict-]').count()) === n && /True duplicates found: \d+ of \d+/.test(await lk.locator('.lk-truth').innerText()));
-        const sims = await lk.locator('.lk-sim').allInnerTexts();
+        const sims = await lk.locator('.lk-cand .lk-sim').allInnerTexts();
         const pct = sims.map((t) => parseInt(t, 10));
         check(`linkage: the chip "${label}" lists the candidates by similarity, best first, with the best-match chip on the top one only`, pct.length === n && pct.every((v, k) => k === 0 || pct[k - 1] >= v) && (await lk.locator('.badge.best').count()) === 1 && (await lk.locator('.lk-cand').first().locator('.badge.best').count()) === 1 && !(await lk.locator('.lk-prob').allInnerTexts()).some((t) => /100\.00 %/.test(t)), sims.join(','));
     }
+    await go(lk, BASE + '/linkage?p=company');
+    await lk.locator('.lk-examples .chip').filter({ hasText: 'other legal form' }).first().click();
+    await lk.waitForSelector('.lk-cand');
+    const bands = await lk.locator('.lk-cand .lk-sim').evaluateAll((els) => els.map((e) => [e.className.match(/band-([a-z-]+)/)[1], e.getAttribute('aria-label'), getComputedStyle(e).color]));
+    check('linkage: the similarity is a badge with a band class and a band name in its label; the best candidate is in a high band, the worst in the lowest', bands.length > 2 && /dark-green|green/.test(bands[0][0]) && bands.at(-1)[0] === 'red' && /similarity/.test(bands[0][1]) && bands.every((b) => b[2] === 'rgb(255, 255, 255)'), JSON.stringify(bands.slice(0, 2)));
+    check('linkage: the legend lists the six bands', (await lk.locator('.lk-legend li').count()) === 6);
+    for (const w of [480, 560, 640]) {
+        await lk.setViewportSize({ width: w, height: 900 });
+        check(`linkage: at ${w} px the cards are not cut off`, await lk.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('.lk-cand, .lk-cand *')].every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)));
+    }
+    await lk.setViewportSize({ width: 1280, height: 900 });
+    for (const theme of ['light', 'dark']) {
+        await lk.emulateMedia({ colorScheme: theme });
+        const axeB = await new AxeBuilder({ page: lk }).withTags(['wcag2aa']).analyze();
+        check(`linkage: no AA contrast violation on the similarity badges (${theme})`, !axeB.violations.some((v) => v.id === 'color-contrast'), axeB.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 80)}`).join(' | '));
+    }
+    await lk.emulateMedia({ colorScheme: null });
     await go(lk, BASE + '/linkage');
     await lk.locator('.lk-examples .chip').filter({ hasText: 'typo' }).first().click();
     await lk.waitForSelector('.lk-cand');
