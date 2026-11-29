@@ -1,0 +1,655 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\Tests\Integration\RecordLinkage;
+
+use Fuzzphony\Bundle\Command\LinkageDecideCommand;
+use Fuzzphony\Bundle\Command\LinkageReviewCommand;
+use Fuzzphony\Core\Analytics\SearchLog;
+use Fuzzphony\Core\Analytics\SearchRecord;
+use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\AccessDenied;
+use Fuzzphony\Core\Exception\InvalidConfiguration;
+use Fuzzphony\Core\Exception\InvalidQuery;
+use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Inspection\CheckStatus;
+use Fuzzphony\Core\Observability\NullMetricsCollector;
+use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Search\Access;
+use Fuzzphony\Core\Search\Actor;
+use Fuzzphony\Core\Search\SearchGate;
+use Fuzzphony\Core\Search\SearchGuard;
+use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\Engine\Postgres\Schema\Grant;
+use Fuzzphony\Engine\Postgres\Schema\GrantRole;
+use Fuzzphony\Engine\Postgres\Schema\Grants;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
+use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
+use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
+use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Review\AuditChain;
+use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewPair;
+use Fuzzphony\RecordLinkage\Scoring\Model;
+use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
+use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Fuzzphony\Tests\Integration\PostgresTestCase;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandTester;
+
+/**
+ * The review queue, decisions and clusterOf() end to end on a small tenant-scoped corpus with real dedupe runs: the gate (tenant,
+ * authorization attributes, restricted viewers, forged keys), the stored decision (fingerprints, what the reviewer saw, the actor), the
+ * audit hash chain (also under concurrent writers), idempotence, decisions applied at the next swap, on_change keep and suspend, conflicts.
+ */
+final class ReviewDecisionTest extends TestCase
+{
+    private const array PROFILE = [
+        'index' => 'lkrv_people', 'locales' => ['hu', 'en'],
+        'compare' => [
+            'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'], 'mother_name' => 'person_name',
+            'birth_place' => 'place', 'birth_date' => 'date', 'tax_id' => ['comparator' => 'identifier', 'scheme' => 'hu.tax_id'],
+        ],
+        'block' => ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name'],
+        'thresholds' => ['match' => 0.9, 'review' => 0.3],
+        'dedupe' => true,
+    ];
+    private const array PROFILES = ['rvp', 'rvp_suspend', 'rvp_quiet'];
+    private const array FAMILIES = ['Kovács', 'Nagy', 'Szabó', 'Tóth', 'Horváth', 'Varga', 'Kiss', 'Molnár', 'Németh', 'Farkas'];
+    private const array GIVENS = ['János', 'István', 'Éva', 'Mária', 'Péter', 'Anna', 'László', 'Katalin', 'Zoltán', 'Ilona'];
+    private const array PLACES = ['Budapest', 'Debrecen', 'Szeged', 'Pécs', 'Győr'];
+
+    private static Connection $connection;
+    private static Names $names;
+    /** @var list<string>|null what the guard lets the viewer see (null = everything) */
+    public static ?array $access = null;
+    /** @var list<SearchRecord> */
+    public static array $records = [];
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$connection = PostgresTestCase::connect();
+        self::$names = new Names();
+        self::dropAll();
+        self::$connection->execute('CREATE TABLE fz_lkrv_person (id bigint PRIMARY KEY, tenant text NOT NULL, name text, birth_name text, mother_name text, birth_place text, birth_date date, tax_id text, notes text)');
+        $rows = [
+            [1, 'a', 'Kovács János', '', 'Szabó Mária', 'Budapest', '1975-03-12', '8123456786'],
+            [2, 'a', 'Kovacs Janos', '', 'Szabo Maria', 'Budapest', '1975-03-12', '8123456786'],
+            [3, 'a', 'Kovácsné Nagy Éva', 'Nagy Éva', 'Kiss Ilona', 'Debrecen', '1980-05-06', ''],
+            [4, 'a', 'Nagy Éva', 'Nagy Éva', 'Kiss Ilona', 'Debrecen', '1980-06-05', ''],
+            [5, 'a', 'Szabó István', '', 'Tóth Anna', 'Szeged', '1990-01-01', ''],
+            [6, 'a', 'Szabo Pista', '', '', 'Szeged', '1990-01-01', ''],
+            [7, 'a', 'Szabó István', '', 'Kiss Anna', 'Szeged', '1990-01-02', ''],
+            [1001, 'b', 'Kovács János', '', 'Szabó Mária', 'Budapest', '1975-03-12', '8123456786'],
+            [1002, 'b', 'Kovacs Janos', '', 'Szabo Maria', 'Budapest', '1975-03-12', '8123456786'],
+        ];
+        mt_srand(20261129);
+        for ($id = 8; $id < 160; ++$id) {
+            $rows[] = [$id, 'a', self::FAMILIES[mt_rand(0, 9)] . ' ' . self::GIVENS[mt_rand(0, 9)], '', self::FAMILIES[mt_rand(0, 9)] . ' ' . self::GIVENS[mt_rand(0, 9)], self::PLACES[mt_rand(0, 4)], sprintf('19%02d-%02d-%02d', mt_rand(40, 99), mt_rand(1, 12), mt_rand(1, 28)), ''];
+        }
+        foreach ($rows as $row) {
+            self::$connection->execute('INSERT INTO fz_lkrv_person VALUES (:a, :b, :c, :d, :e, :f, CAST(:g AS date), :h, :i)', ['a' => $row[0], 'b' => $row[1], 'c' => $row[2], 'd' => $row[3], 'e' => $row[4], 'f' => $row[5], 'g' => $row[6], 'h' => $row[7], 'i' => 'secret note ' . $row[0]]);
+        }
+        $fz = self::fuzzphony();
+        $fz->schema()->apply(self::$connection);
+        $fz->reindex('lkrv_people');
+        $profiles = self::profiles($fz);
+        DedupeSchema::plan(self::$names, $profiles, $fz)->apply(self::$connection);
+        foreach (self::PROFILES as $name) {
+            $definition = $profiles->get($name);
+            $model = Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.1);
+            foreach (['string:a', 'string:b'] as $tenant) {
+                self::$connection->execute(
+                    sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES (:p, :t, 3, true, 'lkrv_people', 150, 1, CAST(:j AS jsonb), '{}')", self::$names->linkageWeights()),
+                    ['p' => $name, 't' => $tenant, 'j' => json_encode(WeightsStore::encode($model, []), \JSON_THROW_ON_ERROR)],
+                );
+            }
+        }
+        foreach (self::PROFILES as $name) {
+            self::dedupe($name, 'a');
+            self::dedupe($name, 'b');
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::dropAll();
+    }
+
+    protected function setUp(): void
+    {
+        self::$access = null;
+        self::$records = [];
+    }
+
+    private static function dropAll(): void
+    {
+        $tables = ['fz_lkrv_person', self::$names->linkageWeights(), self::$names->linkageMeta()];
+        foreach (self::PROFILES as $profile) {
+            foreach (DedupeSchema::objects() as $object) {
+                $tables[] = self::$names->linkageDedupe($profile, $object);
+            }
+            self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe($profile, 'cluster_seq')));
+        }
+        self::$connection->execute('DROP TABLE IF EXISTS ' . implode(', ', $tables) . ' CASCADE');
+        self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkrv_people, fuzzphony_lkrv_people__vocab, fuzzphony_lkrv_people__next, fuzzphony_lkrv_people__changes CASCADE');
+    }
+
+    private static function index(): IndexDefinition
+    {
+        return IndexDefinition::builder('lkrv_people')->fromTable('fz_lkrv_person')
+            ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother_name', 'C', fuzzy: true)
+            ->field('birth_place', 'C', fuzzy: true)->field('notes', 'D', fuzzy: true, granted: 'ROLE_NOTES')
+            ->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('tenant', 'string')->tenant('tenant')
+            ->language('hungarian')->sync('manual')->build();
+    }
+
+    private static function fuzzphony(): Fuzzphony
+    {
+        $guard = new class implements SearchGuard {
+            public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
+            {
+                return ReviewDecisionTest::$access === null ? Access::all() : Access::only(ReviewDecisionTest::$access);
+            }
+        };
+        $log = new class implements SearchLog {
+            public function record(SearchRecord $record): void
+            {
+                ReviewDecisionTest::$records[] = $record;
+            }
+        };
+
+        return new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry([self::index()]), new SearchGate(new NullMetricsCollector(), null, $log, guards: [$guard]));
+    }
+
+    private static function profiles(Fuzzphony $fz): ProfileRegistry
+    {
+        $profiles = new ProfileRegistry($fz->registry());
+        $profiles->register(ProfileLoader::fromArray('rvp', self::PROFILE), 'test');
+        $profiles->register(ProfileLoader::fromArray('rvp_suspend', ['dedupe' => ['on_change' => 'suspend']] + self::PROFILE), 'test');
+        $profiles->register(ProfileLoader::fromArray('rvp_quiet', ['dedupe' => ['notes' => false, 'audit_chain' => false]] + self::PROFILE), 'test');
+
+        return $profiles;
+    }
+
+    /** A Linker on its own connection (the reads) and an optional writer. */
+    public static function linker(Connection $connection, ?LinkAuthorizer $authorizer = null, ?Connection $writer = null): Linker
+    {
+        $fz = self::fuzzphony();
+
+        return new Linker($fz, self::profiles($fz), new PostgresWeights($connection, self::$names ?? new Names()), new NullMetricsCollector(), $authorizer, $connection, $writer);
+    }
+
+    private static function dedupe(string $profile, string $tenant): void
+    {
+        $fz = self::fuzzphony();
+        $result = (new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names)))->run($profile, $tenant);
+        self::assertSame('done', $result->status);
+    }
+
+    private static function t(string $profile, string $object): string
+    {
+        return self::$names->linkageDedupe($profile, $object);
+    }
+
+    /** @param array<string, scalar|null> $params */
+    private static function scalar(string $sql, array $params = []): int
+    {
+        return Coerce::int(self::$connection->fetchValue($sql, $params));
+    }
+
+    public function testTheQueueIsOrderedByUncertaintyPagedPerTenantAndExplained(): void
+    {
+        $linker = self::linker(self::$connection);
+        $a = $linker->profile('rvp')->asSystem()->forTenant('a');
+        $all = $a->reviewQueue(100);
+        self::assertNotSame([], $all->pairs, 'the corpus has pairs in the review band');
+        self::assertNull($all->next);
+        $distances = array_map(static fn(ReviewPair $p): float => $p->probability === null ? 0.0 : abs($p->probability - 0.9), $all->pairs);
+        $sorted = $distances;
+        sort($sorted);
+        self::assertSame($sorted, $distances, 'closest to the match threshold first');
+        foreach ($all->pairs as $pair) {
+            self::assertIsInt($pair->a);
+            self::assertLessThan($pair->b, $pair->a);
+            self::assertLessThan(1000, $pair->b, 'no pair of tenant b');
+            self::assertSame(3, $pair->weightsVersion);
+            self::assertSame(['name', 'mother_name', 'birth_place', 'birth_date', 'tax_id'], array_map(static fn($f): string => $f->name, $pair->fields), 'rebuilt from the stored levels');
+        }
+        // paging with the cursor gives the same pairs in the same order
+        $paged = [];
+        $after = null;
+        do {
+            $page = $a->reviewQueue(1, $after);
+            array_push($paged, ...$page->pairs);
+            $after = $page->next;
+        } while ($after !== null);
+        self::assertEquals($all->pairs, $paged);
+        // tenant b sees only its own
+        foreach ($linker->profile('rvp')->asSystem()->forTenant('b')->reviewQueue(100)->pairs as $pair) {
+            self::assertGreaterThan(1000, $pair->a);
+        }
+        self::assertSame([], array_values(array_filter(array_map(static fn(SearchRecord $r): string => $r->query, self::$records), static fn(string $q): bool => $q !== 'review:rvp')), 'the search log has the action, never a key');
+        // the JSON form carries keys and levels only
+        self::assertStringNotContainsString('Kov', json_encode($all, \JSON_THROW_ON_ERROR));
+    }
+
+    public function testClusterOfReadsByKeyWithinTheTenant(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        $cluster = $a->clusterOf(1);
+        self::assertNotNull($cluster, 'rows 1 and 2 share the tax id and every other field');
+        self::assertContains(2, $cluster->members);
+        self::assertSame($cluster->clusterId, $a->clusterOf('2')?->clusterId, 'a key as a string of digits is the same key');
+        self::assertNull($a->clusterOf(1001), 'a row of another tenant is in no cluster of this one');
+        self::assertNull($a->clusterOf(999999));
+        $b = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('b')->clusterOf(1001);
+        self::assertNotNull($b);
+        self::assertSame([1001, 1002], $b->members);
+        self::assertNotSame($cluster->clusterId, $b->clusterId);
+        self::assertSame(['cluster_id' => $b->clusterId, 'size' => 2, 'members' => [1001, 1002], 'run_id' => $b->runId, 'guard_cut' => false], $b->toArray());
+    }
+
+    public function testForgedKeysAndCursorsAreRefusedWithoutSql(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        foreach (["1 OR 1=1", '1; DROP TABLE fz_lkrv_person', '', '1.5', '99999999999999999999', "1\0"] as $forged) {
+            try {
+                $a->clusterOf($forged);
+                self::fail('refused: ' . $forged);
+            } catch (InvalidQuery $e) {
+                self::assertSame('A key of index "lkrv_people" must be an integer.', $e->getMessage());
+            }
+        }
+        foreach (['not-a-cursor', base64_encode('["0.1","1 OR 1=1","2"]'), base64_encode('[1,2]'), base64_encode('{"a":1}')] as $cursor) {
+            try {
+                $a->reviewQueue(10, $cursor);
+                self::fail('refused');
+            } catch (InvalidQuery) {
+                self::addToAssertionCount(1);
+            }
+        }
+        // a row of another tenant and a row that does not exist get the same refusal
+        $messages = [];
+        foreach ([1001, 999999] as $other) {
+            try {
+                $a->decide(1, $other, Decision::Same);
+                self::fail('refused');
+            } catch (InvalidQuery $e) {
+                $messages[] = $e->getMessage();
+            }
+        }
+        self::assertSame($messages[0], $messages[1]);
+        $this->expectException(InvalidQuery::class);
+        $a->decide(5, '5', Decision::Same);
+    }
+
+    public function testTheGateTenantAndAuthorizationAttributesApply(): void
+    {
+        $asked = [];
+        $authorizer = new class ($asked) implements LinkAuthorizer {
+            /** @param list<string> $asked */
+            public function __construct(public array &$asked) {}
+
+            public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
+            {
+                $this->asked[] = $attribute;
+                if ($attribute === self::REVIEW && $actor->user !== 'reviewer') {
+                    throw new AccessDenied('no review');
+                }
+            }
+        };
+        $linker = self::linker(self::$connection, $authorizer);
+        $viewer = $linker->profile('rvp')->asActor(new Actor('a', 'viewer'));
+        self::assertNotNull($viewer->clusterOf(1));
+        try {
+            $viewer->reviewQueue();
+            self::fail('FUZZPHONY_LINK_REVIEW refused');
+        } catch (AccessDenied) {
+            self::assertSame('denied', end(self::$records)->status->value ?? 'denied');
+        }
+        self::assertNotSame([], $linker->profile('rvp')->asActor(new Actor('a', 'reviewer'))->reviewQueue()->pairs);
+        $viewer->decide(3, 4, Decision::Same, 'checked the papers');
+        self::assertSame([LinkAuthorizer::LINK, LinkAuthorizer::REVIEW, LinkAuthorizer::REVIEW, LinkAuthorizer::DECIDE], $authorizer->asked);
+        self::assertSame('user:viewer', self::$connection->fetchValue(sprintf("SELECT actor FROM %s WHERE tenant = 'string:a' AND a = 3 AND b = 4", self::t('rvp', 'decisions'))));
+        $viewer->undo(3, 4);
+        // the actor's tenant is the tenant: another one is refused, no tenant at all too
+        try {
+            $linker->profile('rvp')->asActor(new Actor('a', 'viewer'))->forTenant('b')->clusterOf(1001);
+            self::fail('another tenant');
+        } catch (AccessDenied) {
+            self::addToAssertionCount(1);
+        }
+        try {
+            $linker->profile('rvp')->asSystem()->clusterOf(1);
+            self::fail('no tenant');
+        } catch (\Fuzzphony\Core\Exception\FuzzphonyException) {
+            self::addToAssertionCount(1);
+        }
+        // a decision needs an identified actor
+        try {
+            $linker->profile('rvp')->asActor(new Actor('a'))->decide(3, 4, Decision::Same);
+            self::fail('anonymous');
+        } catch (AccessDenied $e) {
+            self::assertStringContainsString('identified actor', $e->getMessage());
+        }
+        // no connection, no dedupe
+        $fz = self::fuzzphony();
+        try {
+            (new Linker($fz, self::profiles($fz)))->profile('rvp')->asSystem()->forTenant('a')->clusterOf(1);
+            self::fail('no connection');
+        } catch (InvalidConfiguration) {
+            self::addToAssertionCount(1);
+        }
+    }
+
+    public function testARestrictedViewerIsRefusedAndAHiddenUncomparedFieldChangesNothing(): void
+    {
+        $linker = self::linker(self::$connection);
+        $system = $linker->profile('rvp')->asSystem()->forTenant('a');
+        // notes is hidden and not compared: the viewer sees exactly what the system sees
+        self::$access = ['name', 'birth_name', 'mother_name', 'birth_place', 'birth_date', 'tax_id', 'tenant'];
+        $viewer = $linker->profile('rvp')->asActor(new Actor('a', 'jane'));
+        self::assertEquals($system->reviewQueue(100), $viewer->reviewQueue(100));
+        self::assertEquals($system->clusterOf(1), $viewer->clusterOf(1));
+        // a compared field hidden: the stored output embodies it, so all three are refused (not a filtered view)
+        self::$access = ['name', 'birth_name', 'birth_place', 'birth_date', 'tax_id', 'tenant'];
+        foreach ([static fn() => $viewer->reviewQueue(), static fn() => $viewer->clusterOf(1), static fn() => $viewer->decide(3, 4, Decision::Same)] as $call) {
+            try {
+                $call();
+                self::fail('refused');
+            } catch (AccessDenied $e) {
+                self::assertStringContainsString('computed on fields this actor may not see', $e->getMessage());
+            }
+        }
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND a = 3 AND b = 4", self::t('rvp', 'decisions'))));
+    }
+
+    public function testADecisionStoresWhatTheReviewerSawIsIdempotentAndAudited(): void
+    {
+        $linker = self::linker(self::$connection);
+        $a = $linker->profile('rvp')->asActor(new Actor('a', 'jane'));
+        $open = $a->reviewQueue(100)->pairs[0];
+        $first = $a->decide($open->b, $open->a, Decision::Different, 'two people');
+        self::assertTrue($first->changed);
+        self::assertSame([$open->a, $open->b], [$first->a, $first->b], 'ordered a < b whatever the order given');
+        self::assertNull($first->previous);
+        $stored = self::$connection->fetchAll(sprintf("SELECT decision, actor, note, probability, CAST(levels AS text) AS l, weights_version, length(fp_a) AS fa, length(fp_b) AS fb FROM %s WHERE tenant = 'string:a' AND a = :a AND b = :b", self::t('rvp', 'decisions')), ['a' => $open->a, 'b' => $open->b])[0];
+        self::assertSame(['d', 'user:jane', 'two people', 3, 32, 32], [$stored['decision'], $stored['actor'], $stored['note'], $stored['weights_version'], $stored['fa'], $stored['fb']]);
+        self::assertEqualsWithDelta($open->probability ?? -1.0, Coerce::float($stored['probability']), 1e-6, 'what the reviewer saw');
+        self::assertNotContains([$open->a, $open->b], array_map(static fn(ReviewPair $p): array => [$p->a, $p->b], $a->reviewQueue(100)->pairs), 'a decided pair leaves the queue');
+
+        $log = self::t('rvp', 'decision_log');
+        $rows = self::scalar(sprintf('SELECT count(*) FROM %s', $log));
+        $again = $a->decide($open->a, $open->b, Decision::Different, 'two people');
+        self::assertFalse($again->changed, 'the same decision again is a no-op');
+        self::assertSame($first->decisionId, $again->decisionId);
+        self::assertSame($rows, self::scalar(sprintf('SELECT count(*) FROM %s', $log)), 'and logs nothing');
+        $flip = $a->decide($open->a, $open->b, Decision::Same);
+        self::assertSame(Decision::Different, $flip->previous);
+        $undo = $a->undo($open->a, $open->b);
+        self::assertSame(Decision::Same, $undo->previous);
+        self::assertFalse($a->undo($open->a, $open->b)->changed);
+        $audit = self::$connection->fetchAll(sprintf("SELECT action, decision, previous, actor, via, has_note, a IS NOT NULL AS keyed, length(subject_digest) AS d FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 3", $log));
+        self::assertSame([
+            ['action' => 'undo', 'decision' => null, 'previous' => 's', 'actor' => 'user:jane', 'via' => 'api', 'has_note' => false, 'keyed' => true, 'd' => 32],
+            ['action' => 'decide', 'decision' => 's', 'previous' => 'd', 'actor' => 'user:jane', 'via' => 'api', 'has_note' => false, 'keyed' => true, 'd' => 32],
+            ['action' => 'decide', 'decision' => 'd', 'previous' => null, 'actor' => 'user:jane', 'via' => 'api', 'has_note' => true, 'keyed' => true, 'd' => 32],
+        ], $audit);
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE CAST(t.* AS text) LIKE '%%two people%%'", $log . ' t')), 'the note is never copied to the audit log');
+        self::assertSame(['checked' => 3, 'unchained' => 0, 'broken' => null], AuditChain::verify(self::$connection, $log, 'string:a', 3));
+        // the decision searches leave the keys out of the search log
+        foreach (self::$records as $record) {
+            self::assertMatchesRegularExpression('/^(review|decide):rvp$/', $record->query);
+        }
+    }
+
+    public function testNotesAreBoundedOrOffAndTheChainCanBeOff(): void
+    {
+        $linker = self::linker(self::$connection);
+        try {
+            $linker->profile('rvp')->asSystem()->forTenant('a')->decide(8, 9, Decision::Different, str_repeat('x', 501));
+            self::fail('too long');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('500', $e->getMessage());
+        }
+        $quiet = $linker->profile('rvp_quiet')->asSystem()->forTenant('a');
+        try {
+            $quiet->decide(8, 9, Decision::Different, 'a note');
+            self::fail('notes off');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('notes: false', $e->getMessage());
+        }
+        $quiet->decide(8, 9, Decision::Different, '   ');
+        $row = self::$connection->fetchAll(sprintf("SELECT actor, via, row_hash IS NULL AS unchained FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('rvp_quiet', 'decision_log')))[0];
+        self::assertSame(['actor' => 'system:api', 'via' => 'api', 'unchained' => true], $row);
+        self::assertSame(['checked' => 0, 'unchained' => 1, 'broken' => null], AuditChain::verify(self::$connection, self::t('rvp_quiet', 'decision_log'), 'string:a'));
+        $quiet->undo(8, 9);
+    }
+
+    public function testTheAuditChainDetectsAnEdit(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        $a->decide(10, 11, Decision::Different);
+        $a->decide(10, 12, Decision::Different);
+        $a->undo(10, 11);
+        $log = self::t('rvp', 'decision_log');
+        self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
+        $seq = self::scalar(sprintf("SELECT max(seq) - 1 FROM %s WHERE tenant = 'string:a'", $log));
+        self::$connection->execute(sprintf("UPDATE %s SET actor = 'user:mallory' WHERE seq = :s", $log), ['s' => $seq]);
+        self::assertSame($seq, AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
+        $fz = self::fuzzphony();
+        $checks = (new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en']));
+        $mine = array_values(array_filter($checks, static fn($c): bool => str_contains($c->name, '(string:a)')));
+        self::assertSame(CheckStatus::Error, $mine[0]->status);
+        self::assertStringContainsString('BROKEN at seq ' . $seq, $mine[0]->message);
+        self::$connection->execute(sprintf("UPDATE %s SET actor = 'system:api' WHERE seq = :s", $log), ['s' => $seq]);
+        self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
+        // a removed row breaks the link of its successor
+        self::$connection->execute(sprintf('DELETE FROM %s WHERE seq = :s', $log), ['s' => $seq]);
+        self::assertSame($seq + 1, AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND seq >= :s", $log), ['s' => $seq - 1]);
+        $a->undo(10, 12);
+    }
+
+    public function testConcurrentWritersKeepOneValidChain(): void
+    {
+        $dsn = getenv('FUZZPHONY_TEST_DSN');
+        self::assertIsString($dsn);
+        $log = self::t('rvp', 'decision_log');
+        $before = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log));
+        $processes = [];
+        foreach ([0, 1, 2] as $worker) {
+            $process = proc_open([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            self::assertIsResource($process);
+            $processes[] = [$process, $pipes];
+        }
+        foreach ($processes as [$process, $pipes]) {
+            $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+            self::assertSame(0, proc_close($process), $out);
+        }
+        self::assertSame($before + 3 * 12, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log)));
+        self::assertSame(['checked' => $before + 36, 'unchained' => 0, 'broken' => null], AuditChain::verify(self::$connection, $log, 'string:a'));
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND a >= 20 AND a < 60", self::t('rvp', 'decisions'))), 'every worker undid what it decided');
+    }
+
+    /** The child of testConcurrentWritersKeepOneValidChain(): 6 decides and 6 undos on pairs of its own. */
+    public static function child(int $worker): void
+    {
+        self::$connection = PostgresTestCase::connect();
+        self::$names = new Names();
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        for ($i = 0; $i < 6; ++$i) {
+            $a->decide(20 + $worker * 10 + $i, 21 + $worker * 10 + $i, $i % 2 === 0 ? Decision::Same : Decision::Different);
+        }
+        for ($i = 0; $i < 6; ++$i) {
+            $a->undo(20 + $worker * 10 + $i, 21 + $worker * 10 + $i);
+        }
+    }
+
+    public function testDecisionsApplyAtTheNextRunAndConflictsAreExplained(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asActor(new Actor('a', 'jane'));
+        $cluster = $a->clusterOf(1);
+        self::assertNotNull($cluster);
+        $split = $a->decide(1, 2, Decision::Different);
+        self::assertSame([], $split->conflicts);
+        self::assertContains(2, $a->clusterOf(1)->members ?? [], 'nothing changes before the next run');
+        // a chain of "same" against a "different": explained, "different" wins
+        $a->decide(5, 6, Decision::Same);
+        $a->decide(6, 7, Decision::Same);
+        $conflict = $a->decide(5, 7, Decision::Different);
+        self::assertSame([[5, 6], [6, 7]], $conflict->conflicts);
+        self::assertStringContainsString('"different" decision wins', $conflict->explanation ?? '');
+        $same = $a->decide(6, 7, Decision::Same, 'again, with a note');
+        self::assertSame([[5, 7]], $same->conflicts);
+        self::assertStringStartsWith('"different" wins', $same->explanation ?? '');
+
+        self::dedupe('rvp', 'a');
+        self::assertNull($a->clusterOf(2), 'split at the next swap');
+        $c5 = $a->clusterOf(5);
+        self::assertNotNull($c5);
+        self::assertNotContains(7, $c5->members, '"different" wins over the chain');
+        self::assertSame(1, self::scalar(sprintf("SELECT CAST(stats->>'decision_conflicts' AS int) FROM %s WHERE tenant = 'string:a' AND status = 'done' ORDER BY run_id DESC LIMIT 1", self::t('rvp', 'runs'))));
+        foreach ([[1, 2], [5, 6], [6, 7], [5, 7]] as [$x, $y]) {
+            $a->undo($x, $y);
+        }
+        self::dedupe('rvp', 'a');
+        self::assertContains(2, $a->clusterOf(1)->members ?? [], 'undone: joined again');
+    }
+
+    public function testAChangedRowKeepsOrSuspendsItsDecision(): void
+    {
+        $keep = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        $suspend = self::linker(self::$connection)->profile('rvp_suspend')->asSystem()->forTenant('a');
+        $keep->decide(3, 9, Decision::Same);
+        $suspend->decide(3, 9, Decision::Same);
+        $mother = self::$connection->fetchValue('SELECT mother_name FROM fz_lkrv_person WHERE id = 9');
+        self::$connection->execute("UPDATE fz_lkrv_person SET mother_name = 'Kiss Ilonka' WHERE id = 9");
+        self::fuzzphony()->reindex('lkrv_people');
+        try {
+            self::dedupe('rvp', 'a');
+            self::dedupe('rvp_suspend', 'a');
+            self::assertSame($keep->clusterOf(3)?->clusterId, $keep->clusterOf(9)?->clusterId, 'keep: applied all the same');
+            self::assertNotNull($keep->clusterOf(9));
+            self::assertNull($suspend->clusterOf(9), 'suspend: not applied');
+            $back = array_values(array_filter($suspend->reviewQueue(100)->pairs, static fn(ReviewPair $p): bool => [$p->a, $p->b] === [3, 9]));
+            self::assertCount(1, $back);
+            self::assertSame(Decision::Same, $back[0]->previous, 'back in review with the previous decision');
+            $fz = self::fuzzphony();
+            $doctor = static fn(string $p): array => array_values(array_filter((new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get($p), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
+            self::assertSame(CheckStatus::Warning, $doctor('rvp')[0]->status);
+            self::assertStringContainsString('1 whose rows changed since (kept', $doctor('rvp')[0]->message);
+            self::assertStringContainsString('1 whose rows changed since (suspended', $doctor('rvp_suspend')[0]->message);
+            // a new decision on the changed rows takes the current fingerprints: applied again
+            self::assertTrue($suspend->decide(3, 9, Decision::Same)->changed, 'the fingerprints differ: not a no-op');
+            self::assertStringContainsString('0 whose rows changed', $doctor('rvp_suspend')[0]->message);
+            self::assertStringContainsString('1 not applied yet', $doctor('rvp_suspend')[0]->message);
+            self::dedupe('rvp_suspend', 'a');
+            $joined = $suspend->clusterOf('9');
+            self::assertNotNull($joined);
+            self::assertSame($suspend->clusterOf(3)?->clusterId, $joined->clusterId);
+        } finally {
+            $keep->undo(3, 9);
+            $suspend->undo(3, 9);
+            self::$connection->execute('UPDATE fz_lkrv_person SET mother_name = :m WHERE id = 9', ['m' => Coerce::str($mother)]);
+            self::fuzzphony()->reindex('lkrv_people');
+        }
+    }
+
+    public function testTheSearchRoleOnlyReadsAndTheWorkerRoleDecides(): void
+    {
+        $grants = new Grants(self::$names, false, true, ['rvp']);
+        $roles = ['search' => 'fz_rv_search', 'worker' => 'fz_rv_worker'];
+        $drop = static function () use ($roles): void {
+            foreach ($roles as $role) {
+                if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
+                    self::$connection->execute(sprintf('DROP OWNED BY %s CASCADE', $role));
+                    self::$connection->execute(sprintf('DROP ROLE %s', $role));
+                }
+            }
+        };
+        $drop();
+        $sessions = [];
+        try {
+            foreach ($roles as $kind => $role) {
+                self::$connection->execute(sprintf('CREATE ROLE %s', $role));
+                foreach ($grants->for(GrantRole::from($kind), [self::index()]) as $grant) {
+                    if (!str_contains($grant->object, '__drain') && !str_contains($grant->object, 'drain_')) { // sync: manual has no drain function
+                        self::$connection->execute($grant->sql($role));
+                    }
+                }
+                $sessions[$kind] = PostgresTestCase::connect();
+                $sessions[$kind]->execute(sprintf('SET ROLE %s', $role));
+            }
+            $search = array_filter($grants->for(GrantRole::Search, [self::index()]), static fn(Grant $g): bool => str_contains($g->object, 'lk_rvp'));
+            self::assertSame([self::t('rvp', 'clusters') . ' SELECT', self::t('rvp', 'review') . ' SELECT'], array_values(array_map(static fn(Grant $g): string => $g->object . ' ' . implode(',', $g->privileges), $search)), 'read only, two tables');
+
+            $a = self::linker($sessions['search'], null, $sessions['worker'])->profile('rvp')->asActor(new Actor('a', 'jane'));
+            self::assertNotNull($a->clusterOf(1));
+            self::assertNotSame([], $a->reviewQueue(1)->pairs[0]->fields, 'the weights are readable for the explanation');
+            self::assertTrue($a->decide(14, 15, Decision::Different, 'roles')->changed);
+            self::assertTrue($a->undo(14, 15)->changed);
+            self::assertNull(AuditChain::verify(self::$connection, self::t('rvp', 'decision_log'), 'string:a')['broken']);
+            foreach ([
+                sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('x', 1, 2, 's', 'm')", self::t('rvp', 'decisions')),
+                sprintf('SELECT note FROM %s', self::t('rvp', 'decisions')),
+                sprintf('DELETE FROM %s', self::t('rvp', 'review')),
+                sprintf('SELECT * FROM %s', self::t('rvp', 'decision_log')),
+            ] as $sql) {
+                try {
+                    $sessions['search']->fetchAll($sql);
+                    self::fail('the search role may not: ' . $sql);
+                } catch (\Throwable $e) {
+                    self::assertStringContainsString('42501', $e->getMessage() . ($e->getPrevious()?->getMessage() ?? ''));
+                }
+            }
+            try {
+                $sessions['worker']->execute(sprintf("UPDATE %s SET actor = 'x'", self::t('rvp', 'decision_log')));
+                self::fail('the worker may not rewrite an audit row');
+            } catch (\Throwable $e) {
+                self::assertStringContainsString('42501', $e->getMessage() . ($e->getPrevious()?->getMessage() ?? ''));
+            }
+        } finally {
+            foreach ($sessions as $session) {
+                $session->execute('RESET ROLE');
+            }
+            $drop();
+        }
+    }
+
+    public function testTheCommandsListDecideAndUndoAsSystem(): void
+    {
+        $linker = self::linker(self::$connection);
+        $review = new CommandTester(new LinkageReviewCommand($linker));
+        self::assertSame(0, $review->execute(['profile' => 'rvp', '--tenant' => 'a', '--limit' => '1']));
+        self::assertStringContainsString('Next page: --after=', $review->getDisplay());
+        self::assertSame(0, $review->execute(['profile' => 'rvp', '--tenant' => 'a', '--json' => true]));
+        self::assertIsArray(json_decode($review->getDisplay(), true));
+        self::assertSame(2, $review->execute(['profile' => 'rvp', '--limit' => 'x']));
+        self::assertSame(1, $review->execute(['profile' => 'rvp']), 'a tenant-scoped index needs --tenant');
+
+        $decide = new CommandTester(new LinkageDecideCommand($linker));
+        self::assertSame(0, $decide->execute(['profile' => 'rvp', 'a' => '13', 'b' => '12', 'decision' => 'different', '--tenant' => 'a', '--note' => 'cmd']));
+        self::assertStringContainsString('12 ~ 13: decided different', $decide->getDisplay());
+        self::assertSame(0, $decide->execute(['profile' => 'rvp', 'a' => '12', 'b' => '13', 'decision' => 'different', '--tenant' => 'a', '--note' => 'cmd']));
+        self::assertStringContainsString('nothing to change', $decide->getDisplay());
+        $row = self::$connection->fetchAll(sprintf("SELECT actor, via FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('rvp', 'decision_log')))[0];
+        self::assertSame(['actor' => 'system:fuzzphony:linkage:decide', 'via' => 'command'], $row);
+        self::assertSame(0, $decide->execute(['profile' => 'rvp', 'a' => '12', 'b' => '13', '--undo' => true, '--tenant' => 'a', '--json' => true]));
+        self::assertStringContainsString('"previous": "different"', $decide->getDisplay());
+        self::assertSame(2, $decide->execute(['profile' => 'rvp', 'a' => '12', 'b' => '13', 'decision' => 'maybe', '--tenant' => 'a']));
+        self::assertSame(2, $decide->execute(['profile' => 'rvp', 'a' => '12', 'b' => '13', 'decision' => 'same', '--undo' => true, '--tenant' => 'a']));
+        self::assertSame(1, $decide->execute(['profile' => 'rvp', 'a' => 'x', 'b' => '13', 'decision' => 'same', '--tenant' => 'a']));
+    }
+}

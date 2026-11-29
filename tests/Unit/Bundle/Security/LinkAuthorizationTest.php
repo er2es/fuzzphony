@@ -40,6 +40,25 @@ final class LinkAuthorizationTest extends TestCase
         self::assertSame([['FUZZPHONY_LINK', 'person'], ['ROLE_HR', 'person']], $checker->asked);
     }
 
+    public function testTheReviewAndDecideAttributesAreAskedInsteadOfLink(): void
+    {
+        $checker = new FakeAuthorizationChecker(['FUZZPHONY_LINK_REVIEW' => ['person' => true], 'FUZZPHONY_LINK_DECIDE' => ['person' => true]]);
+        $storage = new TokenStorage();
+        $storage->setToken(new UsernamePasswordToken(new InMemoryUser('ada', null), 'main'));
+        $authorization = new LinkAuthorization($checker, $storage);
+        $authorization->check(self::profile(), new Actor(), LinkAuthorization::REVIEW);
+        $authorization->check(self::profile(), new Actor(), LinkAuthorization::DECIDE);
+        self::assertSame([['FUZZPHONY_LINK_REVIEW', 'person'], ['FUZZPHONY_LINK_DECIDE', 'person']], $checker->asked);
+        foreach ([[LinkAuthorization::REVIEW, 'Reviewing the pairs of linkage profile'], [LinkAuthorization::DECIDE, 'Deciding pairs of linkage profile']] as [$attribute, $message]) {
+            try {
+                (new LinkAuthorization(new FakeAuthorizationChecker(['FUZZPHONY_LINK' => ['person' => true]]), $storage))->check(self::profile(), new Actor(), $attribute);
+                self::fail('a voter that knows only FUZZPHONY_LINK denies it');
+            } catch (AccessDenied $e) {
+                self::assertStringStartsWith($message, $e->getMessage());
+            }
+        }
+    }
+
     /** @return iterable<string, array{FakeAuthorizationChecker, ?string, bool}> */
     public static function denials(): iterable
     {

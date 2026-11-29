@@ -13,6 +13,7 @@ use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
+use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
 use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
@@ -21,7 +22,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
  * @internal (experimental) The record-linkage checks of fuzzphony:doctor, per profile on an index: the profile fits the index; the weights
  * table exists; trained weights are there (per tenant on a tenant-scoped index), fit the profile's comparators (else lookups are refused:
  * retrain), were trained on about as many rows as there are now (25 %), converged and kept no comparator at its priors; with dedupe, the
- * DedupeDoctor checks.
+ * DedupeDoctor and DecisionDoctor checks.
  */
 final readonly class LinkageDoctor
 {
@@ -60,6 +61,9 @@ final readonly class LinkageDoctor
                 }
             }
             array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
+            if ($profile->dedupe !== null) {
+                array_push($checks, ...(new DecisionDoctor($this->connection, $this->names))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths())));
+            }
         }
 
         return $checks;
