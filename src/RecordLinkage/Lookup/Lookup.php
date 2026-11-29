@@ -76,6 +76,7 @@ final readonly class Lookup
                 $kind,
                 $id,
                 $score->probability,
+                $scorer->similarity($score, array_map(strval(...), array_keys($probe->values))),
                 $verdict,
                 $score->weight,
                 array_values(array_filter($score->fields, static fn(FieldComparison $f): bool => in_array($f->name, $visible, true))),
@@ -101,12 +102,12 @@ final readonly class Lookup
         );
     }
 
-    /** Probability first, then the kind (a multi-source index) and the id: ints by value, any other id byte by byte. */
+    /** Similarity, then probability (it saturates at 1 for strong matches), then the weight in bits, then the kind (a multi-source index) and the id: ints by value, any other id byte by byte. */
     private static function order(Candidate $a, Candidate $b): int
     {
         $byId = is_int($a->id) && is_int($b->id) ? $a->id <=> $b->id : strcmp((string) $a->id, (string) $b->id);
 
-        return [$b->probability, strcmp($a->kind, $b->kind), $byId] <=> [$a->probability, 0, 0];
+        return [$b->similarity, $b->probability, $b->weight, strcmp($a->kind, $b->kind), $byId] <=> [$a->similarity, $a->probability, $a->weight, 0, 0];
     }
 
     private static function text(mixed $value): ?string

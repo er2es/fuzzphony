@@ -640,6 +640,9 @@
     .lk-cand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .5rem 1.5rem; padding: 1rem; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
     .lk-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
     .lk-prob { margin-top: .35rem; }
+    .lk-sim { font-size: 1.5rem; font-variant-numeric: tabular-nums; margin-right: .25rem; }
+    .lk-rank { font-weight: 700; color: var(--label-2); font-variant-numeric: tabular-nums; }
+    .badge.best { background: var(--accent); color: var(--on-accent); }
     .badge { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: var(--surface-2); color: var(--label-2); }
     .badge.verdict-match { background: color-mix(in srgb, var(--ok) 12%, transparent); color: color-mix(in srgb, var(--ok) 55%, var(--label)); font-weight: 700; }
     .badge.verdict-review { background: color-mix(in srgb, var(--warn) 12%, transparent); color: color-mix(in srgb, var(--warn) 55%, var(--label)); font-weight: 700; }

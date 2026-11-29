@@ -49,6 +49,27 @@ final class Scorer
         return new Score($weight, self::probability($weight), $fields);
     }
 
+    /**
+     * The composite similarity, 0..1: the evidence of the fields (the total weight without the prior) as a share of the most evidence the
+     * probe could have given, i.e. the sum of the best level's weight of every probed field; a field the probe lacks adds nothing to either
+     * side. Negative evidence is 0, a probe with no usable field is 0. Monotone in the evidence for a given probe.
+     *
+     * @param list<string> $probed the model fields the probe has a value for
+     */
+    public function similarity(Score $score, array $probed): float
+    {
+        $best = 0.0;
+        foreach ($probed as $field) {
+            $weights = array_map(static fn(array $mu): float => log($mu[0] / $mu[1], 2), $this->model->params[$field] ?? []);
+            $best += max(0.0, $weights === [] ? 0.0 : max($weights));
+        }
+        if ($best <= 0.0) {
+            return 0.0;
+        }
+
+        return min(1.0, max(0.0, ($score->weight - $this->prior) / $best));
+    }
+
     /** P from the total weight in bits, stable for large |W|. */
     private function explain(string $field, Comparison $c): FieldComparison
     {

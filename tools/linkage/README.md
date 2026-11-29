@@ -167,3 +167,13 @@ Findings and tuning:
 
 Decision: the per-field trigram index is the default for a linkage profile with a text pass (`trigram_index: true` unless set to
 `false`). It is still scoped: built only when `linkage` is configured and only on an index such a profile links against.
+## Similarity and the order of candidates
+
+`Candidate::$similarity` (0..1, shown as a percentage) is one number for "how much does this record match the probe":
+the evidence of the fields in bits (the total weight without the prior) divided by the most evidence the probe could have given, that is
+the sum, over the fields the probe has a value for, of the best level's weight (log2 m/u of the strongest level; hidden and unprobed fields add
+nothing to either side), clamped to [0, 1]. A perfect match is 1, negative evidence is 0, a probe with no usable field is 0. For one probe it is
+monotone in the bits, so it never reorders by itself what the bits say, but unlike the probability it does not saturate (two strong
+candidates at 40.6 and 39.6 bits are both P = 1.0, but 98 % and 95 % similar). Candidates are ordered by similarity, then probability, then bits,
+then kind and id (visible, already scored values only: the order does not depend on hidden fields or other tenants). The probability, the bits and the verdict
+are unchanged and still decide the verdict.

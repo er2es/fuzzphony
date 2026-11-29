@@ -37,6 +37,23 @@ final class ScoringTest extends TestCase
         self::assertEqualsWithDelta(1.0 / (1.0 + 1.0 / (80 * 8)), $score->probability, 1e-12);
     }
 
+    public function testSimilarityIsTheEvidenceAsAShareOfTheBestProbeCouldGive(): void
+    {
+        $scorer = new Scorer($this->model(0.2));
+        $best = log(80, 2) + 3.0;
+        $perfect = $scorer->score(['name' => new Comparison('exact'), 'born' => new Comparison('exact')]);
+        $half = $scorer->score(['name' => new Comparison('exact'), 'born' => new Comparison('disagree')]);
+        $none = $scorer->score(['name' => new Comparison('disagree'), 'born' => new Comparison('disagree')]);
+
+        self::assertSame(1.0, $scorer->similarity($perfect, ['name', 'born']), 'a perfect match is 100 %');
+        self::assertEqualsWithDelta((log(80, 2) + log(0.5 / 0.9375, 2)) / $best, $scorer->similarity($half, ['name', 'born']), 1e-12);
+        self::assertSame(0.0, $scorer->similarity($none, ['name', 'born']), 'negative evidence is 0');
+        self::assertSame(0.0, $scorer->similarity($perfect, []), 'no probe value: nothing to compare');
+        self::assertSame(1.0, $scorer->similarity($perfect, ['name']) , 'a field the probe lacks adds to neither side');
+        $allMissing = $scorer->score([]);
+        self::assertSame(0.0, $scorer->similarity($allMissing, ['name', 'born']));
+    }
+
     public function testThePriorIsLog2OfTheOdds(): void
     {
         self::assertEqualsWithDelta(-2.0, (new Model(0.2, ['a' => ['x' => [0.5, 0.5]]]))->priorWeight(), 1e-12);

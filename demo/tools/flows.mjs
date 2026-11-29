@@ -1598,7 +1598,20 @@ await secContext.close();
     await go(lk, BASE + '/linkage');
     check('linkage: the menu has the item and marks it as the current page', (await lk.locator('.nav a[aria-current=page]').innerText()).trim() === 'Linkage');
     const chipCount = await lk.locator('.lk-examples .chip').count();
-    check('linkage: example chips in both languages are offered (person)', chipCount >= 10 && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 2, String(chipCount));
+    check('linkage: the examples show the Hungarian chips first (a Hungarian | English switch, no stacked rows)', chipCount >= 5 && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && (await lk.locator('.lk-examples .segmented a[aria-current=page]').innerText()) === 'Hungarian' && !new URL(lk.url()).searchParams.has('lang'), String(chipCount));
+    const huChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
+    await lk.locator('.lk-examples .segmented a', { hasText: 'English' }).click();
+    await lk.waitForURL(/lang=en/);
+    check('linkage: the English switch shows the other chips, keeps one "no match" and puts lang=en into the address', (await lk.locator('.lk-examples .chip').count()) >= 5 && (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|') !== huChips && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && new URL(lk.url()).searchParams.get('lang') === 'en');
+    await lk.goBack();
+    await lk.waitForSelector('.lk-examples .chip');
+    check('linkage: Back returns to the Hungarian chips', !new URL(lk.url()).searchParams.has('lang') && (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|') === huChips);
+    await lk.goForward();
+    await lk.waitForURL(/lang=en/);
+    check('linkage: Forward returns to the English chips', (await lk.locator('.lk-examples .segmented a[aria-current=page]').innerText()) === 'English');
+    await go(lk, BASE + '/linkage?c=en-typo');
+    check('linkage: a c=en-... link selects English by itself', (await lk.locator('.lk-examples .segmented a[aria-current=page]').innerText()) === 'English' || (await lk.locator('.lk-examples .chip[aria-pressed=true]').count()) === 1);
+    await go(lk, BASE + '/linkage');
     check('linkage: nothing is searched before a record is given (a hint, no list)', (await lk.locator('.lk-cand').count()) === 0 && (await lk.locator('.lk-hint').count()) === 1);
 
     // every kind of person chip: results, the source row, the bars, the verdict badges, k of n
@@ -1609,6 +1622,9 @@ await secContext.close();
         const n = await lk.locator('.lk-cand').count();
         check(`linkage: the chip "${label}" lists candidates with bars per field`, n > 0 && (await lk.locator('.lk-cand').first().locator('.lk-fields-explained li').count()) >= 4, String(n));
         check(`linkage: the chip "${label}" shows the source row, verdict badges and "true duplicates found k of n"`, (await lk.locator('.badge.source').count()) === 1 && (await lk.locator('.badge[class*=verdict-]').count()) === n && /True duplicates found: \d+ of \d+/.test(await lk.locator('.lk-truth').innerText()));
+        const sims = await lk.locator('.lk-sim').allInnerTexts();
+        const pct = sims.map((t) => parseInt(t, 10));
+        check(`linkage: the chip "${label}" lists the candidates by similarity, best first, with the best-match chip on the top one only`, pct.length === n && pct.every((v, k) => k === 0 || pct[k - 1] >= v) && (await lk.locator('.badge.best').count()) === 1 && (await lk.locator('.lk-cand').first().locator('.badge.best').count()) === 1 && !(await lk.locator('.lk-prob').allInnerTexts()).some((t) => /100\.00 %/.test(t)), sims.join(','));
     }
     await go(lk, BASE + '/linkage');
     await lk.locator('.lk-examples .chip').filter({ hasText: 'typo' }).first().click();

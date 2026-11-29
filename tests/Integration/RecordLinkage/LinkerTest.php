@@ -494,9 +494,24 @@ final class LinkerTest extends TestCase
         $previous = null;
         foreach ($wide->candidates as $candidate) {
             if ($previous !== null) {
-                self::assertTrue($previous->probability > $candidate->probability || ($previous->probability === $candidate->probability && $previous->id < $candidate->id));
+                self::assertTrue([$candidate->similarity, $candidate->probability, $candidate->weight] <= [$previous->similarity, $previous->probability, $previous->weight]);
             }
             $previous = $candidate;
+        }
+    }
+
+    public function testTheBestCandidateIsOnTopBySimilarityEvenWhenTheProbabilitySaturates(): void
+    {
+        $result = $this->linker()->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->limit(100)->match(['name' => 'Kovács János', 'birth_place' => 'Budapest', 'birth_date' => '1975-03-12', 'tax_id' => '8123456786']);
+        self::assertNotSame([], $result->candidates);
+        $similarities = array_map(static fn($c): float => $c->similarity, $result->candidates);
+        $sorted = $similarities;
+        rsort($sorted);
+        self::assertSame($sorted, $similarities, 'descending by similarity');
+        foreach ($result->candidates as $c) {
+            self::assertGreaterThanOrEqual(0.0, $c->similarity);
+            self::assertLessThanOrEqual(1.0, $c->similarity);
+            self::assertSame($c->similarity, $c->toArray()['similarity']);
         }
     }
 
@@ -612,7 +627,7 @@ final class LinkerTest extends TestCase
         $tester = new CommandTester(new LinkageMatchCommand($this->linker($this->gate(false))));
         self::assertSame(0, $tester->execute(['profile' => 'person', '-s' => ['name=Kovács János', 'birth_date=1975-03-12', 'birth_place='], '--tenant' => 'a', '--user' => 'ops', '-l' => '2', '--match' => '0.9', '--review' => '0.2']));
         $out = $tester->getDisplay();
-        self::assertStringContainsString('#1 lkt_people 1  P=', $out);
+        self::assertStringContainsString('#1 lkt_people 1  100 %  P=', $out);
         self::assertStringContainsString('(passes: birth_date+name, name)', $out);
         self::assertStringContainsString('Not used: birth_place (empty)', $out);
         self::assertMatchesRegularExpression('/name\s+exact\s+\+\d/', $out);

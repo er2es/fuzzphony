@@ -27,6 +27,8 @@ final class Linkage
     #[LiveProp(writable: true, url: new UrlMapping(as: 'p'))] public string $profile = 'person';
     /** The example chip the form was filled from (key like `hu-typo`): while the values still equal it, the ground truth of its entity is known. */
     #[LiveProp(writable: true, url: new UrlMapping(as: 'c'))] public string $chip = '';
+    /** The language of the example chips shown (hu | en); the lookup itself is bilingual. A chip of the other language selects it. */
+    #[LiveProp(writable: true, url: true)] public string $lang = 'hu';
     #[LiveProp(writable: true, url: true)] public string $name = '';
     #[LiveProp(writable: true, url: new UrlMapping(as: 'birth_name'))] public string $birthName = '';
     #[LiveProp(writable: true, url: new UrlMapping(as: 'birth_date'))] public string $birthDate = '';
@@ -102,6 +104,14 @@ final class Linkage
     public function getChips(): array
     {
         return $this->linkage->chips($this->getActiveProfile());
+    }
+
+    public function getActiveLang(): string
+    {
+        $prefix = substr($this->chip, 0, 2);
+        $lang = $prefix === 'en' || $prefix === 'hu' ? $prefix : $this->lang;
+
+        return $lang === 'en' ? 'en' : 'hu';
     }
 
     /** An example chip fills the form; only the keys of the chips of the profile are taken. */
