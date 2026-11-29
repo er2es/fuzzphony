@@ -242,7 +242,6 @@ fuzzphony:
         locales: [hu, en]
         compare:
           name: { comparator: person_name, also_against: birth_name }
-          birth_name: person_name
           mother_name: person_name
           birth_date: date
           birth_place: place
