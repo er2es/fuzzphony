@@ -198,6 +198,15 @@ Seed 42, trained weights (default samples), throwaway postgres:17, Windows PHP 8
 | 100k | person (75k) | 95.80 / 99.45 / 97.59 | 98.78 / 99.74 / 99.26 | 0 | 10 | 1 094 259 | 117.7 (5.0 / 7.0 / 104 / 4.2 / 0.9) | 99.62 / 100.00 % |
 | 100k | company (25k) | 86.45 / 98.38 / 92.03 | 96.87 / 99.24 / 98.04 | 0 | 12 | 192 912 | 14.5 | 98.66 / 99.52 % |
 
+| 500k | person (375k), `block_cap` 50 | 90.16 / 98.55 / 94.17 | 97.21 / 99.33 / 98.26 | 0 | 13 | 6 914 430 | 1 088 (30 / 39 / 829 / 185 / 5) | 98.68 / 98.85 % |
+
+500k with the default `block_cap` 500 did not fit: the pair phase's self-join spilled more than the 2.5 GB left on the container's tmpfs
+(the candidate pairs grow about quadratically with the rows while the name keys keep their width: 1.1M at 75k persons, ~7M at 375k with
+cap 50). The first 500k attempt also showed the cluster phase loading all 6.6M vetoes into PHP (out of memory at 2 GB): fixed, they are
+streamed now, and the run was finished with `--resume` from its cluster phase (the cursor kept keys, pairs and scoring). Phase 8 (10M)
+has to narrow the name keys (the birth year in the key, not only as the split) or score in parallel parts; until then a large index
+sets a smaller `block_cap`. Company at 500k was not run.
+
 Cluster sizes at 100k (person, predicted vs truth): 1: 16 318 / 16 767, 2: 18 170 / 18 984, 3: 5 180 / 5 119, 4: 1 393 / 1 227, 5-12: 210 / 0.
 The run time is the scoring of the candidate pairs in PHP (~10-15k pairs/s per process on this machine, about 14.6 candidates per person
 row, mostly from the name keys); keys, pairs, clustering and the swap are seconds. PHP peak of the whole bench process 854 MB (its

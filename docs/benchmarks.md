@@ -329,6 +329,7 @@ candidates. At 1M it costs 32 MB next to `fz` 61 MB (persons) and 13 MB next to 
 |---|---|---|---|---|---|
 | 100k | person | 95.8 / 99.5 / 97.6 % | 98.8 / 99.7 / 99.3 % | 0 | 118 s (scoring 104 s) |
 | 100k | company | 86.5 / 98.4 / 92.0 % | 96.9 / 99.2 / 98.0 % | 0 | 15 s |
+| 500k | person, `block_cap` 50 | 90.2 / 98.6 / 94.2 % | 97.2 / 99.3 / 98.3 % | 0 | 18 min (scoring 14 min) |
 
 The set-based block keys find 99.6 % (person) and 98.7 % (company) of all true pairs, and 100 % / 99.5 % of the true pairs the lookup's
-blocking returns. The time is the scoring in PHP (one process, ~10-15k pairs/s); readers keep the previous run until the swap (~1 s).
+blocking returns (98.7 / 98.9 % at 500k). The time is the scoring in PHP (one process, ~10-15k pairs/s); readers keep the previous run until the swap (~1 s).
