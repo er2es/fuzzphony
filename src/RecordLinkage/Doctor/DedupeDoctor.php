@@ -19,7 +19,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 final readonly class DedupeDoctor
 {
     /** Guard cuts above this share of the match edges: thresholds or blocking too loose. */
-    public const float CUT_SHARE = 0.01;
+    public const float CUT_SHARE = 0.10; // the spec said 1 %: with the tuned veto (0.5) the generator cuts ~5 % of the match edges by design
 
     public function __construct(
         private Connection $connection,

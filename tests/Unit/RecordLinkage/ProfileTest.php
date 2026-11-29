@@ -127,7 +127,7 @@ final class ProfileTest extends TestCase
     public function testDedupeChecksItsNumbers(): void
     {
         self::assertProblems(static fn() => new Dedupe(1, 1.0, 1, 'drop'), ['max_cluster_size must be at least 2', 'veto must be between 0 and 1', 'block_cap must be at least 2', 'on_change must be "keep" or "suspend"']);
-        self::assertSame(0.01, (new Dedupe())->veto);
+        self::assertSame(0.5, (new Dedupe())->veto);
         self::assertSame(500, (new Dedupe())->blockCap);
         self::assertSame(Dedupe::KEEP, (new Dedupe())->onChange);
         $p = ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a'], 'dedupe' => ['block_cap' => 40, 'on_change' => 'suspend']]);

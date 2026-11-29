@@ -13,13 +13,16 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
  */
 final readonly class Dedupe
 {
+    /** The default veto, tuned on the generator (tools/linkage/README.md, dedupe bench): a scored cross pair below the default review
+     * threshold stops a merge; 0.01 left chains of look-alikes (person pairwise precision 88.9 % vs 95.8 %, recall 99.53 vs 99.45 %). */
+    public const float VETO = 0.5;
     public const string KEEP = 'keep';
     public const string SUSPEND = 'suspend';
     public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change'];
 
     public function __construct(
         public int $maxClusterSize = 50,
-        public float $veto = 0.01,
+        public float $veto = self::VETO,
         public int $blockCap = 500,
         public string $onChange = self::KEEP,
     ) {

@@ -578,10 +578,10 @@ final class DedupeTest extends TestCase
         $other->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_resume"]);
         self::$connection->execute(sprintf("DELETE FROM %s WHERE status = 'failed'", $runs));
         self::$connection->execute(sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('ddp_resume', '', 7, true, 'lkdd_people', 1, 1, '{}', '{}')", self::$names->linkageWeights()));
-        self::$connection->execute(sprintf("UPDATE %s SET stats = stats || '{\"decision_conflicts\": 2, \"giant_blocks_skipped\": 3, \"edges\": 100, \"guard_cuts\": 5}' WHERE status = 'done'", $runs));
+        self::$connection->execute(sprintf("UPDATE %s SET stats = stats || '{\"decision_conflicts\": 2, \"giant_blocks_skipped\": 3, \"edges\": 100, \"guard_cuts\": 15}' WHERE status = 'done'", $runs));
         $warn = $doctor->checks(self::$profiles->get('ddp_resume'));
         self::assertSame(CheckStatus::Warning, $warn[0]->status);
-        foreach (['weights version 1, version 7 is active', 'conflict', 'skipped', 'cut 5 of 100'] as $part) {
+        foreach (['weights version 1, version 7 is active', 'conflict', 'skipped', 'cut 15 of 100'] as $part) {
             self::assertStringContainsString($part, $warn[0]->message);
         }
         self::$connection->execute(sprintf("DELETE FROM %s WHERE profile = 'ddp_resume'", self::$names->linkageWeights()));
