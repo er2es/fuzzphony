@@ -228,8 +228,7 @@ final class Linkage
             return null;
         }
         try {
-            $outcome = $this->linkage->lookup($this->getActiveProfile(), $probe, $this->getActiveChip());
-            $outcome['plan'] = $outcome['statement'] === null ? [] : $this->linkage->plan($outcome['statement'], $this->analyze && $this->analyzeAllowed);
+            $outcome = $this->linkage->lookup($this->getActiveProfile(), $probe, $this->getActiveChip(), $this->analyze && $this->analyzeAllowed);
         } catch (FuzzphonyException $e) {
             $this->error = $e->getMessage();
 

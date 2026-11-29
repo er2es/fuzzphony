@@ -17,7 +17,7 @@ use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 
 /**
- * @experimental (public, no BC promise until declared stable) One lookup against a profile, built like a search: asActor() / asSystem() / forTenant() follow the rules of
+ * @experimental Public, but without a BC promise until declared stable. One lookup against a profile, built like a search: asActor() / asSystem() / forTenant() follow the rules of
  * SearchBuilder (the profile's index is what is searched), limit() the candidates returned, thresholds() the verdict cut-offs for
  * this call, includeNonMatches() also returns the candidates below review. Immutable: every call returns a new query.
  */

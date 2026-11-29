@@ -9,7 +9,7 @@ use Fuzzphony\Core\Support\Closest;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 
 /**
- * @experimental (public, no BC promise until declared stable) A link profile, validated for structure only: which index it links against and how its fields are compared.
+ * @experimental Public, but without a BC promise until declared stable. A link profile, validated for structure only: which index it links against and how its fields are compared.
  * What needs the index or the locale packs is checked by ProfileValidator when the registry is built.
  */
 final readonly class ProfileDefinition

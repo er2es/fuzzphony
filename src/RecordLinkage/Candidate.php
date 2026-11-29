@@ -8,7 +8,7 @@ use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 
 /**
- * @experimental (public, no BC promise until declared stable) One record of the index that may be the probe's entity: its id (typed as a Hit's), the match probability,
+ * @experimental Public, but without a BC promise until declared stable. One record of the index that may be the probe's entity: its id (typed as a Hit's), the match probability,
  * the composite similarity (0..1, the evidence of the fields present on both sides as a share of the probe's own, with how many of the probed fields that was), the verdict, the total weight in bits (prior included), one explanation per comparator the viewer may see, and the blocking passes
  * that found it. It carries no value of the probe or of the record.
  */

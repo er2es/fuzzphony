@@ -36,7 +36,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 /**
- * @experimental (public, no BC promise until declared stable) The entry point of record linkage: `$linker->profile('person')->asActor($actor)->match([...])`.
+ * @experimental Public, but without a BC promise until declared stable. The entry point of record linkage: `$linker->profile('person')->asActor($actor)->match([...])`.
  *
  * A lookup is gated as a search of the profile's index, by the same gate as Fuzzphony's searches (actor, asSystem(), tenant, guards,
  * search log): if you may not search the index, you may not link against it. A LinkAuthorizer (the bundle's, with authorization
@@ -111,7 +111,11 @@ final class Linker
     public function explain(string $profile, array $probe, bool $analyze = false): ?LinkExplanation
     {
         $definition = $this->profiles->get($profile);
-        [$index, , $pack] = $this->built($definition, $this->index($definition));
+        $index = $this->index($definition);
+        if ($index->tenant !== null) {
+            throw new InvalidConfiguration(sprintf('explain() has no tenant: the index "%s" of profile "%s" is tenant-scoped, and the statement would read every tenant.', $index->name, $profile));
+        }
+        [$index, , $pack] = $this->built($definition, $index);
         $statement = (new Blocking($index, $this->engine->names(), $definition, $pack))
             ->statement(Probe::of($definition, $definition->fields(), $pack, $probe), $definition->fields(), null, null, $definition->candidates);
         if ($statement === null) {
@@ -155,9 +159,12 @@ final class Linker
                     $levels[$field][$level] = ['m' => $m, 'u' => $u, 'weight' => log($m / $u, 2)];
                 }
             }
-            $fallbacks = is_array($v['stats']['fallbacks'] ?? null) ? $v['stats']['fallbacks'] : [];
+            $fallbacks = [];
+            foreach (is_array($v['stats']['fallbacks'] ?? null) ? $v['stats']['fallbacks'] : [] as $field => $why) {
+                $fallbacks[(string) $field] = Coerce::str($why);
+            }
 
-            return new LinkWeights($v['version'], $v['trained_at'], $v['rows_at_train'], $model->lambda, $model->priorWeight(), Coerce::int($v['stats']['lambda_iterations'] ?? 0), ($v['stats']['converged'] ?? false) === true, array_map(strval(...), $fallbacks), $levels);
+            return new LinkWeights($v['version'], $v['trained_at'], $v['rows_at_train'], $model->lambda, $model->priorWeight(), Coerce::int($v['stats']['lambda_iterations'] ?? 0), ($v['stats']['converged'] ?? false) === true, $fallbacks, $levels);
         }
 
         return null;

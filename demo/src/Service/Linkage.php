@@ -5,17 +5,10 @@ declare(strict_types=1);
 namespace App\Service;
 
 use Doctrine\DBAL\Connection as Dbal;
-use Fuzzphony\Core\Database\Connection;
-use Fuzzphony\Core\Fuzzphony;
-use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Candidate;
 use Fuzzphony\RecordLinkage\LinkResult;
 use Fuzzphony\RecordLinkage\Linker;
-use Fuzzphony\RecordLinkage\Locale\PackLoader;
-use Fuzzphony\RecordLinkage\Lookup\Blocking;
-use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
-use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -100,8 +93,6 @@ final readonly class Linkage
 
     public function __construct(
         private Linker $linker,
-        private Fuzzphony $fuzzphony,
-        private Connection $connection,
         private Dbal $dbal,
         #[Autowire(service: 'app.linkage_cache')] private CacheItemPoolInterface $cache,
     ) {}
@@ -175,10 +166,11 @@ final readonly class Linkage
      *
      * @param array<string, string> $probe  field => text, empty values already left out
      * @param array{source: int|null, entity: int|null, size: int}|null $truth the chip the probe still equals (the ground truth of its entity), or null
+     * @param bool $analyze EXPLAIN ANALYZE instead of EXPLAIN in the statement's plan
      *
      * @return array<string, mixed>
      */
-    public function lookup(string $profile, array $probe, ?array $truth): array
+    public function lookup(string $profile, array $probe, ?array $truth, bool $analyze = false): array
     {
         $result = $this->linker->profile($profile)->asSystem()->unlogged()->limit(self::LIMIT)->includeNonMatches()->match($probe);
         $ids = array_map(static fn(Candidate $c): int => (int) $c->id, $result->candidates);
@@ -196,8 +188,8 @@ final readonly class Linkage
             }
             $candidates[] = ['c' => $c, 'row' => $row, 'same' => $same, 'source' => $isSource];
         }
-        $statement = $this->statement($profile, $probe);
-        $sqlMs = $statement === null ? 0.0 : $this->timeStatement($statement);
+        $statement = $this->statement($profile, $probe, $analyze);
+        $sqlMs = $statement['ms'] ?? 0.0;
 
         return [
             'result' => $result,
@@ -212,59 +204,18 @@ final readonly class Linkage
     }
 
     /**
-     * The blocking statement of a probe, as the lookup builds it (the library's own classes, marked @internal there: the SQL tab is the one
-     * place the demo reaches into them).
+     * The blocking statement of a probe with its own time and plan (EXPLAIN ANALYZE only when the demo allows it): the library's
+     * `Linker::explain()`, a public support tool.
      *
      * @param array<string, string> $probe
      *
-     * @return array{sql: string, params: array<string, scalar|null>, passes: list<string>}|null
+     * @return array{sql: string, params: array<string, scalar|null>, passes: list<string>, ms: float, plan: list<string>}|null
      */
-    public function statement(string $profile, array $probe): ?array
+    public function statement(string $profile, array $probe, bool $analyze = false): ?array
     {
-        $definition = $this->linker->profiles()[$profile];
-        $engine = $this->fuzzphony->engine();
-        \assert($engine instanceof PostgresEngine);
-        $pack = PackLoader::load($definition->locales);
-        $statement = (new Blocking($this->linker->index($definition), $engine->names(), $definition, $pack))
-            ->statement(Probe::of($definition, $definition->fields(), $pack, $probe), $definition->fields(), null, null, $definition->candidates);
+        $explanation = $this->linker->explain($profile, $probe, $analyze);
 
-        return $statement === null ? null : ['sql' => $statement['sql'], 'params' => $statement['params'], 'passes' => $statement['passes']];
-    }
-
-    /** The statement's own time: a warm second run (the lookup above has just read the same pages), in ms. */
-    private function timeStatement(array $statement): float
-    {
-        $engine = $this->fuzzphony->engine();
-        \assert($engine instanceof PostgresEngine);
-        $started = hrtime(true);
-        $engine->linkageRows($statement['sql'], $statement['params'], Blocking::TEXT_SIMILARITY);
-
-        return (hrtime(true) - $started) / 1e6;
-    }
-
-    /**
-     * EXPLAIN (ANALYZE only when the demo allows it) of the statement, in a transaction that is rolled back, at the word similarity the lookup uses.
-     *
-     * @param array{sql: string, params: array<string, scalar|null>, passes: list<string>} $statement
-     *
-     * @return list<string>
-     */
-    public function plan(array $statement, bool $analyze): array
-    {
-        $options = $analyze ? 'ANALYZE, BUFFERS' : 'COSTS';
-        $lines = [];
-        try {
-            $this->connection->transactional(function () use ($statement, $options, &$lines): void {
-                $this->connection->execute(sprintf("SELECT set_config('pg_trgm.word_similarity_threshold', '%s', true)", Blocking::TEXT_SIMILARITY));
-                foreach ($this->connection->fetchAll('EXPLAIN (' . $options . ') ' . $statement['sql'], $statement['params']) as $row) {
-                    $lines[] = (string) reset($row);
-                }
-            });
-        } catch (\Throwable $e) {
-            return ['The plan could not be read (' . $e::class . ').'];
-        }
-
-        return $lines;
+        return $explanation === null ? null : ['sql' => $explanation->sql, 'params' => $explanation->params, 'passes' => $explanation->passes, 'ms' => $explanation->statementMs, 'plan' => $explanation->plan];
     }
 
     /**
@@ -295,39 +246,22 @@ final readonly class Linkage
      */
     public function weights(string $profile): ?array
     {
-        $engine = $this->fuzzphony->engine();
-        \assert($engine instanceof PostgresEngine);
-        try {
-            $versions = (new WeightsStore($this->connection, $engine->names()))->versions($profile, '');
-        } catch (\Throwable) {
+        $w = $this->linker->activeWeights($profile);
+        if ($w === null) {
             return null;
         }
-        foreach ($versions as $v) {
-            if (!$v['active']) {
-                continue;
-            }
-            $model = $v['weights']->model;
-            $comparators = [];
-            foreach ($model->params as $field => $levels) {
-                foreach ($levels as $level => [$m, $u]) {
-                    $comparators[$field][$level] = ['m' => $m, 'u' => $u, 'weight' => log($m / $u, 2)];
-                }
-            }
 
-            return [
-                'version' => $v['version'],
-                'trained_at' => $v['trained_at'],
-                'rows' => $v['rows_at_train'],
-                'lambda' => $model->lambda,
-                'iterations' => (int) ($v['stats']['lambda_iterations'] ?? 0),
-                'converged' => ($v['stats']['converged'] ?? false) === true,
-                'fallbacks' => is_array($v['stats']['fallbacks'] ?? null) ? $v['stats']['fallbacks'] : [],
-                'comparators' => $comparators,
-                'prior' => $model->priorWeight(),
-            ];
-        }
-
-        return null;
+        return [
+            'version' => $w->version,
+            'trained_at' => $w->trainedAt,
+            'rows' => $w->rows,
+            'lambda' => $w->lambda,
+            'iterations' => $w->iterations,
+            'converged' => $w->converged,
+            'fallbacks' => $w->fallbacks,
+            'comparators' => $w->levels,
+            'prior' => $w->prior,
+        ];
     }
 
     /** @return array<string, string> field => the comparator kind of the profile ("person_name", "identifier hu.tax_id") */

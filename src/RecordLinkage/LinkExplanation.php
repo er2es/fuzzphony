@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage;
 
 /**
- * @experimental (public, no BC promise until declared stable) The blocking statement of one probe, for a support tool or a demo: the SQL
+ * @experimental Public, but without a BC promise until declared stable. The blocking statement of one probe, for a support tool or a demo: the SQL
  * with its named parameters (the parameters hold the probe's values, so do not log or show them to a viewer who may not see the probe),
  * the passes it unions, its own time (a warm second run, ms) and the planner's EXPLAIN lines. Linker::explain() makes it.
  */

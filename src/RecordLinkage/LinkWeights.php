@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage;
 
 /**
- * @experimental (public, no BC promise until declared stable) The active trained weights of a profile, as numbers to show: the version,
+ * @experimental Public, but without a BC promise until declared stable. The active trained weights of a profile, as numbers to show: the version,
  * when and on how many rows it was trained, lambda (the prior share of true matches among candidates), the prior in bits, what the
  * training reported, and per compared field and level the m, u and weight (log2 m/u). Linker::weights() makes it.
  */

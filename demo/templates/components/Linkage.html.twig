@@ -127,7 +127,7 @@
                         <pre>{{ this.outcome.statement.sql }}</pre>
                         <pre>params: {{ this.outcome.statement.params|json_encode }}</pre>
                         <h3>Plan</h3>
-                        <pre>{{ this.outcome.plan|join("\n") }}</pre>
+                        <pre>{{ this.outcome.statement.plan|join("\n") }}</pre>
                     {% else %}
                         <p class="muted">No blocking pass can run for this record (every key it needs is empty).</p>
                     {% endif %}

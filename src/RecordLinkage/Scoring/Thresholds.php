@@ -6,7 +6,7 @@ namespace Fuzzphony\RecordLinkage\Scoring;
 
 use Fuzzphony\Core\Exception\InvalidDefinition;
 
-/** @experimental (public, no BC promise until declared stable) Verdict cut-offs on the match probability: 0 < review <= match < 1. */
+/** @experimental Public, but without a BC promise until declared stable. Verdict cut-offs on the match probability: 0 < review <= match < 1. */
 final readonly class Thresholds
 {
     public function __construct(
