@@ -23,6 +23,8 @@ final readonly class Grants
         private bool $searchLog,
         /** Record linkage is configured: its weights table is read by lookups and owned by the admin role. */
         private bool $linkage = false,
+        /** @var iterable<string> the linkage profiles with dedupe: their clusters and review queue (read by the application), decisions (written by the worker) */
+        private iterable $dedupe = [],
     ) {}
 
     /**
@@ -46,6 +48,9 @@ final readonly class Grants
         }];
         if ($this->linkage && $role === GrantRole::Search) {
             $grants[] = new Grant(Grant::TABLE, $this->names->linkageWeights(), ['SELECT'], 'record-linkage lookups read the active trained weights');
+        }
+        foreach ($this->linkage ? $this->dedupe : [] as $profile) {
+            array_push($grants, ...$this->dedupeGrants($role, $profile));
         }
 
         return $grants;
@@ -76,9 +81,47 @@ final readonly class Grants
         }
         if ($this->linkage) {
             $tables[] = $this->names->linkageWeights(); // fuzzphony:linkage:train writes and activates versions
+            foreach ($this->dedupe as $profile) { // fuzzphony:linkage:dedupe swaps them
+                $tables[] = $this->names->linkageMeta();
+                foreach (['runs', 'pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'decision_log', 'erased'] as $object) {
+                    $tables[] = $this->names->linkageDedupe($profile, $object);
+                }
+            }
         }
 
         return array_values(array_unique($tables));
+    }
+
+    /**
+     * The dedupe tables of one profile: the application reads the clusters and the review queue only (Linker::clusterOf(), reviewQueue());
+     * the worker writes the decisions (decide(), undo()): the decision and its audit row, the open pair taken out of the queue, reading
+     * what the reviewer saw and the fingerprint salt. Only the hash columns of an audit row are updated (the chain is closed after the
+     * insert gave the row its seq). The admin owns every table (the batch run).
+     *
+     * @return list<Grant>
+     */
+    private function dedupeGrants(GrantRole $role, string $profile): array
+    {
+        $t = fn(string $object): string => $this->names->linkageDedupe($profile, $object);
+        $why = static fn(string $what): string => sprintf('linkage "%s": %s', $profile, $what);
+
+        return match ($role) {
+            GrantRole::Search => [
+                new Grant(Grant::TABLE, $t('clusters'), ['SELECT'], $why('clusterOf() reads the clusters')),
+                new Grant(Grant::TABLE, $t('review'), ['SELECT'], $why('reviewQueue() reads the open pairs')),
+            ],
+            GrantRole::Worker => [
+                new Grant(Grant::TABLE, $this->names->linkageMeta(), ['SELECT'], $why('decide() fingerprints both rows with the salt of the install')),
+                new Grant(Grant::TABLE, $this->names->linkageWeights(), ['SELECT'], $why('the explanation of a pair')),
+                new Grant(Grant::TABLE, $t('decisions'), ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], $why('decide() and undo()')),
+                new Grant(Grant::TABLE, $t('decision_log'), ['SELECT', 'INSERT'], $why('the decision audit log')),
+                new Grant(Grant::TABLE, $t('decision_log'), ['UPDATE'], $why('the hash chain of an audit row, nothing else'), false, ['prev_hash', 'row_hash']),
+                new Grant(Grant::TABLE, $t('review'), ['SELECT', 'DELETE'], $why('a decided pair leaves the review queue')),
+                new Grant(Grant::TABLE, $t('pairs'), ['SELECT'], $why('what the reviewer saw (a pair outside the queue)')),
+                new Grant(Grant::TABLE, $t('runs'), ['SELECT'], $why('the last completed run')),
+            ],
+            GrantRole::Admin => [],
+        };
     }
 
     /**

@@ -15,7 +15,9 @@ use Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter;
 use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
+use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Bundle\Command\LinkageReviewCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
 use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
@@ -63,6 +65,7 @@ use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Wizard\PostgresIntrospector;
 use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeProfiles;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
@@ -514,7 +517,8 @@ final class FuzzphonyBundle extends AbstractBundle
                 ->args([service('security.authorization_checker'), service('security.token_storage')]);
         }
         $services->set('fuzzphony.linkage.linker', Linker::class)
-            ->args([service('fuzzphony'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), $settings->authorizationEnabled ? service('fuzzphony.linkage.authorizer') : null]);
+            // the dedupe output: read by the application's role, decisions written by the worker's (docs/roles.md)
+            ->args([service('fuzzphony'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), $settings->authorizationEnabled ? service('fuzzphony.linkage.authorizer') : null, service('fuzzphony.connection'), service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection'))]);
         $services->alias(Linker::class, 'fuzzphony.linkage.linker')->public();
         // fuzzphony:linkage:match is an operator tool like fuzzphony:search: the operator gate runs no guard and asks no voter
         $services->set('fuzzphony.linkage.linker.operator', Linker::class)
@@ -523,6 +527,11 @@ final class FuzzphonyBundle extends AbstractBundle
         // training and the versions run as system with the admin connection (DDL-owning role, like fuzzphony:reindex)
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
+        // the review and decide commands: operator tools on the admin connection (it owns the dedupe tables), as system
+        $services->set('fuzzphony.linkage.linker.admin', Linker::class)
+            ->args([service('fuzzphony.operator'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), null, service($adminConnection), service($adminConnection)]);
+        $services->set(LinkageReviewCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkageDecideCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
         $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
         $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
@@ -763,10 +772,10 @@ final class FuzzphonyBundle extends AbstractBundle
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
         $commands = [
-            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true] : [])])],
+            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')])] : [])])],
             DoctorCommand::class => [service($admin), $applicationSchemaFilter, $settings->names->schema, $settings->authorizationEnabled, inline_service(PrivilegeCheck::class)->args([
                 service($adminConnection),
-                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true] : [])]),
+                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')])] : [])]),
                 // the roles in use: the application's, the worker's, and the admin's only when it is a user of its own (an admin that is the application user is not asked for DDL)
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
             ])],
