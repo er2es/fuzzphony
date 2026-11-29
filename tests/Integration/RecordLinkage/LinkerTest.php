@@ -417,7 +417,7 @@ final class LinkerTest extends TestCase
     {
         $query = $this->linker()->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->limit(100);
         // a second marriage: the new name shares nothing with the records of the first, the birth name does
-        $p = static fn($r, int $id): ?float => array_values(array_filter($r->candidates, static fn($c): bool => $c->id === $id))[0]->probability ?? null;
+        $p = static fn(\Fuzzphony\RecordLinkage\LinkResult $r, int $id): ?float => array_values(array_filter($r->candidates, static fn(\Fuzzphony\RecordLinkage\Candidate $c): bool => $c->id === $id))[0]->probability ?? null;
         $without = $query->match(['name' => 'Fehér Éva', 'birth_date' => '1980-05-06', 'mother_name' => 'Kiss Ilona']);
         $with = $query->match(['name' => 'Fehér Éva', 'birth_name' => 'Nagy Éva', 'birth_date' => '1980-05-06', 'mother_name' => 'Kiss Ilona']);
         self::assertGreaterThan($p($without, 3) ?? 0.0, $p($with, 3) ?? 0.0, 'the record with that birth name gains');

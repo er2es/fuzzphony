@@ -95,24 +95,33 @@ $sets = [
 // flag groups: [label, kind, flag, hidden probe columns]; kind 'c' = a corruption (probes need another row of their entity), 'h' = a hard negative (any row),
 // 'a' = any row. A group with hidden columns probes the same rows with those columns left out (what the lookup does for a probe that has no id: the
 // en persons have no tax id at all, 12 % of the hu ones miss it, and the id passes are the only ones that do not depend on the name).
-$plain = static fn(array $flags, string $kind, array $hide = []): array => array_map(static fn(string $f): array => [$f . ($hide === [] ? '' : ', ' . implode(' + ', $hide) . ' hidden'), $kind, $f, $hide], $flags);
+/**
+ * @param list<string> $flags
+ * @param list<string> $hide
+ *
+ * @return list<array{string, string, string, list<string>}>
+ */
+function plain(array $flags, string $kind, array $hide = []): array
+{
+    return array_map(static fn(string $f): array => [$f . ($hide === [] ? '' : ', ' . implode(' + ', $hide) . ' hidden'), $kind, $f, $hide], $flags);
+}
 $groups = [
     'person' => [
         ['(any row)', 'a', null, []],
-        ...$plain(['nickname', 'typo', 'married_form', 'second_marriage', 'mother_married_form', 'hyphenated_family', 'second_given_dropped', 'second_given_initial',
+        ...plain(['nickname', 'typo', 'married_form', 'second_marriage', 'mother_married_form', 'hyphenated_family', 'second_given_dropped', 'second_given_initial',
             'given_initial', 'title_noise', 'place_typo', 'place_alias'], 'c'),
-        ...$plain(['twin', 'sibling', 'parent_child', 'namesake'], 'h'),
+        ...plain(['twin', 'sibling', 'parent_child', 'namesake'], 'h'),
         ['(any row), tax_id hidden', 'a', null, ['tax_id']],
-        ...$plain(['married_form', 'second_marriage', 'hyphenated_family'], 'c', ['tax_id']),
-        ...$plain(['twin', 'sibling', 'parent_child', 'namesake'], 'h', ['tax_id']),
+        ...plain(['married_form', 'second_marriage', 'hyphenated_family'], 'c', ['tax_id']),
+        ...plain(['twin', 'sibling', 'parent_child', 'namesake'], 'h', ['tax_id']),
     ],
     'company' => [
         ['(any row)', 'a', null, []],
-        ...$plain(['typo', 'legal_form_changed', 'legal_form_dropped', 'renamed_company', 'relocated'], 'c'),
-        ...$plain(['namesake_company'], 'h'),
+        ...plain(['typo', 'legal_form_changed', 'legal_form_dropped', 'renamed_company', 'relocated'], 'c'),
+        ...plain(['namesake_company'], 'h'),
         ['(any row), tax_number + reg_number hidden', 'a', null, ['tax_number', 'reg_number']],
-        ...$plain(['renamed_company', 'relocated'], 'c', ['tax_number', 'reg_number']),
-        ...$plain(['namesake_company'], 'h', ['tax_number', 'reg_number']),
+        ...plain(['renamed_company', 'relocated'], 'c', ['tax_number', 'reg_number']),
+        ...plain(['namesake_company'], 'h', ['tax_number', 'reg_number']),
     ],
 ];
 $definitions = array_values(array_map(static fn(string $name, array $config): ProfileDefinition => ProfileLoader::fromArray($name, $config), array_keys($profiles), $profiles));
@@ -177,7 +186,7 @@ foreach ($sets as $profile => [$table, $columns]) {
         }
     }
     $others = [];
-    foreach ($connection->fetchAll(sprintf('SELECT t.id, count(*) AS n FROM %1$s t JOIN %1$s o ON o.entity_id = t.entity_id AND o.id <> t.id WHERE t.id IN (%2$s) GROUP BY t.id', $table, implode(',', array_unique(array_map(static fn(array $p): int => Coerce::int($p[0]['id']), array_values($probes))) ?: [0]))) as $r) {
+    foreach ($connection->fetchAll(sprintf('SELECT t.id, count(*) AS n FROM %1$s t JOIN %1$s o ON o.entity_id = t.entity_id AND o.id <> t.id WHERE t.id IN (%2$s) GROUP BY t.id', $table, implode(',', $probes === [] ? [0] : array_unique(array_map(static fn(array $p): int => Coerce::int($p[0]['id']), array_values($probes)))))) as $r) {
         $others[Coerce::int($r['id'])] = Coerce::int($r['n']);
     }
 
@@ -187,6 +196,7 @@ foreach ($sets as $profile => [$table, $columns]) {
         $query = $linker->profile($profile)->unlogged()->includeNonMatches()->limit(100);
         $started = microtime(true);
         $found = [];
+        $explained = 0;
         foreach ($probes as $key => [$row, $hide]) {
             $id = Coerce::int($row['id']);
             $probe = [];
@@ -199,13 +209,13 @@ foreach ($sets as $profile => [$table, $columns]) {
                     $list[] = [(int) $c->id, $c->probability];
                     // --explain=<flag>: the explanation of the look-alikes that still reach 0.95 (a diagnosis of the rules, to stderr)
                     if (isset($options['explain']) && $label === 'trained' && $hide === [] && $c->probability >= 0.95 && $entity[(int) $c->id] !== $entity[$id]
-                        && in_array($options['explain'], $flagsOf[$id] ?? [], true) && ($explained = ($explained ?? 0) + 1) <= 25) {
+                        && in_array($options['explain'], $flagsOf[$id] ?? [], true) && ++$explained <= 25) {
                         fprintf(STDERR, "%d vs %d P %.4f: %s
 ", $id, $c->id, $c->probability, implode(' ', array_map(static fn($f): string => sprintf('%s=%s%s(%.1f)', $f->name, $f->level, $f->note !== null ? '/' . $f->note : '', $f->weight), $c->fields)));
                     }
                 }
             }
-            usort($list, static fn(array $a, array $b): int => $b[1] <=> $a[1] ?: $a[0] <=> $b[0]);
+            usort($list, static fn(array $a, array $b): int => [$b[1], $a[0]] <=> [$a[1], $b[0]]);
             $found[$key] = $list;
         }
         printf("\n%s weights (%d probes in %.1f s)\n\n", $label, count($probes), microtime(true) - $started);

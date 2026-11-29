@@ -98,12 +98,12 @@ final class ScoringRulesTest extends TestCase
     public function testAllAnyNoneDecideWhetherARuleFires(): void
     {
         $p = $this->profile(['r' => new Rule(all: ['born' => ['exact']], any: ['mother' => ['disagree'], 'tax' => ['disagree'], 'name' => ['disagree']], anyMin: 2, none: ['tax' => ['exact_valid']], bits: -3.0)]);
-        $fires = fn(array $c): bool => self::ruleLines($this->score($p, $c)) !== [];
+        $fires = fn(Comparison ...$c): bool => self::ruleLines($this->score($p, array_filter($c, static fn(int|string $k): bool => is_string($k), \ARRAY_FILTER_USE_KEY))) !== [];
 
-        self::assertTrue($fires(['born' => new Comparison('exact'), 'mother' => new Comparison('disagree'), 'tax' => new Comparison('disagree')]));
-        self::assertFalse($fires(['born' => new Comparison('exact'), 'mother' => new Comparison('disagree')]), 'one of any is not two');
-        self::assertFalse($fires(['born' => new Comparison('disagree'), 'mother' => new Comparison('disagree'), 'tax' => new Comparison('disagree')]), 'all fails');
-        self::assertFalse($fires(['born' => new Comparison('exact'), 'mother' => new Comparison('disagree'), 'name' => new Comparison('disagree'), 'tax' => new Comparison('exact_valid')]), 'none blocks');
+        self::assertTrue($fires(born: new Comparison('exact'), mother: new Comparison('disagree'), tax: new Comparison('disagree')));
+        self::assertFalse($fires(born: new Comparison('exact'), mother: new Comparison('disagree')), 'one of any is not two');
+        self::assertFalse($fires(born: new Comparison('disagree'), mother: new Comparison('disagree'), tax: new Comparison('disagree')), 'all fails');
+        self::assertFalse($fires(born: new Comparison('exact'), mother: new Comparison('disagree'), name: new Comparison('disagree'), tax: new Comparison('exact_valid')), 'none blocks');
     }
 
     public function testAMissingOrHiddenFieldIsMissingToARule(): void
