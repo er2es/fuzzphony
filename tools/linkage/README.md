@@ -20,7 +20,8 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
 
 * `rows` = persons + companies together (default 100000, the demo default; dev 20000; benchmarks 1M / 10M). Persons : companies = 3 : 1.
 * `seed` = integer; the same seed gives byte-identical tables (`setseed`, no parallel plan: `random()` is parallel restricted).
-* One `INSERT .. SELECT` per table, no PL loop. Measured on a throwaway `postgres:17` container: 100k rows 6.6 s, 500k 17.6 s, 1M 31.7 s.
+* One `INSERT .. SELECT` per table, no PL loop. Measured on a throwaway `postgres:17` container: 100k rows 6.6 s, 500k 17.6 s, 1M 31.7 s
+  before the hard cases; with them (window functions for the look-alike pairs, more columns per variant) 100k rows take about 10 s on the same kind of container.
 
 ## How the truth is encoded
 
@@ -30,8 +31,11 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
   benchmark and the demo's Ground-truth badge join on it.
 * **`flags`**: `text[]` with the corruptions applied to that row (empty = the row is the clean entity record). The demo's example chips and
   the verification use it. Names: person `typo accents nickname married_form order_swapped day_month_swap year_off missing_birth_name
-  missing_mother mother_typo mother_other missing_place missing_date abbrev_place id_typo id_missing`; company `typo accents missing_city abbrev_place
-  legal_form_changed legal_form_dropped tax_typo tax_missing reg_typo reg_missing`.
+  missing_mother mother_typo mother_other missing_place missing_date abbrev_place id_typo id_missing`, and the hard cases `second_marriage
+  mother_married_form hyphenated_family second_given_dropped second_given_initial given_initial title_noise generation_marker place_typo place_alias`
+  plus the hard-negative relation of the entity `twin sibling parent_child namesake` (on every row of both entities of a pair); company `typo accents
+  missing_city abbrev_place legal_form_changed legal_form_dropped tax_typo tax_missing reg_typo reg_missing renamed_company relocated namesake_company`.
+  A consumer (the demo's chips, a bench) selects rows with `'second_marriage' = ANY(flags)`.
 * Every variant (also the first of an entity) is corrupted independently, so no row is guaranteed clean.
 
 ## Data shapes
@@ -64,8 +68,28 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
 | legal form changed / dropped | 0.06 / 0.08 | company |
 | id typo (one digit; the checksum then fails) | 0.05 | each id |
 | id missing | 0.12 | each id |
+| **second marriage** (the variant carries the second husband's family name; given name kept; birth name kept or empty, 50/50) | 0.50 | women with the trait (8 % of women, hu and en) |
+| **mother in married form** (`Szabóné Kiss Mária`) | 0.20 | hu rows with a mother name |
+| **hyphenated family name** (`Kovács-Nagy Éva`) | 0.05 | women (not with married form / second marriage) |
+| **second given name dropped** / as an initial (`Kovács János P.`) | 0.30 / 0.15 | people with a second given name (25 % of entities) |
+| **given name as an initial** (`Kovács J.`) | 0.03 | person (not with married form / nickname) |
+| **title noise** (hu `Dr.` / `özv.`, en `Mr` / `Ms` appears, or the entity's Dr. is dropped) | 0.06 | person |
+| **birth place typo** | 0.04 | person (not with alias / abbreviation) |
+| **birth place alias / historical name** (`Kolozsvár` -> `Cluj-Napoca`, `Budapest` -> `Óbuda` / `Budapest III.`, `New York` -> `NYC`; pool `lk_place_alias`) | 0.35 | persons whose place has an alias |
+| **generation marker shown** (`ifj.` / `id.`, `Jr` / `Sr`) | 0.60 | rows of Jr/Sr persons (3 % of en men and every parent_child pair) |
+| **company renamed after a merger** (a completely new name; tax and registration number stay) | 0.04 | company |
+| **company relocated** (the city changes; ids stay) | 0.06 | company (the legal form change is the existing `legal_form_changed`) |
 
-`verify.sql` prints observed rate, denominator and configured rate per kind (all within tolerance at 100k rows). `verify-ids.php` shows
+Hard negatives (distinct entities that look alike; `entity_id` of their own, the flag on all rows of both entities of the pair): each person
+entity is derived from the previous one with probability `hard_negative_share` (0.06, never two in a row), so about 12 % of the person
+entities sit in a pair: **twin** 20 % of the pairs (same birth date, mother, place and family name, other given name), **sibling** 30 % (same
+mother, place, family name, other given name, birth date +-300..2900 days), **parent_child** 20 % (same name and sex, 22..34 years apart: the younger gets
+`Jr` / `ifj.`, the elder `Sr` / `id.` on 60 % of the rows), **namesake** 30 % (same name and birth date, other mother, place and tax id; the equal
+birth date is forced, by chance it would be rarer). Companies: `hard_negative_share_company` 0.05, same name, legal form and city, other tax /
+registration number (`namesake_company`, 9 % of the company entities). The shares are rows of the header table `lk_corruption_rates`.
+
+`verify.sql` prints observed rate, denominator and configured rate per kind (all within tolerance at 100k rows; the denominators of the hard-case
+kinds that depend on entity traits are estimated from the header shares) and the hard-negative counts, runs the generator twice and compares the md5 of both tables. `verify-ids.php` shows
 that 100 % of uncorrupted tax ids and adószámok validate with `IdSchemes` and 100 % of the typo'd ones fail; registration and EIN numbers have
 no checksum (format only), so their typos usually still validate.
 
@@ -73,7 +97,8 @@ no checksum (format only), so their typos usually still validate.
 
 The name, nickname and settlement lists in `pools.sql` are real, common names written by hand, not the official KSH tables. Sizes: hu 200 family
 names, 150 + 150 given names (female / male, almost all with a nickname: Katalin-Kati, Erzsébet-Erzsi, János-Jani, István-Pista), 300 settlements;
-en 194 family names, 100 + 99 given names (William-Bill ...), 77 places; company words 59/58 (hu) and 50/40 (en). Name ranks follow Zipf weights
+en 194 family names, 100 + 99 given names (William-Bill ...), 77 places; 9 cross-border towns (Kolozsvár, Pozsony, ...) are appended to the hu places
+and `lk_place_alias` lists 25 places with their aliases (16 Budapest district forms); company words 59/58 (hu) and 50/40 (en). Name ranks follow Zipf weights
 (entries may carry an explicit weight as `value:nickname:weight`). The hu settlement weights are **approximate** population-like numbers
 (Budapest about 17.5 % of the pool, then the county seats, then a flatter tail; towns below the first ~70 have tiered guesses, not real
 populations). The pool header lists which parts are approximate. A Hungarian speaker should review them before they are shown in public.
