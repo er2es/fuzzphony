@@ -111,11 +111,10 @@ final class DedupeTest extends TestCase
             foreach (DedupeSchema::objects() as $object) {
                 $tables[] = self::$names->linkageDedupe($profile, $object);
             }
-            foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE :p", ['p' => 'fuzzphony_lk_' . $profile . '\_\_keys\_%']) as $row) {
-                $tables[] = Coerce::str($row['tablename']);
-            }
-            foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE :p", ['p' => 'fuzzphony_lk_' . $profile . '\_\_cand\_%']) as $row) {
-                $tables[] = Coerce::str($row['tablename']);
+            foreach (['keys', 'cand', 'veto'] as $runtime) { // the run-time tables a failed run left
+                foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE :p", ['p' => 'fuzzphony_lk_' . $profile . '\_\_' . $runtime . '\_%']) as $row) {
+                    $tables[] = Coerce::str($row['tablename']);
+                }
             }
             self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe($profile, 'cluster_seq')));
         }

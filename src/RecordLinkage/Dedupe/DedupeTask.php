@@ -430,24 +430,6 @@ final class DedupeTask
             $b = Coerce::str($row['b']);
             $pairs[$a . "\x1f" . $b] = [$a, $b, Coerce::float($row['p']), Coerce::str($row['v']), Coerce::str($row['l'])];
         }
-        // only the vetoes between rows with a match edge or a decision (a row without one is in no component: its vetoes guard nothing),
-        // chosen in SQL: the vetoes are most of the scored pairs (6.6 of 6.9 million at 500k rows) and must not all come to PHP
-        $veto = $this->connection->fetchAll(
-            sprintf(
-                "WITH n AS (SELECT a AS id FROM %1\$s WHERE tenant = :t1 AND run_id = :r1 AND verdict = 'm' UNION SELECT b FROM %1\$s WHERE tenant = :t2 AND run_id = :r2 AND verdict = 'm' UNION SELECT a FROM %2\$s WHERE tenant = :t3 UNION SELECT b FROM %2\$s WHERE tenant = :t4)
-                 SELECT CAST(v.a AS text) AS a, CAST(v.b AS text) AS b, v.probability AS p, CAST(v.levels AS text) AS l FROM %3\$s v WHERE v.a IN (SELECT id FROM n) AND v.b IN (SELECT id FROM n) ORDER BY v.a, v.b",
-                $pairsTable,
-                $decisionsTable,
-                $this->t('veto_' . $this->run),
-            ),
-            ['t1' => $this->tenantKey, 't2' => $this->tenantKey, 't3' => $this->tenantKey, 't4' => $this->tenantKey, 'r1' => $this->run, 'r2' => $this->run],
-        );
-        foreach ($veto as $row) {
-            $a = Coerce::str($row['a']);
-            $b = Coerce::str($row['b']);
-            $pairs[$a . "\x1f" . $b] = [$a, $b, Coerce::float($row['p']), 'v', Coerce::str($row['l'])];
-        }
-        unset($veto);
         [$applied, $suspended, $decisionStats] = $this->decisions();
 
         // plain components over the match edges and the applied "same" decisions
@@ -488,10 +470,35 @@ final class DedupeTask
             }
             if ($v === 'm') {
                 $edges[$root][] = [$a, $b, $p];
-            } elseif ($v === 'v') {
-                $vetoes[$root][] = [$a, $b, $p];
-                $kept[] = $pairs[$a . "\x1f" . $b];
             }
+        }
+        // the vetoes are most of the scored pairs (6.6 of 6.9 million at 500k rows): streamed by key, only those inside a component kept
+        $at = null;
+        $vetoCount = 0;
+        while (true) {
+            $params = [];
+            $after = '';
+            if ($at !== null) {
+                $after = sprintf(' WHERE (v.a, v.b) > (CAST(:la AS %1$s), CAST(:lb AS %1$s))', $this->type);
+                $params = ['la' => $at[0], 'lb' => $at[1]];
+            }
+            $batch = $this->connection->fetchAll(sprintf('SELECT CAST(v.a AS text) AS a, CAST(v.b AS text) AS b, v.probability AS p, CAST(v.levels AS text) AS l FROM %s v%s ORDER BY v.a, v.b LIMIT %d', $this->t('veto_' . $this->run), $after, max(10000, $this->options->batch)), $params);
+            if ($batch === []) {
+                break;
+            }
+            foreach ($batch as $row) {
+                $a = Coerce::str($row['a']);
+                $b = Coerce::str($row['b']);
+                ++$vetoCount;
+                // a row without an edge or a decision is in no component: its vetoes guard nothing
+                if (isset($rank[$a], $rank[$b]) && ($root = $find($rank[$a])) === $find($rank[$b])) {
+                    $p = Coerce::float($row['p']);
+                    $vetoes[$root][] = [$a, $b, $p];
+                    $kept[] = [$a, $b, $p, 'v', Coerce::str($row['l'])];
+                }
+            }
+            $last = $batch[count($batch) - 1];
+            $at = [Coerce::str($last['a']), Coerce::str($last['b'])];
         }
         foreach ($applied as [$a, $b, $d]) {
             $root = $find($rank[$a]);
@@ -574,7 +581,7 @@ final class DedupeTask
             }
         });
         $this->stats['edges'] = count(array_filter($pairs, static fn(array $p): bool => $p[3] === 'm'));
-        $this->stats['vetoes'] = count(array_filter($pairs, static fn(array $p): bool => $p[3] === 'v'));
+        $this->stats['vetoes'] = $vetoCount;
         $this->stats['vetoes_kept'] = count($kept);
         $this->stats['clusters'] = $local;
         $this->stats['clustered_rows'] = count($members);
