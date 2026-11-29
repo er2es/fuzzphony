@@ -168,7 +168,7 @@ foreach ($tables as $profile => $table) {
         $all = array_merge(...array_values($block));
         $groups = count($all) <= $dedupe['block_cap'] ? [$all] : array_filter($block, static fn(array $ids, int|string $sub): bool => $sub !== '' && count($ids) <= $dedupe['block_cap'], \ARRAY_FILTER_USE_BOTH);
         foreach ($groups as $ids) {
-            $kind = strstr((string) $name, '|', true);
+            $kind = strstr($name, '|', true);
             $perKind[$kind] = ($perKind[$kind] ?? 0) + intdiv(count($ids) * (count($ids) - 1), 2);
             $byEntity = [];
             foreach ($ids as $id) {
