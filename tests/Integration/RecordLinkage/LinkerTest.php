@@ -293,7 +293,7 @@ final class LinkerTest extends TestCase
             $this->limited = false;
         }
         $deny = new class implements LinkAuthorizer {
-            public function check(ProfileDefinition $profile, Actor $actor): void
+            public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 throw new AccessDenied('no');
             }
@@ -536,7 +536,7 @@ final class LinkerTest extends TestCase
         $deny = new class implements LinkAuthorizer {
             public ?string $asked = null;
 
-            public function check(ProfileDefinition $profile, Actor $actor): void
+            public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 $this->asked = $profile->name . ':' . $actor->user;
 

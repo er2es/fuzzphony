@@ -63,9 +63,9 @@ final class LinkProfile
         return $this;
     }
 
-    public function dedupe(int $maxClusterSize = 50, float $veto = Dedupe::VETO, int $blockCap = 500, string $onChange = Dedupe::KEEP): self
+    public function dedupe(int $maxClusterSize = 50, float $veto = Dedupe::VETO, int $blockCap = 500, string $onChange = Dedupe::KEEP, bool $notes = true, bool $auditChain = true): self
     {
-        $this->dedupe = new Dedupe($maxClusterSize, $veto, $blockCap, $onChange);
+        $this->dedupe = new Dedupe($maxClusterSize, $veto, $blockCap, $onChange, $notes, $auditChain);
 
         return $this;
     }

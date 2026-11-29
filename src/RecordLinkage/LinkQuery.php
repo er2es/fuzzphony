@@ -14,6 +14,11 @@ use Fuzzphony\Core\Search\Actor;
 use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
+use Fuzzphony\RecordLinkage\Review\ClusterInfo;
+use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
+use Fuzzphony\RecordLinkage\Review\DecisionStore;
+use Fuzzphony\RecordLinkage\Review\ReviewPage;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 
 /**
@@ -29,6 +34,7 @@ final class LinkQuery
     private int $limit = 10;
     private ?Thresholds $thresholds = null;
     private bool $nonMatches = false;
+    private string $label = 'api';
 
     /** @internal built by Linker::profile() */
     public function __construct(
@@ -119,5 +125,81 @@ final class LinkQuery
     public function match(array $probe): LinkResult
     {
         return $this->linker->run($this->profile, $this->query, $probe, $this->thresholds ?? $this->profile->thresholds, $this->limit, $this->nonMatches);
+    }
+
+    /**
+     * The cluster of a row in the last completed dedupe run (keys only), null when the row is in none. Needs FUZZPHONY_LINK.
+     *
+     * @param int|string|array<array-key, mixed> $key the row's key (a composite key as its parts or encoded)
+     *
+     * @throws InvalidQuery a key that is not one of the index's type, a profile without dedupe
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function clusterOf(int|string|array $key): ?ClusterInfo
+    {
+        return $this->linker->dedupe($this->profile, $this->query, 'cluster', $this->label, static fn(DecisionStore $s): ?ClusterInfo => $s->clusterOf($key));
+    }
+
+    /**
+     * One page of the open review pairs of the last completed run, the most uncertain first, with the explanation of each pair. Needs
+     * FUZZPHONY_LINK_REVIEW; a viewer from whom any compared field is hidden is refused.
+     *
+     * @param string|null $after the `next` of the previous page
+     *
+     * @throws InvalidQuery a limit outside 1 to 100, a cursor that is not one this queue gave
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function reviewQueue(int $limit = 20, ?string $after = null): ReviewPage
+    {
+        return $this->linker->dedupe($this->profile, $this->query, 'review', $this->label, static fn(DecisionStore $s, array $visible): ReviewPage => $s->reviewQueue($limit, $after, $visible));
+    }
+
+    /**
+     * Stores a human decision on two rows (applied by the next dedupe run; "different" wins over a chain of "same"). Who decided is the
+     * gate's actor (`user:<id>`), or `system:<label>` for asSystem(); the note (optional, at most 500 characters, never copied to the
+     * audit log) must not hold personal data. Needs FUZZPHONY_LINK_DECIDE and an identified actor.
+     *
+     * @param int|string|array<array-key, mixed> $a
+     * @param int|string|array<array-key, mixed> $b
+     *
+     * @throws InvalidQuery a key that is no row of the index (of this tenant), the same row twice, a note too long or not allowed
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function decide(int|string|array $a, int|string|array $b, Decision $decision, ?string $note = null): DecisionOutcome
+    {
+        $via = $this->via();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor): DecisionOutcome => $s->decide($a, $b, $decision, $note, $actor, $via));
+    }
+
+    /**
+     * Removes the decision on two rows (logged as an undo). Needs FUZZPHONY_LINK_DECIDE and an identified actor.
+     *
+     * @param int|string|array<array-key, mixed> $a
+     * @param int|string|array<array-key, mixed> $b
+     *
+     * @throws InvalidQuery|AccessDenied|ActorRequired|RateLimited
+     */
+    public function undo(int|string|array $a, int|string|array $b): DecisionOutcome
+    {
+        $via = $this->via();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor): DecisionOutcome => $s->undo($a, $b, $actor, $via));
+    }
+
+    /**
+     * @internal the console commands: a system decision is recorded as `system:<command>` via `command`
+     */
+    public function viaCommand(string $command): self
+    {
+        $next = clone $this;
+        $next->label = $command;
+
+        return $next;
+    }
+
+    private function via(): string
+    {
+        return $this->label === 'api' ? 'api' : 'command';
     }
 }

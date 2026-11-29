@@ -13,28 +13,33 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationCredentialsNotFoundException;
 
 /**
- * @internal (experimental) With `fuzzphony.authorization.enabled`, a lookup also needs FUZZPHONY_LINK on the profile name (a voter can
+ * @internal (experimental) With `fuzzphony.authorization.enabled`, a lookup (and clusterOf()) also needs FUZZPHONY_LINK on the profile name, the review queue
+ * FUZZPHONY_LINK_REVIEW, decide()/undo() FUZZPHONY_LINK_DECIDE (a voter can
  * allow search but not linkage: linkage builds dossiers) and the profile's own `granted` attribute when it has one. Outside a firewall
  * (no token) it fails closed, as the search's AuthorizationGuard does.
  */
 final readonly class LinkAuthorization implements LinkAuthorizer
 {
-    public const string ATTRIBUTE = 'FUZZPHONY_LINK';
+    public const string ATTRIBUTE = LinkAuthorizer::LINK;
 
     public function __construct(
         private AuthorizationCheckerInterface $checker,
         private TokenStorageInterface $tokens,
     ) {}
 
-    public function check(ProfileDefinition $profile, Actor $actor): void
+    public function check(ProfileDefinition $profile, Actor $actor, string $attribute = LinkAuthorizer::LINK): void
     {
-        $denied = new AccessDenied(sprintf('Linking with profile "%s" is not granted to this actor.', $profile->name));
+        $denied = new AccessDenied(sprintf('%s profile "%s" is not granted to this actor.', match ($attribute) {
+            LinkAuthorizer::REVIEW => 'Reviewing the pairs of linkage',
+            LinkAuthorizer::DECIDE => 'Deciding pairs of linkage',
+            default => 'Linking with',
+        }, $profile->name));
         if ($this->tokens->getToken() === null) {
             throw $denied;
         }
         try {
-            foreach ($profile->granted === null ? [self::ATTRIBUTE] : [self::ATTRIBUTE, $profile->granted] as $attribute) {
-                if (!$this->checker->isGranted($attribute, $profile->name)) {
+            foreach ($profile->granted === null ? [$attribute] : [$attribute, $profile->granted] as $asked) {
+                if (!$this->checker->isGranted($asked, $profile->name)) {
                     throw $denied;
                 }
             }

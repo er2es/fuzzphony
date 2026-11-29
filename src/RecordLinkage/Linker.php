@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Fuzzphony\RecordLinkage;
 
+use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\AccessDenied;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
@@ -14,6 +16,7 @@ use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Compare\Comparator;
+use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
@@ -25,6 +28,10 @@ use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Lookup;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
+use Fuzzphony\RecordLinkage\Review\ClusterInfo;
+use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
+use Fuzzphony\RecordLinkage\Review\DecisionStore;
+use Fuzzphony\RecordLinkage\Review\ReviewPage;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
@@ -39,6 +46,12 @@ use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
  * search log): if you may not search the index, you may not link against it. A LinkAuthorizer (the bundle's, with authorization
  * enabled) also asks for FUZZPHONY_LINK on the profile, before the guards. Comparators on fields the guards hide from the viewer are not
  * read, compared, scored or explained, and their keys are refused like unknown ones.
+ *
+ * The dedupe output (clusterOf(), the review queue, decisions) passes the same gate, as `cluster:`, `review:` and `decide:` of the
+ * profile in the search log (keys never), with FUZZPHONY_LINK, FUZZPHONY_LINK_REVIEW and FUZZPHONY_LINK_DECIDE. It was computed as system
+ * over every compared field, so a viewer from whom any compared field is hidden is refused all three (hidden-field independence: what such
+ * a viewer gets cannot depend on a hidden field); explanations are built from the visible fields only all the same. Reads use the
+ * application's connection, decisions the writer's (the worker or admin role: the search role only reads __clusters and __review).
  */
 final class Linker
 {
@@ -53,6 +66,8 @@ final class Linker
         private readonly WeightsProvider $weights = new InMemoryWeights(),
         private readonly MetricsCollector $metrics = new NullMetricsCollector(),
         private readonly ?LinkAuthorizer $authorizer = null,
+        private readonly ?Connection $connection = null,
+        private readonly ?Connection $writer = null,
     ) {
         $engine = $fuzzphony->engine();
         if (!$engine instanceof PostgresEngine) {
@@ -70,8 +85,9 @@ final class Linker
      * @param array<array-key, ProfileDefinition|object|array<array-key, mixed>> $profiles a ProfileDefinition, an instance of a class with
      *                                                                                    #[AsLinkProfile], or name => the YAML keys as an array
      * @param list<string> $localePaths extra/overriding locale pack directories
+     * @param Connection|null $connection the connection of the dedupe reads and decisions (clusterOf(), reviewQueue(), decide())
      */
-    public static function postgres(Fuzzphony $fuzzphony, array $profiles, ?WeightsProvider $weights = null, array $localePaths = [], ?MetricsCollector $metrics = null, ?LinkAuthorizer $authorizer = null): self
+    public static function postgres(Fuzzphony $fuzzphony, array $profiles, ?WeightsProvider $weights = null, array $localePaths = [], ?MetricsCollector $metrics = null, ?LinkAuthorizer $authorizer = null, ?Connection $connection = null): self
     {
         $registry = new ProfileRegistry($fuzzphony->registry(), $localePaths);
         foreach ($profiles as $name => $profile) {
@@ -82,7 +98,7 @@ final class Linker
             };
         }
 
-        return new self($fuzzphony, $registry, $weights ?? new InMemoryWeights(), $metrics ?? new NullMetricsCollector(), $authorizer);
+        return new self($fuzzphony, $registry, $weights ?? new InMemoryWeights(), $metrics ?? new NullMetricsCollector(), $authorizer, $connection);
     }
 
     public function profile(string $name): LinkQuery
@@ -165,6 +181,82 @@ final class Linker
         };
 
         return $this->gate->linked($index, $query, $typed, $check, $run, static fn(LinkResult $r): array => [$r->matched, $r->tookMs]);
+    }
+
+    /**
+     * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(): one gated call on the profile's dedupe output
+     *
+     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|null
+     *
+     * @param 'cluster'|'review'|'decide'                       $action
+     * @param \Closure(DecisionStore, list<string>, string): T  $work   the store, the visible compared fields, the actor's audit id
+     *
+     * @return T
+     */
+    public function dedupe(ProfileDefinition $profile, SearchQuery $query, string $action, string $label, \Closure $work): mixed
+    {
+        $dedupe = $profile->dedupe ?? throw new InvalidQuery(sprintf('Linkage profile "%s" has no dedupe: add `dedupe: true` (or a map) to the profile.', $profile->name));
+        $connection = $this->connection ?? throw new InvalidConfiguration('This Linker has no database connection for the dedupe output: pass one (Linker::postgres(connection: ...)); the bundle wires it.');
+        $writer = $this->writer ?? $connection;
+        $index = $this->index($profile);
+        [, , $pack, $comparators] = $this->built($profile, $index);
+        $attribute = match ($action) {
+            'cluster' => LinkAuthorizer::LINK,
+            'review' => LinkAuthorizer::REVIEW,
+            'decide' => LinkAuthorizer::DECIDE,
+        };
+        $tenant = null;
+        $check = function (SearchQuery $q) use ($profile, $index, $attribute, $action, &$tenant): void {
+            if (!$q->system && $q->actor !== null) {
+                $this->authorizer?->check($profile, $q->actor, $attribute);
+            }
+            if ($action === 'decide' && !$q->system && ($q->actor->user ?? '') === '') {
+                throw new AccessDenied(sprintf('A decision on linkage profile "%s" needs an identified actor (a user) or asSystem().', $profile->name));
+            }
+            if ($index->tenant !== null && $q->tenant === null) {
+                throw InvalidQuery::missingTenant($index->name);
+            }
+            if ($index->tenant === null && $q->tenant !== null) {
+                throw InvalidQuery::unexpectedTenant($index->name);
+            }
+            $normal = $index->tenant === null ? null : $index->filter($index->tenant)->type->normalize($q->tenant, $index->tenant);
+            $tenant = is_int($normal) || is_string($normal) || $normal === null ? $normal : (string) $normal;
+        };
+        $took = 0.0;
+        $run = function (SearchQuery $q) use ($profile, $dedupe, $index, $pack, $comparators, $connection, $writer, $work, $label, &$tenant, &$took): mixed {
+            $started = hrtime(true);
+            $allowed = $q->allowedFields;
+            $compared = [];
+            foreach ($profile->compare as $field => $spec) {
+                $compared[] = (string) $field;
+                if ($spec->alsoAgainst !== null) {
+                    $compared[] = $spec->alsoAgainst;
+                }
+            }
+            $hidden = $allowed === null ? [] : array_filter($compared, static fn(string $f): bool => $index->field($f) !== null && !in_array($f, $allowed, true));
+            if ($hidden !== []) {
+                throw new AccessDenied(sprintf('The dedupe output of linkage profile "%s" was computed on fields this actor may not see: only asSystem() (or a viewer who sees every compared field) may read or decide it.', $profile->name));
+            }
+            $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
+            $names = $this->engine->names();
+            $store = new DecisionStore($connection, $writer, $names, $profile, $dedupe, $index, $comparators, new RowFingerprints($names, $profile, $index, $pack, $tenant), Weights::tenantKey($tenant));
+            $actor = $q->system ? 'system:' . $label : 'user:' . ($q->actor->user ?? '');
+            $result = $work($store, $visible, $actor);
+            $took = (hrtime(true) - $started) / 1e6;
+
+            return $result;
+        };
+
+        return $this->gate->linked($index, $query, sprintf('%s:%s', $action, $profile->name), $check, $run, static function (mixed $r) use (&$took): array {
+            $hits = match (true) {
+                $r instanceof ReviewPage => count($r->pairs),
+                $r instanceof ClusterInfo => $r->size(),
+                $r instanceof DecisionOutcome => $r->changed ? 1 : 0,
+                default => 0,
+            };
+
+            return [$hits, $took];
+        });
     }
 
     private function weights(ProfileDefinition $profile, IndexDefinition $index, int|string|null $tenant): Weights

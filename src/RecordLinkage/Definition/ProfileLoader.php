@@ -172,7 +172,7 @@ final class ProfileLoader
         }
         $value = $value === true ? [] : $value;
         if (!is_array($value)) {
-            throw new InvalidDefinition('', ['dedupe: must be false, true or a map with max_cluster_size, veto, block_cap and on_change']);
+            throw new InvalidDefinition('', ['dedupe: must be false, true or a map with max_cluster_size, veto, block_cap, on_change, notes and audit_chain']);
         }
         foreach (array_keys($value) as $key) {
             if (!in_array($key, Dedupe::KEYS, true)) {
@@ -183,11 +183,13 @@ final class ProfileLoader
         $veto = $value['veto'] ?? Dedupe::VETO;
         $cap = $value['block_cap'] ?? 500;
         $onChange = $value['on_change'] ?? Dedupe::KEEP;
-        if (!is_int($size) || !(is_int($veto) || is_float($veto)) || !is_int($cap) || !is_string($onChange)) {
-            throw new InvalidDefinition('', ['dedupe: max_cluster_size and block_cap must be integers, veto a number and on_change keep or suspend']);
+        $notes = $value['notes'] ?? true;
+        $chain = $value['audit_chain'] ?? true;
+        if (!is_int($size) || !(is_int($veto) || is_float($veto)) || !is_int($cap) || !is_string($onChange) || !is_bool($notes) || !is_bool($chain)) {
+            throw new InvalidDefinition('', ['dedupe: max_cluster_size and block_cap must be integers, veto a number, on_change keep or suspend, notes and audit_chain booleans']);
         }
 
-        return new Dedupe($size, (float) $veto, $cap, $onChange);
+        return new Dedupe($size, (float) $veto, $cap, $onChange, $notes, $chain);
     }
 
     /**
