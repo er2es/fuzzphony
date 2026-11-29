@@ -56,16 +56,26 @@ final class Linkage
         return isset(Service::PROFILES[$this->profile]) ? $this->profile : 'person';
     }
 
-    /** @return array<string, array{label: string, hint: string, value: string}> field => the form control of the profile */
+    /** @return array<string, array{label: string, hint: string, value: string}> field => the form control of the profile, labelled and hinted in the language of the examples */
     public function getControls(): array
     {
         $profile = $this->getActiveProfile();
+        $en = $this->getActiveLang() === 'en' ? (Service::PROFILES[$profile]['en'] ?? []) : [];
         $out = [];
         foreach (Service::PROFILES[$profile]['fields'] as $field => $label) {
-            $out[$field] = ['label' => $label, 'hint' => Service::PROFILES[$profile]['hints'][$field], 'value' => $this->value($field)];
+            if ($en !== [] && !isset($en['hints'][$field])) {
+                continue; // the English rows have no such value
+            }
+            $out[$field] = ['label' => $en['labels'][$field] ?? $label, 'hint' => $en['hints'][$field] ?? Service::PROFILES[$profile]['hints'][$field], 'value' => $this->value($field)];
         }
 
         return $out;
+    }
+
+    /** A short note under the form when the English examples lack a field. */
+    public function getNote(): ?string
+    {
+        return $this->getActiveLang() === 'en' ? (Service::PROFILES[$this->getActiveProfile()]['en']['note'] ?? null) : null;
     }
 
     /** @return array<string, string> the filled fields (field => text), trimmed and cut to 100 characters */

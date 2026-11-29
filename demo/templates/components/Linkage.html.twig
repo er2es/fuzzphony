@@ -7,17 +7,6 @@
         <p class="callout" role="status">The {{ active }} profile has no trained weights yet (the init job trains them at the first start; the worker retrains them when the data changes). Reload in a minute.</p>
     {% endif %}
 
-    <form class="lk-form" aria-label="The record to look up" onsubmit="return false">
-        <div class="lk-fields">
-            {% for field, control in this.controls %}
-                <div class="lk-field">
-                    <label for="lk-{{ field }}">{{ control.label }}</label>
-                    <input type="text" id="lk-{{ field }}" data-model="debounce(350)|{{ {name: 'name', birth_name: 'birthName', birth_date: 'birthDate', birth_place: 'birthPlace', mother_name: 'motherName', tax_id: 'taxId', tax_number: 'taxNumber', reg_number: 'regNumber', city: 'city'}[field] }}" value="{{ control.value }}" placeholder="{{ control.hint }}" autocomplete="off" spellcheck="false" maxlength="100">
-                </div>
-            {% endfor %}
-        </div>
-    </form>
-
     {% set chips = this.chips %}
     {% if chips %}
         <div class="lk-examples" role="group" aria-label="Example records">
@@ -29,6 +18,18 @@
             </div>
         </div>
     {% endif %}
+
+    <form class="lk-form" aria-label="The record to look up" onsubmit="return false">
+        <div class="lk-fields">
+            {% for field, control in this.controls %}
+                <div class="lk-field">
+                    <label for="lk-{{ field }}">{{ control.label }}</label>
+                    <input type="text" id="lk-{{ field }}" data-model="debounce(350)|{{ {name: 'name', birth_name: 'birthName', birth_date: 'birthDate', birth_place: 'birthPlace', mother_name: 'motherName', tax_id: 'taxId', tax_number: 'taxNumber', reg_number: 'regNumber', city: 'city'}[field] }}" value="{{ control.value }}" placeholder="{{ control.hint }}" autocomplete="off" spellcheck="false" maxlength="100">
+                </div>
+            {% endfor %}
+        </div>
+        {% if this.note %}<p class="muted lk-note">{{ this.note }}</p>{% endif %}
+    </form>
 
     {% if this.filterCount > 0 %}
         <div class="chips" aria-label="The probe">

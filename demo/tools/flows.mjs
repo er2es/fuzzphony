@@ -1609,6 +1609,8 @@ await secContext.close();
     await lk.goForward();
     await lk.waitForURL(/lang=en/);
     check('linkage: Forward returns to the English chips', (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'English');
+    check('linkage: the examples sit above the form (switches, chips, form)', await lk.evaluate(() => document.querySelector('.lk-examples .chips').getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top));
+    check('linkage: the English switch gives English placeholders, no tax id field and a note', (await lk.inputValue('#lk-name')) === '' && (await lk.getAttribute('#lk-name', 'placeholder')) === 'William Smith' && (await lk.locator('#lk-tax_id').count()) === 0 && /no tax id/.test(await lk.locator('.lk-note').innerText()));
     await go(lk, BASE + '/linkage?c=en-typo');
     check('linkage: a c=en-... link selects English by itself', (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'English' || (await lk.locator('.lk-examples .chip[aria-pressed=true]').count()) === 1);
     await go(lk, BASE + '/linkage');
@@ -1670,6 +1672,9 @@ await secContext.close();
     check('linkage: the Clusters tab says it comes with the dedupe run', /coming with the dedupe run/.test(await lk.locator('.panel-clusters').innerText()));
 
     // the company profile
+    check('linkage: the Hungarian placeholders return with the switch', (await lk.getAttribute('#lk-name', 'placeholder')) === 'Kovács János');
+    await go(lk, BASE + '/linkage?p=company&lang=en');
+    check('linkage: English company form: EIN and Company number labels, English placeholders', (await lk.locator('label[for=lk-tax_number]').innerText()) === 'EIN' && (await lk.locator('label[for=lk-reg_number]').innerText()) === 'Company number' && (await lk.getAttribute('#lk-name', 'placeholder')) === 'Acme Consulting Ltd');
     await go(lk, BASE + '/linkage?p=company');
     check('linkage: the company form has name, tax number, registration number and city', (await lk.locator('.lk-field input').count()) === 4);
     for (const label of ['typo', 'other legal form', 'tax number typo']) {
