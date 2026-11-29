@@ -180,7 +180,7 @@ final class ProfileLoader
             }
         }
         $size = $value['max_cluster_size'] ?? 50;
-        $veto = $value['veto'] ?? 0.01;
+        $veto = $value['veto'] ?? Dedupe::VETO;
         $cap = $value['block_cap'] ?? 500;
         $onChange = $value['on_change'] ?? Dedupe::KEEP;
         if (!is_int($size) || !(is_int($veto) || is_float($veto)) || !is_int($cap) || !is_string($onChange)) {

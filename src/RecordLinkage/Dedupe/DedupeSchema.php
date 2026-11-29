@@ -1,0 +1,153 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Dedupe;
+
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Schema\SchemaPlan;
+use Fuzzphony\Core\Schema\Statement;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Schema\Types;
+use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+
+/**
+ * @internal (experimental) The record-linkage objects of fuzzphony:schema: the weights table, the install's fingerprint salt and, per
+ * profile with `dedupe:`, its dedupe tables (spec 6 with the 1.1.0 hooks of the incremental and GDPR specs, section 10):
+ *
+ *   __runs          one row per batch run (kind, watermark, weights version, status, cursor, stats)
+ *   __pairs         the scored pairs of a run (edges P >= review, vetoes P < veto) with levels, weights_version and origin
+ *   __clusters      the members of the clusters of the last completed run (fingerprint per row); cluster_id from __cluster_seq
+ *   __cluster_ids   every cluster id ever issued: status (active, gone, merged) and successor
+ *   __review        the open review pairs of the last completed run (review band, guard-cut edges, suspended decisions)
+ *   __decisions     the human decisions (never touched by a run), with what the reviewer saw and both fingerprints
+ *   __decision_log  the append-only audit of decisions (shape only in 1.1.0's first phase: written by the decision commands)
+ *   __erased        the erasure block list (digest of tenant and key): a run never takes a listed key in
+ *   __clusters_next, __review_next  UNLOGGED: what a run builds before the swap
+ *
+ * `tenant` (Weights::tenantKey(), '' without tenant scoping) leads every primary key and index; member keys are typed like the sidecar's id.
+ */
+final class DedupeSchema
+{
+    /** @return SchemaPlan the weights table, the salt and the dedupe tables of every profile that declares dedupe */
+    public static function plan(Names $names, ProfileRegistry $profiles, Fuzzphony $fuzzphony): SchemaPlan
+    {
+        $plan = WeightsStore::schema($names)->merge(self::meta($names));
+        foreach ($profiles->all() as $profile) {
+            if ($profile->dedupe !== null) {
+                $plan = $plan->merge(self::tables($names, $profile, $fuzzphony->definition($profile->index)));
+            }
+        }
+
+        return $plan;
+    }
+
+    public static function meta(Names $names): SchemaPlan
+    {
+        $meta = $names->linkageMeta();
+
+        return new SchemaPlan([
+            new Statement(sprintf('CREATE TABLE IF NOT EXISTS %s (name text PRIMARY KEY, value bytea NOT NULL)', $meta), 'Create the record-linkage meta table (the fingerprint salt)'),
+            // 32 random bytes from the server's strong random source (two v4 UUIDs, gen_random_uuid() is core since PostgreSQL 13), never printed
+            new Statement(sprintf("INSERT INTO %s (name, value) VALUES ('salt', decode(replace(CAST(gen_random_uuid() AS text) || CAST(gen_random_uuid() AS text), '-', ''), 'hex')) ON CONFLICT (name) DO NOTHING", $meta), 'Create the install-wide fingerprint salt once'),
+        ]);
+    }
+
+    public static function tables(Names $names, ProfileDefinition $profile, IndexDefinition $index): SchemaPlan
+    {
+        $t = static fn(string $object): string => $names->linkageDedupe($profile->name, $object);
+        $i = static fn(string $object): string => $names->linkageDedupeName($profile->name, $object);
+        $key = Types::idColumn($index);
+        $sql = [
+            [sprintf('CREATE SEQUENCE IF NOT EXISTS %s AS bigint', $t('cluster_seq')), 'cluster ids'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('runs')} (
+                  tenant text NOT NULL DEFAULT '', run_id bigint GENERATED ALWAYS AS IDENTITY, kind text NOT NULL DEFAULT 'batch',
+                  weights_version int, watermark timestamptz, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
+                  status text NOT NULL DEFAULT 'running', cursor jsonb NOT NULL DEFAULT '{}', stats jsonb NOT NULL DEFAULT '{}',
+                  PRIMARY KEY (tenant, run_id)
+                )
+                SQL, 'runs'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('pairs')} (
+                  tenant text NOT NULL DEFAULT '', a {$key} NOT NULL, b {$key} NOT NULL, run_id bigint NOT NULL, probability real NOT NULL,
+                  verdict char(1) NOT NULL, levels smallint[] NOT NULL, weights_version int NOT NULL, origin char(1) NOT NULL DEFAULT 'b',
+                  PRIMARY KEY (tenant, a, b, run_id)
+                )
+                SQL, 'scored pairs'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('pairs_b'), $t('pairs')), 'pairs by b'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, run_id)', $i('pairs_run'), $t('pairs')), 'pairs by run'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('clusters')} (
+                  tenant text NOT NULL DEFAULT '', id {$key} NOT NULL, cluster_id bigint NOT NULL, run_id bigint NOT NULL,
+                  guard_cut boolean NOT NULL DEFAULT false, fp bytea, fp_version smallint NOT NULL DEFAULT 1, PRIMARY KEY (tenant, id)
+                )
+                SQL, 'cluster members'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, cluster_id)', $i('clusters_cid'), $t('clusters')), 'members by cluster'],
+            [<<<SQL
+                CREATE UNLOGGED TABLE IF NOT EXISTS {$t('clusters_next')} (
+                  tenant text NOT NULL DEFAULT '', run_id bigint NOT NULL, id {$key} NOT NULL, local int NOT NULL, cluster_id bigint,
+                  guard_cut boolean NOT NULL DEFAULT false, PRIMARY KEY (tenant, run_id, id)
+                )
+                SQL, 'the members a run builds'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('cluster_ids')} (
+                  tenant text NOT NULL DEFAULT '', cluster_id bigint NOT NULL, status text NOT NULL DEFAULT 'active', successor bigint,
+                  created_at timestamptz NOT NULL DEFAULT now(), changed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (tenant, cluster_id)
+                )
+                SQL, 'cluster id history'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('review')} (
+                  tenant text NOT NULL DEFAULT '', a {$key} NOT NULL, b {$key} NOT NULL, run_id bigint NOT NULL, probability real,
+                  levels smallint[], weights_version int, guard_cut boolean NOT NULL DEFAULT false, previous char(1),
+                  PRIMARY KEY (tenant, a, b)
+                )
+                SQL, 'review queue'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('review_b'), $t('review')), 'review by b'],
+            [<<<SQL
+                CREATE UNLOGGED TABLE IF NOT EXISTS {$t('review_next')} (
+                  tenant text NOT NULL DEFAULT '', run_id bigint NOT NULL, a {$key} NOT NULL, b {$key} NOT NULL, probability real,
+                  levels smallint[], weights_version int, guard_cut boolean NOT NULL DEFAULT false, previous char(1),
+                  PRIMARY KEY (tenant, run_id, a, b)
+                )
+                SQL, 'the review queue a run builds'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('decisions')} (
+                  tenant text NOT NULL DEFAULT '', a {$key} NOT NULL, b {$key} NOT NULL, decision char(1) NOT NULL CHECK (decision IN ('s', 'd')),
+                  decision_id bigint GENERATED ALWAYS AS IDENTITY, actor text NOT NULL, decided_at timestamptz NOT NULL DEFAULT now(),
+                  note text CHECK (char_length(note) <= 500), levels smallint[], probability real, weights_version int,
+                  fp_a bytea, fp_b bytea, fp_version smallint NOT NULL DEFAULT 1, PRIMARY KEY (tenant, a, b), CHECK (a < b)
+                )
+                SQL, 'decisions'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('decisions_b'), $t('decisions')), 'decisions by b'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('decision_log')} (
+                  tenant text NOT NULL DEFAULT '', seq bigint GENERATED ALWAYS AS IDENTITY, at timestamptz NOT NULL DEFAULT now(),
+                  action text NOT NULL, a {$key}, b {$key}, decision char(1), previous char(1), decision_id bigint, actor text NOT NULL,
+                  via text NOT NULL, has_note boolean NOT NULL, nonce bytea, subject_digest bytea NOT NULL, prev_hash bytea, row_hash bytea,
+                  PRIMARY KEY (tenant, seq)
+                )
+                SQL, 'decision audit log'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, a)', $i('decision_log_a'), $t('decision_log')), 'audit by a'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('decision_log_b'), $t('decision_log')), 'audit by b'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (at)', $i('decision_log_at'), $t('decision_log')), 'audit by time'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('erased')} (
+                  tenant text NOT NULL DEFAULT '', digest bytea NOT NULL, at timestamptz NOT NULL DEFAULT now(), actor text NOT NULL,
+                  reason text NOT NULL, PRIMARY KEY (tenant, digest)
+                )
+                SQL, 'erasure block list'],
+        ];
+
+        return new SchemaPlan(array_map(static fn(array $s): Statement => new Statement($s[0], sprintf('Linkage "%s" dedupe: %s', $profile->name, $s[1])), $sql));
+    }
+
+    /** @return list<string> the tables of a profile's dedupe (the doctor checks them; the cluster sequence comes with them) */
+    public static function objects(): array
+    {
+        return ['runs', 'pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'decision_log', 'erased'];
+    }
+}

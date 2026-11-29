@@ -179,3 +179,66 @@ Because that can flatter a candidate compared on one field only, the candidate c
 were compared (the demo shows "4/5 fields"; the CLI and `--json` carry both). Candidates are ordered by the total evidence in bits, then probability, kind
 and id (visible, already scored values only: the order does not depend on hidden fields or other tenants). Bits, not similarity: the probability is
 monotone in the bits but saturates at 1, and a 100 % similarity over one field must not outrank 98 % over four. Probability, bits and verdict are unchanged and still decide the verdict.
+## Dedupe bench (`dedupe-bench.php`)
+
+```bash
+php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.1] [--block-cap=500] [--match=0.95] [--review=0.5]
+     [--batch=20000] [--weights=<file prefix>] [--priors] [--lookup=1000] [--json]
+```
+
+Trains the profile (or reads the model cached by `--weights`), runs `DedupeRun` (`fuzzphony:linkage:dedupe`) with `--restart`, and
+measures the live clusters against `entity_id` (read only here): pairwise precision / recall / F1 (pairs inside a predicted cluster vs
+pairs of the same entity, over all rows), B-cubed precision / recall (per row: the share of its cluster that is its entity, and of its
+entity that is its cluster), the cluster size histogram next to the truth's, clusters above the cap, the seconds per phase, and the
+pair completeness of the set-based block keys (the true pairs that share a key under the cap, of all true pairs and of the true pairs the
+lookup's blocking returns for `--lookup` probes; spec target >= 98 %).
+
+How a run works (spec 13; `src/RecordLinkage/Dedupe`): **keys** (the sidecar streamed by id, block keys in PHP: the identifier and its
+core; month/day (sorted when swapped) + the first 3 letters of a name token, any year; family + 3 letters of the nickname-canonical given
+name and 3 letters of the family + the given name, per reading order and birth name; the same for company cores) into an UNLOGGED table;
+**pairs** (one self-join, blocks of 2..`block_cap`, a larger block split by the birth year); **score** (both rows' compared columns, the
+lookup's own Probe/comparators/Scorer and weights: a stored pair has exactly the probability `match()` gives; edges P >= review with at
+least two compared fields present, vetoes P < `veto` kept only inside a component); **cluster** (`ConstrainedMerge` per component:
+"same" decisions, then match edges by P; cap, veto, "different" wins); **swap** (one transaction under the per-tenant lock: cluster ids
+carried over by the largest overlap, live members and review queue replaced). Each batch commits with the cursor; `--resume` continues.
+
+Seed 42, trained weights (default samples), throwaway postgres:17, Windows PHP 8.4 without opcache; defaults `max_cluster_size` 50,
+`veto` 0.5, `block_cap` 500, thresholds match 0.95 / review 0.5. All rows count (a row outside every cluster is a cluster of one):
+
+| rows | profile | pairwise P / R / F1 | B-cubed P / R / F1 | clusters > cap | largest (truth max 4) | candidate pairs | run s (keys / pairs / score / cluster / swap) | key completeness (all / of lookup's) |
+|---|---|---|---|---|---|---|---|---|
+| 100k | person (75k) | 95.80 / 99.45 / 97.59 | 98.78 / 99.74 / 99.26 | 0 | 10 | 1 094 259 | 117.7 (5.0 / 7.0 / 104 / 4.2 / 0.9) | 99.62 / 100.00 % |
+| 100k | company (25k) | 86.45 / 98.38 / 92.03 | 96.87 / 99.24 / 98.04 | 0 | 12 | 192 912 | 14.5 | 98.66 / 99.52 % |
+| 500k | person (375k), `block_cap` 50 | 90.16 / 98.55 / 94.17 | 97.21 / 99.33 / 98.26 | 0 | 13 | 6 914 430 | 1 088 (30 / 39 / 829 / 185 / 5) | 98.68 / 98.85 % |
+
+500k with the default `block_cap` 500 did not fit: the pair phase's self-join spilled more than the 2.5 GB left on the container's tmpfs
+(the candidate pairs grow about quadratically with the rows while the name keys keep their width: 1.1M at 75k persons, ~7M at 375k with
+cap 50). The first 500k attempt also showed the cluster phase loading all 6.6M vetoes into PHP (out of memory at 2 GB): fixed, they are
+streamed now, and the run was finished with `--resume` from its cluster phase (the cursor kept keys, pairs and scoring). Phase 8 (10M)
+has to narrow the name keys (the birth year in the key, not only as the split) or score in parallel parts; until then a large index
+sets a smaller `block_cap`. Company at 500k was not run.
+
+Cluster sizes at 100k (person, predicted vs truth): 1: 16 318 / 16 767, 2: 18 170 / 18 984, 3: 5 180 / 5 119, 4: 1 393 / 1 227, 5-12: 210 / 0.
+The run time is the scoring of the candidate pairs in PHP (~10-15k pairs/s per process on this machine, about 14.6 candidates per person
+row, mostly from the name keys); keys, pairs, clustering and the swap are seconds. PHP peak of the whole bench process 854 MB (its
+truth and key maps included; the run alone was not measured separately).
+
+Tuning (100k, both profiles; pairwise P / R, person | company):
+
+| variant | person | company | note |
+|---|---|---|---|
+| veto 0.001 | 84.94 / 99.53 | 74.85 / 98.47 | chains of look-alikes pass the guard |
+| veto 0.01 (the spec's start value) | 88.88 / 99.53 | 76.49 / 98.46 | largest company cluster 44 |
+| veto 0.05 | 90.92 / 99.52 | 78.13 / 98.43 | |
+| veto 0.1 | 91.69 / 99.49 | 79.12 / 98.42 | |
+| veto 0.2 | 93.08 / 99.48 | 83.64 / 98.42 | |
+| **veto 0.5 (default)** | **95.80 / 99.45** | **86.45 / 98.38** | a scored cross pair below review stops a merge |
+| veto 0.01, cap 20 / 100 | 88.91 / 88.88 | 79.88 / 76.49 | the cap only bites on company look-alikes |
+| veto 0.01, match 0.9 / 0.99 | 84.61 / 94.79 | 74.48 / 82.67 | recall 99.54 / 99.42 (person) |
+| veto 0.1, block_cap 100 / 50 | 91.90 / 92.44 | 84.53 / 87.39 | recall 99.43 / 99.30, key completeness 99.54 / 99.37 |
+
+Decisions: `veto` default 0.5 (equal to the default review threshold; a veto above a profile's review threshold acts as that threshold,
+only pairs below review are vetoes), `max_cluster_size` 50 (no cluster reaches it with the veto; it stays the hard stop), `block_cap` 500
+(a smaller cap buys company precision with recall: speed and storage are not the constraint here). No giant cluster in any variant.
+Company precision stays the lowest for the reason of the training section (small word pools: many companies share name and city).
+The doctor's guard-cut warning sits at 10 % of the match edges (the spec's 1 % would always fire with this veto: ~5 % here by design).

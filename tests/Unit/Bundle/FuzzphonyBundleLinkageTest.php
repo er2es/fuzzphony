@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Unit\Bundle;
 
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
 use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
@@ -16,6 +17,7 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
@@ -24,10 +26,10 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 
 /** The opt-in of record linkage: without `fuzzphony.linkage` the container has nothing of it; with it, the profile registry, the linker, the weights provider and fuzzphony:linkage:match. */
 final class FuzzphonyBundleLinkageTest extends TestCase
@@ -123,9 +125,11 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'alias:' . ProfileRegistry::class,
             'alias:' . Linker::class,
             'alias:' . WeightsProvider::class,
+            'service:' . LinkageDedupeCommand::class,
             'service:' . LinkageMatchCommand::class,
             'service:' . LinkageTrainCommand::class,
             'service:' . LinkageWeightsCommand::class,
+            'service:fuzzphony.linkage.dedupe',
             'service:fuzzphony.linkage.freshness',
             'service:fuzzphony.linkage.index_requirements',
             'service:fuzzphony.linkage.linker',
@@ -135,6 +139,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:fuzzphony.linkage.store',
             'service:fuzzphony.linkage.trainer',
             'service:fuzzphony.linkage.weights',
+            'tag:' . LinkageDedupeCommand::class . ':console.command',
             'tag:' . LinkageMatchCommand::class . ':console.command',
             'tag:' . LinkageTrainCommand::class . ':console.command',
             'tag:' . LinkageWeightsCommand::class . ':console.command',
@@ -155,7 +160,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         self::assertCount(2, self::inline($without->getDefinition(SchemaCommand::class)->getArgument(2))->getArguments(), 'grants without the weights table');
 
         self::assertCount(4, $with->getDefinition(SchemaCommand::class)->getArguments());
-        self::assertSame([WeightsStore::class, 'schema'], self::inline($with->getDefinition(SchemaCommand::class)->getArgument(3))->getFactory());
+        self::assertSame([DedupeSchema::class, 'plan'], self::inline($with->getDefinition(SchemaCommand::class)->getArgument(3))->getFactory());
         self::assertTrue(self::inline($with->getDefinition(SchemaCommand::class)->getArgument(2))->getArgument(2));
         self::assertSame(LinkageDoctor::class, self::inline($with->getDefinition(DoctorCommand::class)->getArgument(5))->getClass());
         self::assertSame(PostgresWeights::class, $with->getDefinition('fuzzphony.linkage.weights')->getClass());

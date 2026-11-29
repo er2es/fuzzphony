@@ -235,14 +235,14 @@ final class Blocking
                 }
             }
         }
+        $with = $block->with === null ? null : $probe->values[$block->with] ?? null;
+        $tokens = $with === null ? [] : array_slice(array_values(array_unique(array_filter(Normalizer::tokens(Probe::text($with)), static fn(string $t): bool => mb_strlen($t) >= 2))), 0, 4);
+        if ($block->with !== null && $tokens === []) {
+            return null; // a date alone is not a key: the name it is paired with is missing (checked before a parameter is bound: an unused one fails the statement)
+        }
         $condition = sprintf('s.%s = ANY(CAST(%s AS date[]))', FilterCompiler::column($block->key), $params->add(Sql::arrayLiteral($dates)));
         if ($block->with === null) {
             return [$condition, '0'];
-        }
-        $with = $probe->values[$block->with] ?? null;
-        $tokens = $with === null ? [] : array_slice(array_values(array_unique(array_filter(Normalizer::tokens(Probe::text($with)), static fn(string $t): bool => mb_strlen($t) >= 2))), 0, 4);
-        if ($tokens === []) {
-            return null; // a date alone is not a key: the name it is paired with is missing
         }
         [$lateral, $refs] = $this->similarities($tokens, $block->with, $params);
         $best = count($refs) === 1 ? reset($refs) : 'GREATEST(' . implode(', ', $refs) . ')';
