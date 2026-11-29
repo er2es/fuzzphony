@@ -1,0 +1,26 @@
+{% extends 'base.html.twig' %}
+{% block title %}Linkage · Fuzzphony{% endblock %}
+{% block body %}
+    <div class="page stack">
+        <div class="hero">
+            <h1>Linkage</h1>
+            <p class="lede">Is this record already in the register? Fuzzphony scores the candidates of a lookup with trained Fellegi-Sunter weights and shows each field's evidence in bits. Experimental.</p>
+            {% set c = app.request.query.get('c', '') %}
+            {% set lang = c starts with 'en' ? 'en' : (c starts with 'hu' ? 'hu' : (app.request.query.get('lang') == 'en' ? 'en' : 'hu')) %}
+            {% set p = app.request.query.get('p') == 'company' ? 'company' : 'person' %}
+            <div class="lk-switches">
+                <div class="segmented" role="group" aria-label="Profile">
+                    {% for key, label in {person: 'Person', company: 'Company'} %}
+                        <a href="{{ path('linkage', key == 'person' ? {} : {p: key}) }}"{% if app.request.query.get('p', 'person') == key %} aria-current="page"{% endif %} data-loading-message="Opening {{ label|lower }}…">{{ label }}</a>
+                    {% endfor %}
+                </div>
+                <div class="segmented" role="group" aria-label="Language of the examples">
+                    {% for locale, localeLabel in {hu: 'Hungarian', en: 'English'} %}
+                        <a href="{{ path('linkage', (p == 'person' ? {} : {p: p})|merge(locale == 'hu' ? {} : {lang: locale})) }}"{% if lang == locale %} aria-current="page"{% endif %} data-loading-message="Opening the {{ localeLabel|lower }} examples…">{{ localeLabel }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        <twig:Linkage />
+    </div>
+{% endblock %}

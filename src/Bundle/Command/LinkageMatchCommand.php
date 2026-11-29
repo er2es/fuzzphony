@@ -161,7 +161,7 @@ final class LinkageMatchCommand extends Command
             $io->writeln(sprintf('<comment>Capped passes (their best candidates were kept): %s</comment>', implode(', ', $result->capped)));
         }
         foreach ($result->candidates as $rank => $candidate) {
-            $io->section(sprintf('#%d %s %s  P=%.4f  %s  W=%.2f bits  (passes: %s)', $rank + 1, OutputFormatter::escape($candidate->kind), OutputFormatter::escape((string) $candidate->id), $candidate->probability, $candidate->verdict->value, $candidate->weight, implode(', ', $candidate->passes)));
+            $io->section(sprintf('#%d %s %s  %.0f %% (%d/%d fields)  P=%.4f  %s  W=%.2f bits  (passes: %s)', $rank + 1, OutputFormatter::escape($candidate->kind), OutputFormatter::escape((string) $candidate->id), round($candidate->similarity * 100), $candidate->comparedFields, $candidate->probedFields, $candidate->probability, $candidate->verdict->value, $candidate->weight, implode(', ', $candidate->passes)));
             $rows = [];
             foreach ($candidate->fields as $field) {
                 $rows[] = [$field->name, $field->level, sprintf('%+.2f', $field->weight), sprintf('%.4g', $field->m), sprintf('%.4g', $field->u), $field->similarity === null ? '' : sprintf('%.2f', $field->similarity), $field->note ?? ''];

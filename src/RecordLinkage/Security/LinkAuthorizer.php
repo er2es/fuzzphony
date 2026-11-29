@@ -9,8 +9,9 @@ use Fuzzphony\Core\Search\Actor;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 
 /**
- * @internal (experimental) Decides whether an actor may link with a profile (or read its review queue, or decide its pairs), on top of
- * searching its index (a voter can allow search but not linkage: linkage builds dossiers). Asked before the guards of the index, so a refusal spends no rate-limit token.
+ * @experimental Public, but without a BC promise until declared stable. Decides whether an actor may link with a profile (or read its
+ * review queue, or decide its pairs), on top of searching its index (a voter can allow search but not linkage: linkage builds dossiers).
+ * Asked before the guards of the index, so a refusal spends no rate-limit token.
  */
 interface LinkAuthorizer
 {

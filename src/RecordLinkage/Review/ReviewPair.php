@@ -7,7 +7,7 @@ namespace Fuzzphony\RecordLinkage\Review;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
 
 /**
- * @internal (experimental) One open pair of the review queue: both keys (a < b), the probability the run scored (null for a suspended
+ * @experimental Public, but without a BC promise until declared stable. One open pair of the review queue: both keys (a < b), the probability the run scored (null for a suspended
  * decision whose pair was not scored), the explanation rebuilt from the stored levels and the pair's own weights version (empty when that
  * version is no longer stored), whether it is an edge the chaining guard cut, and the previous decision when a row changed since a human
  * decided the pair (under `on_change: suspend`). Keys and levels only, never a value.

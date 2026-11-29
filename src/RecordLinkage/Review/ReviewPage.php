@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Review;
 
 /**
- * @internal (experimental) One page of the review queue, the most uncertain pairs first (closest to the match threshold; a suspended
+ * @experimental Public, but without a BC promise until declared stable. One page of the review queue, the most uncertain pairs first (closest to the match threshold; a suspended
  * decision without a score first of all), ties by the keys. `next` is the opaque cursor of the following page (null: this is the last).
  */
 final readonly class ReviewPage implements \JsonSerializable

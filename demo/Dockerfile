@@ -73,6 +73,7 @@ COPY --from=build /app/demo /app/demo
 COPY --from=build --chown=app:app /app/demo/var /app/demo/var
 COPY CHANGELOG.md /app/CHANGELOG.md
 COPY benchmarks/seed.sql /app/benchmarks/seed.sql
+COPY tools/linkage/generate.sql tools/linkage/pools.sql /app/tools/linkage/
 COPY demo/docker/php/fpm.ini /usr/local/etc/php/fpm.d/20-preload.ini
 COPY --chmod=0755 demo/docker/init.sh /usr/local/bin/demo-init
 USER app

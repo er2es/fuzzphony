@@ -31,6 +31,11 @@ services:
         class: Symfony\Component\Cache\Adapter\FilesystemAdapter
         arguments: ['synonyms', 0, '/tmp/fuzzphony-demo-cache']
 
+    # The example chips of the /linkage page, picked from the seeded data once per row count (same /tmp, same reason).
+    app.linkage_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments: ['linkage', 0, '/tmp/fuzzphony-demo-cache']
+
     # Where the rate limiter of the Security page counts (framework.rate_limiter.fuzzphony_search): the same /tmp, for the same reason.
     app.rate_limit_cache:
         class: Symfony\Component\Cache\Adapter\FilesystemAdapter

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Review;
 
 /**
- * @internal (experimental) What decide() or undo() did: the pair (a < b), the decision now stored (null after an undo), the one it
+ * @experimental Public, but without a BC promise until declared stable. What decide() or undo() did: the pair (a < b), the decision now stored (null after an undo), the one it
  * replaced, whether anything changed (the same decision with the same note on unchanged rows is a no-op: nothing is written, nothing is
  * logged), the stored decision's id, and the decisions it conflicts with plus how the next run resolves the conflict ("different" wins).
  */

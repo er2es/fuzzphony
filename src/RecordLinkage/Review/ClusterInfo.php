@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Review;
 
 /**
- * @internal (experimental) The cluster of a row in the last completed dedupe run: its stable id (a sequence value carried over from run to
+ * @experimental Public, but without a BC promise until declared stable. The cluster of a row in the last completed dedupe run: its stable id (a sequence value carried over from run to
  * run), its members' keys in key order and whether the chaining guard cut an edge of the row. Keys only, never a value.
  */
 final readonly class ClusterInfo implements \JsonSerializable

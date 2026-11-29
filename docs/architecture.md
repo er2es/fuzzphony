@@ -37,7 +37,9 @@ reads `pg_trgm.word_similarity_threshold`; the SQL builders (`Sql\SearchSqlBuild
 
 ## Public API
 
-The backward-compatibility promise covers exactly these 83 classes, interfaces and enums; everything else in
+The backward-compatibility promise covers exactly these 83 classes, interfaces and enums, plus the 21 record-linkage types listed under "Record linkage", which are
+**experimental** (public and tagged `@experimental`, but with no BC promise until a minor release declares them stable);
+everything else in
 `src/` is marked `@internal` and may change in any release. The engine contract (`Core\Engine\Engine`), the wizard's
 building blocks, the index registry, the search gate and the other container types are `@internal`: build the service
 with `Fuzzphony::postgres()` (or the bundle) and read the wizard through `Fuzzphony::wizard()`; `Fuzzphony::indexes()` and `Fuzzphony::definition()` list and read the registered indexes. The constructor of an
@@ -71,6 +73,14 @@ added to a result is not a breaking change.
 - Database: `Fuzzphony\Core\Database\Connection`, `Fuzzphony\Core\Database\PdoConnection`
 - Schema: `Fuzzphony\Core\Schema\SchemaPlan`, `Fuzzphony\Core\Schema\Statement`
 - Sync: `Fuzzphony\Core\Sync\ReindexOptions`, `Fuzzphony\Core\Sync\ReindexResult`
+- Record linkage (experimental): `Fuzzphony\RecordLinkage\Attribute\AsLinkProfile`, `Fuzzphony\RecordLinkage\Definition\LinkProfile`,
+  `Fuzzphony\RecordLinkage\Definition\Comparator`, `Fuzzphony\RecordLinkage\Definition\ProfileDefinition`, `Fuzzphony\RecordLinkage\Linker`,
+  `Fuzzphony\RecordLinkage\LinkQuery`, `Fuzzphony\RecordLinkage\LinkResult`, `Fuzzphony\RecordLinkage\Candidate`,
+  `Fuzzphony\RecordLinkage\Scoring\FieldComparison`, `Fuzzphony\RecordLinkage\Scoring\Verdict`, `Fuzzphony\RecordLinkage\Scoring\Thresholds`,
+  `Fuzzphony\RecordLinkage\LinkExplanation`, `Fuzzphony\RecordLinkage\LinkWeights`, `Fuzzphony\RecordLinkage\Exception\LinkageNotTrained`,
+  `Fuzzphony\RecordLinkage\Security\LinkAuthorizer`, `Fuzzphony\RecordLinkage\Weights\WeightsProvider`,
+  `Fuzzphony\RecordLinkage\Review\ClusterInfo`, `Fuzzphony\RecordLinkage\Review\Decision`, `Fuzzphony\RecordLinkage\Review\DecisionOutcome`,
+  `Fuzzphony\RecordLinkage\Review\ReviewPage`, `Fuzzphony\RecordLinkage\Review\ReviewPair`
 - Doctor: `Fuzzphony\Core\Inspection\InspectOptions`, `Fuzzphony\Core\Inspection\InspectionReport`,
   `Fuzzphony\Core\Inspection\Check`, `Fuzzphony\Core\Inspection\CheckStatus`
 - Observability: `Fuzzphony\Core\Observability\MetricsCollector`

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\EventListener;
 
+use App\Twig\Components\Linkage;
 use App\Twig\Components\Playground;
 use ReflectionClass;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -17,8 +18,8 @@ use Symfony\UX\LiveComponent\Attribute\LiveProp;
  */
 final class LiveUrlDefaults
 {
-    /** @var array<string, string>|null address name => the default value as it is written in an address */
-    private ?array $defaults = null;
+    /** @var array<class-string, array<string, string>> per component: address name => the default value as it is written in an address */
+    private array $defaults = [];
 
     #[AsEventListener(priority: -10)]
     public function __invoke(ResponseEvent $event): void
@@ -29,11 +30,12 @@ final class LiveUrlDefaults
         }
         [$path, $query] = array_pad(explode('?', $header, 2), 2, '');
         parse_str($query, $params);
-        if (!isset($params['q']) && !isset($params['text']) && !isset($params['fuzzy'])) {
-            return; // not the Tune page
+        $component = $event->getRequest()->attributes->get('_live_component');
+        if (!isset($params['q']) && !isset($params['text']) && !isset($params['fuzzy']) && $component !== 'Linkage') {
+            return; // neither the Tune page nor the Linkage page
         }
         unset($params['start']);
-        foreach ($this->defaults() as $name => $default) {
+        foreach ($this->defaults($component === 'Linkage' ? Linkage::class : Playground::class) as $name => $default) {
             if (isset($params[$name]) && is_scalar($params[$name]) && self::equal((string) $params[$name], $default)) {
                 unset($params[$name]);
             }
@@ -42,13 +44,13 @@ final class LiveUrlDefaults
     }
 
     /** @return array<string, string> */
-    private function defaults(): array
+    private function defaults(string $class): array
     {
-        if ($this->defaults !== null) {
-            return $this->defaults;
+        if (isset($this->defaults[$class])) {
+            return $this->defaults[$class];
         }
         $defaults = [];
-        foreach ((new ReflectionClass(Playground::class))->getProperties() as $property) {
+        foreach ((new ReflectionClass($class))->getProperties() as $property) {
             $live = $property->getAttributes(LiveProp::class)[0] ?? null;
             if ($live === null || $property->getDefaultValue() === null) {
                 continue;
@@ -61,7 +63,7 @@ final class LiveUrlDefaults
             $defaults[$mapping->as ?? $property->getName()] = is_bool($default) ? ($default ? '1' : '0') : (string) $default;
         }
 
-        return $this->defaults = $defaults;
+        return $this->defaults[$class] = $defaults;
     }
 
     private static function equal(string $a, string $b): bool

@@ -6,7 +6,7 @@ namespace Fuzzphony\RecordLinkage\Definition;
 
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 
-/** @internal (experimental) The fluent builder a profile class receives in build(); see ProfileDefinition. */
+/** @experimental Public, but without a BC promise until declared stable. The fluent builder a profile class receives in build(); see ProfileDefinition. */
 final class LinkProfile
 {
     /** @var list<string> */

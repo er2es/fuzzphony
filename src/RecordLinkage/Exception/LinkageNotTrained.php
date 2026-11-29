@@ -7,7 +7,7 @@ namespace Fuzzphony\RecordLinkage\Exception;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 
 /**
- * @internal (experimental) A lookup on a profile that has no trained weights (for the lookup's tenant, on a tenant-scoped index), or
+ * @experimental Public, but without a BC promise until declared stable. A lookup on a profile that has no trained weights (for the lookup's tenant, on a tenant-scoped index), or
  * whose stored weights no longer fit the profile's comparators. The message names the profile and the command, never a tenant or a value.
  */
 final class LinkageNotTrained extends \RuntimeException implements FuzzphonyException

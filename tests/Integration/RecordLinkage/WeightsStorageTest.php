@@ -177,6 +177,38 @@ final class WeightsStorageTest extends TestCase
         $this->connection->execute(sprintf("UPDATE %s SET active = true WHERE profile = 'person' AND version = 7", $this->names->linkageWeights()));
     }
 
+    /** @phpstan-impure the database answers, not the arguments */
+    private function weightsOf(\Fuzzphony\RecordLinkage\Linker $linker): ?\Fuzzphony\RecordLinkage\LinkWeights
+    {
+        return $linker->activeWeights('person');
+    }
+
+    public function testTheLinkerShowsTheActiveWeightsAndExplainsAProbe(): void
+    {
+        $linker = new \Fuzzphony\RecordLinkage\Linker($this->fuzzphony, $this->profiles);
+        self::assertNull($linker->activeWeights('person'));
+        $this->store->save($this->trained());
+        $weights = $this->weightsOf($linker);
+        self::assertNotNull($weights);
+        self::assertSame(1, $weights->version);
+        self::assertSame(0.1, $weights->lambda);
+        self::assertTrue($weights->converged);
+        self::assertArrayHasKey('name', $weights->levels);
+        $level = array_values($weights->levels['name'])[0];
+        self::assertEqualsWithDelta(log($level['m'] / $level['u'], 2), $level['weight'], 1e-9);
+        self::assertNull($linker->activeWeights('person', 'a'), 'another tenant key has none');
+
+        $explanation = $linker->explain('person', ['name' => 'Kovács János', 'birth_date' => '1975-03-12']);
+        self::assertNotNull($explanation);
+        self::assertStringContainsString('SELECT', $explanation->sql);
+        self::assertNotSame([], $explanation->passes);
+        self::assertGreaterThan(0.0, $explanation->statementMs);
+        self::assertStringContainsString('Scan', implode("\n", $explanation->plan));
+        self::assertNotSame($explanation->plan, $linker->explain('person', ['name' => 'Kovács János'], analyze: true)?->plan);
+        self::assertNull($linker->explain('person', ['name' => '']), 'no pass can run for an empty probe');
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
+        $linker->explain('tenants', ['name' => 'Kovács János']);
+    }
     public function testThePostgresProviderSeesActivationsAndParsesAVersionOnce(): void
     {
         $provider = new PostgresWeights($this->connection, $this->names);
