@@ -7,7 +7,7 @@ namespace Fuzzphony\RecordLinkage\Definition;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 
 /**
- * @internal (experimental) What a profile says about one compared field: the comparator kind and its options. A description only; the
+ * @experimental (public, no BC promise until declared stable) What a profile says about one compared field: the comparator kind and its options. A description only; the
  * working comparators (Compare\Comparator) are built from it with the locale pack (ComparatorFactory).
  */
 final readonly class Comparator

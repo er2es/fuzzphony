@@ -96,6 +96,22 @@ final class PublicApiTest extends TestCase
         \Fuzzphony\Core\Wizard\Decision::class,
         \Fuzzphony\Core\Wizard\Suggestion::class,
         \Fuzzphony\Core\Wizard\Wizard::class,
+        \Fuzzphony\RecordLinkage\Attribute\AsLinkProfile::class,
+        \Fuzzphony\RecordLinkage\Candidate::class,
+        \Fuzzphony\RecordLinkage\Definition\Comparator::class,
+        \Fuzzphony\RecordLinkage\Definition\LinkProfile::class,
+        \Fuzzphony\RecordLinkage\Definition\ProfileDefinition::class,
+        \Fuzzphony\RecordLinkage\Exception\LinkageNotTrained::class,
+        \Fuzzphony\RecordLinkage\LinkExplanation::class,
+        \Fuzzphony\RecordLinkage\LinkQuery::class,
+        \Fuzzphony\RecordLinkage\LinkResult::class,
+        \Fuzzphony\RecordLinkage\Linker::class,
+        \Fuzzphony\RecordLinkage\LinkWeights::class,
+        \Fuzzphony\RecordLinkage\Scoring\FieldComparison::class,
+        \Fuzzphony\RecordLinkage\Scoring\Thresholds::class,
+        \Fuzzphony\RecordLinkage\Scoring\Verdict::class,
+        \Fuzzphony\RecordLinkage\Security\LinkAuthorizer::class,
+        \Fuzzphony\RecordLinkage\Weights\WeightsProvider::class,
     ];
 
     /** Source directory => namespace, as in composer.json's autoload. */
@@ -104,13 +120,14 @@ final class PublicApiTest extends TestCase
         'Engine/Postgres/' => 'Fuzzphony\\Engine\\Postgres\\',
         'Bridge/Doctrine/' => 'Fuzzphony\\Bridge\\Doctrine\\',
         'Bundle/' => 'Fuzzphony\\Bundle\\',
+        'RecordLinkage/' => 'Fuzzphony\\RecordLinkage\\',
     ];
 
     public function testEveryClassIsEitherPublicApiOrInternal(): void
     {
         $wrong = [];
         foreach (self::classes() as $class) {
-            self::assertTrue(class_exists($class) || interface_exists($class) || enum_exists($class), $class . ' does not autoload');
+            self::assertTrue(class_exists($class) || trait_exists($class) || interface_exists($class) || enum_exists($class), $class . ' does not autoload');
             $internal = str_contains((string) (new \ReflectionClass($class))->getDocComment(), '@internal');
             $public = in_array($class, self::PUBLIC, true);
             if ($internal === $public) {
@@ -119,8 +136,8 @@ final class PublicApiTest extends TestCase
         }
 
         self::assertSame([], $wrong);
-        self::assertCount(83, self::PUBLIC);
-        self::assertCount(242, self::classes());
+        self::assertCount(99, self::PUBLIC);
+        self::assertCount(322, self::classes());
     }
 
     public function testThePublicApiExposesNoInternalType(): void
@@ -225,7 +242,7 @@ final class PublicApiTest extends TestCase
         $root = dirname(__DIR__, 2) . '/src/';
         $classes = [];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
-            if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
+            if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php' || str_contains($file->getPathname(), 'Resources')) {
                 continue;
             }
             $relative = substr(str_replace('\\', '/', $file->getPathname()), strlen(str_replace('\\', '/', $root)), -4);

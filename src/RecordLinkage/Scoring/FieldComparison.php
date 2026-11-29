@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\RecordLinkage\Scoring;
 
-/** @internal The explanation of one compared field: its level, the weight in bits (log2 m/u, 0 for missing) and the parameters behind it. */
+/** @experimental (public, no BC promise until declared stable) The explanation of one compared field: its level, the weight in bits (log2 m/u, 0 for missing) and the parameters behind it. */
 final readonly class FieldComparison implements \JsonSerializable
 {
     public function __construct(
