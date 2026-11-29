@@ -279,6 +279,14 @@ final class ReviewDecisionTest extends TestCase
                 self::addToAssertionCount(1);
             }
         }
+        foreach ([0, 101] as $limit) {
+            try {
+                $a->reviewQueue($limit);
+                self::fail('limit');
+            } catch (InvalidQuery $e) {
+                self::assertStringContainsString('between 1 and 100', $e->getMessage());
+            }
+        }
         // a row of another tenant and a row that does not exist get the same refusal
         $messages = [];
         foreach ([1001, 999999] as $other) {
