@@ -318,3 +318,17 @@ alsoAgainst field: the name pass looks up only the rows that hold the name there
 place), and its statistics target of 10 keeps the planning of a trigram condition at ~0.1 ms instead of ~1 ms. It returns the same
 candidates. At 1M it costs 32 MB next to `fz` 61 MB (persons) and 13 MB next to 19 MB (companies). Training at 20k rows: person 130 s ->
 39 s, company 27 s -> 12 s, with byte-identical weights.
+
+### Batch dedupe
+
+`fuzzphony:linkage:dedupe` on the same generator data (seed 42, trained weights, defaults `max_cluster_size` 50, `veto` 0.5,
+`block_cap` 500), measured against the truth over all rows; method, histograms and the tuning in
+[tools/linkage/README.md](../tools/linkage/README.md#dedupe-bench-dedupe-benchphp):
+
+| rows | profile | pairwise P / R / F1 | B-cubed P / R / F1 | clusters > cap | run |
+|---|---|---|---|---|---|
+| 100k | person | 95.8 / 99.5 / 97.6 % | 98.8 / 99.7 / 99.3 % | 0 | 118 s (scoring 104 s) |
+| 100k | company | 86.5 / 98.4 / 92.0 % | 96.9 / 99.2 / 98.0 % | 0 | 15 s |
+
+The set-based block keys find 99.6 % (person) and 98.7 % (company) of all true pairs, and 100 % / 99.5 % of the true pairs the lookup's
+blocking returns. The time is the scoring in PHP (one process, ~10-15k pairs/s); readers keep the previous run until the swap (~1 s).

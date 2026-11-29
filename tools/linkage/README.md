@@ -200,8 +200,8 @@ Seed 42, trained weights (default samples), throwaway postgres:17, Windows PHP 8
 
 Cluster sizes at 100k (person, predicted vs truth): 1: 16 318 / 16 767, 2: 18 170 / 18 984, 3: 5 180 / 5 119, 4: 1 393 / 1 227, 5-12: 210 / 0.
 The run time is the scoring of the candidate pairs in PHP (~10-15k pairs/s per process on this machine, about 14.6 candidates per person
-row, mostly from the name keys); keys, pairs, clustering and the swap are seconds. PHP peak of the run ~150 MB (the bench's own truth maps
-take the rest of its 850 MB).
+row, mostly from the name keys); keys, pairs, clustering and the swap are seconds. PHP peak of the whole bench process 854 MB (its
+truth and key maps included; the run alone was not measured separately).
 
 Tuning (100k, both profiles; pairwise P / R, person | company):
 
