@@ -9,6 +9,11 @@ declare(strict_types=1);
  *
  *   php tools/linkage/hardcases-bench.php [--setup] [--profile=person|company] [--per-flag=400] [--sample=20000] [--random-pairs=200000]
  *        [--seed=42] [--no-trigram] [--md]            (env FUZZPHONY_LINKAGE_DSN; the tables come from generate.sql, 100k rows seed 42 for the README)
+ *        [--variant=baseline|rules|rules+birth] [--weights-cache=<dir>] [--explain=<flag>]
+ *
+ * --variant=rules adds the birth_date + mother_name pass and the rules of rules-person.php / rules-company.php; rules+birth also probes the
+ * birth name. --weights-cache keeps the trained model per profile and variant in <dir> (the training does not read the rules). --explain=<flag>
+ * writes the explanation of the look-alikes of that flag still at P >= 0.95 (trained weights, ids not hidden) to stderr.
  *
  * Per profile and weights (comparator priors; weights trained without labels by the Trainer, as train-bench.php) and per flag it probes
  * up to --per-flag rows that carry the flag (md5 order; for the corruption flags only rows whose entity has another row, for the hard

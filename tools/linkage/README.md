@@ -236,6 +236,167 @@ What the baseline says (percent; trained | priors where they differ):
   P >= 0.95 (83.6 vs 85.2), the same picture as the training bench.
 * Candidate recall is >= 95.8 % in every row with the ids; without them >= 91 % for persons and >= 85.7 % for companies (the renamed ones excepted). The loss is in the **ranking and the verdicts**, not in the blocking, except for the renamed companies.
 
+## Hard cases after the scoring rules (`--variant=rules`)
+
+```bash
+php tools/linkage/hardcases-bench.php --variant=rules|rules+birth [--weights-cache=<dir>] [--explain=<flag>]
+php tools/linkage/lookup-bench.php --variant=rules
+```
+
+What changed against the baseline, all of it profile configuration (nothing is on by default):
+
+* **One name-less pass** for persons: `{ key: birth_date, swapped: true, with: mother_name }` (a married woman keeps her birth date and mother).
+  Tax-id-only and registration-number-only passes were already there; a company renamed completely and without ids keeps only its
+  city, which no pass can turn into a candidate list worth scoring (the generator has no address), so that row does not move.
+* **Scoring rules** (`rules:` of the profile, `Definition\Rule`): explicit, bounded adjustments applied **after** the Fellegi-Sunter sum, each one a line of
+  the explanation named `rule:<name>` with its change in bits (level `bonus` / `penalty` / `floor` / `cap`). A rule fires when every `all:` clause holds,
+  at least `any_min` (default 1) of the `any:` clauses hold and no `none:` clause holds; a clause names a compared field and the outcomes it accepts: a level, a
+  note (`given_initial`, `both_valid`, `married_name`, `birth_name`, ...), `agree` (the strong agreements of the comparator), `disagree` (any other level that is not
+  missing), `missing`, `present`, or for a date `years_apart>N`. Effects: `bits` (|bits| <= 30), `floor: review|match` (hard evidence: the weight is lifted just over
+  that cut-off) or `cap: review|non_match` (a veto: just under it; a cap wins over a floor). A hidden field is never compared, so it is `missing` to a rule as well:
+  a rule reads only what the viewer may see. The training does not read the rules: the weights stay the conditional-independence estimates, the rules correct
+  the total where the fields are not independent (a birth date, a mother and a place agreeing are one family, not three coincidences). The bench's rule sets are
+  [`rules-person.php`](rules-person.php) and [`rules-company.php`](rules-company.php) (the YAML shape), tuned on this data:
+
+```yaml
+rules:
+  id_and_date:     { all: { tax_id: exact_valid, birth_date: exact }, floor: match }                      # second marriage with a tax id
+  id_veto:         { all: { tax_id: both_valid }, bits: -10, cap: review }                                # two valid ids: two people
+  date_veto:       { all: { birth_date: 'years_apart>15' }, none: { tax_id: agree }, cap: non_match }     # parent and child
+  twin_guard:      { all: { birth_date: [exact, swapped], name: family_only }, none: { name: given_initial, tax_id: agree }, bits: -12, cap: review }
+  name_conflict:   { all: { birth_date: agree, name: [disagree, similar] }, none: { tax_id: agree }, cap: review }
+  name_only:       { all: { name: agree }, none: { birth_date: agree, mother_name: agree, tax_id: agree }, cap: review }
+  sibling_guard:   { all: { mother_name: agree, name: family_only, birth_date: disagree }, none: { name: given_initial, tax_id: agree }, bits: -6 }
+  mother_conflict: { all: { name: agree, birth_date: agree, mother_name: disagree }, none: { tax_id: agree }, cap: review }
+  namesake:        { all: { name: agree, birth_date: agree }, any: { mother_name: disagree, birth_place: disagree, tax_id: disagree },
+                     none: { mother_name: agree, birth_place: agree, tax_id: agree }, bits: -8, cap: review }
+# company
+  ids_agree:   { all: { tax_number: exact_valid, reg_number: exact_valid }, floor: match }
+  id_conflict: { any: { tax_number: disagree, reg_number: disagree }, none: { tax_number: agree, reg_number: agree }, cap: review }
+  id_veto:     { any: { tax_number: both_valid, reg_number: both_valid }, none: { tax_number: agree, reg_number: agree }, bits: -6 }
+```
+
+* **A field is evidence once** (`ProfileDefinition`): a field that is the `also_against` field of a comparator and a comparator of its own, a field read by
+  two `also_against`, or an `also_against` naming its own field is a profile error (the demo's `birth_name: person_name` next to `name: { also_against: birth_name }`
+  counted an unmarried person's name twice, +12 bits, and made namesakes matches).
+* **The probe's birth name, once:** a probe may carry the `also_against` field (`birth_name`) when the viewer may see it and its name comparator; it is looked up by
+  the name passes and compared by the name comparator only (`compareWithBirthName`): the better of the name's and the birth name's level, the birth name counting as
+  `via_birth_name` at most (note `birth_name`), never added to the name. A candidate whose birth name equals the probe's name is now `via_birth_name` too (before,
+  only a married form like "Kovácsné Nagy Éva" was). `rules+birth` probes the generator's `birth_name` column as well.
+
+Same data, code and probes as the baseline (100k rows, seed 42); BEFORE = the baseline tables above, AFTER = `--variant=rules`; the last person column is
+`--variant=rules+birth`. The person training ran with the extra pass (lambda 0.022 instead of 0.042: the date+mother pass brings more non-matches).
+
+**person, trained weights** (before -> after)
+
+| flag | recall | top1 | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 | with the birth name probed: recall / top1 / prec@0.95 / fm@0.95 |
+|---|---|---|---|---|---|---|---|
+| (any row) | 99.0 | 98.2 -> 98.5 | 68.4 -> 81.3 | 83.6 -> 99.6 | 25.8 -> 16.0 | 13.8 -> 0.5 | 99.5 / 99.2 / 99.4 / 0.8 |
+| nickname | 99.5 | 99.0 -> 98.5 | 68.6 -> 80.9 | 84.2 -> 99.1 | 26.8 -> 15.5 | 12.5 -> 0.8 | 99.8 / 99.2 / 98.9 / 1.2 |
+| typo | 98.5 | 98.2 | 76.0 -> 83.6 | 92.6 -> 100.0 | 14.2 -> 8.2 | 5.5 -> 0.0 | 99.2 / 99.0 / 99.8 / 0.2 |
+| married_form | 97.8 -> 98.5 | 97.8 -> 98.5 | 91.0 -> 98.1 | 95.1 -> 100.0 | 9.5 -> 2.2 | 4.8 -> 0.0 | 99.2 / 99.2 / 99.8 / 0.2 |
+| second_marriage | 96.8 -> 97.8 | 96.2 -> 96.8 | 72.1 -> 80.4 | 86.8 -> 99.1 | 18.8 -> 10.2 | 9.8 -> 0.8 | 98.8 / 97.8 / 99.2 / 0.8 |
+| mother_married_form | 99.5 | 99.2 -> 99.5 | 78.5 -> 88.6 | 90.0 -> 99.4 | 18.2 -> 10.5 | 10.2 -> 0.8 | 99.5 / 99.5 / 99.3 / 1.0 |
+| hyphenated_family | 99.2 | 99.2 -> 98.5 | 56.2 -> 71.0 | 79.1 -> 98.8 | 33.8 -> 22.8 | 18.8 -> 1.2 | 99.5 / 99.2 / 98.7 / 1.5 |
+| second_given_dropped | 99.2 | 97.8 -> 98.2 | 75.5 -> 83.0 | 85.9 -> 99.6 | 22.5 -> 15.2 | 13.2 -> 0.5 | 99.8 / 99.5 / 99.6 / 0.5 |
+| second_given_initial | 98.8 | 98.5 -> 98.2 | 77.3 -> 87.1 | 88.9 -> 99.8 | 20.2 -> 12.2 | 10.8 -> 0.2 | 99.5 / 99.0 / 99.6 / 0.5 |
+| given_initial | 97.2 -> 97.5 | 96.5 -> 96.0 | 89.8 -> 93.2 | 92.1 -> 100.0 | 9.0 -> 6.0 | 6.8 -> 0.0 | 99.0 / 98.5 / 99.8 / 0.2 |
+| title_noise | 99.5 | 99.0 | 67.8 -> 81.4 | 85.4 -> 100.0 | 26.8 -> 16.0 | 13.2 -> 0.0 | 99.5 / 99.2 / 100.0 / 0.0 |
+| place_typo | 99.8 | 99.2 | 72.5 -> 81.9 | 85.3 -> 98.9 | 20.8 -> 13.5 | 11.2 -> 0.8 | 99.8 / 99.2 / 98.7 / 1.0 |
+| place_alias | 99.5 | 98.5 | 75.3 -> 86.2 | 88.8 -> 99.2 | 26.5 -> 14.5 | 10.2 -> 0.8 | 99.5 / 99.2 / 99.3 / 0.8 |
+| twin | 99.0 -> 99.4 | 88.0 -> 95.8 | 34.7 -> 42.1 | 39.9 -> 98.8 | 92.5 -> 76.8 | 91.2 -> 0.8 | 99.7 / 97.4 / 98.6 / 1.0 |
+| sibling | 100.0 | 100.0 -> 99.7 | 65.7 -> 84.0 | 90.2 -> 99.0 | 20.0 -> 10.2 | 7.0 -> 0.8 | 100.0 / 100.0 / 98.8 / 1.0 |
+| parent_child | 99.4 | 99.4 -> 99.0 | 73.6 -> 84.1 | 90.0 -> 100.0 | 22.5 -> 13.0 | 9.2 -> 0.0 | 100.0 / 99.7 / 100.0 / 0.0 |
+| namesake | 100.0 | 97.0 -> 96.4 | 37.5 -> 55.9 | 45.0 -> 94.9 | 92.0 -> 50.5 | 82.8 -> 4.5 | 100.0 / 97.4 / 95.1 / 4.5 |
+| (any row), tax_id hidden | 97.8 -> 98.0 | 96.2 -> 97.0 | 58.7 -> 65.9 | 74.9 -> 99.5 | 32.8 -> 28.5 | 20.2 -> 0.2 | 99.2 / 98.5 / 99.4 / 0.5 |
+| married_form, tax_id hidden | 91.2 -> 93.8 | 90.5 -> 91.5 | 85.0 -> 89.7 | 91.6 -> 99.0 | 14.8 -> 9.5 | 7.8 -> 0.2 | 97.0 / 94.8 / 98.3 / 1.2 |
+| second_marriage, tax_id hidden | 93.8 -> 95.2 | 92.8 -> 92.5 | 57.0 -> 61.6 | 80.2 -> 98.5 | 26.2 -> 23.2 | 13.8 -> 0.8 | 96.8 / 94.8 / 98.6 / 1.0 |
+| hyphenated_family, tax_id hidden | 98.8 | 97.8 -> 96.8 | 46.0 -> 58.5 | 73.7 -> 97.8 | 44.2 -> 34.0 | 22.2 -> 2.0 | 99.2 / 98.2 / 98.2 / 2.0 |
+| twin, tax_id hidden | 97.4 -> 98.1 | 76.1 -> 88.0 | 31.7 -> 34.1 | 38.0 -> 95.8 | 94.0 -> 94.8 | 92.2 -> 2.2 | 99.0 / 92.2 / 96.0 / 2.5 |
+| sibling, tax_id hidden | 98.7 | 98.1 -> 97.8 | 52.1 -> 61.5 | 78.4 -> 97.7 | 27.2 -> 21.2 | 13.0 -> 1.5 | 99.0 / 98.4 / 97.3 / 2.2 |
+| parent_child, tax_id hidden | 99.0 | 98.7 -> 98.1 | 58.3 -> 68.3 | 81.1 -> 99.4 | 33.0 -> 28.2 | 16.5 -> 0.2 | 100.0 / 98.7 / 99.5 / 0.2 |
+| namesake, tax_id hidden | 100.0 | 95.7 -> 92.4 | 32.5 -> 39.2 | 39.7 -> 87.4 | 96.5 -> 82.8 | 90.5 -> 9.0 | 100.0 / 94.4 / 88.0 / 10.0 |
+
+**person, priors weights** (before -> after)
+
+| flag | recall | top1 | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 | with the birth name probed: recall / top1 / prec@0.95 / fm@0.95 |
+|---|---|---|---|---|---|---|---|
+| (any row) | 99.0 | 98.2 | 66.1 -> 78.3 | 85.2 -> 99.8 | 26.2 -> 17.2 | 12.2 -> 0.2 | 99.5 / 99.0 / 99.8 / 0.2 |
+| nickname | 99.5 | 99.0 -> 98.5 | 68.4 -> 82.2 | 88.9 -> 99.6 | 23.8 -> 16.0 | 10.0 -> 0.2 | 99.8 / 99.2 / 99.6 / 0.2 |
+| typo | 98.5 | 98.2 -> 98.0 | 87.5 -> 91.3 | 97.0 -> 100.0 | 10.8 -> 7.2 | 3.2 -> 0.0 | 99.2 / 99.2 / 100.0 / 0.0 |
+| married_form | 97.8 -> 98.5 | 97.8 -> 98.0 | 92.8 -> 97.7 | 97.7 -> 100.0 | 8.0 -> 2.8 | 1.5 -> 0.0 | 99.2 / 99.2 / 99.8 / 0.2 |
+| second_marriage | 96.8 -> 97.8 | 96.2 -> 96.8 | 72.8 -> 81.9 | 93.1 -> 99.3 | 19.0 -> 13.2 | 7.8 -> 0.5 | 98.8 / 97.5 / 99.4 / 0.5 |
+| mother_married_form | 99.5 | 99.2 -> 99.5 | 70.8 -> 86.3 | 90.4 -> 99.8 | 20.0 -> 12.0 | 7.2 -> 0.2 | 99.5 / 99.5 / 99.8 / 0.2 |
+| hyphenated_family | 99.2 | 99.2 -> 98.8 | 65.3 -> 77.8 | 86.2 -> 99.0 | 28.5 -> 19.0 | 10.5 -> 1.0 | 99.5 / 99.2 / 98.9 / 1.2 |
+| second_given_dropped | 99.2 | 97.8 -> 98.2 | 68.0 -> 78.7 | 87.4 -> 99.8 | 26.8 -> 18.0 | 11.0 -> 0.2 | 99.8 / 99.0 / 99.8 / 0.2 |
+| second_given_initial | 98.8 | 98.5 -> 98.0 | 79.9 -> 87.3 | 90.9 -> 99.8 | 15.8 -> 11.5 | 8.8 -> 0.2 | 99.5 / 99.0 / 99.8 / 0.2 |
+| given_initial | 97.2 -> 97.5 | 96.2 | 91.5 -> 93.0 | 94.4 -> 100.0 | 7.5 -> 6.8 | 4.2 -> 0.0 | 99.0 / 98.5 / 99.8 / 0.2 |
+| title_noise | 99.5 | 99.0 -> 99.2 | 64.0 -> 77.9 | 87.6 -> 99.8 | 27.0 -> 18.5 | 11.0 -> 0.2 | 99.5 / 99.5 / 99.8 / 0.2 |
+| place_typo | 99.8 | 99.2 | 73.4 -> 82.6 | 91.4 -> 98.9 | 19.8 -> 15.0 | 8.0 -> 0.8 | 99.8 / 99.5 / 98.7 / 1.0 |
+| place_alias | 99.5 | 98.8 -> 97.5 | 73.7 -> 82.2 | 92.3 -> 99.4 | 26.5 -> 18.8 | 8.5 -> 0.5 | 99.5 / 98.5 / 99.4 / 0.5 |
+| twin | 99.0 -> 99.4 | 87.4 -> 95.8 | 33.9 -> 44.2 | 40.8 -> 98.6 | 92.0 -> 69.0 | 88.0 -> 1.0 | 99.7 / 97.4 / 98.6 / 1.0 |
+| sibling | 100.0 | 100.0 | 63.0 -> 78.2 | 87.5 -> 99.3 | 20.5 -> 14.0 | 7.5 -> 0.5 | 100.0 / 100.0 / 99.1 / 0.8 |
+| parent_child | 99.4 | 99.4 | 64.5 -> 80.6 | 90.9 -> 100.0 | 23.8 -> 15.5 | 6.2 -> 0.0 | 100.0 / 100.0 / 100.0 / 0.0 |
+| namesake | 100.0 | 97.7 -> 98.0 | 38.7 -> 58.3 | 53.3 -> 95.1 | 85.5 -> 46.2 | 61.0 -> 4.2 | 100.0 / 98.0 / 95.3 / 4.2 |
+| (any row), tax_id hidden | 97.8 -> 98.0 | 96.0 -> 97.0 | 53.2 -> 61.6 | 77.7 -> 99.8 | 33.0 -> 28.8 | 17.8 -> 0.2 | 99.2 / 98.8 / 99.8 / 0.2 |
+| married_form, tax_id hidden | 91.2 -> 93.8 | 90.5 -> 91.0 | 85.4 -> 87.4 | 94.2 -> 99.0 | 14.8 -> 12.0 | 5.5 -> 0.2 | 97.0 / 95.5 / 98.3 / 1.0 |
+| second_marriage, tax_id hidden | 93.8 -> 95.2 | 92.5 -> 91.5 | 59.7 -> 64.4 | 87.4 -> 98.8 | 28.0 -> 26.0 | 11.2 -> 0.5 | 97.0 / 94.0 / 98.9 / 0.8 |
+| hyphenated_family, tax_id hidden | 98.8 -> 98.5 | 97.8 -> 97.2 | 58.4 -> 69.7 | 81.8 -> 98.5 | 33.0 -> 25.5 | 14.5 -> 1.2 | 99.0 / 98.2 / 98.4 / 1.8 |
+| twin, tax_id hidden | 97.4 -> 98.1 | 75.1 -> 88.7 | 28.6 -> 32.6 | 38.8 -> 95.8 | 94.0 -> 91.8 | 91.0 -> 2.2 | 99.0 / 93.2 / 96.0 / 2.5 |
+| sibling, tax_id hidden | 98.7 | 98.4 -> 98.1 | 48.4 -> 59.7 | 80.6 -> 97.7 | 28.0 -> 23.0 | 11.2 -> 1.0 | 99.0 / 98.4 / 96.5 / 2.0 |
+| parent_child, tax_id hidden | 99.0 | 98.7 -> 97.4 | 47.7 -> 61.4 | 80.9 -> 99.7 | 36.8 -> 30.2 | 12.0 -> 0.2 | 100.0 / 98.7 / 99.8 / 0.2 |
+| namesake, tax_id hidden | 100.0 | 95.7 -> 94.1 | 31.2 -> 41.1 | 44.2 -> 87.6 | 92.0 -> 70.2 | 78.2 -> 8.8 | 100.0 / 95.4 / 88.2 / 9.8 |
+
+**company, trained weights** (before -> after)
+
+| flag | recall | top1 | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
+|---|---|---|---|---|---|---|
+| (any row) | 99.0 | 98.8 -> 98.2 | 50.1 -> 65.8 | 92.1 -> 97.6 | 40.2 -> 25.5 | 6.2 -> 2.8 |
+| typo | 95.8 | 95.2 | 63.6 -> 71.5 | 93.5 -> 98.5 | 26.2 -> 20.8 | 5.0 -> 2.0 |
+| legal_form_changed | 98.0 | 97.5 | 53.8 -> 62.0 | 89.3 -> 97.0 | 48.0 -> 34.5 | 9.5 -> 3.8 |
+| legal_form_dropped | 99.2 | 98.8 -> 98.5 | 54.8 -> 66.7 | 88.0 -> 95.3 | 43.0 -> 31.2 | 10.2 -> 4.2 |
+| renamed_company | 96.0 | 94.5 -> 95.0 | 52.9 -> 65.9 | 92.2 -> 96.8 | 50.8 -> 34.2 | 6.2 -> 2.8 |
+| relocated | 99.2 | 96.8 | 49.6 -> 63.8 | 91.9 -> 97.0 | 42.0 -> 31.2 | 7.2 -> 2.0 |
+| namesake_company | 99.0 | 98.0 -> 97.7 | 28.6 -> 42.1 | 63.4 -> 89.2 | 87.0 -> 61.2 | 38.8 -> 10.8 |
+| (any row), tax_number + reg_number hidden | 85.8 | 70.2 | 11.4 | 52.9 | 79.5 | 34.8 |
+| renamed_company, tax_number + reg_number hidden | 4.8 | 3.8 | 0.6 | 4.0 | 94.8 | 42.8 |
+| relocated, tax_number + reg_number hidden | 88.0 | 38.2 | 11.3 | 20.3 | 82.0 | 28.8 |
+| namesake_company, tax_number + reg_number hidden | 85.7 | 36.0 | 7.3 | 26.1 | 95.5 | 84.0 |
+
+**company, priors weights** (before -> after)
+
+| flag | recall | top1 | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
+|---|---|---|---|---|---|---|
+| (any row) | 99.0 | 98.8 -> 98.2 | 31.5 -> 54.6 | 68.9 -> 85.3 | 47.2 -> 27.8 | 17.5 -> 9.5 |
+| typo | 95.8 | 95.2 | 78.7 -> 86.0 | 93.5 -> 98.0 | 10.5 -> 5.2 | 3.0 -> 2.2 |
+| legal_form_changed | 98.0 | 97.5 | 45.5 -> 58.7 | 82.4 -> 93.0 | 49.5 -> 34.0 | 15.5 -> 8.5 |
+| legal_form_dropped | 99.2 | 98.5 | 46.4 -> 62.0 | 81.5 -> 93.4 | 44.0 -> 31.5 | 14.8 -> 6.0 |
+| renamed_company | 96.0 | 95.5 | 45.9 -> 62.9 | 79.7 -> 90.2 | 57.8 -> 35.5 | 19.2 -> 9.0 |
+| relocated | 99.2 | 96.5 | 38.6 -> 61.4 | 72.4 -> 82.6 | 46.5 -> 30.0 | 21.5 -> 12.0 |
+| namesake_company | 99.0 | 97.7 -> 98.0 | 20.2 -> 34.5 | 40.9 -> 75.6 | 84.2 -> 73.2 | 69.2 -> 19.5 |
+| (any row), tax_number + reg_number hidden | 85.8 | 70.8 | 13.1 | 17.3 | 71.5 | 60.2 |
+| renamed_company, tax_number + reg_number hidden | 4.8 | 3.8 | 0.8 | 1.5 | 85.5 | 72.8 |
+| relocated, tax_number + reg_number hidden | 88.0 | 38.5 | 12.2 | 15.2 | 73.0 | 59.5 |
+| namesake_company, tax_number + reg_number hidden | 85.7 | 37.0 | 8.2 | 10.9 | 92.2 | 90.2 |
+
+What the rules do (percent, trained weights unless said otherwise):
+
+* **The look-alikes are no longer matches:** fm@0.95 twin 91.2 -> 0.8, namesake 82.8 -> 4.5, sibling 7.0 -> 0.8, parent / child 9.2 -> 0.0, same-name
+  company 38.8 -> 10.8; without the ids twin 92.2 -> 2.2, namesake 90.5 -> 9.0. They become review cases (fm@0.5 stays high for twins, 77 %: a twin with
+  a different given name IS worth a look) instead of matches. The `(any row)` precision at 0.95 goes 83.6 -> 99.6 (company 92.1 -> 97.6).
+* **No regression on the normal cases:** recall is unchanged or up in every row (persons `(any row)` 99.0, married_form without the id 91.2 -> 93.8 through
+  the birth_date + mother_name pass), top1 within -1 point except the namesakes without the id (95.7 -> 92.4: the true match and the namesake are both capped
+  at review). The lookup bench (2 000 probes, priors, trigram index): person candidate recall 99.65 -> 99.69 %, match+review precision 50.8 -> 70.8 %, its recall
+  99.62 -> 99.37 % (the -8 / -12 bit penalties push a few true pairs under 0.5), p95 17.9 -> 20.5 ms (one more pass, the rules); company recall 98.45 % both,
+  p95 4.9 -> 5.2 ms.
+  The dedupe bench (person, 100k, this branch's data) does not apply the rules; with the comparator change (birth name = probe name is `via_birth_name`)
+  pairwise P / R / F1 86.05 / 99.22 / 92.17 -> 86.08 / 99.31 / 92.22, B-cubed F1 97.63 -> 97.64.
+* **The birth name in the probe** (`rules+birth`): recall `(any row)` 99.0 -> 99.5, married_form without the id 93.8 -> 97.0 (top1 91.5 -> 94.8), second marriage
+  97.8 -> 98.8; the price is more review candidates (prec@0.5 81 -> 76 on `(any row)`), fm@0.95 about the same.
+* **Left:** a company renamed completely without its ids (4.8 % recall) and a same-name company in the same city without ids (fm@0.95 84 %): the data has nothing
+  else to tell them apart (an address, a founding date would). The rules are hand-set on this generator; learned interaction terms are a later step. The batch
+  dedupe does not apply the rules yet (its `Scorer` call has no `RuleSet`; wiring it is a one-line change in `DedupeTask` for the dedupe owner).
+
 ## Training bench (`train-bench.php`)
 
 ```bash
