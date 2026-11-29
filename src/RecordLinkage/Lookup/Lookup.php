@@ -58,6 +58,11 @@ final readonly class Lookup
         $scorer = new Scorer($weights->model);
         $candidates = [];
         $matched = 0;
+        $selfComparisons = [];
+        foreach ($probe->values as $field => $value) {
+            $selfComparisons[$field] = $this->comparators[$field]->compare($value, $value); // the perfect candidate of this probe: the probe itself
+        }
+        $self = $scorer->score($selfComparisons);
         foreach ($found as $hit) {
             $comparisons = [];
             foreach ($probe->values as $field => $value) {
@@ -76,7 +81,9 @@ final readonly class Lookup
                 $kind,
                 $id,
                 $score->probability,
-                $scorer->similarity($score, array_map(strval(...), array_keys($probe->values))),
+                $scorer->similarity($score, $self),
+                $scorer->compared($score, $self),
+                $scorer->compared($self, $self),
                 $verdict,
                 $score->weight,
                 array_values(array_filter($score->fields, static fn(FieldComparison $f): bool => in_array($f->name, $visible, true))),
@@ -102,12 +109,12 @@ final readonly class Lookup
         );
     }
 
-    /** Similarity, then probability (it saturates at 1 for strong matches), then the weight in bits, then the kind (a multi-source index) and the id: ints by value, any other id byte by byte. */
+    /** The total weight in bits (the probability is monotone in it but saturates at 1, a similarity would rank a one-field candidate over a four-field one), then the probability, then the kind (a multi-source index) and the id: ints by value, any other id byte by byte. */
     private static function order(Candidate $a, Candidate $b): int
     {
         $byId = is_int($a->id) && is_int($b->id) ? $a->id <=> $b->id : strcmp((string) $a->id, (string) $b->id);
 
-        return [$b->similarity, $b->probability, $b->weight, strcmp($a->kind, $b->kind), $byId] <=> [$a->similarity, $a->probability, $a->weight, 0, 0];
+        return [$b->weight, $b->probability, strcmp($a->kind, $b->kind), $byId] <=> [$a->weight, $a->probability, 0, 0];
     }
 
     private static function text(mixed $value): ?string

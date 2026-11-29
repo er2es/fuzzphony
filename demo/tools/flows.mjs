@@ -1625,8 +1625,8 @@ await secContext.close();
         check(`linkage: the chip "${label}" lists candidates with bars per field`, n > 0 && (await lk.locator('.lk-cand').first().locator('.lk-fields-explained li').count()) >= 4, String(n));
         check(`linkage: the chip "${label}" shows the source row, verdict badges and "true duplicates found k of n"`, (await lk.locator('.badge.source').count()) === 1 && (await lk.locator('.badge[class*=verdict-]').count()) === n && /True duplicates found: \d+ of \d+/.test(await lk.locator('.lk-truth').innerText()));
         const sims = await lk.locator('.lk-cand .lk-sim').allInnerTexts();
-        const pct = sims.map((t) => parseInt(t, 10));
-        check(`linkage: the chip "${label}" lists the candidates by similarity, best first, with the best-match chip on the top one only`, pct.length === n && pct.every((v, k) => k === 0 || pct[k - 1] >= v) && (await lk.locator('.badge.best').count()) === 1 && (await lk.locator('.lk-cand').first().locator('.badge.best').count()) === 1 && !(await lk.locator('.lk-prob').allInnerTexts()).some((t) => /100\.00 %/.test(t)), sims.join(','));
+        const bits = (await lk.locator('.lk-cand .lk-prob').allInnerTexts()).map((t) => parseFloat(t.match(/(-?[\d.]+) bits/)[1]));
+        check(`linkage: the chip "${label}" lists the candidates by bits, best first, with the best-match chip on the top one only and the field coverage shown`, bits.length === n && bits.every((v, k) => k === 0 || bits[k - 1] >= v) && (await lk.locator('.badge.best').count()) === 1 && (await lk.locator('.lk-cand').first().locator('.badge.best').count()) === 1 && (await lk.locator('.lk-cov').count()) === n && !(await lk.locator('.lk-prob').allInnerTexts()).some((t) => /100\.00 %/.test(t)), sims.join(',') + ' / ' + bits.join(','));
     }
     await go(lk, BASE + '/linkage?p=company');
     await lk.locator('.lk-examples .chip').filter({ hasText: 'other legal form' }).first().click();

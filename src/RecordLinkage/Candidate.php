@@ -9,7 +9,7 @@ use Fuzzphony\RecordLinkage\Scoring\Verdict;
 
 /**
  * @internal (experimental) One record of the index that may be the probe's entity: its id (typed as a Hit's), the match probability,
- * the composite similarity (0..1, the field evidence as a share of the most the probe could give), the verdict, the total weight in bits (prior included), one explanation per comparator the viewer may see, and the blocking passes
+ * the composite similarity (0..1, the evidence of the fields present on both sides as a share of the probe's own, with how many of the probed fields that was), the verdict, the total weight in bits (prior included), one explanation per comparator the viewer may see, and the blocking passes
  * that found it. It carries no value of the probe or of the record.
  */
 final readonly class Candidate implements \JsonSerializable
@@ -23,13 +23,15 @@ final readonly class Candidate implements \JsonSerializable
         public int|string $id,
         public float $probability,
         public float $similarity,
+        public int $comparedFields,
+        public int $probedFields,
         public Verdict $verdict,
         public float $weight,
         public array $fields,
         public array $passes,
     ) {}
 
-    /** @return array{kind: string, id: int|string, probability: float, similarity: float, verdict: string, weight: float, fields: list<array{name: string, level: string, weight: float, m: float, u: float, similarity: ?float, note: ?string}>, passes: list<string>} */
+    /** @return array{kind: string, id: int|string, probability: float, similarity: float, comparedFields: int, probedFields: int, verdict: string, weight: float, fields: list<array{name: string, level: string, weight: float, m: float, u: float, similarity: ?float, note: ?string}>, passes: list<string>} */
     public function toArray(): array
     {
         return [
@@ -37,6 +39,8 @@ final readonly class Candidate implements \JsonSerializable
             'id' => $this->id,
             'probability' => $this->probability,
             'similarity' => $this->similarity,
+            'comparedFields' => $this->comparedFields,
+            'probedFields' => $this->probedFields,
             'verdict' => $this->verdict->value,
             'weight' => $this->weight,
             'fields' => array_map(static fn(FieldComparison $f): array => $f->toArray(), $this->fields),

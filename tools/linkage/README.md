@@ -169,11 +169,13 @@ Decision: the per-field trigram index is the default for a linkage profile with 
 `false`). It is still scoped: built only when `linkage` is configured and only on an index such a profile links against.
 ## Similarity and the order of candidates
 
-`Candidate::$similarity` (0..1, shown as a percentage) is one number for "how much does this record match the probe":
-the evidence of the fields in bits (the total weight without the prior) divided by the most evidence the probe could have given, that is
-the sum, over the fields the probe has a value for, of the best level's weight (log2 m/u of the strongest level; hidden and unprobed fields add
-nothing to either side), clamped to [0, 1]. A perfect match is 1, negative evidence is 0, a probe with no usable field is 0. For one probe it is
-monotone in the bits, so it never reorders by itself what the bits say, but unlike the probability it does not saturate (two strong
-candidates at 40.6 and 39.6 bits are both P = 1.0, but 98 % and 95 % similar). Candidates are ordered by similarity, then probability, then bits,
-then kind and id (visible, already scored values only: the order does not depend on hidden fields or other tenants). The probability, the bits and the verdict
-are unchanged and still decide the verdict.
+`Candidate::$similarity` (0..1, shown as a percentage) is one number for "how much does this record match the probe": the evidence in bits of
+the fields that are present on **both** sides, divided by the evidence of the perfect candidate for this probe over the same fields, that is the
+probe scored against itself (the exact level of every field, with the same frequent-value adjustments, so an identical record is exactly 100 %
+whether its name is common or rare). A field missing on the probe or on the candidate counts on neither side: missing data is no disagreement.
+Negative evidence is 0, nothing comparable is 0.
+
+Because that can flatter a candidate compared on one field only, the candidate carries the coverage: `comparedFields` of `probedFields` fields
+were compared (the demo shows "4/5 fields"; the CLI and `--json` carry both). Candidates are ordered by the total evidence in bits, then probability, kind
+and id (visible, already scored values only: the order does not depend on hidden fields or other tenants). Bits, not similarity: the probability is
+monotone in the bits but saturates at 1, and a 100 % similarity over one field must not outrank 98 % over four. Probability, bits and verdict are unchanged and still decide the verdict.

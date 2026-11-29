@@ -37,21 +37,33 @@ final class ScoringTest extends TestCase
         self::assertEqualsWithDelta(1.0 / (1.0 + 1.0 / (80 * 8)), $score->probability, 1e-12);
     }
 
-    public function testSimilarityIsTheEvidenceAsAShareOfTheBestProbeCouldGive(): void
+    public function testSimilarityIsTheEvidenceAsAShareOfTheProbeScoredAgainstItself(): void
     {
         $scorer = new Scorer($this->model(0.2));
-        $best = log(80, 2) + 3.0;
-        $perfect = $scorer->score(['name' => new Comparison('exact'), 'born' => new Comparison('exact')]);
+        $self = $scorer->score(['name' => new Comparison('exact'), 'born' => new Comparison('exact')]);
         $half = $scorer->score(['name' => new Comparison('exact'), 'born' => new Comparison('disagree')]);
         $none = $scorer->score(['name' => new Comparison('disagree'), 'born' => new Comparison('disagree')]);
 
-        self::assertSame(1.0, $scorer->similarity($perfect, ['name', 'born']), 'a perfect match is 100 %');
-        self::assertEqualsWithDelta((log(80, 2) + log(0.5 / 0.9375, 2)) / $best, $scorer->similarity($half, ['name', 'born']), 1e-12);
-        self::assertSame(0.0, $scorer->similarity($none, ['name', 'born']), 'negative evidence is 0');
-        self::assertSame(0.0, $scorer->similarity($perfect, []), 'no probe value: nothing to compare');
-        self::assertSame(1.0, $scorer->similarity($perfect, ['name']) , 'a field the probe lacks adds to neither side');
-        $allMissing = $scorer->score([]);
-        self::assertSame(0.0, $scorer->similarity($allMissing, ['name', 'born']));
+        self::assertSame(1.0, $scorer->similarity($self, $self), 'an identical record is 100 %');
+        self::assertEqualsWithDelta((log(80, 2) + log(0.5 / 0.9375, 2)) / (log(80, 2) + 3.0), $scorer->similarity($half, $self), 1e-12);
+        self::assertSame(0.0, $scorer->similarity($none, $self), 'negative evidence is 0');
+        self::assertSame(0.0, $scorer->similarity($self, $scorer->score([])), 'no probe value: nothing to compare');
+        $missingBorn = $scorer->score(['name' => new Comparison('exact'), 'born' => Comparison::missing('unparsable')]);
+        self::assertSame(1.0, $scorer->similarity($self, $missingBorn), 'a field the probe cannot rate adds to neither side');
+        self::assertSame(1.0, $scorer->similarity($missingBorn, $missingBorn));
+        self::assertSame(1.0, $scorer->similarity($missingBorn, $self), 'a field missing on the candidate does not lower it (no disagreement)');
+        self::assertSame(0.0, $scorer->similarity($scorer->score([]), $self), 'nothing comparable');
+        self::assertSame([2, 1, 1, 0, 2], [$scorer->compared($self, $self), $scorer->compared($missingBorn, $self), $scorer->compared($self, $missingBorn), $scorer->compared($scorer->score([]), $self), $scorer->compared($half, $self)], 'coverage');
+    }
+
+    public function testAnIdenticalRecordIsAHundredPercentForACommonAndARareValue(): void
+    {
+        $model = new Model(0.1, ['name' => ['exact' => [0.9, 0.01], 'rare' => [0.9, 0.0001], 'disagree' => [0.1, 0.99]]], ['name' => ['kovacs' => 0.1]]);
+        $scorer = new Scorer($model);
+        foreach ([new Comparison('exact', null, 'kovacs'), new Comparison('exact')] as $comparison) {
+            $self = $scorer->score(['name' => $comparison]);
+            self::assertSame(1.0, $scorer->similarity($self, $self), 'the best level of the model is never the yardstick');
+        }
     }
 
     public function testThePriorIsLog2OfTheOdds(): void
