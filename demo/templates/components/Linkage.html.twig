@@ -24,7 +24,7 @@
             {% for field, control in this.controls %}
                 <div class="lk-field">
                     <label for="lk-{{ field }}">{{ control.label }}</label>
-                    <input type="text" id="lk-{{ field }}" data-model="debounce(350)|{{ {name: 'name', birth_name: 'birthName', birth_date: 'birthDate', birth_place: 'birthPlace', mother_name: 'motherName', tax_id: 'taxId', tax_number: 'taxNumber', reg_number: 'regNumber', city: 'city'}[field] }}" value="{{ control.value }}" placeholder="{{ control.hint }}" autocomplete="off" spellcheck="false" maxlength="100">
+                    <input type="text" id="lk-{{ field }}" data-model="debounce(350)|{{ {name: 'name', birth_date: 'birthDate', birth_place: 'birthPlace', mother_name: 'motherName', tax_id: 'taxId', tax_number: 'taxNumber', reg_number: 'regNumber', city: 'city'}[field] }}" value="{{ control.value }}" placeholder="{{ control.hint }}" autocomplete="off" spellcheck="false" maxlength="100">
                 </div>
             {% endfor %}
         </div>

@@ -30,7 +30,6 @@ final class Linkage
     /** The language of the example chips shown (hu | en); the lookup itself is bilingual. A chip of the other language selects it. */
     #[LiveProp(writable: true, url: true)] public string $lang = 'hu';
     #[LiveProp(writable: true, url: true)] public string $name = '';
-    #[LiveProp(writable: true, url: new UrlMapping(as: 'birth_name'))] public string $birthName = '';
     #[LiveProp(writable: true, url: new UrlMapping(as: 'birth_date'))] public string $birthDate = '';
     #[LiveProp(writable: true, url: new UrlMapping(as: 'birth_place'))] public string $birthPlace = '';
     #[LiveProp(writable: true, url: new UrlMapping(as: 'mother_name'))] public string $motherName = '';
@@ -107,7 +106,7 @@ final class Linkage
     private function value(string $field): string
     {
         return match ($field) {
-            'name' => $this->name, 'birth_name' => $this->birthName, 'birth_date' => $this->birthDate, 'birth_place' => $this->birthPlace,
+            'name' => $this->name, 'birth_date' => $this->birthDate, 'birth_place' => $this->birthPlace,
             'mother_name' => $this->motherName, 'tax_id' => $this->taxId, 'tax_number' => $this->taxNumber, 'reg_number' => $this->regNumber,
             default => $this->city,
         };
@@ -115,8 +114,11 @@ final class Linkage
 
     private function set(string $field, string $value): void
     {
+        if (!in_array($field, Service::fields($this->getActiveProfile()), true)) {
+            return; // a chip of an older cache or an old address may carry a field the profile no longer has (birth_name)
+        }
         match ($field) {
-            'name' => $this->name = $value, 'birth_name' => $this->birthName = $value, 'birth_date' => $this->birthDate = $value,
+            'name' => $this->name = $value, 'birth_date' => $this->birthDate = $value,
             'birth_place' => $this->birthPlace = $value, 'mother_name' => $this->motherName = $value, 'tax_id' => $this->taxId = $value,
             'tax_number' => $this->taxNumber = $value, 'reg_number' => $this->regNumber = $value, default => $this->city = $value,
         };

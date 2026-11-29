@@ -31,10 +31,10 @@ final readonly class Linkage
     public const array PROFILES = [
         'person' => [
             'label' => 'Person', 'table' => 'lk_person',
-            'fields' => ['name' => 'Name', 'birth_name' => 'Birth name', 'birth_date' => 'Birth date', 'birth_place' => 'Birth place', 'mother_name' => "Mother's name", 'tax_id' => 'Tax id'],
-            'hints' => ['name' => 'Kovács János', 'birth_name' => 'Nagy Éva', 'birth_date' => '1975-03-12', 'birth_place' => 'Budapest', 'mother_name' => 'Szabó Mária', 'tax_id' => '8123456789'],
+            'fields' => ['name' => 'Name', 'birth_date' => 'Birth date', 'birth_place' => 'Birth place', 'mother_name' => "Mother's name", 'tax_id' => 'Tax id'],
+            'hints' => ['name' => 'Kovács János', 'birth_date' => '1975-03-12', 'birth_place' => 'Budapest', 'mother_name' => 'Szabó Mária', 'tax_id' => '8123456789'],
             'en' => [
-                'hints' => ['name' => 'William Smith', 'birth_name' => 'Mary Jones', 'birth_date' => '1975-03-12', 'birth_place' => 'Leeds', 'mother_name' => 'Susan Brown'],
+                'hints' => ['name' => 'William Smith', 'birth_date' => '1975-03-12', 'birth_place' => 'Leeds', 'mother_name' => 'Susan Brown'],
                 'note' => 'English people carry no tax id in this data set, so that field is not offered.',
             ],
             'about' => 'Is this person already in the register? Hungarian and English people, with typos, married names, nicknames, swapped dates and missing values.',
