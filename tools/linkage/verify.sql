@@ -57,7 +57,12 @@ WITH p AS (
            count(*) FILTER (WHERE 'day_month_swap' = ANY(flags)) AS dm,
            count(*) FILTER (WHERE 'missing_mother' = ANY(flags)) AS mmo, count(*) FILTER (WHERE 'mother_other' = ANY(flags)) AS mo,
            count(*) FILTER (WHERE birth_date IS NOT NULL AND extract(day FROM birth_date) <= 12 AND extract(day FROM birth_date) <> extract(month FROM birth_date)) AS dm_elig,
-           count(*) FILTER (WHERE locale = 'hu' AND (name || coalesce(birth_name, '') || coalesce(mother_name, '') || coalesce(birth_place, '') ~ '[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]' OR 'accents' = ANY(flags))) AS acc_elig
+           count(*) FILTER (WHERE locale = 'hu' AND (name || coalesce(birth_name, '') || coalesce(mother_name, '') || coalesce(birth_place, '') ~ '[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]' OR 'accents' = ANY(flags))) AS acc_elig,
+           count(*) FILTER (WHERE 'nickname' = ANY(flags)) AS nick, count(*) FILTER (WHERE 'second_marriage' = ANY(flags)) AS sm,
+           count(*) FILTER (WHERE 'second_given_dropped' = ANY(flags)) AS g2d,
+           count(*) FILTER (WHERE locale = 'hu' AND mother_name IS NOT NULL) AS hu_mo,
+           count(*) FILTER (WHERE birth_place IS NOT NULL AND NOT 'abbrev_place' = ANY(flags) AND NOT 'place_alias' = ANY(flags) AND length(birth_place) >= 4) AS pt_den,
+           count(*) FILTER (WHERE 'place_alias' = ANY(flags) OR birth_place IN (SELECT place FROM lk_place_alias UNION SELECT alias FROM lk_place_alias)) AS pa_den
     FROM lk_person
 ), c AS (
     SELECT count(*) AS n, count(*) FILTER (WHERE 'missing_city' = ANY(flags)) AS mc, count(*) FILTER (WHERE 'legal_form_dropped' = ANY(flags)) AS lfd,
@@ -84,6 +89,18 @@ WITH p AS (
     UNION ALL SELECT 'person', 'abbrev_place', 'abbrev_place', n - mp FROM p
     UNION ALL SELECT 'person', 'id_typo', 'id_typo', hu - im FROM p
     UNION ALL SELECT 'person', 'id_missing', 'id_missing', hu FROM p
+    -- hard cases: the denominators are estimates from the known shares (women 52 percent of entities, traits as in the header)
+    UNION ALL SELECT 'person', 'second_marriage', 'second_marriage', round(n * 0.52 * (SELECT rate FROM lk_corruption_rates WHERE kind = 'second_marriage_share'))::bigint FROM p
+    UNION ALL SELECT 'person', 'mother_married_form', 'mother_married_form', hu_mo FROM p
+    UNION ALL SELECT 'person', 'hyphenated_family', 'hyphenated_family', round(n * 0.52)::bigint - mf - sm FROM p
+    UNION ALL SELECT 'person', 'second_given_dropped', 'second_given_dropped', round(n * (SELECT rate FROM lk_corruption_rates WHERE kind = 'second_given_share'))::bigint FROM p
+    UNION ALL SELECT 'person', 'second_given_initial', 'second_given_initial', round(n * (SELECT rate FROM lk_corruption_rates WHERE kind = 'second_given_share'))::bigint - g2d FROM p
+    UNION ALL SELECT 'person', 'given_initial', 'given_initial', n - mf - nick FROM p
+    UNION ALL SELECT 'person', 'title_noise', 'title_noise', n FROM p
+    UNION ALL SELECT 'person', 'place_typo', 'place_typo', pt_den FROM p
+    UNION ALL SELECT 'person', 'place_alias', 'place_alias', pa_den FROM p
+    UNION ALL SELECT 'company', 'renamed_company', 'company_renamed', n FROM c
+    UNION ALL SELECT 'company', 'relocated', 'company_relocated', n - mc FROM c
     UNION ALL SELECT 'company', 'typo', 'typo', n FROM c
     UNION ALL SELECT 'company', 'accents', 'accents', acc_elig FROM c
     UNION ALL SELECT 'company', 'missing_city', 'missing_city', n FROM c
@@ -100,6 +117,16 @@ SELECT s.tbl, s.kind, s.den AS denominator, coalesce(o.hits, 0) AS hits,
        CASE WHEN abs(coalesce(o.hits, 0)::numeric / NULLIF(s.den, 0) - r.rate) <= greatest(0.004, 0.15 * r.rate) THEN 'ok' ELSE 'CHECK' END AS verdict
 FROM spec s JOIN lk_corruption_rates r ON r.kind = s.rate_kind LEFT JOIN obs o ON o.tbl = s.tbl AND o.kind = s.kind
 ORDER BY s.tbl DESC, s.kind;
+
+\echo == hard negatives: entities and rows per relation (each pair = 2 entities; derived share configured in the header)
+SELECT 'person' AS tbl, k AS relation, count(DISTINCT entity_id) AS entities, count(*) AS rows
+FROM lk_person, unnest(flags) k WHERE k IN ('twin', 'sibling', 'parent_child', 'namesake') GROUP BY k
+UNION ALL
+SELECT 'company', k, count(DISTINCT entity_id), count(*) FROM lk_company, unnest(flags) k WHERE k = 'namesake_company' GROUP BY k
+ORDER BY 1 DESC, 2;
+SELECT round(100.0 * count(DISTINCT entity_id) FILTER (WHERE flags && ARRAY['twin', 'sibling', 'parent_child', 'namesake']) / count(DISTINCT entity_id), 1) AS pct_person_entities_in_a_pair,
+       round(100.0 * (SELECT count(DISTINCT entity_id) FROM lk_company WHERE 'namesake_company' = ANY(flags)) / (SELECT count(DISTINCT entity_id) FROM lk_company), 1) AS pct_company_entities_in_a_pair
+FROM lk_person;
 
 \echo == name frequency sanity (family name = first token of the birth name of hu persons; expected share of rank 1 = 1 / total weight)
 SELECT split_part(birth_name, ' ', 1) AS hu_family_name, count(*) AS n, round(100.0 * count(*) / sum(count(*)) OVER (), 2) AS pct,

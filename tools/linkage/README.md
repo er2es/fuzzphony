@@ -20,7 +20,8 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
 
 * `rows` = persons + companies together (default 100000, the demo default; dev 20000; benchmarks 1M / 10M). Persons : companies = 3 : 1.
 * `seed` = integer; the same seed gives byte-identical tables (`setseed`, no parallel plan: `random()` is parallel restricted).
-* One `INSERT .. SELECT` per table, no PL loop. Measured on a throwaway `postgres:17` container: 100k rows 6.6 s, 500k 17.6 s, 1M 31.7 s.
+* One `INSERT .. SELECT` per table, no PL loop. Measured on a throwaway `postgres:17` container: 100k rows 6.6 s, 500k 17.6 s, 1M 31.7 s
+  before the hard cases; with them (window functions for the look-alike pairs, more columns per variant) 100k rows take about 10 s on the same kind of container.
 
 ## How the truth is encoded
 
@@ -30,8 +31,11 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
   benchmark and the demo's Ground-truth badge join on it.
 * **`flags`**: `text[]` with the corruptions applied to that row (empty = the row is the clean entity record). The demo's example chips and
   the verification use it. Names: person `typo accents nickname married_form order_swapped day_month_swap year_off missing_birth_name
-  missing_mother mother_typo mother_other missing_place missing_date abbrev_place id_typo id_missing`; company `typo accents missing_city abbrev_place
-  legal_form_changed legal_form_dropped tax_typo tax_missing reg_typo reg_missing`.
+  missing_mother mother_typo mother_other missing_place missing_date abbrev_place id_typo id_missing`, and the hard cases `second_marriage
+  mother_married_form hyphenated_family second_given_dropped second_given_initial given_initial title_noise generation_marker place_typo place_alias`
+  plus the hard-negative relation of the entity `twin sibling parent_child namesake` (on every row of both entities of a pair); company `typo accents
+  missing_city abbrev_place legal_form_changed legal_form_dropped tax_typo tax_missing reg_typo reg_missing renamed_company relocated namesake_company`.
+  A consumer (the demo's chips, a bench) selects rows with `'second_marriage' = ANY(flags)`.
 * Every variant (also the first of an entity) is corrupted independently, so no row is guaranteed clean.
 
 ## Data shapes
@@ -64,8 +68,28 @@ psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, c
 | legal form changed / dropped | 0.06 / 0.08 | company |
 | id typo (one digit; the checksum then fails) | 0.05 | each id |
 | id missing | 0.12 | each id |
+| **second marriage** (the variant carries the second husband's family name; given name kept; birth name kept or empty, 50/50) | 0.50 | women with the trait (8 % of women, hu and en) |
+| **mother in married form** (`Szabóné Kiss Mária`) | 0.20 | hu rows with a mother name |
+| **hyphenated family name** (`Kovács-Nagy Éva`) | 0.05 | women (not with married form / second marriage) |
+| **second given name dropped** / as an initial (`Kovács János P.`) | 0.30 / 0.15 | people with a second given name (25 % of entities) |
+| **given name as an initial** (`Kovács J.`) | 0.03 | person (not with married form / nickname) |
+| **title noise** (hu `Dr.` / `özv.`, en `Mr` / `Ms` appears, or the entity's Dr. is dropped) | 0.06 | person |
+| **birth place typo** | 0.04 | person (not with alias / abbreviation) |
+| **birth place alias / historical name** (`Kolozsvár` -> `Cluj-Napoca`, `Budapest` -> `Óbuda` / `Budapest III.`, `New York` -> `NYC`; pool `lk_place_alias`) | 0.35 | persons whose place has an alias |
+| **generation marker shown** (`ifj.` / `id.`, `Jr` / `Sr`) | 0.60 | rows of Jr/Sr persons (3 % of en men and every parent_child pair) |
+| **company renamed after a merger** (a completely new name; tax and registration number stay) | 0.04 | company |
+| **company relocated** (the city changes; ids stay) | 0.06 | company (the legal form change is the existing `legal_form_changed`) |
 
-`verify.sql` prints observed rate, denominator and configured rate per kind (all within tolerance at 100k rows). `verify-ids.php` shows
+Hard negatives (distinct entities that look alike; `entity_id` of their own, the flag on all rows of both entities of the pair): each person
+entity is derived from the previous one with probability `hard_negative_share` (0.06, never two in a row), so about 12 % of the person
+entities sit in a pair: **twin** 20 % of the pairs (same birth date, mother, place and family name, other given name), **sibling** 30 % (same
+mother, place, family name, other given name, birth date +-300..2900 days), **parent_child** 20 % (same name and sex, 22..34 years apart: the younger gets
+`Jr` / `ifj.`, the elder `Sr` / `id.` on 60 % of the rows), **namesake** 30 % (same name and birth date, other mother, place and tax id; the equal
+birth date is forced, by chance it would be rarer). Companies: `hard_negative_share_company` 0.05, same name, legal form and city, other tax /
+registration number (`namesake_company`, 9 % of the company entities). The shares are rows of the header table `lk_corruption_rates`.
+
+`verify.sql` prints observed rate, denominator and configured rate per kind (all within tolerance at 100k rows; the denominators of the hard-case
+kinds that depend on entity traits are estimated from the header shares) and the hard-negative counts, runs the generator twice and compares the md5 of both tables. `verify-ids.php` shows
 that 100 % of uncorrupted tax ids and adószámok validate with `IdSchemes` and 100 % of the typo'd ones fail; registration and EIN numbers have
 no checksum (format only), so their typos usually still validate.
 
@@ -73,10 +97,144 @@ no checksum (format only), so their typos usually still validate.
 
 The name, nickname and settlement lists in `pools.sql` are real, common names written by hand, not the official KSH tables. Sizes: hu 200 family
 names, 150 + 150 given names (female / male, almost all with a nickname: Katalin-Kati, Erzsébet-Erzsi, János-Jani, István-Pista), 300 settlements;
-en 194 family names, 100 + 99 given names (William-Bill ...), 77 places; company words 59/58 (hu) and 50/40 (en). Name ranks follow Zipf weights
+en 194 family names, 100 + 99 given names (William-Bill ...), 77 places; 9 cross-border towns (Kolozsvár, Pozsony, ...) are appended to the hu places
+and `lk_place_alias` lists 25 places with their aliases (16 Budapest district forms); company words 59/58 (hu) and 50/40 (en). Name ranks follow Zipf weights
 (entries may carry an explicit weight as `value:nickname:weight`). The hu settlement weights are **approximate** population-like numbers
 (Budapest about 17.5 % of the pool, then the county seats, then a flatter tail; towns below the first ~70 have tiered guesses, not real
 populations). The pool header lists which parts are approximate. A Hungarian speaker should review them before they are shown in public.
+
+## Hard-case baseline (`hardcases-bench.php`)
+
+```bash
+php tools/linkage/hardcases-bench.php [--setup] [--profile=person|company] [--per-flag=400] [--sample=20000] [--random-pairs=200000] [--seed=42]
+```
+
+The measurement for the improvements that follow (name-less blocking passes, bonus / penalty and veto rules): per flag it probes up to 400 rows that
+carry the flag (md5 order; the corruption flags only rows whose entity has another row, the hard negatives any row), with the comparators' priors and
+with the weights the `Trainer` learns (as `train-bench.php`; the profiles and the probe columns are the same, `birth_name` is not probed), lookup limit 100,
+non-matches included, the probe row itself excluded. Columns: **recall** = the true match is among the candidates, **top1 / top5** = it is the
+candidate with the highest P / among the five highest, **review hit** = a true match with P >= 0.5 exists, **prec@t** = precision of all pairs (candidate
+with P >= t) of the group's probes, **fm@t** = false-match rate: share of the probes with a candidate of ANOTHER entity at P >= t (for a hard-negative flag that
+is the look-alike; the `(any row)` row carries the look-alikes in the share they occur in the data: about 12 % of the person entities). `with true` =
+probes whose entity has another row (recall / top columns count those only; singletons are in the false-match columns). Rows "`<flag>, tax_id hidden`" probe
+the same rows without the identifier (en persons have none at all, 12 % of the hu ones miss it, and the identifier passes are the only ones that do not
+depend on the name); "tax_number + reg_number hidden" is the same for companies. Seed 42, 100k rows (75k persons, 25k companies), throwaway postgres:17 with the
+per-field trigram index, Windows PHP 8.4 without opcache; training person 105 s, company 47 s, the probes 55 s / 15 s per weights.
+
+#### person (75000 rows): trained in 104.5 s, lambda 0.0416
+
+**priors weights** (8373 probes)
+
+| flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| (any row) | 400 | 400 | 99.0 | 98.2 | 99.0 | 98.8 | 66.1 | 85.2 | 26.2 | 12.2 |
+| nickname | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 68.4 | 88.9 | 23.8 | 10.0 |
+| typo | 400 | 400 | 98.5 | 98.2 | 98.5 | 97.8 | 87.5 | 97.0 | 10.8 | 3.2 |
+| married_form | 400 | 400 | 97.8 | 97.8 | 97.8 | 97.8 | 92.8 | 97.7 | 8.0 | 1.5 |
+| second_marriage | 400 | 400 | 96.8 | 96.2 | 96.8 | 96.8 | 72.8 | 93.1 | 19.0 | 7.8 |
+| mother_married_form | 400 | 400 | 99.5 | 99.2 | 99.5 | 99.5 | 70.8 | 90.4 | 20.0 | 7.2 |
+| hyphenated_family | 400 | 400 | 99.2 | 99.2 | 99.2 | 99.2 | 65.3 | 86.2 | 28.5 | 10.5 |
+| second_given_dropped | 400 | 400 | 99.2 | 97.8 | 99.2 | 99.2 | 68.0 | 87.4 | 26.8 | 11.0 |
+| second_given_initial | 400 | 400 | 98.8 | 98.5 | 98.8 | 98.8 | 79.9 | 90.9 | 15.8 | 8.8 |
+| given_initial | 400 | 400 | 97.2 | 96.2 | 97.2 | 96.8 | 91.5 | 94.4 | 7.5 | 4.2 |
+| title_noise | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 64.0 | 87.6 | 27.0 | 11.0 |
+| place_typo | 400 | 400 | 99.8 | 99.2 | 99.8 | 99.8 | 73.4 | 91.4 | 19.8 | 8.0 |
+| place_alias | 400 | 400 | 99.5 | 98.8 | 99.5 | 99.2 | 73.7 | 92.3 | 26.5 | 8.5 |
+| twin | 400 | 309 | 99.0 | 87.4 | 99.0 | 99.0 | 33.9 | 40.8 | 92.0 | 88.0 |
+| sibling | 400 | 314 | 100.0 | 100.0 | 100.0 | 100.0 | 63.0 | 87.5 | 20.5 | 7.5 |
+| parent_child | 400 | 311 | 99.4 | 99.4 | 99.4 | 99.4 | 64.5 | 90.9 | 23.8 | 6.2 |
+| namesake | 400 | 304 | 100.0 | 97.7 | 100.0 | 99.7 | 38.7 | 53.3 | 85.5 | 61.0 |
+| (any row), tax_id hidden | 400 | 400 | 97.8 | 96.0 | 97.5 | 97.5 | 53.2 | 77.7 | 33.0 | 17.8 |
+| married_form, tax_id hidden | 400 | 400 | 91.2 | 90.5 | 91.2 | 91.0 | 85.4 | 94.2 | 14.8 | 5.5 |
+| second_marriage, tax_id hidden | 400 | 400 | 93.8 | 92.5 | 93.5 | 93.8 | 59.7 | 87.4 | 28.0 | 11.2 |
+| hyphenated_family, tax_id hidden | 400 | 400 | 98.8 | 97.8 | 98.8 | 98.5 | 58.4 | 81.8 | 33.0 | 14.5 |
+| twin, tax_id hidden | 400 | 309 | 97.4 | 75.1 | 97.4 | 97.4 | 28.6 | 38.8 | 94.0 | 91.0 |
+| sibling, tax_id hidden | 400 | 314 | 98.7 | 98.4 | 98.4 | 98.4 | 48.4 | 80.6 | 28.0 | 11.2 |
+| parent_child, tax_id hidden | 400 | 311 | 99.0 | 98.7 | 99.0 | 99.0 | 47.7 | 80.9 | 36.8 | 12.0 |
+| namesake, tax_id hidden | 400 | 304 | 100.0 | 95.7 | 100.0 | 99.7 | 31.2 | 44.2 | 92.0 | 78.2 |
+
+**trained weights** (8373 probes)
+
+| flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| (any row) | 400 | 400 | 99.0 | 98.2 | 99.0 | 99.0 | 68.4 | 83.6 | 25.8 | 13.8 |
+| nickname | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 68.6 | 84.2 | 26.8 | 12.5 |
+| typo | 400 | 400 | 98.5 | 98.2 | 98.5 | 98.5 | 76.0 | 92.6 | 14.2 | 5.5 |
+| married_form | 400 | 400 | 97.8 | 97.8 | 97.8 | 97.8 | 91.0 | 95.1 | 9.5 | 4.8 |
+| second_marriage | 400 | 400 | 96.8 | 96.2 | 96.8 | 96.8 | 72.1 | 86.8 | 18.8 | 9.8 |
+| mother_married_form | 400 | 400 | 99.5 | 99.2 | 99.5 | 99.5 | 78.5 | 90.0 | 18.2 | 10.2 |
+| hyphenated_family | 400 | 400 | 99.2 | 99.2 | 99.2 | 99.2 | 56.2 | 79.1 | 33.8 | 18.8 |
+| second_given_dropped | 400 | 400 | 99.2 | 97.8 | 99.2 | 99.2 | 75.5 | 85.9 | 22.5 | 13.2 |
+| second_given_initial | 400 | 400 | 98.8 | 98.5 | 98.8 | 98.8 | 77.3 | 88.9 | 20.2 | 10.8 |
+| given_initial | 400 | 400 | 97.2 | 96.5 | 97.2 | 97.2 | 89.8 | 92.1 | 9.0 | 6.8 |
+| title_noise | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 67.8 | 85.4 | 26.8 | 13.2 |
+| place_typo | 400 | 400 | 99.8 | 99.2 | 99.8 | 99.8 | 72.5 | 85.3 | 20.8 | 11.2 |
+| place_alias | 400 | 400 | 99.5 | 98.5 | 99.5 | 99.5 | 75.3 | 88.8 | 26.5 | 10.2 |
+| twin | 400 | 309 | 99.0 | 88.0 | 99.0 | 99.0 | 34.7 | 39.9 | 92.5 | 91.2 |
+| sibling | 400 | 314 | 100.0 | 100.0 | 100.0 | 100.0 | 65.7 | 90.2 | 20.0 | 7.0 |
+| parent_child | 400 | 311 | 99.4 | 99.4 | 99.4 | 99.4 | 73.6 | 90.0 | 22.5 | 9.2 |
+| namesake | 400 | 304 | 100.0 | 97.0 | 100.0 | 99.7 | 37.5 | 45.0 | 92.0 | 82.8 |
+| (any row), tax_id hidden | 400 | 400 | 97.8 | 96.2 | 97.8 | 97.8 | 58.7 | 74.9 | 32.8 | 20.2 |
+| married_form, tax_id hidden | 400 | 400 | 91.2 | 90.5 | 91.2 | 91.2 | 85.0 | 91.6 | 14.8 | 7.8 |
+| second_marriage, tax_id hidden | 400 | 400 | 93.8 | 92.8 | 93.5 | 93.8 | 57.0 | 80.2 | 26.2 | 13.8 |
+| hyphenated_family, tax_id hidden | 400 | 400 | 98.8 | 97.8 | 98.8 | 98.8 | 46.0 | 73.7 | 44.2 | 22.2 |
+| twin, tax_id hidden | 400 | 309 | 97.4 | 76.1 | 97.4 | 97.4 | 31.7 | 38.0 | 94.0 | 92.2 |
+| sibling, tax_id hidden | 400 | 314 | 98.7 | 98.1 | 98.4 | 98.7 | 52.1 | 78.4 | 27.2 | 13.0 |
+| parent_child, tax_id hidden | 400 | 311 | 99.0 | 98.7 | 99.0 | 99.0 | 58.3 | 81.1 | 33.0 | 16.5 |
+| namesake, tax_id hidden | 400 | 304 | 100.0 | 95.7 | 100.0 | 99.7 | 32.5 | 39.7 | 96.5 | 90.5 |
+
+#### company (25000 rows): trained in 46.7 s, lambda 0.0396
+
+**priors weights** (3900 probes)
+
+| flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| (any row) | 400 | 400 | 99.0 | 98.8 | 98.8 | 98.8 | 31.5 | 68.9 | 47.2 | 17.5 |
+| typo | 400 | 400 | 95.8 | 95.2 | 95.2 | 94.5 | 78.7 | 93.5 | 10.5 | 3.0 |
+| legal_form_changed | 400 | 400 | 98.0 | 97.5 | 97.5 | 97.5 | 45.5 | 82.4 | 49.5 | 15.5 |
+| legal_form_dropped | 400 | 400 | 99.2 | 98.5 | 99.2 | 99.2 | 46.4 | 81.5 | 44.0 | 14.8 |
+| renamed_company | 400 | 400 | 96.0 | 95.5 | 96.0 | 96.0 | 45.9 | 79.7 | 57.8 | 19.2 |
+| relocated | 400 | 400 | 99.2 | 96.5 | 98.0 | 98.0 | 38.6 | 72.4 | 46.5 | 21.5 |
+| namesake_company | 400 | 300 | 99.0 | 97.7 | 99.0 | 99.0 | 20.2 | 40.9 | 84.2 | 69.2 |
+| (any row), tax_number + reg_number hidden | 400 | 400 | 85.8 | 70.8 | 80.8 | 81.8 | 13.1 | 17.3 | 71.5 | 60.2 |
+| renamed_company, tax_number + reg_number hidden | 400 | 400 | 4.8 | 3.8 | 4.0 | 4.8 | 0.8 | 1.5 | 85.5 | 72.8 |
+| relocated, tax_number + reg_number hidden | 400 | 400 | 88.0 | 38.5 | 68.5 | 73.8 | 12.2 | 15.2 | 73.0 | 59.5 |
+| namesake_company, tax_number + reg_number hidden | 400 | 300 | 85.7 | 37.0 | 78.3 | 83.3 | 8.2 | 10.9 | 92.2 | 90.2 |
+
+**trained weights** (3900 probes)
+
+| flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| (any row) | 400 | 400 | 99.0 | 98.8 | 99.0 | 98.8 | 50.1 | 92.1 | 40.2 | 6.2 |
+| typo | 400 | 400 | 95.8 | 95.2 | 95.5 | 95.5 | 63.6 | 93.5 | 26.2 | 5.0 |
+| legal_form_changed | 400 | 400 | 98.0 | 97.5 | 98.0 | 97.8 | 53.8 | 89.3 | 48.0 | 9.5 |
+| legal_form_dropped | 400 | 400 | 99.2 | 98.8 | 99.2 | 99.2 | 54.8 | 88.0 | 43.0 | 10.2 |
+| renamed_company | 400 | 400 | 96.0 | 94.5 | 96.0 | 96.0 | 52.9 | 92.2 | 50.8 | 6.2 |
+| relocated | 400 | 400 | 99.2 | 96.8 | 98.5 | 99.0 | 49.6 | 91.9 | 42.0 | 7.2 |
+| namesake_company | 400 | 300 | 99.0 | 98.0 | 99.0 | 99.0 | 28.6 | 63.4 | 87.0 | 38.8 |
+| (any row), tax_number + reg_number hidden | 400 | 400 | 85.8 | 70.2 | 81.2 | 85.8 | 11.4 | 52.9 | 79.5 | 34.8 |
+| renamed_company, tax_number + reg_number hidden | 400 | 400 | 4.8 | 3.8 | 4.0 | 4.8 | 0.6 | 4.0 | 94.8 | 42.8 |
+| relocated, tax_number + reg_number hidden | 400 | 400 | 88.0 | 38.2 | 68.0 | 87.2 | 11.3 | 20.3 | 82.0 | 28.8 |
+| namesake_company, tax_number + reg_number hidden | 400 | 300 | 85.7 | 36.0 | 78.3 | 85.0 | 7.3 | 26.1 | 95.5 | 84.0 |
+
+What the baseline says (percent; trained | priors where they differ):
+
+* **Twins** are not told apart: a twin probe finds its twin at P >= 0.95 in 91 % (priors 88 %) of the cases, top1 88 % (76 % without the id), precision at 0.95 only 40 %.
+  **Namesakes** (same name and birth date, other mother / place / id) likewise: fm@0.95 83 % (priors 61 %; 91 % without the id), prec@0.95 45 %.
+  Same-name companies in the same city: fm@0.95 39 % (priors 69 %), 84 % without the ids, prec@0.95 63 % (41 %). Siblings and parent / child pairs are mostly
+  separated by the birth date (fm@0.95 7 / 9 %, 13 / 17 % without the id), about the level of the `(any row)` row (13.8 %).
+* **Renamed companies** are found through the tax / registration number (96 % recall), without the ids only 4.8 %: a completely new name is not retrievable by name
+  passes at all. A relocated company without ids is found (88 %) but ranked first in only 38 %.
+* **Second marriage** was expected to be lost by the name-based blocking, and it is not: the given name is kept (a shared given-name token reaches
+  the name pass) and the birth date pass blocks on the date plus a name token, so recall is 96.8 % (93.8 % without the tax id). It is the **precision** that
+  suffers: prec@0.5 72 % / 57 % (hidden id) and fm@0.95 10 % / 14 %; with the birth name kept the true match would carry a second signal, but a probe cannot
+  carry `birth_name` in this profile (it is only the `alsoAgainst` field of `name`), so a probe row of a second marriage compares its new name with the old record.
+  The retrieval holds because the generator keeps the given name, the birth date and the mother's name through the second marriage; a record that also lost its date or given name would be lost.
+* Hyphenated names (prec@0.5 56 %, fm@0.95 19 %; 46 % / 22 % without the id), the dropped second given name (fm@0.95 13 %) and title noise are
+  the weaker spots among the cheap corruptions (they are retrieved, but get a low probability).
+* Training helps the company precision (prec@0.95 92 % vs 69 %, fm@0.95 6 % vs 18 % on `(any row)`) and costs a little person precision at
+  P >= 0.95 (83.6 vs 85.2), the same picture as the training bench.
+* Candidate recall is >= 95.8 % in every row with the ids; without them >= 91 % for persons and >= 85.7 % for companies (the renamed ones excepted). The loss is in the **ranking and the verdicts**, not in the blocking, except for the renamed companies.
 
 ## Training bench (`train-bench.php`)
 
