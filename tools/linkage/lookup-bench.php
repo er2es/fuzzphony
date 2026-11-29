@@ -44,7 +44,7 @@ use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
-$options = getopt('', ['setup', 'probes:', 'explain', 'trigram', 'frequent:', 'apply', 'dump:', 'explain-name:', 'profile:']);
+$options = getopt('', ['setup', 'probes:', 'explain', 'trigram', 'frequent:', 'apply', 'dump:', 'explain-name:', 'profile:', 'variant:']);
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55437;dbname=fz_test;user=postgres;password=pw';
 $pdo = new PDO($dsn, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -107,7 +107,7 @@ $profiles = [
     'person' => [
         'index' => 'lk_people', 'locales' => ['hu', 'en'],
         'compare' => [
-            'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'], 'birth_name' => 'person_name', 'mother_name' => 'person_name',
+            'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'], 'mother_name' => 'person_name',
             'birth_date' => 'date', 'birth_place' => 'place', 'tax_id' => ['comparator' => 'identifier', 'scheme' => 'hu.tax_id'],
         ],
         'block' => ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name'],
@@ -120,6 +120,12 @@ $profiles = [
         'trigram_index' => $trigram,
     ],
 ];
+// --variant=rules: the birth_date + mother_name pass and the scoring rules of hardcases-bench.php (the README's 'after' numbers)
+if (($options['variant'] ?? null) === 'rules') {
+    $profiles['person']['block'] = ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], ['key' => 'birth_date', 'swapped' => true, 'with' => 'mother_name'], 'name'];
+    $profiles['person']['rules'] = require __DIR__ . '/rules-person.php';
+    $profiles['company']['rules'] = require __DIR__ . '/rules-company.php';
+}
 $definitions = array_values(array_map(static fn(string $name, array $config): ProfileDefinition => ProfileLoader::fromArray($name, $config), array_keys($profiles), $profiles));
 // the engine knows the trigram indexes the profiles ask for (the bundle wires the same when linkage is configured)
 $fuzzphony = new Fuzzphony(new PostgresEngine($connection, indexRequirements: new LinkageIndexes(static fn(): array => $definitions)), new IndexRegistry([$people, $companies]));

@@ -162,14 +162,14 @@ final class LinkerTest extends TestCase
         };
     }
 
-    private function profile(int $candidates = 200): ProfileDefinition
+    /** @param array<string, array<string, mixed>> $rules */
+    private function profile(int $candidates = 200, array $rules = []): ProfileDefinition
     {
         return ProfileLoader::fromArray('person', [
             'index' => 'lkt_people',
             'locales' => ['hu', 'en'],
             'compare' => [
                 'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'],
-                'birth_name' => 'person_name',
                 'mother_name' => 'person_name',
                 'birth_place' => 'place',
                 'birth_date' => 'date',
@@ -178,6 +178,7 @@ final class LinkerTest extends TestCase
             'block' => ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name'],
             'thresholds' => ['match' => 0.9, 'review' => 0.3],
             'candidates' => $candidates,
+            'rules' => $rules,
         ]);
     }
 
@@ -186,9 +187,10 @@ final class LinkerTest extends TestCase
         return new Weights($version, Model::fromPriors(ComparatorFactory::build($profile, PackLoader::load($profile->locales)), 0.1));
     }
 
-    private function linker(?SearchGate $gate = null, int $candidates = 200, ?LinkAuthorizer $authorizer = null, bool $trained = true): Linker
+    /** @param array<string, array<string, mixed>> $rules */
+    private function linker(?SearchGate $gate = null, int $candidates = 200, ?LinkAuthorizer $authorizer = null, bool $trained = true, array $rules = []): Linker
     {
-        $profile = $this->profile($candidates);
+        $profile = $this->profile($candidates, $rules);
         $weights = new InMemoryWeights();
         if ($trained) {
             $weights->set('person', 'a', self::weightsFor($profile))->set('person', 'b', self::weightsFor($profile, 2));
@@ -257,9 +259,9 @@ final class LinkerTest extends TestCase
         self::assertSame(Verdict::Match, $result->candidates[0]->verdict);
         self::assertSame('lkt_people', $result->candidates[0]->kind);
         self::assertSame(['birth_date+name', 'name'], $result->candidates[0]->passes);
-        self::assertSame(['name', 'birth_name', 'mother_name', 'birth_place', 'birth_date', 'tax_id'], array_map(static fn($f): string => $f->name, $result->candidates[0]->fields));
+        self::assertSame(['name', 'mother_name', 'birth_place', 'birth_date', 'tax_id'], array_map(static fn($f): string => $f->name, $result->candidates[0]->fields));
         self::assertSame('exact', $result->candidates[0]->fields[0]->level);
-        self::assertSame('missing', $result->candidates[0]->fields[3]->level, 'an empty probe value is no evidence');
+        self::assertSame('missing', $result->candidates[0]->fields[2]->level, 'an empty probe value is no evidence');
         self::assertSame(['birth_place' => 'empty', 'tax_id' => 'empty'], $result->ignored);
         self::assertSame(1, $result->weightsVersion);
         self::assertSame([], $result->capped);
@@ -362,7 +364,7 @@ final class LinkerTest extends TestCase
         $result = $this->linker()->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->match(['tax_id' => '81234-56786']);
         self::assertSame([1], self::ids($result));
         self::assertSame(['tax_id'], $result->candidates[0]->passes);
-        self::assertSame('exact_valid', $result->candidates[0]->fields[5]->level);
+        self::assertSame('exact_valid', $result->candidates[0]->fields[4]->level);
         foreach (['0000000000', '812', ''] as $placeholder) {
             self::assertSame([], self::ids($this->linker()->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->match(['tax_id' => $placeholder])), 'a frequent placeholder is no key');
         }
@@ -403,12 +405,76 @@ final class LinkerTest extends TestCase
             $query->match(['name' => 'Szabó István', 'birth_place' => self::SECRET_NAME]);
             self::fail('a hidden key is refused like an unknown one');
         } catch (InvalidQuery $e) {
-            self::assertSame('Linkage profile "person" has no probe key "birth_place". Did you mean "birth_name"? Keys: name, birth_name, mother_name, birth_date, tax_id.', $e->getMessage());
+            self::assertSame('Linkage profile "person" has no probe key "birth_place". Did you mean "birth_date"? Keys: name, mother_name, birth_date, tax_id, birth_name.', $e->getMessage());
         }
 
         $this->access = ['mother_name']; // the name hidden: its passes are not run, the alsoAgainst field is not read either
         $hidden = $this->linker()->profile('person')->asActor(new Actor('a', 'ada'))->includeNonMatches()->match(['birth_date' => '1975-03-12', 'tax_id' => '8123456786']);
         self::assertSame([1], self::ids($hidden), 'only the tax id pass runs: the date pass needs the hidden name');
+    }
+
+    public function testTheProbesBirthNameIsEvidenceOnceAndAKeyOnlyWhereTheViewerSeesIt(): void
+    {
+        $query = $this->linker()->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->limit(100);
+        // a second marriage: the new name shares nothing with the records of the first, the birth name does
+        $p = static fn($r, int $id): ?float => array_values(array_filter($r->candidates, static fn($c): bool => $c->id === $id))[0]->probability ?? null;
+        $without = $query->match(['name' => 'Fehér Éva', 'birth_date' => '1980-05-06', 'mother_name' => 'Kiss Ilona']);
+        $with = $query->match(['name' => 'Fehér Éva', 'birth_name' => 'Nagy Éva', 'birth_date' => '1980-05-06', 'mother_name' => 'Kiss Ilona']);
+        self::assertGreaterThan($p($without, 3) ?? 0.0, $p($with, 3) ?? 0.0, 'the record with that birth name gains');
+        $line = array_values(array_filter($with->candidates[0]->fields, static fn($f): bool => $f->name === 'name'))[0];
+        self::assertSame(['via_birth_name', 'birth_name'], [$line->level, $line->note], 'one line for the name, the birth name is not a comparator of its own');
+        self::assertCount(5, $with->candidates[0]->fields);
+        self::assertSame([], $with->ignored);
+        // only the birth name: the name passes look it up
+        self::assertContains(4, self::ids($query->match(['birth_name' => 'Nagy Éva'])));
+        self::assertSame(['birth_name' => 'empty'], $query->match(['birth_name' => ' ', 'name' => 'Nagy Éva'])->ignored);
+
+        foreach ([['name', 'mother_name'], ['birth_name', 'mother_name']] as $access) {
+            $this->access = $access; // the birth name hidden, or the name comparator that reads it hidden
+            try {
+                $this->linker()->profile('person')->asActor(new Actor('a', 'ada'))->match(['mother_name' => 'Kiss Ilona', 'birth_name' => self::SECRET_NAME]);
+                self::fail('the birth name key is refused when the viewer may not use it');
+            } catch (InvalidQuery $e) {
+                self::assertStringContainsString('has no probe key "birth_name"', $e->getMessage());
+                self::assertStringNotContainsString(self::SECRET_NAME, $e->getMessage());
+            }
+        }
+    }
+
+    public function testRulesAreBoundedExplainedLinesAfterTheSumAndReadOnlyVisibleFields(): void
+    {
+        $rules = [
+            'place_veto' => ['all' => ['birth_place' => 'disagree'], 'none' => ['tax_id' => 'agree'], 'cap' => 'non_match'],
+            'no_place' => ['all' => ['birth_place' => 'missing', 'name' => 'present'], 'bits' => -1],
+            'hard' => ['all' => ['tax_id' => 'exact_valid'], 'floor' => 'match'],
+        ];
+        $query = $this->linker(rules: $rules)->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->limit(100);
+        $plain = $this->linker()->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->limit(100);
+        $probe = ['name' => 'Szabó István', 'birth_date' => '1990-01-01', 'birth_place' => 'Pécs'];
+        $capped = array_values(array_filter($query->match($probe)->candidates, static fn($c): bool => $c->id === 5))[0];
+        $free = array_values(array_filter($plain->match($probe)->candidates, static fn($c): bool => $c->id === 5))[0];
+        self::assertSame(Verdict::NonMatch, $capped->verdict, 'a veto caps the verdict');
+        self::assertNotSame(Verdict::NonMatch, $free->verdict);
+        $line = array_values(array_filter($capped->fields, static fn($f): bool => $f->name === 'rule:place_veto'))[0];
+        self::assertSame(['cap', 'non_match'], [$line->level, $line->note]);
+        self::assertEqualsWithDelta($capped->weight - $free->weight, $line->weight, 1e-9, 'the rule line is the change in bits');
+        self::assertLessThan(0.3, $capped->probability);
+
+        // hard evidence lifts a weak pair over the match cut-off, the tenant filter still holds
+        $hard = $query->match(['tax_id' => '8123456786', 'name' => 'Quix Ödön']);
+        self::assertSame([1], array_values(array_map(static fn($c): int|string => $c->id, array_filter($hard->candidates, static fn($c): bool => $c->verdict === Verdict::Match))));
+        self::assertNotContains(1001, self::ids($hard), "another tenant's identical row never appears");
+        self::assertSame(self::snapshot($hard), self::snapshot($query->match(['tax_id' => '8123456786', 'name' => 'Quix Ödön'])), 'deterministic');
+
+        // a rule on a field the viewer may not see: the field is missing to it, whatever the table holds
+        $this->access = ['name', 'birth_name', 'mother_name'];
+        $viewer = $this->linker(rules: $rules)->profile('person')->asActor(new Actor('a', 'ada'))->includeNonMatches()->limit(100);
+        $before = $viewer->match(['name' => 'Szabó István', 'birth_date' => '1990-01-01']);
+        self::assertContains('rule:no_place', array_map(static fn($f): string => $f->name, $before->candidates[0]->fields));
+        self::assertNotContains('rule:place_veto', array_merge(...array_map(static fn($c): array => array_map(static fn($f): string => $f->name, $c->fields), $before->candidates)));
+        $this->connection->execute("UPDATE fz_lk_person SET birth_place = 'Zebulon', tax_id = ''");
+        $this->fuzzphony()->reindex('lkt_people');
+        self::assertSame(self::snapshot($before), self::snapshot($viewer->match(['name' => 'Szabó István', 'birth_date' => '1990-01-01'])), 'a hidden field never changes what a rule does');
     }
 
     public function testProbeValuesNeverLeaveTheLookup(): void
