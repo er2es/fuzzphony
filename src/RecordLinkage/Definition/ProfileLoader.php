@@ -11,7 +11,7 @@ use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 /** @internal (experimental) Builds a ProfileDefinition from a YAML/array entry or from a class with #[AsLinkProfile]; all problems of one profile in one InvalidDefinition. */
 final class ProfileLoader
 {
-    private const array KEYS = ['index', 'locales', 'compare', 'block', 'thresholds', 'candidates', 'granted', 'dedupe', 'trigram_index'];
+    private const array KEYS = ['index', 'locales', 'compare', 'block', 'thresholds', 'candidates', 'granted', 'dedupe', 'trigram_index', 'rules'];
 
     /** @param array<array-key, mixed> $config */
     public static function fromArray(string $name, array $config): ProfileDefinition
@@ -77,12 +77,24 @@ final class ProfileLoader
             $trigram = null;
         }
         $dedupe = self::guard(static fn(): ?Dedupe => self::dedupe($config['dedupe'] ?? null), $problems);
+        $rules = [];
+        $ruleConfig = $config['rules'] ?? [];
+        if (!is_array($ruleConfig) || ($ruleConfig !== [] && array_is_list($ruleConfig))) {
+            $problems[] = 'rules: must be a map of rule name => rule';
+        } else {
+            foreach ($ruleConfig as $rule => $entry) {
+                $built = Rule::fromConfig($entry, 'rules.' . $rule, $problems);
+                if ($built !== null) {
+                    $rules[(string) $rule] = $built;
+                }
+            }
+        }
 
         if ($problems !== [] || !is_string($index)) {
             throw new InvalidDefinition($where, $problems);
         }
 
-        return new ProfileDefinition($name, $index, $compare, $locales, $blocks, $thresholds ?? new Thresholds(), $candidates, $dedupe, $granted, $trigram);
+        return new ProfileDefinition($name, $index, $compare, $locales, $blocks, $thresholds ?? new Thresholds(), $candidates, $dedupe, $granted, $trigram, $rules);
     }
 
     /** @param object $instance a class with #[AsLinkProfile] and a build(LinkProfile $profile): void method */

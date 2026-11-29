@@ -58,11 +58,13 @@ final class DateComparator implements Comparator
                 return new Comparison('one_off', null, 'one_component_off');
             }
         }
+        // the years apart, for a rule (a veto on dates far apart); the levels do not read it
+        $apart = (float) abs($a->year - $b->year);
         if ($a->year !== $b->year) {
-            return new Comparison('disagree');
+            return new Comparison('disagree', null, null, null, $apart);
         }
 
-        return $a->month !== null && $a->month === $b->month ? new Comparison('same_year_month') : new Comparison('same_year');
+        return new Comparison($a->month !== null && $a->month === $b->month ? 'same_year_month' : 'same_year', null, null, null, $apart);
     }
 
     /** Exactly one of year, month, day differs, by one unit or by one digit. */

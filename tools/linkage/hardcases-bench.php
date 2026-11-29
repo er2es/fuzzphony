@@ -42,7 +42,7 @@ use Fuzzphony\RecordLinkage\Training\TrainOptions;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
-$options = getopt('', ['setup', 'profile:', 'per-flag:', 'sample:', 'random-pairs:', 'seed:', 'no-trigram', 'md']);
+$options = getopt('', ['setup', 'profile:', 'per-flag:', 'sample:', 'random-pairs:', 'seed:', 'no-trigram', 'md', 'weights-cache:', 'variant:', 'explain:']);
 $int = static fn(string $name, int $default): int => isset($options[$name]) && is_string($options[$name]) ? (int) $options[$name] : $default;
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55450;dbname=fz_test;user=postgres;password=pw';
@@ -75,9 +75,16 @@ $profiles = [
         'trigram_index' => $trigram,
     ],
 ];
+// --variant=rules: the name-less passes and the scoring rules of the README's 'after' tables; rules+birth also probes the birth name
+$variant = isset($options['variant']) && is_string($options['variant']) ? $options['variant'] : 'baseline';
+if ($variant !== 'baseline') {
+    $profiles['person']['block'] = ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], ['key' => 'birth_date', 'swapped' => true, 'with' => 'mother_name'], 'name'];
+    $profiles['person']['rules'] = require __DIR__ . '/rules-person.php';
+    $profiles['company']['rules'] = require __DIR__ . '/rules-company.php';
+}
 // the probe columns: as train-bench.php (birth_name is not probed: it is only the alsoAgainst field of name in the index, a profile cannot carry it in a probe)
 $sets = [
-    'person' => ['lk_person', ['name', 'mother_name', 'birth_date', 'birth_place', 'tax_id']],
+    'person' => ['lk_person', ['name', ...($variant === 'rules+birth' ? ['birth_name'] : []), 'mother_name', 'birth_date', 'birth_place', 'tax_id']],
     'company' => ['lk_company', ['name', 'tax_number', 'reg_number', 'city']],
 ];
 // flag groups: [label, kind, flag, hidden probe columns]; kind 'c' = a corruption (probes need another row of their entity), 'h' = a hard negative (any row),
@@ -132,13 +139,21 @@ foreach ($sets as $profile => [$table, $columns]) {
     $definition = $registry->get($profile);
     $total = Coerce::int($connection->fetchValue("SELECT count(*) FROM {$table}"));
     $started = microtime(true);
-    $result = $trainer->train($profile, null, $train);
-    printf("\n## %s (%d rows): trained in %.1f s, lambda %.4f\n", $profile, $total, microtime(true) - $started, $result->model->lambda);
-    $models = ['priors' => Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales))), 'trained' => $result->model];
+    // --weights-cache=<dir>: the trained model per profile and variant (the training does not read the rules)
+    $cache = isset($options['weights-cache']) && is_string($options['weights-cache']) ? $options['weights-cache'] . '/' . $profile . '-' . $variant . '.model' : null;
+    $cached = $cache !== null && is_file($cache) ? unserialize((string) file_get_contents($cache), ['allowed_classes' => [Model::class]]) : null;
+    $trained = $cached instanceof Model ? $cached : $trainer->train($profile, null, $train)->model;
+    if ($cache !== null && !$cached instanceof Model) {
+        file_put_contents($cache, serialize($trained));
+    }
+    printf("\n## %s (%d rows): trained in %.1f s%s, lambda %.4f\n", $profile, $total, microtime(true) - $started, $cached instanceof Model ? ' (cached)' : '', $trained->lambda);
+    $models = ['priors' => Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales))), 'trained' => $trained];
 
     $entity = [];
-    foreach ($connection->fetchAll(sprintf('SELECT id, entity_id FROM %s', $table)) as $r) {
+    $flagsOf = [];
+    foreach ($connection->fetchAll(sprintf("SELECT id, entity_id, array_to_string(flags, ',') AS flags FROM %s", $table)) as $r) {
         $entity[Coerce::int($r['id'])] = Coerce::int($r['entity_id']);
+        $flagsOf[Coerce::int($r['id'])] = explode(',', Coerce::str($r['flags'] ?? ''));
     }
     $select = implode(', ', array_map(static fn(string $c): string => 't.' . $c . ($c === 'birth_date' ? '::text' : ''), $columns));
     $probes = [];
@@ -177,6 +192,12 @@ foreach ($sets as $profile => [$table, $columns]) {
             foreach ($query->match($probe)->candidates as $c) {
                 if ((int) $c->id !== $id) {
                     $list[] = [(int) $c->id, $c->probability];
+                    // --explain=<flag>: the explanation of the look-alikes that still reach 0.95 (a diagnosis of the rules, to stderr)
+                    if (isset($options['explain']) && $label === 'trained' && $hide === [] && $c->probability >= 0.95 && $entity[(int) $c->id] !== $entity[$id]
+                        && in_array($options['explain'], $flagsOf[$id] ?? [], true) && ($explained = ($explained ?? 0) + 1) <= 25) {
+                        fprintf(STDERR, "%d vs %d P %.4f: %s
+", $id, $c->id, $c->probability, implode(' ', array_map(static fn($f): string => sprintf('%s=%s%s(%.1f)', $f->name, $f->level, $f->note !== null ? '/' . $f->note : '', $f->weight), $c->fields)));
+                    }
                 }
             }
             usort($list, static fn(array $a, array $b): int => $b[1] <=> $a[1] ?: $a[0] <=> $b[0]);

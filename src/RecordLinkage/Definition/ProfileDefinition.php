@@ -25,6 +25,7 @@ final readonly class ProfileDefinition
      * @param list<Block> $blocks
      * @param bool|null $trigramIndex a trigram GIN of its own over each text pass field (with its alsoAgainst field), built by `schema --apply`
      *                                (LinkageIndexes); null = on when the profile has a text pass (docs/benchmarks.md, Linkage), false = off
+     * @param array<string, Rule> $rules name => a scoring rule applied after the Fellegi-Sunter sum (bonus / penalty, hard evidence, veto)
      */
     public function __construct(
         public string $name,
@@ -37,6 +38,7 @@ final readonly class ProfileDefinition
         public ?Dedupe $dedupe = null,
         public ?string $granted = null,
         ?bool $trigramIndex = null,
+        public array $rules = [],
     ) {
         $this->trigramIndex = $trigramIndex ?? self::textKeys($compare, $blocks) !== [];
         $problems = [];
@@ -74,6 +76,31 @@ final readonly class ProfileDefinition
             if ($block->swapped && isset($compare[$block->key]) && $compare[$block->key]->type !== Comparator::DATE) {
                 $problems[] = sprintf('block "%s": swapped is for date comparators', $block->key);
             }
+        }
+        // a field is evidence once: a field read by two comparators (as an alsoAgainst field and as a comparator of its own) counts an
+        // agreement twice, and an unmarried person's birth name (a copy of the name) turns every namesake into a match
+        $readers = [];
+        foreach ($compare as $field => $spec) {
+            if ($spec->alsoAgainst !== null) {
+                $readers[$spec->alsoAgainst][] = (string) $field;
+            }
+        }
+        foreach ($readers as $also => $by) {
+            if (isset($compare[$also])) {
+                $problems[] = sprintf('compare.%s: "%s" is also the also_against field of %s: a field is evidence once; drop the comparator "%s" (the name comparator already reads it)', $also, $also, implode(', ', array_map(static fn(string $f): string => '"' . $f . '"', $by)), $also);
+            }
+            if (in_array($also, $by, true)) {
+                $problems[] = sprintf('compare.%s: also_against names the field itself', $also);
+            }
+            if (count($by) > 1) {
+                $problems[] = sprintf('"%s" is the also_against field of %s: a field is evidence once', $also, implode(' and ', array_map(static fn(string $f): string => '"' . $f . '"', $by)));
+            }
+        }
+        foreach ($rules as $rule => $definition) {
+            if (preg_match('/^[a-z][a-z0-9_]{0,40}$/', (string) $rule) !== 1) {
+                $problems[] = sprintf('rules: the rule name "%s" must match [a-z][a-z0-9_]* (max 41 chars)', $rule);
+            }
+            array_push($problems, ...array_map(static fn(string $p): string => sprintf('rules.%s.%s', $rule, $p), $definition->clauseProblems($compare)));
         }
         if ($trigramIndex === true && self::textKeys($compare, $blocks) === []) {
             $problems[] = 'trigram_index: the profile has no text block (a name pass) for the index to serve';

@@ -48,6 +48,11 @@ final class IdentifierComparator implements Comparator
         }
         $coreA = $this->scheme->core($a);
 
-        return $coreA !== null && $coreA === $this->scheme->core($b) ? new Comparison('same_core', null, 'same_core') : new Comparison('disagree');
+        if ($coreA !== null && $coreA === $this->scheme->core($b)) {
+            return new Comparison('same_core', null, 'same_core');
+        }
+
+        // two different identifiers that both pass the checksum: two entities, unless one was replaced (a rule may veto on it)
+        return new Comparison('disagree', null, $aValid && $this->scheme->isValid($b) ? 'both_valid' : null);
     }
 }

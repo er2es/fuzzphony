@@ -21,6 +21,9 @@ final class LinkProfile
     private ?string $granted = null;
     private ?bool $trigramIndex = null;
 
+    /** @var array<string, Rule> */
+    private array $rules = [];
+
     public function __construct(private readonly string $name, private readonly string $index)
     {
         $this->thresholds = new Thresholds();
@@ -90,8 +93,16 @@ final class LinkProfile
         return $this;
     }
 
+    /** A scoring rule (bonus / penalty, hard evidence, veto), applied after the Fellegi-Sunter sum in the order the rules are added; see Rule. */
+    public function rule(string $name, Rule $rule): self
+    {
+        $this->rules[$name] = $rule;
+
+        return $this;
+    }
+
     public function build(): ProfileDefinition
     {
-        return new ProfileDefinition($this->name, $this->index, $this->compare, $this->locales, $this->blocks, $this->thresholds, $this->candidates, $this->dedupe, $this->granted, $this->trigramIndex);
+        return new ProfileDefinition($this->name, $this->index, $this->compare, $this->locales, $this->blocks, $this->thresholds, $this->candidates, $this->dedupe, $this->granted, $this->trigramIndex, $this->rules);
     }
 }

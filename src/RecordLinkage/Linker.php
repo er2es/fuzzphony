@@ -151,7 +151,9 @@ final class Linker
             $weights = $this->weights($profile, $index, is_int($tenant) || is_string($tenant) || $tenant === null ? $tenant : (string) $tenant);
             $allowed = $q->allowedFields;
             $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
-            $probe = Probe::of($profile, $visible, $pack, $input);
+            // the alsoAgainst fields the viewer may see (a birth name) are probe keys too, compared by their name comparator only
+            $also = array_values(array_unique(array_filter(array_map(static fn(Definition\Comparator $c): ?string => $c->alsoAgainst, $profile->compare), static fn(?string $f): bool => $f !== null && ($allowed === null || in_array($f, $allowed, true)))));
+            $probe = Probe::of($profile, $visible, $pack, $input, $also);
             $result = $lookup->run($probe, $visible, $allowed, $tenant, $weights, $thresholds, $limit, $nonMatches, (float) $started);
             $outcome = match (true) {
                 array_any($result->candidates, static fn(Candidate $c): bool => $c->verdict === Verdict::Match) => 'match',

@@ -174,7 +174,7 @@ final class Blocking
         if (in_array($type, Comparator::TEXT_TYPES, true)) {
             // the probe's value of the alsoAgainst field (a birth name) is looked up as well: the candidate's name may be that one
             $also = $this->alsoAgainst($block->key);
-            $texts = array_map(Probe::text(...), array_values(array_filter([$probe->values[$block->key] ?? null, $also === null ? null : $probe->values[$also] ?? null], static fn(string|\DateTimeInterface|null $v): bool => $v !== null)));
+            $texts = array_map(Probe::text(...), array_values(array_filter([$probe->values[$block->key] ?? null, $also === null ? null : $probe->alternatives[$also] ?? null], static fn(string|\DateTimeInterface|null $v): bool => $v !== null)));
 
             return $texts === [] ? null : $this->textPass($block->key, $texts, $params);
         }

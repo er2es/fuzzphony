@@ -57,6 +57,23 @@ final class PersonNameComparator implements Comparator, TermFrequency
         return array_values(array_unique(['n:' . $name->bagText, ...array_map(static fn(string $f): string => 'f:' . $f, $name->name->family)]));
     }
 
+    /**
+     * The probe's name AND its birth name (the probe's value of the alsoAgainst field) against the candidate's name and birth name: ONE
+     * comparison, the better of the name's and the birth name's. The birth name agreeing counts as `via_birth_name` at most (note
+     * `birth_name`): the evidence of a shared birth name, never an exact current name, and never added to the name's own level.
+     */
+    public function compareWithBirthName(?string $probe, string $probeBirth, ?string $candidate, ?string $alt): Comparison
+    {
+        $byName = $this->compare($probe, $candidate, $alt);
+        $byBirth = $this->compare($probeBirth, $candidate, $alt);
+        $via = array_search('via_birth_name', self::LEVELS, true);
+        if (array_search($byBirth->level, self::LEVELS, true) <= $via && !$byBirth->isMissing()) {
+            $byBirth = new Comparison('via_birth_name', $byBirth->similarity, 'birth_name');
+        }
+
+        return array_search($byBirth->level, self::LEVELS, true) < array_search($byName->level, self::LEVELS, true) ? $byBirth : $byName;
+    }
+
     private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         $a = $this->variants($probe);
@@ -66,7 +83,8 @@ final class PersonNameComparator implements Comparator, TermFrequency
             return Comparison::missing();
         }
         $best = $b === [] ? null : $this->main($a, $b);
-        if ($this->via($a[0], [$b[0] ?? null, $c[0] ?? null]) && ($best === null || array_search($best->level, self::LEVELS, true) > array_search('via_birth_name', self::LEVELS, true))) {
+        // the candidate's birth name (alt) equal to the probe's name, or a married form that carries the other's name
+        if ((($c !== [] && $a[0]->bag === $c[0]->bag) || $this->via($a[0], [$b[0] ?? null, $c[0] ?? null])) && ($best === null || array_search($best->level, self::LEVELS, true) > array_search('via_birth_name', self::LEVELS, true))) {
             return new Comparison('via_birth_name', $best->similarity ?? null, 'married_name');
         }
 
@@ -125,8 +143,30 @@ final class PersonNameComparator implements Comparator, TermFrequency
         return new Comparison($level, $best === 0 ? 1.0 : ($similarity ?? $this->similarity($a[0]->bagText, $b[0]->bagText)), match ($level) {
             'same_tokens' => 'other_order',
             'nickname' => 'nickname',
+            // the same family, the given names differ, but one is the other's initial ("J. Kovács"): not the sign of a sibling or twin a rule looks for
+            'family_only' => self::initials($pair[0]->canonGiven, $pair[1]->canonGiven) ? 'given_initial' : null,
             default => null,
         }, $this->term($best, $pair[0]->name, $pair[1]));
+    }
+
+    /**
+     * Whether one side's given names are initials of the other's ("j" for "janos", "j p" for "janos peter").
+     *
+     * @param list<string> $a
+     * @param list<string> $b
+     */
+    private static function initials(array $a, array $b): bool
+    {
+        foreach ([[$a, $b], [$b, $a]] as [$short, $long]) {
+            if ($short !== [] && count($short) <= count($long) && array_all($short, static fn(string $t): bool => mb_strlen($t) === 1)) {
+                $first = array_map(static fn(string $t): string => mb_substr($t, 0, 1), $long);
+                if (array_all($short, static fn(string $t): bool => in_array($t, $first, true))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** The agreed value of a level whose strength depends on its frequency: the whole name (levels 0-2) or the shared family name (4, 6). */

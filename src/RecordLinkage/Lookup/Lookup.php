@@ -9,9 +9,11 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Candidate;
 use Fuzzphony\RecordLinkage\Compare\Comparator;
+use Fuzzphony\RecordLinkage\Compare\PersonNameComparator;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\LinkResult;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
+use Fuzzphony\RecordLinkage\Scoring\RuleSet;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
@@ -56,16 +58,27 @@ final readonly class Lookup
         }
         $passes = $statement['passes'] ?? [];
         $scorer = new Scorer($weights->model);
+        $rules = RuleSet::of($this->profile, $thresholds);
         $candidates = [];
         $matched = 0;
         foreach ($found as $hit) {
             $comparisons = [];
-            foreach ($probe->values as $field => $value) {
+            foreach ($this->profile->compare as $field => $spec) {
+                $value = $probe->values[$field] ?? null;
+                // the probe's own value of the alsoAgainst field (its birth name): only when the viewer may see that field (Probe, Blocking)
+                $also = $spec->alsoAgainst !== null && isset($statement['alt'][$field]) ? $probe->alternatives[$spec->alsoAgainst] ?? null : null;
+                if ($value === null && $also === null) {
+                    continue;
+                }
                 $column = $statement['columns'][$field] ?? null; // a usable probe value is a visible field: it has a column
+                $candidate = self::text($hit['row'][(string) $column] ?? null);
                 $alt = isset($statement['alt'][$field]) ? self::text($hit['row'][$statement['alt'][$field]] ?? null) : null;
-                $comparisons[$field] = $this->comparators[$field]->compare($value, self::text($hit['row'][(string) $column] ?? null), $alt);
+                $comparator = $this->comparators[$field];
+                $comparisons[$field] = $also !== null && $comparator instanceof PersonNameComparator
+                    ? $comparator->compareWithBirthName($value === null ? null : Probe::text($value), Probe::text($also), $candidate, $alt)
+                    : $comparator->compare($value, $candidate, $alt);
             }
-            $score = $scorer->score($comparisons);
+            $score = $rules->apply($scorer->score($comparisons), $comparisons);
             $verdict = $thresholds->verdict($score->probability);
             if ($verdict !== Verdict::NonMatch) {
                 ++$matched;
@@ -78,7 +91,8 @@ final readonly class Lookup
                 $score->probability,
                 $verdict,
                 $score->weight,
-                array_values(array_filter($score->fields, static fn(FieldComparison $f): bool => in_array($f->name, $visible, true))),
+                // the visible fields' lines and the rules' (a rule reads visible comparisons only: a hidden field is missing to it)
+                array_values(array_filter($score->fields, static fn(FieldComparison $f): bool => in_array($f->name, $visible, true) || str_starts_with($f->name, 'rule:'))),
                 array_map(static fn(int $p): string => $passes[$p], array_keys($hit['passes'])),
             );
         }

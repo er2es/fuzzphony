@@ -208,8 +208,8 @@ final class ComparatorsTest extends TestCase
         yield 'two digits off' => ['hu.tax_id', '8123456711', '8123456786', 'disagree', null];
         yield 'tax number same core' => ['hu.tax_number', '12345676-2-42', '12345676-1-13', 'same_core', 'same_core'];
         yield 'tax number core vs full' => ['hu.tax_number', '12345676', '12345676-2-42', 'same_core', 'same_core'];
-        yield 'tax number different core' => ['hu.tax_number', '10773381-2-41', '12345676-2-42', 'disagree', null];
-        yield 'both valid one edit apart is not a typo' => ['generic', 'ABC12', 'ABC13', 'disagree', null];
+        yield 'tax number different core' => ['hu.tax_number', '10773381-2-41', '12345676-2-42', 'disagree', 'both_valid'];
+        yield 'both valid one edit apart is not a typo' => ['generic', 'ABC12', 'ABC13', 'disagree', 'both_valid'];
         yield 'generic exact' => ['generic', 'ab-123', 'AB 123', 'exact_valid', null];
         yield 'missing' => ['hu.tax_id', '', '8123456786', 'missing', null];
         yield 'missing candidate' => ['hu.tax_id', '8123456786', ' - ', 'missing', null];

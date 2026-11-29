@@ -27,21 +27,27 @@ final readonly class Probe
      * @param array<string, string|\DateTimeInterface> $values  field => usable value, in the profile's order
      * @param array<string, string>                    $ignored field => why it is not used ('empty', 'unparsable')
      * @param list<string>                             $keys    the keys given, in the profile's order (what the search log records)
+     * @param array<string, string>                    $alternatives an alsoAgainst field => the probe's value of it (a birth name): looked up
+     *                                                               and compared by its name comparator, never a comparator of its own
      */
     private function __construct(
         public array $values,
         public array $ignored,
         public array $keys,
+        public array $alternatives = [],
     ) {}
 
     /**
      * @param list<string>         $visible the compared fields the viewer may see, in the profile's order
      * @param array<mixed, mixed>  $input   field => value: a string (an int is taken as its digits), a DateTimeInterface for a date, null = not given
+     * @param list<string>         $also    the alsoAgainst fields the viewer may see (of visible comparators): accepted as probe keys too
      *
      * @throws InvalidQuery
      */
-    public static function of(ProfileDefinition $profile, array $visible, LocalePack $pack, array $input): self
+    public static function of(ProfileDefinition $profile, array $visible, LocalePack $pack, array $input, array $also = []): self
     {
+        $also = array_values(array_filter($also, static fn(string $f): bool => !in_array($f, $visible, true) && array_any($profile->compare, static fn(Comparator $c, int|string $field): bool => $c->alsoAgainst === $f && in_array($field, $visible, true))));
+        $visible = [...$visible, ...$also];
         $unknown = array_values(array_filter(array_keys($input), static fn(int|string $key): bool => !in_array($key, $visible, true)));
         if ($unknown !== []) {
             $key = (string) $unknown[0];
@@ -56,6 +62,7 @@ final readonly class Probe
             ));
         }
         $values = [];
+        $alternatives = [];
         $ignored = [];
         $keys = [];
         foreach ($visible as $field) {
@@ -63,17 +70,19 @@ final readonly class Probe
                 continue;
             }
             $keys[] = $field;
-            $type = $profile->compare[$field]->type;
+            $type = isset($profile->compare[$field]) ? $profile->compare[$field]->type : Comparator::PERSON_NAME; // an alsoAgainst field: a person name
             $value = self::value($profile, $field, $type, $input[$field]);
             $reason = $value === null ? 'empty' : self::unusable($profile, $field, $type, $pack, $value);
             if ($value === null || $reason !== null) {
                 $ignored[$field] = $reason ?? 'empty';
+            } elseif (in_array($field, $also, true)) {
+                $alternatives[$field] = self::text($value);
             } else {
                 $values[$field] = $value;
             }
         }
 
-        return new self($values, $ignored, $keys);
+        return new self($values, $ignored, $keys, $alternatives);
     }
 
     /** @throws InvalidQuery */

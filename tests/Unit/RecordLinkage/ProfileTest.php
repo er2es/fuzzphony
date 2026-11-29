@@ -33,7 +33,7 @@ final class ProfileTest extends TestCase
         return (new LinkProfile('person', 'people'))
             ->locales('hu', 'en')
             ->compare('name', C::personName()->alsoAgainst('birth_name'))
-            ->compare('birth_name', C::personName())
+            ->compare('mother', C::personName())
             ->compare('birth_date', C::date())
             ->compare('tax_id', C::identifier('hu.tax_id'))
             ->block('tax_id')
@@ -49,7 +49,7 @@ final class ProfileTest extends TestCase
     private function index(): IndexDefinition
     {
         return IndexDefinition::builder('people')->fromTable('p')
-            ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('plain', 'C')
+            ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother', 'C', fuzzy: true)->field('plain', 'C')
             ->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('age', 'int')
             ->build();
     }
@@ -72,7 +72,7 @@ final class ProfileTest extends TestCase
         $p = $this->person();
 
         self::assertSame(['hu', 'en'], $p->locales);
-        self::assertSame(['name', 'birth_name', 'birth_date', 'tax_id'], $p->fields());
+        self::assertSame(['name', 'mother', 'birth_date', 'tax_id'], $p->fields());
         self::assertSame('birth_name', $p->compare['name']->alsoAgainst);
         self::assertSame('hu.tax_id', $p->compare['tax_id']->scheme);
         self::assertSame(['tax_id', 'birth_date', 'name'], array_map(static fn(Block $b): string => $b->key, $p->blocks));
@@ -257,7 +257,7 @@ final class ProfileTest extends TestCase
         yield 'date on int filter' => [self::over(['age' => C::date()]), 'date needs a date filter, "age" is a int'];
         yield 'date unknown' => [self::over(['birth_dat' => C::date()]), '"birth_dat" is not a field or filter of index "people" (did you mean "birth_date"?); usable: birth_date'];
         yield 'identifier on non-fuzzy' => [self::over(['plain' => C::exact()]), '"plain" is not fuzzy: add fuzzy: true, or compare a filter'];
-        yield 'identifier unknown' => [self::over(['zzzzzzzz' => C::identifier()]), '"zzzzzzzz" is not a field or filter of index "people"; usable: name, birth_name, birth_date, tax_id, age'];
+        yield 'identifier unknown' => [self::over(['zzzzzzzz' => C::identifier()]), '"zzzzzzzz" is not a field or filter of index "people"; usable: name, birth_name, mother, birth_date, tax_id, age'];
         yield 'also against' => [self::over(['name' => C::personName()->alsoAgainst('plain')]), 'alsoAgainst "plain" is not a fuzzy field of index "people"'];
         yield 'unknown scheme' => [self::over(['tax_id' => C::identifier('hu.tax_idd')]), 'compare.tax_id: unknown scheme "hu.tax_idd" (did you mean "hu.tax_id"?)'];
         yield 'unknown locale' => [self::over(['name' => C::personName()], null, ['xx']), 'locale pack xx: no pack file found'];
