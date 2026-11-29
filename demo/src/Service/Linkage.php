@@ -129,14 +129,14 @@ final readonly class Linkage
     {
         $table = self::PROFILES[$profile]['table'];
         $rows = $this->rows($profile);
-        $item = $this->cache->getItem(sprintf('chips_%s_%d', $profile, $rows));
+        $item = $this->cache->getItem(sprintf('chips2_%s_%d', $profile, $rows));
         if ($item->isHit()) {
             /** @var array<string, array{label: string, locale: string, probe: array<string, string>, source: int|null, entity: int|null, size: int}> */
             return $item->get();
         }
         $columns = implode(', ', array_map(static fn(string $f): string => $f === 'birth_date' ? 'p.birth_date::text AS birth_date' : 'p.' . $f, self::fields($profile)));
         $kinds = implode(', ', array_map(fn(string $k): string => $this->dbal->quote($k), array_keys(self::KINDS[$profile])));
-        // tax_typo: only that row's tax number is probed (a tax number only); the others fill every field the row has
+        // a chip probes the corrupted row as stored: every field the row has
         $found = $this->dbal->fetchAllAssociative(<<<SQL
             WITH multi AS (SELECT entity_id, count(*) AS size FROM {$table} GROUP BY entity_id HAVING count(*) > 1)
             SELECT DISTINCT ON (p.locale, k.kind) p.locale, k.kind, p.id, p.entity_id, m.size, {$columns}
@@ -154,7 +154,7 @@ final readonly class Linkage
                     $probe = [];
                     foreach (self::fields($profile) as $field) {
                         $value = trim((string) ($row[$field] ?? ''));
-                        if ($value !== '' && ($kind !== 'tax_typo' || $field === 'tax_number')) {
+                        if ($value !== '') {
                             $probe[$field] = $value;
                         }
                     }
