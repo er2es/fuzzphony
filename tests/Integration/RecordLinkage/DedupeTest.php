@@ -317,6 +317,8 @@ final class DedupeTest extends TestCase
         self::assertSame(1, $result->stats['decision_conflicts']);
         self::assertSame(5, $result->stats['decisions']);
         self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s r JOIN %s d USING (tenant, a, b)', self::$names->linkageDedupe('ddp', 'review'), $decisions))), 'a decided pair is not in the review queue');
+        self::assertGreaterThanOrEqual(1, Coerce::int(self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'merged' AND successor = :s", self::$names->linkageDedupe('ddp', 'cluster_ids')), ['s' => $after[$j1[0]]])), 'the joined cluster\'s other id is merged into the survivor');
+        self::assertGreaterThanOrEqual(1, $result->stats['ids_retired']);
         // the cluster that kept most of its members kept its id
         self::assertContains($after[$j1[0]], [$clusters[$j1[0]], $clusters[$j2[0]]]);
         self::assertSame(5, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');
@@ -587,6 +589,33 @@ final class DedupeTest extends TestCase
             self::$connection->execute(sprintf('DROP TABLE IF EXISTS %s', self::$names->linkageDedupe('ddp_new', $object)));
         }
         self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe('ddp_new', 'cluster_seq')));
+    }
+
+    /** @depends testARerunOnUnchangedDataKeepsEveryClusterId */
+    public function testOneAddedRowKeepsTheOtherClustersIds(): void
+    {
+        self::runner()->run('ddp', null);
+        $before = self::clusters('ddp');
+        $copy = array_key_first($before);
+        $ids = self::$names->linkageDedupe('ddp', 'cluster_ids');
+        self::$connection->execute('CREATE TEMP TABLE dd_copy AS SELECT * FROM fuzzphony_lkdd_people WHERE id = :id', ['id' => $copy]);
+        self::$connection->execute('UPDATE dd_copy SET id = 900000');
+        self::$connection->execute('INSERT INTO fuzzphony_lkdd_people SELECT * FROM dd_copy');
+        try {
+            $result = self::runner()->run('ddp', null);
+            $after = self::clusters('ddp');
+            self::assertSame($before, array_intersect_key($after, $before), 'every old member keeps its cluster id');
+            self::assertSame($before[(int) $copy], $after[900000] ?? null, 'the duplicate joins the cluster of its twin');
+            self::assertSame(0, $result->stats['ids_new']);
+            self::assertSame(count(array_unique($after)), Coerce::int(self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'active' AND cluster_id IN (SELECT cluster_id FROM %s)", $ids, self::$names->linkageDedupe('ddp', 'clusters')))));
+        } finally {
+            self::$connection->execute('DELETE FROM fuzzphony_lkdd_people WHERE id = 900000');
+            self::$connection->execute('DROP TABLE dd_copy');
+        }
+        // the row is gone again: its cluster keeps its id, a cluster left with one row dissolves and its id is retired
+        $back = self::runner()->run('ddp', null);
+        self::assertSame($before, self::clusters('ddp'));
+        self::assertSame(0, $back->stats['ids_new']);
     }
 
     private static function text(mixed $value): ?string
