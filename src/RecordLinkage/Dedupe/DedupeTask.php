@@ -44,6 +44,7 @@ final class DedupeTask
     /** @var array<string, string> */
     private readonly array $alt;
     private readonly string $salt;
+    private readonly RowFingerprints $fingerprints;
     private ?Weights $model = null;
 
     /**
@@ -68,10 +69,15 @@ final class DedupeTask
         $this->type = Types::id($index->idType);
         [$this->select, $this->columns, $this->alt] = (new Blocking($index, $names, $profile, $pack))->select($profile->fields());
         $this->salt = sprintf(self::SALT, $names->linkageMeta());
+        $this->fingerprints = new RowFingerprints($names, $profile, $index, $pack, $tenant);
     }
 
     public function execute(): DedupeResult
     {
+        // a crash after a swap committed, before its run-time tables were dropped, leaves them: the next run drops them
+        foreach ($this->connection->fetchAll(sprintf("SELECT run_id FROM %s WHERE tenant = :t AND status NOT IN ('running', 'failed') ORDER BY run_id DESC LIMIT 3", $this->t('runs')), ['t' => $this->tenantKey]) as $done) {
+            $this->dropRuntime(Coerce::int($done['run_id']));
+        }
         $open = $this->connection->fetchAll(
             sprintf("SELECT run_id, status, weights_version, CAST(cursor AS text) AS cursor, CAST(stats AS text) AS stats FROM %s WHERE tenant = :t AND status IN ('running', 'failed') ORDER BY run_id DESC LIMIT 1", $this->t('runs')),
             ['t' => $this->tenantKey],
@@ -133,7 +139,8 @@ final class DedupeTask
     private function verify(): void
     {
         $phase = $this->cursor['phase'];
-        if (in_array($phase, ['pairs', 'score', 'cluster', 'swap'], true) && $this->count($this->t('keys_' . $this->run)) !== Coerce::int($this->cursor['keys'] ?? 0)) {
+        // (the key phase too: a crash in it empties the keys written so far, and continuing from the cursor would silently lose them)
+        if (in_array($phase, ['keys', 'pairs', 'score', 'cluster', 'swap'], true) && $this->count($this->t('keys_' . $this->run)) !== Coerce::int($this->cursor['keys'] ?? 0)) {
             $this->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0];
         } elseif ($phase === 'score' && $this->count($this->t('cand_' . $this->run)) !== Coerce::int($this->cursor['cand'] ?? 0)) {
             $this->cursor['phase'] = 'pairs';
@@ -472,7 +479,9 @@ final class DedupeTask
                 $edges[$root][] = [$a, $b, $p];
             }
         }
-        // the vetoes are most of the scored pairs (6.6 of 6.9 million at 500k rows): streamed by key, only those inside a component kept
+        // the vetoes are most of the scored pairs (6.6 of 6.9 million at 500k rows): streamed by key, only those inside a component kept;
+        // the keyset pages walk a btree (without it every page sorted the whole table: quadratic)
+        $this->connection->execute(sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (a, b)', $this->names->linkageDedupeName($this->profile->name, 'veto_' . $this->run . '_ab'), $this->t('veto_' . $this->run)));
         $at = null;
         $vetoCount = 0;
         while (true) {
@@ -595,7 +604,8 @@ final class DedupeTask
     }
 
     /**
-     * The tenant's decisions between rows that still exist: applied ones and, under on_change: suspend, the ones whose row changed since
+     * The tenant's decisions between rows that still exist and are on no erasure block list (an erased key never comes back through a
+     * decision, whenever it was erased or imported): applied ones and, under on_change: suspend, the ones whose row changed since
      * the decision (their fingerprint differs), which return to the review queue with the previous decision.
      *
      * @return array{array<string, array{string, string, 's'|'d'}>, array<string, array{string, string, 's'|'d'}>, array<string, int>}
@@ -603,11 +613,14 @@ final class DedupeTask
     private function decisions(): array
     {
         $rows = $this->connection->fetchAll(sprintf(
-            'SELECT CAST(d.a AS text) AS a, CAST(d.b AS text) AS b, d.decision, fa.fp IS NULL OR fb.fp IS NULL AS orphan, (d.fp_a IS NOT DISTINCT FROM fa.fp AND d.fp_b IS NOT DISTINCT FROM fb.fp) AS unchanged, encode(fa.fp, \'hex\') AS dbg1, encode(d.fp_a, \'hex\') AS dbg2 FROM %s d LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true WHERE d.tenant = :t ORDER BY d.a, d.b',
+            'SELECT CAST(d.a AS text) AS a, CAST(d.b AS text) AS b, d.decision, fa.fp IS NULL OR fb.fp IS NULL AS orphan, (d.fp_a IS NOT DISTINCT FROM fa.fp AND d.fp_b IS NOT DISTINCT FROM fb.fp) AS unchanged FROM %s d LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true WHERE d.tenant = :t AND NOT EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest IN (%s, %s)) ORDER BY d.a, d.b',
             $this->t('decisions'),
             $this->fingerprintOf('d.a', 'fa'),
             $this->fingerprintOf('d.b', 'fb'),
-        ), ['t' => $this->tenantKey] + $this->fingerprintParams('fa') + $this->fingerprintParams('fb'));
+            $this->t('erased'),
+            Fingerprint::digestSql($this->salt, 'CAST(:ea AS text)', 'CAST(d.a AS text)'),
+            Fingerprint::digestSql($this->salt, 'CAST(:eb AS text)', 'CAST(d.b AS text)'),
+        ), ['t' => $this->tenantKey, 'e' => $this->tenantKey, 'ea' => $this->tenantKey, 'eb' => $this->tenantKey] + $this->fingerprintParams('fa') + $this->fingerprintParams('fb'));
         $applied = $suspended = [];
         $stats = ['decisions' => 0, 'decisions_orphan' => 0, 'decisions_changed' => 0, 'decisions_suspended' => 0];
         foreach ($rows as $row) {
@@ -636,28 +649,13 @@ final class DedupeTask
     /** The current fingerprint of one row (fp_v1 over Blocking::select()'s columns), as a LATERAL subquery; no row = NULL. */
     public function fingerprintOf(string $id, string $prefix): string
     {
-        $values = [];
-        foreach ($this->profile->fields() as $field) {
-            $values[] = 'q.' . $this->columns[$field];
-            if (isset($this->alt[$field])) {
-                $values[] = 'q.' . $this->alt[$field];
-            }
-        }
-
-        return sprintf(
-            'SELECT %s AS fp FROM (SELECT %s FROM %s s WHERE s.id = %s AND %s) q',
-            Fingerprint::sql($this->salt, sprintf('CAST(:%s_fk AS text)', $prefix), 'q.k', $values),
-            $this->select,
-            $this->names->sidecar($this->index),
-            $id,
-            $this->tenantWhere('s.', $prefix),
-        );
+        return $this->fingerprints->sql($id, $prefix);
     }
 
     /** @return array<string, scalar|null> */
     public function fingerprintParams(string $prefix): array
     {
-        return [$prefix . '_fk' => $this->tenantKey] + $this->tenantParams($prefix);
+        return $this->fingerprints->params($prefix, $this->tenantKey);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------- R swap
@@ -771,7 +769,29 @@ final class DedupeTask
                 ['i' => self::literal($retired), 's' => self::literal(array_map(static fn(int $id): ?int => $successor[$id] ?? null, $retired)), 't' => $this->tenantKey],
             );
         }
+        // a kept id whose members changed (rows joined or left): the id is stable, its content is not
+        $size = static function (array $rows): array {
+            $out = [];
+            foreach ($rows as $r) {
+                \assert(is_array($r));
+                $out[Coerce::int($r['k'])] = Coerce::int($r['n']);
+            }
+
+            return $out;
+        };
+        $oldSize = $size($c->fetchAll(sprintf('SELECT cluster_id AS k, count(*) AS n FROM %s WHERE tenant = :t GROUP BY cluster_id', $this->t('clusters')), ['t' => $this->tenantKey]));
+        $newSize = $size($c->fetchAll(sprintf('SELECT local AS k, count(*) AS n FROM %s WHERE tenant = :t AND run_id = :r GROUP BY local', $next), ['t' => $this->tenantKey, 'r' => $this->run]));
+        $shared = [];
+        foreach ($overlap as $r) {
+            $shared[Coerce::int($r['cluster_id']) . ':' . Coerce::int($r['local'])] = Coerce::int($r['n']);
+        }
+        $changed = 0;
+        foreach ($taken as $old => $local) {
+            $n = $shared[$old . ':' . $local] ?? 0;
+            $changed += ($oldSize[$old] ?? 0) !== $n || ($newSize[$local] ?? 0) !== $n ? 1 : 0;
+        }
         $this->stats['ids_kept'] = count($taken);
+        $this->stats['ids_changed'] = $changed;
         $this->stats['ids_new'] = count($new);
         $this->stats['ids_retired'] = count($retired);
     }

@@ -108,4 +108,37 @@ final class ConstrainedMergeTest extends TestCase
         self::assertNotSame($base, Fingerprint::of(str_repeat("\x02", 32), '', '1', ['kovacs janos', null]));
         self::assertSame(hash('sha256', $salt . "\x1f" . '7', true), Fingerprint::digest($salt, '', '7'));
     }
+
+    /** The phase-6 review's probes: a hub row against the cap, the veto, edge order, duplicate edges, cannot-link over a chain. */
+    public function testAHubHoldsTheCapAndTheResultIgnoresEdgeOrder(): void
+    {
+        $members = array_map(static fn(int $i): string => sprintf('%03d', $i), range(0, 120));
+        $edges = [];
+        for ($i = 1; $i <= 120; ++$i) {
+            $edges[] = ['000', $members[$i], 0.96 + ($i % 3) / 100];
+        }
+        $vetoes = [['001', '002', 0.1]];
+        $result = ConstrainedMerge::run($members, $edges, $vetoes, [], 50);
+        foreach ($result->clusters as $cluster) {
+            self::assertLessThanOrEqual(50, count($cluster));
+            self::assertFalse(in_array('001', $cluster, true) && in_array('002', $cluster, true));
+        }
+        mt_srand(7);
+        for ($k = 0; $k < 10; ++$k) {
+            $shuffled = $edges;
+            shuffle($shuffled);
+            $again = ConstrainedMerge::run($members, $shuffled, $vetoes, [], 50);
+            self::assertSame($result->clusters, $again->clusters);
+            self::assertSame($result->rejected, $again->rejected);
+        }
+        // a duplicated edge in both orientations counts once, with its highest probability; the veto a-c keeps c out
+        $dup = ConstrainedMerge::run(['a', 'b', 'c'], [['b', 'a', 0.97], ['a', 'b', 0.99], ['b', 'c', 0.98]], [['c', 'a', 0.2]], [], 50);
+        self::assertSame([['a', 'b']], $dup->clusters);
+        // "different" a-b beats the chain through c; "same" a~b, b~c against "different" a-c is one conflict
+        $chain = ConstrainedMerge::run(['a', 'b', 'c'], [['a', 'c', 0.99], ['b', 'c', 0.99]], [], [['a', 'b', 'd']], 50);
+        foreach ($chain->clusters as $cluster) {
+            self::assertFalse(in_array('a', $cluster, true) && in_array('b', $cluster, true));
+        }
+        self::assertCount(1, ConstrainedMerge::run(['a', 'b', 'c'], [], [], [['a', 'b', 's'], ['b', 'c', 's'], ['a', 'c', 'd']], 50)->conflicts);
+    }
 }

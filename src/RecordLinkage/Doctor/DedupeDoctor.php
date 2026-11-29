@@ -73,13 +73,14 @@ final readonly class DedupeDoctor
             $s = is_array($decoded) ? $decoded : [];
             $count = static fn(string $key): int => Coerce::int($s[$key] ?? 0);
             $summary = sprintf(
-                'run #%d at %s: %d clusters, largest %d; cluster ids new %d, retired %d; decisions changed %d, suspended %d, orphan %d',
+                'run #%d at %s: %d clusters, largest %d; cluster ids new %d, retired %d, kept with other members %d; decisions changed %d, suspended %d, orphan %d',
                 Coerce::int($row['run_id']),
                 Coerce::str($row['at']),
                 $count('clusters'),
                 $count('largest_cluster'),
                 $count('ids_new'),
                 $count('ids_retired'),
+                $count('ids_changed'),
                 $count('decisions_changed'),
                 $count('decisions_suspended'),
                 $count('decisions_orphan'),

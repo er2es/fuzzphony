@@ -133,7 +133,7 @@ final class DedupeSchema
                 SQL, 'decision audit log'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, a)', $i('decision_log_a'), $t('decision_log')), 'audit by a'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('decision_log_b'), $t('decision_log')), 'audit by b'],
-            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (at)', $i('decision_log_at'), $t('decision_log')), 'audit by time'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, at)', $i('decision_log_at'), $t('decision_log')), 'audit by time'],
             [<<<SQL
                 CREATE TABLE IF NOT EXISTS {$t('erased')} (
                   tenant text NOT NULL DEFAULT '', digest bytea NOT NULL, at timestamptz NOT NULL DEFAULT now(), actor text NOT NULL,
