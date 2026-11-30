@@ -36,9 +36,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **Record linkage data protection (experimental, GDPR):** `LinkQuery::forget($key, 'erasure'|'objection', dryRun)` and
   `fuzzphony:linkage:forget` erase a key from linkage in one transaction (block list of salted digests that every dedupe run, a run that
   was running and decisions honour; pairs, review, decisions and membership deleted; audit rows redacted with the chain kept valid; the
-  rest of the cluster re-clustered), `--all --tenant` offboards a tenant; `subjectReport()` / `fuzzphony:linkage:subject` (keys and level
+  rest of the cluster re-clustered), `--all --tenant --yes` offboards a tenant (a dry run without `--yes`); the dedupe swap always filters and re-clusters against the current block list; `subjectReport()` / `fuzzphony:linkage:subject` (keys and level
   names only); new attribute `FUZZPHONY_LINK_ERASE` (no default voter grants it). Retention: `fuzzphony.linkage.retention` (audit 730 days,
-  orphan decisions 30, review 180) with a daily worker job and `fuzzphony:linkage:purge`; `fuzzphony:linkage:erased --export|--import`
+  orphan decisions 30, review 180; guarded against an emptied index and never the last run's queue) with a daily worker job and `fuzzphony:linkage:purge`; `fuzzphony:linkage:erased --export|--import`
   (MAC-protected, for backup restores; the doctor detects a restore); `fuzzphony:linkage:audit` (verify, anchor);
   `training.frequent_values` (`enabled`, `floor` >= 20); `fuzzphony.linkage.pepper` (default the kernel secret, never change it once keys are erased) keeps the digests unguessable from a database copy. See [Record linkage and data protection](docs/linkage-privacy.md).
 - **Record linkage audit rows are inserted complete:** the number comes from `__audit_seq` and the hash is computed before the insert;
