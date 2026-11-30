@@ -636,6 +636,27 @@ final class ReviewDecisionTest extends TestCase
         }
     }
 
+    public function testADecidedPairDoesNotStayInTheQueue(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        $pair = $a->reviewQueue(1)->pairs[0];
+        $review = self::t('rvp', 'review');
+        $row = self::$connection->fetchAll(sprintf("SELECT run_id, probability, CAST(levels AS text) AS l, weights_version FROM %s WHERE tenant = 'string:a' AND a = :a AND b = :b", $review), ['a' => $pair->a, 'b' => $pair->b])[0];
+        $a->decide($pair->a, $pair->b, Decision::Different);
+        try {
+            // a run that read the decisions before this decide swapped its queue in: the pair is back; the same decision again takes it out
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, levels, weights_version) VALUES ('string:a', :a, :b, :r, :p, CAST(:l AS smallint[]), :w)", $review), ['a' => $pair->a, 'b' => $pair->b, 'r' => $row['run_id'], 'p' => $row['probability'], 'l' => $row['l'], 'w' => $row['weights_version']]);
+            self::assertFalse($a->decide($pair->a, $pair->b, Decision::Different)->changed);
+            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND a = :a AND b = :b", $review), ['a' => $pair->a, 'b' => $pair->b]));
+            // the swap drops a pair decided since the run started (the run below reads the decision: it never queues the pair)
+            self::dedupe('rvp', 'a');
+            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND a = :a AND b = :b", $review), ['a' => $pair->a, 'b' => $pair->b]));
+        } finally {
+            $a->undo($pair->a, $pair->b);
+            self::dedupe('rvp', 'a');
+        }
+    }
+
     public function testTheCommandsListDecideAndUndoAsSystem(): void
     {
         $linker = self::linker(self::$connection);

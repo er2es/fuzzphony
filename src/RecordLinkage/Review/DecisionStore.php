@@ -223,6 +223,9 @@ final readonly class DecisionStore
             $existing = $this->existing($c, $a, $b);
             $previous = $existing === null ? null : Decision::from($existing['decision']);
             if ($existing !== null && $previous === $decision && $existing['note'] === $note && $existing['fa'] === $fp['fa'] && $existing['fb'] === $fp['fb']) {
+                // unchanged, but a run that read the decisions before it was made may have put the pair back in the queue: take it out
+                $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND a = %s AND b = %s', $this->t('review'), $this->keyExpr('a'), $this->keyExpr('b')), ['t' => $this->tenantKey, 'a' => $a, 'b' => $b]);
+
                 return new DecisionOutcome($this->typed($a), $this->typed($b), $decision, $previous, false, $existing['id']);
             }
             $saw = $c->fetchAll(sprintf('SELECT probability, CAST(levels AS text) AS l, weights_version FROM %s WHERE tenant = :t AND a = %s AND b = %s', $this->t('review'), $this->keyExpr('a'), $this->keyExpr('b')), ['t' => $this->tenantKey, 'a' => $a, 'b' => $b])[0]

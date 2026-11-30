@@ -689,6 +689,11 @@ final class DedupeTask
             }
 
             $this->carryOverIds($c);
+            // a pair decided after this run read the decisions is not open any more (a suspended pair stays, unless decided again since)
+            $c->execute(
+                sprintf('DELETE FROM %1$s n USING %2$s d WHERE n.tenant = :t AND n.run_id = :r AND d.tenant = n.tenant AND d.a = n.a AND d.b = n.b AND (n.previous IS NULL OR d.decided_at >= (SELECT started_at FROM %3$s WHERE tenant = :u AND run_id = :s))', $this->t('review_next'), $this->t('decisions'), $this->t('runs')),
+                ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run],
+            );
 
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $live), ['t' => $this->tenantKey]);
             $c->execute(
