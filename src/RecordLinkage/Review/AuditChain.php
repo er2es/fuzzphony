@@ -16,7 +16,7 @@ use Fuzzphony\Core\Support\Coerce;
  *
  * (fields joined by 0x1f, NULL as an empty field, `at` as UTC ISO-8601 with microseconds), prev_hash being the row_hash of the tenant's
  * previous row (NULL when that row has none). Rows are appended under the per-(profile, tenant) mutation lock, so the chain is a line.
- * verify() finds the first row an edit outside this code path broke (a row without a hash while the chain is on counts as unchained: the
+ * verify() finds the first row an edit outside this code path broke, also a subject (a, b) that does not match its digest and nonce (a row without a hash while the chain is on counts as unchained: the
  * doctor warns; the worker role cannot update the hash of an audit row). A DBA who rewrites the whole chain or deletes its newest rows is
  * caught only by an anchor kept elsewhere: `fuzzphony:linkage:audit --anchor` prints the latest row hash. A retention purge deletes the
  * oldest rows only (a prefix of the chain): the rest still verifies from its first row.
@@ -88,7 +88,7 @@ final class AuditChain
     public static function verify(Connection $c, string $table, string $tenantKey, ?int $last = null): array
     {
         $sql = sprintf(
-            "SELECT seq, %s AS at, action, decision, previous, actor, via, has_note, encode(subject_digest, 'hex') AS digest, encode(prev_hash, 'hex') AS prev, encode(row_hash, 'hex') AS hash FROM %s WHERE tenant = :t ORDER BY seq DESC%s",
+            "SELECT seq, %s AS at, action, decision, previous, actor, via, has_note, encode(subject_digest, 'hex') AS digest, encode(nonce, 'hex') AS nonce, CAST(a AS text) AS a, CAST(b AS text) AS b, encode(prev_hash, 'hex') AS prev, encode(row_hash, 'hex') AS hash FROM %s WHERE tenant = :t ORDER BY seq DESC%s",
             sprintf(self::AT, 'at'),
             $table,
             $last === null ? '' : sprintf(' LIMIT %d', max(1, $last)),
@@ -119,7 +119,15 @@ final class AuditChain
                 $row['has_note'] === true,
                 (string) hex2bin(Coerce::str($row['digest'])),
             ));
-            if (!hash_equals($computed, $hash) || ($expected !== false && $expected !== $prev)) {
+            // the subject: with a nonce the digest must be the one of (nonce, tenant, a, b); without one (redacted, or a row without a
+            // subject) no key may be there: a rewritten or swapped subject breaks the row like an edited hash (GDPR review M1)
+            $nonce = is_string($row['nonce']) ? $row['nonce'] : null;
+            $a = is_string($row['a']) ? $row['a'] : null;
+            $b = is_string($row['b']) ? $row['b'] : null;
+            $subject = $nonce === null
+                ? $a === null && $b === null
+                : hash_equals(Coerce::str($row['digest']), bin2hex(self::subjectDigest((string) hex2bin($nonce), $tenantKey, $a ?? '', $b ?? '')));
+            if (!$subject || !hash_equals($computed, $hash) || ($expected !== false && $expected !== $prev)) {
                 return ['checked' => $checked, 'unchained' => $unchained, 'broken' => $seq];
             }
             $expected = $hash;

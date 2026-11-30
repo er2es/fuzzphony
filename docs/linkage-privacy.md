@@ -108,7 +108,8 @@ system: their audit rows name `system:fuzzphony:linkage:forget` (or `:decide`) w
 is in your shell history and access logs, not in Fuzzphony's audit log.
 
 The worker role (the API's writer connection) may delete the key's rows, write the block list, take cluster ids from the sequence and
-update the key columns of an audit row (redaction), never its hash or content. The search role reads `__clusters` and `__review` only.
+update the key columns of an audit row (redaction): it cannot change a hash, and a subject that does not match the row's digest and nonce
+(other keys, or keys without a nonce) breaks the chain at that row; blanking a subject is indistinguishable from a redaction. The search role reads `__clusters` and `__review` only.
 See `fuzzphony:schema --dump-grants`.
 
 ## Retention: the purge job

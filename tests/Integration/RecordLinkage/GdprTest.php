@@ -669,6 +669,16 @@ final class GdprTest extends TestCase
                     self::assertStringContainsString('42501', $e->getMessage() . ($e->getPrevious()?->getMessage() ?? ''));
                 }
             }
+            // the worker may redact the keys; a rewritten subject is caught by verify() (GDPR review M1)
+            $q->decide(30, 31, Decision::Different);
+            $seq = self::scalar(sprintf("SELECT max(seq) FROM %s WHERE tenant = 'string:a'", self::t('decision_log')));
+            $sessions['worker']->execute(sprintf('UPDATE %s SET a = 32, b = 33 WHERE seq = :s', self::t('decision_log')), ['s' => $seq]);
+            self::assertSame($seq, AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
+            $sessions['worker']->execute(sprintf('UPDATE %s SET a = 30, b = 31, nonce = NULL WHERE seq = :s', self::t('decision_log')), ['s' => $seq]);
+            self::assertSame($seq, AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken'], 'keys without a nonce');
+            $sessions['worker']->execute(sprintf('UPDATE %s SET a = NULL, b = NULL WHERE seq = :s', self::t('decision_log')), ['s' => $seq]);
+            self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken'], 'a redaction');
+            $q->undo(30, 31);
             try {
                 $sessions['worker']->execute(sprintf("UPDATE %s SET actor = 'x'", self::t('decision_log')));
                 self::fail('the worker redacts keys, it never rewrites an audit row');
