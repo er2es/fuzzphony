@@ -107,6 +107,7 @@ final class ConstrainedMergeTest extends TestCase
         self::assertNotSame($base, Fingerprint::of($salt, 'string:hu', '1', ['kovacs janos', null]));
         self::assertNotSame($base, Fingerprint::of(str_repeat("\x02", 32), '', '1', ['kovacs janos', null]));
         self::assertSame(hash('sha256', $salt . "\x1f" . '7', true), Fingerprint::digest($salt, '', '7'));
+        self::assertNotSame(Fingerprint::of($salt, '', '1', ["a\x1fb", 'c']), Fingerprint::of($salt, '', '1', ['a', "b\x1fc"]), 'a separator inside a value cannot shift it into the next');
     }
 
     /** The phase-6 review's probes: a hub row against the cap, the veto, edge order, duplicate edges, cannot-link over a chain. */
