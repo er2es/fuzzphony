@@ -14,10 +14,12 @@
                         <a href="{{ path('linkage', key == 'person' ? {} : {p: key}) }}"{% if app.request.query.get('p', 'person') == key %} aria-current="page"{% endif %} data-loading-message="Opening {{ label|lower }}…">{{ label }}</a>
                     {% endfor %}
                 </div>
-                <div class="segmented" role="group" aria-label="Language of the examples">
+                <div class="segmented lang-switch" role="group" aria-label="Language of the examples">
+                    <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
                     {% for locale, localeLabel in {hu: 'Hungarian', en: 'English'} %}
                         <a href="{{ path('linkage', (p == 'person' ? {} : {p: p})|merge(locale == 'hu' ? {} : {lang: locale})) }}"{% if lang == locale %} aria-current="page"{% endif %} data-loading-message="Opening the {{ localeLabel|lower }} examples…">{{ localeLabel }}</a>
                     {% endfor %}
+                <span class="lang-soon" aria-disabled="true" title="More example languages are planned">More languages coming</span>
                 </div>
             </div>
         </div>
