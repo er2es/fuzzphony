@@ -125,6 +125,6 @@ final readonly class PrivacyDoctor
             $erased,
             $tenant,
             Fingerprint::digestSql($this->pepper->salt($this->names), $tenant, 'CAST(s.id AS text)'),
-        )));
+        ), $this->pepper->params()));
     }
 }

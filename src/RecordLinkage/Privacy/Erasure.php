@@ -271,10 +271,10 @@ final readonly class Erasure
         return Fingerprint::digestSql($this->pepper->salt($this->names), 'CAST(:dt AS text)', sprintf('CAST(%s AS text)', $this->keyExpr('dk')));
     }
 
-    /** @return array{dt: string, dk: string} */
+    /** @return array<string, string> */
     private function digestParams(string $key): array
     {
-        return ['dt' => $this->tenantKey, 'dk' => $key];
+        return ['dt' => $this->tenantKey, 'dk' => $key] + $this->pepper->params();
     }
 
     private function keyExpr(string $param): string

@@ -17,14 +17,19 @@ use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
  * (meta row `pepper_check`, written by the admin side on first use): a changed pepper would silently stop matching the block list and
  * bring erased people back, so it is refused instead. Without a pepper (plain PHP that passes none) the digest is the salted one and
  * the doctor warns.
+ *
+ * The derived key only ever travels as a bound parameter (never in statement text: that reaches log_statement, the slow-query log,
+ * pg_stat_activity and auto_explain); every statement that uses salt() passes params() with it.
  */
 final readonly class Pepper
 {
     public const string CHECK = 'pepper_check';
+    /** The default name of the bound parameter that holds the derived key. */
+    public const string PARAM = 'fzpp';
 
     private string $key;
 
-    public function __construct(string $secret = '')
+    public function __construct(#[\SensitiveParameter] string $secret = '')
     {
         $this->key = $secret === '' ? '' : hash_hmac('sha256', 'fuzzphony-linkage-erasure', $secret);
     }
@@ -34,10 +39,19 @@ final readonly class Pepper
         return $this->key !== '';
     }
 
-    /** The salt-and-pepper bytea expression for Fingerprint::digestSql(). */
-    public function salt(Names $names): string
+    /**
+     * The salt-and-pepper bytea expression for Fingerprint::digestSql(). The derived key is the bound parameter $param (hex); the statement
+     * that holds the expression passes params($param) along with its own parameters.
+     */
+    public function salt(Names $names, string $param = self::PARAM): string
     {
-        return $this->key === '' ? RowFingerprints::salt($names) : sprintf("(%s || '\\x%s'::bytea)", RowFingerprints::salt($names), $this->key);
+        return $this->key === '' ? RowFingerprints::salt($names) : sprintf("(%s || decode(:%s, 'hex'))", RowFingerprints::salt($names), $param);
+    }
+
+    /** @return array<string, string> the parameter salt() names: empty without a pepper */
+    public function params(string $param = self::PARAM): array
+    {
+        return $this->key === '' ? [] : [$param => $this->key];
     }
 
     /**
@@ -47,11 +61,12 @@ final readonly class Pepper
     {
         $meta = $names->linkageMeta();
         $check = sprintf("sha256(%s || convert_to('check', 'UTF8'))", $this->salt($names));
+        $params = $this->params();
         if ($write) {
-            $c->execute(sprintf('INSERT INTO %s (name, value) VALUES (:n, %s) ON CONFLICT (name) DO NOTHING', $meta, $check), ['n' => self::CHECK]);
+            $c->execute(sprintf('INSERT INTO %s (name, value) VALUES (:n, %s) ON CONFLICT (name) DO NOTHING', $meta, $check), ['n' => self::CHECK] + $params);
         }
         // an int, not a boolean: a false column value reads as "no row"
-        $same = $c->fetchValue(sprintf('SELECT CASE WHEN value = %s THEN 1 ELSE 0 END FROM %s WHERE name = :n', $check, $meta), ['n' => self::CHECK]);
+        $same = $c->fetchValue(sprintf('SELECT CASE WHEN value = %s THEN 1 ELSE 0 END FROM %s WHERE name = :n', $check, $meta), ['n' => self::CHECK] + $params);
 
         return $same !== null && Coerce::int($same) === 0 ? 'the linkage pepper (fuzzphony.linkage.pepper) is not the one the erasure block list was made with: erased keys would no longer be recognised; restore the previous secret' : null;
     }

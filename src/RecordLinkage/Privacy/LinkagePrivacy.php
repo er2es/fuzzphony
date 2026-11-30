@@ -349,7 +349,7 @@ final readonly class LinkagePrivacy
         foreach ([['clusters', 'id'], ['pairs', 'a'], ['pairs', 'b'], ['review', 'a'], ['review', 'b'], ['decisions', 'a'], ['decisions', 'b'], ['decision_log', 'a'], ['decision_log', 'b']] as $i => [$table, $column]) {
             $union[] = sprintf('SELECT CAST(%s AS text) AS k FROM %s WHERE tenant = :t%d AND %1$s IS NOT NULL', $column, $t($table), $i);
         }
-        $params = ['e' => $tenantKey, 'dt' => $tenantKey];
+        $params = ['e' => $tenantKey, 'dt' => $tenantKey] + $this->pepper->params();
         foreach (array_keys($union) as $i) {
             $params['t' . $i] = $tenantKey;
         }

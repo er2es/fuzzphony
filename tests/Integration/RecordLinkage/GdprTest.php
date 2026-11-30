@@ -52,6 +52,7 @@ use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Fuzzphony\Tests\Integration\InterceptingConnection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -937,10 +938,10 @@ final class GdprTest extends TestCase
             (new Pepper('app secret'))->assert(self::$connection, self::$names, true);
             $peppered->profile('gdp')->asSystem()->forTenant('a')->forget(18);
             self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', '18')]), 'not the salt-only digest');
-            self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'"))));
+            self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'")), (new Pepper('app secret'))->params()));
             self::assertSame([], array_values(array_filter((new PrivacyDoctor(self::$connection, self::$names, null, new Pepper('app secret')))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': pepper'))));
         } finally {
-            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'")));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'")), (new Pepper('app secret'))->params());
             self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
         }
     }
@@ -985,6 +986,44 @@ final class GdprTest extends TestCase
             $doctor = (new DecisionDoctor(self::$connection, self::$names, new Pepper('A')))->checks($gdp, self::index(), PackLoader::load(['hu', 'en']));
             self::assertSame(CheckStatus::Error, $doctor[0]->status);
             self::assertNotNull(self::privacy(pepper: 'B')->erasure($gdp, 'string:a')->listed(19), 'the right pepper still reads it');
+        } finally {
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE listed_at >= :s', self::t('erased')), ['s' => Coerce::str($started)]);
+            self::resetPepperCheck();
+        }
+    }
+
+    public function testThePepperKeyNeverReachesStatementText(): void
+    {
+        $secret = 'M3c secret';
+        $key = hash_hmac('sha256', 'fuzzphony-linkage-erasure', $secret);
+        $started = self::$connection->fetchValue('SELECT clock_timestamp()');
+        $spy = new InterceptingConnection(self::$connection);
+        self::resetPepperCheck($secret);
+        try {
+            $fz = self::fuzzphony();
+            $pepper = new Pepper($secret);
+            $status = (new DedupeRun($fz, $spy, self::profiles($fz), new PostgresWeights($spy, self::$names), $pepper))->run('gdp', 'a')->status;
+            self::assertSame('done', $status);
+            $query = (new Linker($fz, self::profiles($fz), new PostgresWeights($spy, self::$names), new NullMetricsCollector(), null, $spy, null, $pepper))->profile('gdp')->asSystem()->forTenant('a');
+            $query->decide(102, 103, Decision::Different);
+            $query->forget(100);
+            $query->subjectReport(100);
+            $privacy = new LinkagePrivacy($fz, $spy, self::profiles($fz), new Retention(), $pepper);
+            $gdp = self::profiles($fz)->get('gdp');
+            $privacy->listedKeys($gdp, 'string:a');
+            $privacy->export($gdp, null, self::memory());
+            $privacy->purge('gdp', true);
+            (new PrivacyDoctor($spy, self::$names, $privacy, $pepper))->checks($gdp, self::index());
+            (new DecisionDoctor($spy, self::$names, $pepper))->checks($gdp, self::index(), PackLoader::load(['hu', 'en']));
+            $bound = 0;
+            foreach ($spy->log as [$sql, $params]) {
+                self::assertStringNotContainsStringIgnoringCase($key, $sql, 'the derived key is a bound parameter');
+                self::assertStringNotContainsString((string) hex2bin($key), $sql);
+                self::assertStringNotContainsString($secret, $sql);
+                $bound += in_array($key, $params, true) ? 1 : 0;
+            }
+            self::assertGreaterThan(5, $bound, 'the key is passed as a bound parameter');
+            self::assertGreaterThan(30, count($spy->log));
         } finally {
             self::$connection->execute(sprintf('DELETE FROM %s WHERE listed_at >= :s', self::t('erased')), ['s' => Coerce::str($started)]);
             self::resetPepperCheck();

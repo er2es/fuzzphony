@@ -64,7 +64,7 @@ final readonly class DecisionDoctor
                 $t('decisions'),
                 $fp->sql('d.a', 'fa'),
                 $fp->sql('d.b', 'fb'),
-            ), ['r' => $tenantKey, 'e' => $tenantKey, 'ea' => $tenantKey, 'eb' => $tenantKey, 't' => $tenantKey] + $fp->params('fa', $tenantKey) + $fp->params('fb', $tenantKey))[0];
+            ), ['r' => $tenantKey, 'e' => $tenantKey, 'ea' => $tenantKey, 'eb' => $tenantKey, 't' => $tenantKey] + $this->pepper->params() + $fp->params('fa', $tenantKey) + $fp->params('fb', $tenantKey))[0];
             $changed = Coerce::int($row['changed']);
             $chain = AuditChain::verify($this->connection, $t('decision_log'), $tenantKey, self::CHAIN_ROWS);
             $summary = sprintf(

@@ -46,6 +46,8 @@ final class DedupeTask
     private readonly array $alt;
     /** salt and pepper of the erasure digest */
     private readonly string $erasureSalt;
+    /** @var array<string, string> the bound pepper of the erasure salt */
+    private readonly array $erasureParams;
     private readonly RowFingerprints $fingerprints;
     private ?Weights $model = null;
 
@@ -72,6 +74,7 @@ final class DedupeTask
         $this->type = Types::id($index->idType);
         [$this->select, $this->columns, $this->alt] = (new Blocking($index, $names, $profile, $pack))->select($profile->fields());
         $this->erasureSalt = $pepper->salt($names);
+        $this->erasureParams = $pepper->params();
         $this->fingerprints = new RowFingerprints($names, $profile, $index, $pack, $tenant);
     }
 
@@ -177,7 +180,7 @@ final class DedupeTask
         }
         $blockKeys = new BlockKeys($this->profile, $this->pack);
         while (true) {
-            $params = ['e' => $this->tenantKey] + $this->tenantParams('t');
+            $params = ['e' => $this->tenantKey] + $this->erasureParams + $this->tenantParams('t');
             $after = '';
             if ($this->cursor['last'] !== null) {
                 $after = sprintf(' AND s.id > CAST(:last AS %s)', $this->type);
@@ -623,7 +626,7 @@ final class DedupeTask
             $this->t('erased'),
             Fingerprint::digestSql($this->erasureSalt, 'CAST(:ea AS text)', 'CAST(d.a AS text)'),
             Fingerprint::digestSql($this->erasureSalt, 'CAST(:eb AS text)', 'CAST(d.b AS text)'),
-        ), ['t' => $this->tenantKey, 'e' => $this->tenantKey, 'ea' => $this->tenantKey, 'eb' => $this->tenantKey] + $this->fingerprintParams('fa') + $this->fingerprintParams('fb'));
+        ), ['t' => $this->tenantKey, 'e' => $this->tenantKey, 'ea' => $this->tenantKey, 'eb' => $this->tenantKey] + $this->erasureParams + $this->fingerprintParams('fa') + $this->fingerprintParams('fb'));
         $applied = $suspended = [];
         $stats = ['decisions' => 0, 'decisions_orphan' => 0, 'decisions_changed' => 0, 'decisions_suspended' => 0];
         foreach ($rows as $row) {
@@ -683,7 +686,7 @@ final class DedupeTask
             // keys on the block list are never taken in, whenever they were listed (an erasure committed after the key phase read the list,
             // a long transaction, an import): ONE anti-join of the run's output against the current list, no time gate (GDPR review H1)
             $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->erasureSalt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
-            $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey];
+            $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey] + $this->erasureParams;
             $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
             $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
             $gone = $c->fetchAll(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s RETURNING n.local', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
