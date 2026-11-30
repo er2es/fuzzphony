@@ -143,7 +143,10 @@ The worker (`fuzzphony:worker`) purges at most once a day per process, inside th
 [--dry-run]` does it now. A decision is an orphan from the purge that first sees its row gone (`orphan_since`), so it is deleted
 `orphan_decisions_days` later, with a `purge` audit row each. Audit rows go as a prefix of the chain (every row up to the newest one past
 the cutoff), so the rest still verifies from its first row; a `purge` audit row records that it happened. The block list is never purged.
-The doctor warns when rows are past a retention.
+Two guards keep the purge from deleting what is still wanted: decisions are marked orphan only while the index holds at least half the
+rows the last completed dedupe run saw (an empty or rebuilding index must not orphan every human decision), and the open review queue
+of the last completed run is never purged (when that run is older than `review_days` the doctor asks you to run dedupe again). The
+doctor warns when rows are past a retention and when a guard held the purge back.
 
 ## The audit chain
 

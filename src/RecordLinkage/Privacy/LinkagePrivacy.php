@@ -13,6 +13,7 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\Types;
+use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
 use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
@@ -40,6 +41,11 @@ final readonly class LinkagePrivacy
 {
     public const string FORMAT = 'fuzzphony-linkage-erased';
     public const int VERSION = 1;
+    /**
+     * Orphans are marked only while the index holds at least this share of the rows of the last completed dedupe run: an empty or
+     * rebuilding sidecar must not turn every decision into an orphan that the purge deletes 30 days later (GDPR review M5).
+     */
+    public const float ORPHAN_GUARD = 0.5;
     private const int MAX_TENANT = 200;
 
     private Names $names;
@@ -163,8 +169,10 @@ final readonly class LinkagePrivacy
             $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($profile->name, $tenantKey)]);
             $tk = ['t' => $tenantKey];
             $keyType = $index->hasCompositeKey() ? 'text' : Types::id($index->idType);
-            $counts = ['orphans_marked' => 0, 'orphan_decisions' => 0, 'decisions' => 0, 'review' => 0, 'clusters' => 0, 'audit' => 0];
-            if ($r->orphanDecisionDays !== null) {
+            $counts = ['orphans_marked' => 0, 'orphan_decisions' => 0, 'decisions' => 0, 'review' => 0, 'clusters' => 0, 'audit' => 0, 'orphan_guard' => 0];
+            $guarded = $r->orphanDecisionDays !== null && $this->orphanGuard($c, $profile, $tenantKey);
+            $counts['orphan_guard'] = $guarded ? 1 : 0;
+            if ($r->orphanDecisionDays !== null && !$guarded) {
                 $orphan = sprintf('SELECT d2.a, d2.b, (fa.fp IS NULL OR fb.fp IS NULL) AS gone FROM %s d2 LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true WHERE d2.tenant = :t', $t('decisions'), $fp->sql('d2.a', 'fa'), $fp->sql('d2.b', 'fb'));
                 $params = $tk + $fp->params('fa', $tenantKey) + $fp->params('fb', $tenantKey);
                 $counts['orphans_marked'] = $c->execute(sprintf('UPDATE %s d SET orphan_since = now() FROM (%s) o WHERE d.tenant = :t AND d.a = o.a AND d.b = o.b AND o.gone AND d.orphan_since IS NULL', $t('decisions'), $orphan), $params);
@@ -176,7 +184,8 @@ final readonly class LinkagePrivacy
             }
             $oldRuns = static fn(int $days): string => sprintf("run_id IN (SELECT run_id FROM %s WHERE tenant = :u AND status = 'done' AND finished_at < now() - make_interval(days => %d))", $t('runs'), $days);
             if ($r->reviewDays !== null) {
-                $counts['review'] = $c->execute(sprintf('DELETE FROM %1$s WHERE tenant = :t AND (a, b) IN (SELECT a, b FROM %1$s WHERE tenant = :t2 AND %2$s LIMIT %3$d)', $t('review'), $oldRuns($r->reviewDays), $r->maxRows), $tk + ['t2' => $tenantKey, 'u' => $tenantKey]);
+                // never the open queue of the last completed run (dedupe not run for a while is a doctor warning, not a silent loss)
+                $counts['review'] = $c->execute(sprintf("DELETE FROM %1\$s WHERE tenant = :t AND (a, b) IN (SELECT a, b FROM %1\$s WHERE tenant = :t2 AND %2\$s AND run_id <> coalesce((SELECT max(run_id) FROM %4\$s WHERE tenant = :u2 AND status = 'done'), 0) LIMIT %3\$d)", $t('review'), $oldRuns($r->reviewDays), $r->maxRows, $t('runs')), $tk + ['t2' => $tenantKey, 'u' => $tenantKey, 'u2' => $tenantKey]);
             }
             if ($r->clusterDays !== null) {
                 $counts['clusters'] = $c->execute(sprintf('DELETE FROM %1$s WHERE tenant = :t AND id IN (SELECT id FROM %1$s WHERE tenant = :t2 AND %2$s LIMIT %3$d)', $t('clusters'), $oldRuns($r->clusterDays), $r->maxRows), $tk + ['t2' => $tenantKey, 'u' => $tenantKey]);
@@ -206,6 +215,21 @@ final readonly class LinkagePrivacy
 
     }
 
+    /** Whether the orphan marking is held back: no completed run to compare with, or the index far below the last run's rows. */
+    private function orphanGuard(Connection $c, ProfileDefinition $profile, string $tenantKey): bool
+    {
+        $last = $c->fetchValue(sprintf("SELECT CAST(stats->>'rows' AS bigint) FROM %s WHERE tenant = :t AND status = 'done' ORDER BY run_id DESC LIMIT 1", $this->names->linkageDedupe($profile->name, 'runs')), ['t' => $tenantKey]);
+        if ($last === null) {
+            return true;
+        }
+        $index = $this->index($profile);
+        $tenant = DecisionDoctor::tenant($tenantKey);
+        $where = $index->tenant === null || $tenant === null ? 'TRUE' : sprintf('s.%s = :tv', FilterCompiler::column($index->tenant));
+        $now = Coerce::int($c->fetchValue(sprintf('SELECT count(*) FROM %s s WHERE %s', $this->names->sidecar($index), $where), $where === 'TRUE' ? [] : ['tv' => $tenant]));
+
+        return $now < self::ORPHAN_GUARD * Coerce::int($last);
+    }
+
     /** @param \Closure(string): string $t */
     private function purgeDecisions(Connection $c, \Closure $t, Dedupe $dedupe, string $tenantKey, string $keyType, string $condition): int
     {
@@ -220,7 +244,7 @@ final readonly class LinkagePrivacy
     /**
      * Rows past a retention right now (the doctor's check; nothing is changed).
      *
-     * @return array{audit: int, orphan_decisions: int, review: int}
+     * @return array{audit: int, orphan_decisions: int, review: int, stale_run: int, orphan_guard: int}
      */
     public function overdue(ProfileDefinition $profile, string $tenantKey): array
     {
@@ -231,7 +255,10 @@ final readonly class LinkagePrivacy
         return [
             'audit' => Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND at < now() - make_interval(days => %d)', $t('decision_log'), $r->auditDays), $tk)),
             'orphan_decisions' => $r->orphanDecisionDays === null ? 0 : Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND orphan_since < now() - make_interval(days => %d)', $t('decisions'), $r->orphanDecisionDays), $tk)),
-            'review' => $r->reviewDays === null ? 0 : Coerce::int($this->connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE tenant = :t AND run_id IN (SELECT run_id FROM %s WHERE tenant = :u AND status = 'done' AND finished_at < now() - make_interval(days => %d))", $t('review'), $t('runs'), $r->reviewDays), $tk + ['u' => $tenantKey])),
+            'review' => $r->reviewDays === null ? 0 : Coerce::int($this->connection->fetchValue(sprintf("SELECT count(*) FROM %1\$s WHERE tenant = :t AND run_id IN (SELECT run_id FROM %2\$s WHERE tenant = :u AND status = 'done' AND finished_at < now() - make_interval(days => %3\$d)) AND run_id <> coalesce((SELECT max(run_id) FROM %2\$s WHERE tenant = :u2 AND status = 'done'), 0)", $t('review'), $t('runs'), $r->reviewDays), $tk + ['u' => $tenantKey, 'u2' => $tenantKey])),
+            // the last completed run is older than the review retention: its queue is kept, but dedupe should run again
+            'stale_run' => $r->reviewDays === null ? 0 : Coerce::int($this->connection->fetchValue(sprintf("SELECT count(*) FROM (SELECT finished_at FROM %s WHERE tenant = :t AND status = 'done' ORDER BY run_id DESC LIMIT 1) l WHERE l.finished_at < now() - make_interval(days => %d)", $t('runs'), $r->reviewDays), $tk)),
+            'orphan_guard' => $r->orphanDecisionDays !== null && $this->orphanGuard($this->connection, $profile, $tenantKey) ? 1 : 0,
         ];
     }
 

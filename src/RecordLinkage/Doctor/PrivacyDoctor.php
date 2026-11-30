@@ -66,14 +66,16 @@ final readonly class PrivacyDoctor
         }
 
         if ($this->privacy !== null) {
-            $overdue = ['audit' => 0, 'orphan_decisions' => 0, 'review' => 0];
+            $overdue = ['audit' => 0, 'orphan_decisions' => 0, 'review' => 0, 'stale_run' => 0, 'orphan_guard' => 0];
             foreach ($this->privacy->tenants($profile) as $tenantKey) {
                 foreach ($this->privacy->overdue($profile, $tenantKey) as $what => $n) {
                     $overdue[$what] += $n;
                 }
             }
             $retention = $this->privacy->retention();
-            $text = sprintf('past retention: %d audit row(s) (%d days), %d orphan decision(s), %d review entr(ies)', $overdue['audit'], $retention->auditDays, $overdue['orphan_decisions'], $overdue['review']);
+            $text = sprintf('past retention: %d audit row(s) (%d days), %d orphan decision(s), %d review entr(ies)', $overdue['audit'], $retention->auditDays, $overdue['orphan_decisions'], $overdue['review'])
+                . ($overdue['stale_run'] > 0 ? sprintf('; the last dedupe run of %d tenant(s) is older than review_days (its queue is kept)', $overdue['stale_run']) : '')
+                . ($overdue['orphan_guard'] > 0 ? sprintf('; orphan marking held back for %d tenant(s): no completed run, or the index has less than half the rows of the last run', $overdue['orphan_guard']) : '');
             $checks[] = array_sum($overdue) > 0
                 ? Check::warning($label . ': retention', $text, 'run bin/console fuzzphony:linkage:purge (the worker does it daily unless fuzzphony.linkage.retention is false)')
                 : Check::ok($label . ': retention', $text);

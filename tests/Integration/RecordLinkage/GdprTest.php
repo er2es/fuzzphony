@@ -458,16 +458,29 @@ final class GdprTest extends TestCase
         self::assertSame(1, $purged[0]['counts']['orphan_decisions']);
         self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND b = 11", self::t('decisions'))));
         self::assertSame(['purge', 'system:retention'], array_values(self::$connection->fetchAll(sprintf("SELECT action, actor FROM %s WHERE tenant = 'string:a' AND b = 11 ORDER BY seq DESC LIMIT 1", $log))[0]));
-        // review entries of a run that finished 181 days ago
+        // the last run finished 181 days ago: its open queue is kept (never silently dropped), the doctor says dedupe should run again
         $runs = self::t('runs');
         $finished = self::$connection->fetchValue(sprintf("SELECT finished_at FROM %s WHERE tenant = 'string:a' AND status = 'done' ORDER BY run_id DESC LIMIT 1", $runs));
         $review = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('review')));
+        self::assertGreaterThan(0, $review);
         self::$connection->execute(sprintf("UPDATE %s SET finished_at = now() - interval '181 days' WHERE tenant = 'string:a' AND status = 'done'", $runs));
+        $rows = self::$connection->fetchValue(sprintf("SELECT CAST(stats AS text) FROM %s WHERE tenant = 'string:a' AND status = 'done' ORDER BY run_id DESC LIMIT 1", $runs));
         try {
-            $purged = $privacy->purge('gdp');
-            self::assertSame($review, $purged[0]['counts']['review'] ?? 0);
-            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('review'))));
+            self::assertSame(0, $privacy->purge('gdp')[0]['counts']['review'] ?? 0);
+            self::assertSame($review, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('review'))));
+            $retention = array_values(array_filter((new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': retention')));
+            self::assertStringContainsString('older than review_days', $retention[0]->message);
+            // the index looks rebuilt (far fewer rows than the last run saw): no decision is marked orphan
+            self::$connection->execute(sprintf("UPDATE %s SET stats = jsonb_set(stats, '{rows}', '100000') WHERE tenant = 'string:a' AND status = 'done'", $runs));
+            $q->decide(8, 9, Decision::Same);
+            self::$connection->execute('DELETE FROM fz_lkgd_person WHERE id = 9');
+            self::fuzzphony()->reindex('lkgd_people');
+            $guarded = $privacy->purge('gdp')[0]['counts'];
+            self::assertSame(1, $guarded['orphan_guard']);
+            self::assertSame(0, $guarded['orphans_marked']);
+            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND orphan_since IS NOT NULL", self::t('decisions'))));
         } finally {
+            self::$connection->execute(sprintf('UPDATE %s SET stats = CAST(:s AS jsonb) WHERE tenant = \'string:a\' AND status = \'done\'', $runs), ['s' => Coerce::str($rows)]);
             self::$connection->execute(sprintf("UPDATE %s SET finished_at = CAST(:f AS timestamptz) WHERE tenant = 'string:a' AND status = 'done'", $runs), ['f' => Coerce::str($finished)]);
             $q->undo(8, 9);
             $q->undo(10, 11);
