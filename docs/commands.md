@@ -17,7 +17,7 @@ The `fuzzphony:*` commands, the doctor and the configuration wizard. Back to the
 | `fuzzphony:linkage:match / train / weights / dedupe profile ...` | (experimental) record linkage: look a record up, train the weights, list the versions, group duplicates; see [Record linkage](linkage-freshness.md) |
 | `fuzzphony:linkage:review profile [--tenant=ID] [--limit=20] [--after=cursor] [--json]` | (experimental) the open pairs of the last dedupe run, the most uncertain first |
 | `fuzzphony:linkage:decide profile a b same\|different [--note=...] [--undo] [--tenant=ID]` | (experimental) a human decision, applied by the next dedupe run; logged as `system:fuzzphony:linkage:decide` |
-| `fuzzphony:linkage:forget profile key... [--tenant=ID] [--reason=erasure\|objection] [--dry-run] [--undo] [--all]` | (experimental) GDPR erasure of keys from linkage (`--all`: tenant offboarding); counts only, see [data protection](linkage-privacy.md) |
+| `fuzzphony:linkage:forget profile key... [--tenant=ID] [--reason=erasure\|objection] [--dry-run] [--undo] [--all [--yes]]` | (experimental) GDPR erasure of keys from linkage (`--all`: tenant offboarding); counts only, see [data protection](linkage-privacy.md) |
 | `fuzzphony:linkage:subject profile key [--tenant=ID] [--json]` | (experimental) what linkage holds about a key (subject access) |
 | `fuzzphony:linkage:purge [profile] [--dry-run]` | (experimental) delete linkage rows past `fuzzphony.linkage.retention` (the worker does it daily) |
 | `fuzzphony:linkage:erased profile --export=file\|--import=file [--tenant=ID]` | (experimental) keep the erasure block list across backup restores |

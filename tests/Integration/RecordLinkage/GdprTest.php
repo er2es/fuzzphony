@@ -770,6 +770,12 @@ final class GdprTest extends TestCase
         self::assertSame(1, $forget->execute(['profile' => 'gdp', 'keys' => ['x'], '--tenant' => 'a']));
         self::assertStringNotContainsString('16', (string) preg_replace('/key #\d+/', '', $forget->getDisplay()));
 
+        // --all without --yes is a dry run
+        $clusters = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters')));
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', '--all' => true, '--tenant' => 'a']));
+        self::assertStringContainsString('run again with --yes', $forget->getDisplay());
+        self::assertSame($clusters, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters'))));
+
         $subject = new CommandTester(new LinkageSubjectCommand($linker));
         self::assertSame(0, $subject->execute(['profile' => 'gdp', 'key' => '1', '--tenant' => 'a']));
         self::assertStringContainsString('Cluster', $subject->getDisplay());

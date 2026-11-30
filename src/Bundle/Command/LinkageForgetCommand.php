@@ -44,6 +44,7 @@ final class LinkageForgetCommand extends Command
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print what would be deleted; change nothing')
             ->addOption('undo', null, InputOption::VALUE_NONE, 'Take the keys off the block list (a mistaken objection only)')
             ->addOption('all', null, InputOption::VALUE_NONE, 'Offboard the tenant: delete every linkage row of it (with --tenant on a tenant-scoped index)')
+            ->addOption('yes', null, InputOption::VALUE_NONE, 'With --all: really delete (without it --all is a dry run that prints what would go)')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Print the counts as JSON');
     }
 
@@ -54,6 +55,10 @@ final class LinkageForgetCommand extends Command
         $all = $input->getOption('all') === true;
         $undo = $input->getOption('undo') === true;
         $dry = $input->getOption('dry-run') === true;
+        // offboarding deletes every linkage row of the tenant (of the whole profile on an index without tenants), human decisions
+        // included: a dry run unless confirmed with --yes
+        $unconfirmed = $all && $input->getOption('yes') !== true;
+        $dry = $dry || $unconfirmed;
         $tenant = $input->getOption('tenant');
         $tenant = is_string($tenant) ? $tenant : null;
         $reason = Coerce::str($input->getOption('reason'));
@@ -96,6 +101,7 @@ final class LinkageForgetCommand extends Command
             $io->writeln(sprintf('%s #%d: %s', $all ? 'tenant' : 'key', $i + 1, implode(', ', $parts)));
         }
         $io->success(match (true) {
+            $unconfirmed => sprintf('Dry run: nothing was changed. This deletes every linkage row of %s, every human decision included: run again with --yes to do it.', $tenant === null ? 'the profile (its index has no tenants)' : 'the tenant'),
             $dry => 'Dry run: nothing was changed.',
             $undo => 'Done: the keys are off the block list (nothing that was deleted comes back).',
             default => 'Done. Delete the source rows in the application (its own erasure process): the doctor counts listed keys still indexed.',

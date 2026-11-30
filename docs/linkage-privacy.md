@@ -64,7 +64,7 @@ $linker->profile('person')->asActor($dpo)->forget(42, dryRun: true);            
 ```bash
 bin/console fuzzphony:linkage:forget person 42 977 --tenant=hu [--reason=objection] [--dry-run] [--json]
 bin/console fuzzphony:linkage:forget person 42 --tenant=hu --undo
-bin/console fuzzphony:linkage:forget person --all --tenant=hu [--dry-run]       # tenant offboarding
+bin/console fuzzphony:linkage:forget person --all --tenant=hu [--yes]           # tenant offboarding: a dry run without --yes
 ```
 
 One forget, under the same per-(profile, tenant) lock as the dedupe swap:
