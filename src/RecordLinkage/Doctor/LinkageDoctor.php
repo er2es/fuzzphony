@@ -15,6 +15,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
+use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
@@ -22,7 +23,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
  * @internal (experimental) The record-linkage checks of fuzzphony:doctor, per profile on an index: the profile fits the index; the weights
  * table exists; trained weights are there (per tenant on a tenant-scoped index), fit the profile's comparators (else lookups are refused:
  * retrain), were trained on about as many rows as there are now (25 %), converged and kept no comparator at its priors; with dedupe, the
- * DedupeDoctor and DecisionDoctor checks.
+ * DedupeDoctor, DecisionDoctor and PrivacyDoctor checks.
  */
 final readonly class LinkageDoctor
 {
@@ -31,6 +32,8 @@ final readonly class LinkageDoctor
         private ProfileRegistry $profiles,
         private Connection $connection,
         private Names $names,
+        /** the retention check (null: only the block list and restore checks) */
+        private ?LinkagePrivacy $privacy = null,
     ) {}
 
     /** @return list<Check> */
@@ -63,6 +66,7 @@ final readonly class LinkageDoctor
             array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
             if ($profile->dedupe !== null) {
                 array_push($checks, ...(new DecisionDoctor($this->connection, $this->names))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths())));
+                array_push($checks, ...(new PrivacyDoctor($this->connection, $this->names, $this->privacy))->checks($profile, $index));
             }
         }
 

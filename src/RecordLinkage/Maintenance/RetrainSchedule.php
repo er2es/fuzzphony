@@ -22,14 +22,16 @@ final readonly class RetrainSchedule
         public int $interval = 3_600,
         public int $maxPerDay = 1,
         ?string $window = null,
+        /** The configuration key the messages name (the purge job reuses the schedule). */
+        string $config = 'fuzzphony.linkage.retrain',
     ) {
         if ($interval < 1) {
-            throw new InvalidConfiguration(sprintf('fuzzphony.linkage.retrain.interval must be at least 1 second, got %d.', $interval));
+            throw new InvalidConfiguration(sprintf('%s.interval must be at least 1 second, got %d.', $config, $interval));
         }
         if ($maxPerDay < 1 || $maxPerDay > WeightsStore::KEEP) {
-            throw new InvalidConfiguration(sprintf('fuzzphony.linkage.retrain.max_per_day must be between 1 and %d, got %d.', WeightsStore::KEEP, $maxPerDay));
+            throw new InvalidConfiguration(sprintf('%s.max_per_day must be between 1 and %d, got %d.', $config, WeightsStore::KEEP, $maxPerDay));
         }
-        $this->window = $window === null ? null : self::parse($window);
+        $this->window = $window === null ? null : self::parse($window, $config);
     }
 
     /** Whether the time of day of this timestamp (server local time) is in the window. */
@@ -45,15 +47,15 @@ final readonly class RetrainSchedule
     }
 
     /** @return array{int, int} */
-    private static function parse(string $window): array
+    private static function parse(string $window, string $config): array
     {
         if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/', $window, $m) !== 1) {
-            throw new InvalidConfiguration(sprintf('fuzzphony.linkage.retrain.window must look like "02:00-05:00" (HH:MM-HH:MM, server time), got "%s".', $window));
+            throw new InvalidConfiguration(sprintf('%s.window must look like "02:00-05:00" (HH:MM-HH:MM, server time), got "%s".', $config, $window));
         }
         $from = (int) $m[1] * 60 + (int) $m[2];
         $to = (int) $m[3] * 60 + (int) $m[4];
         if ($from === $to) {
-            throw new InvalidConfiguration(sprintf('fuzzphony.linkage.retrain.window "%s" is empty; leave it out to allow any time.', $window));
+            throw new InvalidConfiguration(sprintf('%s.window "%s" is empty; leave it out to allow any time.', $config, $window));
         }
 
         return [$from, $to];
