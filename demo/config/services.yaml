@@ -4,6 +4,7 @@ parameters:
     # PHP-FPM keeps its database connection between requests (PDO persistent); the worker and init are CLI processes and do not.
     env(DEMO_DB_PERSISTENT): '0'
     env(DEMO_ALLOW_ANALYZE): '0'
+    env(DEMO_ALLOW_DECIDE): '0'
     env(DEMO_ALLOW_DEEP_DOCTOR): '0'
     # Exact counts (a total and facets over every match, not only the candidates) read everything a query matches: opt-in too.
     env(DEMO_ALLOW_EXACT): '0'

@@ -73,8 +73,11 @@ final readonly class Linkage
 
     /** The corruptions an example chip shows, per profile: flag => label (a chip is made for each language that has a row for it). */
     private const array KINDS = [
-        'person' => ['typo' => 'typo', 'married_form' => 'married name', 'nickname' => 'nickname', 'day_month_swap' => 'day / month swapped', 'accents' => 'missing accents', 'order_swapped' => 'name order swapped'],
-        'company' => ['typo' => 'typo', 'legal_form_changed' => 'other legal form', 'legal_form_dropped' => 'no legal form', 'abbrev_place' => 'abbreviated city', 'tax_typo' => 'tax number typo'],
+        'person' => ['typo' => 'typo', 'married_form' => 'married name', 'nickname' => 'nickname', 'day_month_swap' => 'day / month swapped', 'accents' => 'missing accents', 'order_swapped' => 'name order swapped',
+            // the hard cases (the scoring rules of the profile are about these): a second marriage, the mother in married form, a historical place name, and
+            // the look-alikes of another entity (their rows carry the flag on both sides: no other row of the entity is needed)
+            'second_marriage' => 'second marriage', 'mother_married_form' => 'mother married form', 'place_alias' => 'place alias', 'twin' => 'twins', 'namesake' => 'namesakes'],
+        'company' => ['typo' => 'typo', 'company_renamed' => 'company renamed', 'namesake_company' => 'namesakes', 'legal_form_changed' => 'other legal form', 'legal_form_dropped' => 'no legal form', 'abbrev_place' => 'abbreviated city', 'tax_typo' => 'tax number typo'],
     ];
 
     /** A probe no entity belongs to (a made-up name), per language. */
@@ -120,7 +123,7 @@ final readonly class Linkage
     {
         $table = self::PROFILES[$profile]['table'];
         $rows = $this->rows($profile);
-        $item = $this->cache->getItem(sprintf('chips2_%s_%d', $profile, $rows));
+        $item = $this->cache->getItem(sprintf('chips3_%s_%d', $profile, $rows));
         if ($item->isHit()) {
             /** @var array<string, array{label: string, locale: string, probe: array<string, string>, source: int|null, entity: int|null, size: int}> */
             return $item->get();
@@ -129,10 +132,10 @@ final readonly class Linkage
         $kinds = implode(', ', array_map(fn(string $k): string => $this->dbal->quote($k), array_keys(self::KINDS[$profile])));
         // a chip probes the corrupted row as stored: every field the row has
         $found = $this->dbal->fetchAllAssociative(<<<SQL
-            WITH multi AS (SELECT entity_id, count(*) AS size FROM {$table} GROUP BY entity_id HAVING count(*) > 1)
+            WITH multi AS (SELECT entity_id, count(*) AS size FROM {$table} GROUP BY entity_id)
             SELECT DISTINCT ON (p.locale, k.kind) p.locale, k.kind, p.id, p.entity_id, m.size, {$columns}
             FROM {$table} p JOIN multi m USING (entity_id), unnest(p.flags) AS k(kind)
-            WHERE k.kind IN ({$kinds})
+            WHERE k.kind IN ({$kinds}) AND (m.size > 1 OR k.kind IN ('twin', 'namesake', 'namesake_company'))
             ORDER BY p.locale, k.kind, cardinality(p.flags), p.id
             SQL);
         $chips = [];

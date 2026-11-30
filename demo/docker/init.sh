@@ -14,6 +14,7 @@ cd /app/demo
 : "${DEMO_ERP:=1}"            # 1 seeds the ERP data set (about 520 000 rows), 0 creates its tables empty (a fast stack)
 : "${DEMO_LINKAGE:=1}"        # 1 seeds the record-linkage data set (DEMO_LINKAGE_ROWS persons + companies) and trains it, 0 creates its tables empty
 : "${DEMO_LINKAGE_ROWS:=100000}"
+: "${DEMO_LINKAGE_DEDUPE:=1}"      # 1 runs the batch dedupe of both linkage profiles after training (the Clusters / Review / Quality tabs), 0 skips it
 log() { printf '[init] %s\n' "$*"; }
 APP_ROLE=fuzzphony_app
 APP_STATEMENT_TIMEOUT=5s
@@ -168,6 +169,13 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
         log "training the linkage profile $profile"
         php bin/console fuzzphony:linkage:train "$profile" --if-stale --no-interaction
     done
+    # The batch dedupe (clusters, review queue) of the whole register, once per start unless a run is already stored (a restart costs nothing).
+    if [ "$DEMO_LINKAGE_DEDUPE" != 0 ]; then
+        for profile in person company; do
+            log "deduplicating the linkage profile $profile"
+            php bin/console fuzzphony:linkage:dedupe "$profile" --no-interaction
+        done
+    fi
 fi
 
 # Read access to the catalogue (and to edit the synonym lists), and to Fuzzphony's own schema what the search, the sync triggers and the worker need
@@ -184,6 +192,8 @@ GRANT INSERT, UPDATE, DELETE ON demo_synonym_entry, demo_synonym_version TO :"ro
 GRANT UPDATE (city) ON erp_address TO :"role";
 GRANT USAGE ON SCHEMA fuzzphony TO :"role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fuzzphony TO :"role";
+-- (the dedupe decisions of the /linkage review tab, DEMO_ALLOW_DECIDE=1, take the audit sequence)
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
 SQL
 
 php bin/console fuzzphony:doctor --no-interaction

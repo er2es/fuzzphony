@@ -43,6 +43,8 @@ x-app-env: &app-env
   DEMO_ALLOW_ANALYZE: ${DEMO_ALLOW_ANALYZE:-0}
   DEMO_ALLOW_DEEP_DOCTOR: ${DEMO_ALLOW_DEEP_DOCTOR:-0}
   DEMO_ALLOW_EXACT: ${DEMO_ALLOW_EXACT:-0}
+  # The Review tab of /linkage shows a same / different button only with 1 (it writes decisions to the dedupe tables): off on a public demo.
+  DEMO_ALLOW_DECIDE: ${DEMO_ALLOW_DECIDE:-0}
 
 x-libpq-env: &libpq-env
   PGHOST: db
@@ -125,6 +127,7 @@ services:
       DEMO_ERP: ${DEMO_ERP:-1}
       DEMO_LINKAGE: ${DEMO_LINKAGE:-1}
       DEMO_LINKAGE_ROWS: ${DEMO_LINKAGE_ROWS:-100000}
+      DEMO_LINKAGE_DEDUPE: ${DEMO_LINKAGE_DEDUPE:-1}
       # only read by init's safety check (refuse default secrets on a non-loopback address)
       DEMO_BIND: ${DEMO_BIND:-127.0.0.1}
       DEMO_DB_BIND: ${DEMO_DB_BIND:-127.0.0.1}

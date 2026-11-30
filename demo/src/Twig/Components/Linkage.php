@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Service\Linkage as Service;
+use App\Service\LinkageInsight;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
@@ -38,8 +39,12 @@ final class Linkage
     #[LiveProp(writable: true, url: new UrlMapping(as: 'reg_number'))] public string $regNumber = '';
     #[LiveProp(writable: true, url: true)] public string $city = '';
     #[LiveProp(writable: true, url: true)] public bool $analyze = false;
-    /** results | sql | weights | clusters (the radios switch it in the browser, see history_controller.js) */
+    /** results | sql | weights | clusters | review | quality (the radios switch it in the browser, see history_controller.js) */
     #[LiveProp(writable: true, url: true)] public string $view = 'results';
+    /** The Clusters tab: the chip (largest | guard | wrong | split), the page and the cluster whose members are open. */
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'cf'))] public string $clusterFilter = 'largest';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'cp'))] public int $clusterPage = 1;
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'cl'))] public int $cluster = 0;
 
     /** @var array<string, mixed>|null */
     private ?array $outcome = null;
@@ -47,6 +52,7 @@ final class Linkage
 
     public function __construct(
         private readonly Service $linkage,
+        private readonly LinkageInsight $insight,
         #[Autowire('%env(bool:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
     ) {}
 
@@ -203,6 +209,100 @@ final class Linkage
     public function getComparators(): array
     {
         return $this->linkage->comparators($this->getActiveProfile());
+    }
+
+    public function isDecideAllowed(): bool
+    {
+        return $this->insight->decideAllowed();
+    }
+
+    /** The last batch dedupe run of the profile with its numbers against the truth, or null (DEMO_LINKAGE_DEDUPE=0 or not yet run). */
+    public function getRun(): ?array
+    {
+        $run = $this->insight->lastRun($this->getActiveProfile());
+        $analysis = $run === null ? null : $this->insight->analysis($this->getActiveProfile(), $run['id']);
+
+        return $run === null || $analysis === null ? null : ['run' => $run, 'a' => $analysis];
+    }
+
+    /** @return array{filters: array<string, int>, rows: list<array<string, mixed>>, pages: int, page: int} */
+    public function getClusterList(): array
+    {
+        $run = $this->getRun();
+        if ($run === null) {
+            return ['filters' => [], 'rows' => [], 'pages' => 1, 'page' => 1];
+        }
+        $all = $run['a']['clusters'];
+        $filters = ['largest' => count($all), 'guard' => 0, 'wrong' => 0, 'split' => 0];
+        foreach ($all as $c) {
+            $filters['guard'] += $c['guard'] ? 1 : 0;
+            $filters['wrong'] += $c['wrong'] ? 1 : 0;
+            $filters['split'] += $c['split'] ? 1 : 0;
+        }
+        $key = isset($filters[$this->clusterFilter]) ? $this->clusterFilter : 'largest';
+        $rows = $key === 'largest' ? $all : array_values(array_filter($all, static fn(array $c): bool => $c[$key]));
+        $pages = max(1, (int) ceil(count($rows) / LinkageInsight::PAGE));
+        $page = min(max(1, $this->clusterPage), $pages);
+        $rows = array_slice($rows, ($page - 1) * LinkageInsight::PAGE, LinkageInsight::PAGE);
+        foreach ($rows as $i => $c) {
+            $rows[$i]['members'] = $c['id'] === $this->cluster ? $this->insight->members($this->getActiveProfile(), $c['id']) : [];
+        }
+
+        return ['filters' => $filters, 'rows' => $rows, 'pages' => $pages, 'page' => $page];
+    }
+
+    #[LiveAction]
+    public function setClusterFilter(#[LiveArg] string $key): void
+    {
+        $this->clusterFilter = $key;
+        $this->clusterPage = 1;
+        $this->cluster = 0;
+    }
+
+    #[LiveAction]
+    public function clusterPageTo(#[LiveArg] int $page): void
+    {
+        $this->clusterPage = max(1, $page);
+        $this->cluster = 0;
+    }
+
+    /** Opens (or closes) the members of a cluster. */
+    #[LiveAction]
+    public function toggleCluster(#[LiveArg] int $id): void
+    {
+        $this->cluster = $this->cluster === $id ? 0 : $id;
+    }
+
+    /** @return array{total: int, pairs: list<array<string, mixed>>} */
+    public function getReview(): array
+    {
+        return $this->view === 'review' ? $this->insight->review($this->getActiveProfile()) : ['total' => 0, 'pairs' => []];
+    }
+
+    /** Records the human decision of a review pair (only with DEMO_ALLOW_DECIDE=1); the pair leaves the queue. */
+    #[LiveAction]
+    public function decide(#[LiveArg] int $a, #[LiveArg] int $b, #[LiveArg] string $answer): void
+    {
+        try {
+            $this->insight->decide($this->getActiveProfile(), $a, $b, $answer === 'same');
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+        }
+    }
+
+    public function getQuality(): ?array
+    {
+        $run = $this->insight->lastRun($this->getActiveProfile());
+        if ($this->view !== 'quality' || $run === null) {
+            return null;
+        }
+        try {
+            return $this->insight->quality($this->getActiveProfile(), $run['id']);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+
+            return null;
+        }
     }
 
     public function isAnalyzeAllowed(): bool

@@ -246,7 +246,19 @@ fuzzphony:
           birth_date: date
           birth_place: place
           tax_id: { comparator: identifier, scheme: hu.tax_id }
-        block: [tax_id, { key: birth_date, swapped: true, with: name }, name]
+        block: [tax_id, { key: birth_date, swapped: true, with: name }, { key: birth_date, swapped: true, with: mother_name }, name]
+        # the scoring rules of the hard-case bench (tools/linkage/rules-person.php): a bonus, a penalty, a floor or a cap in bits, shown as `rule:<name>` lines
+        dedupe: true
+        rules:
+          id_and_date: { all: { tax_id: exact_valid, birth_date: exact }, floor: match }
+          id_veto: { all: { tax_id: both_valid }, bits: -10, cap: review }
+          date_veto: { all: { birth_date: "years_apart>15" }, none: { tax_id: agree }, cap: non_match }
+          twin_guard: { all: { birth_date: [exact, swapped], name: family_only }, none: { name: given_initial, tax_id: agree }, bits: -12, cap: review }
+          name_conflict: { all: { birth_date: agree, name: [disagree, similar] }, none: { tax_id: agree }, cap: review }
+          name_only: { all: { name: agree }, none: { birth_date: agree, mother_name: agree, tax_id: agree }, cap: review }
+          sibling_guard: { all: { mother_name: agree, name: family_only, birth_date: disagree }, none: { name: given_initial, tax_id: agree }, bits: -6 }
+          mother_conflict: { all: { name: agree, birth_date: agree, mother_name: disagree }, none: { tax_id: agree }, cap: review }
+          namesake: { all: { name: agree, birth_date: agree }, any: { mother_name: disagree, birth_place: disagree, tax_id: disagree }, none: { mother_name: agree, birth_place: agree, tax_id: agree }, bits: -8, cap: review }
       company:
         index: lk_companies
         locales: [hu, en]
@@ -256,3 +268,8 @@ fuzzphony:
           reg_number: { comparator: identifier, scheme: hu.company_reg }
           city: place
         block: [tax_number, reg_number, name]
+        dedupe: true
+        rules:
+          ids_agree: { all: { tax_number: exact_valid, reg_number: exact_valid }, floor: match }
+          id_conflict: { any: { tax_number: disagree, reg_number: disagree }, none: { tax_number: agree, reg_number: agree }, cap: review }
+          id_veto: { any: { tax_number: both_valid, reg_number: both_valid }, none: { tax_number: agree, reg_number: agree }, bits: -6 }

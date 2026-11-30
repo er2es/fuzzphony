@@ -630,10 +630,12 @@
     .lk-switches { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1rem; }
     .lk-examples { display: grid; gap: .5rem; justify-items: start; }
     .lk-pane { display: grid; gap: 1rem; min-width: 0; }
-    .lk-pane:has(#view-sql:checked) :is(.panel-results, .panel-weights, .panel-clusters),
-    .lk-pane:has(#view-weights:checked) :is(.panel-results, .panel-sql, .panel-clusters),
-    .lk-pane:has(#view-clusters:checked) :is(.panel-results, .panel-sql, .panel-weights),
-    .lk-pane:not(:has(#view-sql:checked, #view-weights:checked, #view-clusters:checked)) :is(.panel-sql, .panel-weights, .panel-clusters) { display: none; }
+    .lk-pane:has(#view-sql:checked) :is(.panel-results, .panel-weights, .panel-clusters, .panel-review, .panel-quality),
+    .lk-pane:has(#view-weights:checked) :is(.panel-results, .panel-sql, .panel-clusters, .panel-review, .panel-quality),
+    .lk-pane:has(#view-clusters:checked) :is(.panel-results, .panel-sql, .panel-weights, .panel-review, .panel-quality),
+    .lk-pane:has(#view-review:checked) :is(.panel-results, .panel-sql, .panel-weights, .panel-clusters, .panel-quality),
+    .lk-pane:has(#view-quality:checked) :is(.panel-results, .panel-sql, .panel-weights, .panel-clusters, .panel-review),
+    .lk-pane:not(:has(#view-sql:checked, #view-weights:checked, #view-clusters:checked, #view-review:checked, #view-quality:checked)) :is(.panel-sql, .panel-weights, .panel-clusters, .panel-review, .panel-quality) { display: none; }
     .lk-pane .segmented { justify-self: start; max-width: 100%; overflow-x: auto; }
     .panel { display: grid; gap: .75rem; min-width: 0; }
     .lk-truth { margin: 0; padding: .6rem .9rem; border-radius: var(--r-group); background: var(--surface); box-shadow: 0 0 0 .5px var(--hairline); }
@@ -665,6 +667,27 @@
     .lk-f-bar i { display: block; height: 100%; }
     .is-pos .lk-f-bar i, .lk-pos { background: var(--ok); } .is-neg .lk-f-bar i, .lk-neg { background: var(--bad); } .lk-none { background: var(--separator); }
     .table-scroll { overflow-x: auto; }
+    /* a scoring rule line (rule:<name>): its own colour (the accent) and a striped bar, so it is never read as field evidence */
+    :root { --lk-rule: var(--accent); }
+    .is-rule { color: var(--label); background: color-mix(in srgb, var(--lk-rule) 8%, transparent); border-radius: .3rem; }
+    .is-rule .lk-f-bits { color: var(--lk-rule); }
+    .is-rule .lk-f-bar i, .lk-rule { background: repeating-linear-gradient(45deg, var(--lk-rule) 0 .3rem, color-mix(in srgb, var(--lk-rule) 45%, transparent) .3rem .6rem); }
+    .badge.rule { background: var(--lk-rule); color: var(--on-accent); }
+    .lk-run { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+    .lk-run li { display: grid; } .lk-run strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; } .lk-run span { font-size: .8125rem; color: var(--label-2); }
+    .lk-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+    .lk-hist li { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem; align-items: center; }
+    .lk-h-label { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+    .lk-h-bars { display: grid; gap: .15rem; }
+    .lk-h-bar { position: relative; display: block; height: 1rem; background: var(--surface-2); border-radius: .25rem; overflow: hidden; }
+    .lk-h-bar i { display: block; height: 100%; } .lk-h-bar i.found, .lk-found { background: var(--accent); } .lk-h-bar i.truth, .lk-truth { background: var(--band-yellow); }
+    .lk-h-bar b { position: absolute; left: .4rem; top: 0; line-height: 1rem; font-size: .75rem; font-variant-numeric: tabular-nums; mix-blend-mode: normal; color: var(--label); text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface); }
+    .lk-clusters { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+    .lk-cluster { background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); padding: .5rem .75rem; min-width: 0; }
+    .lk-c-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; width: 100%; text-align: left; background: none; border: 0; padding: .25rem 0; font: inherit; color: inherit; cursor: pointer; }
+    .lk-pager { display: flex; align-items: center; gap: .75rem; justify-content: center; }
+    .lk-best th, .lk-best td { font-weight: 700; }
+    .lk-members { font-size: .8125rem; }
     .lk-weights th, .lk-weights td { font-variant-numeric: tabular-nums; }
     @media (max-width: 40rem) { .lk-weights { font-size: .8125rem; } .lk-weights th, .lk-weights td { padding: .4rem .3rem; } .lk-weights small { display: none; } .lk-weights tbody th { white-space: normal; } }
     @media (max-width: 52rem) {

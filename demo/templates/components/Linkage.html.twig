@@ -13,7 +13,7 @@
             {% set lang = this.activeLang %}
             <div class="chips example-chips">
                 {% for key, chip in chips|filter(c => c.locale == lang) %}
-                    <button type="button" class="chip" aria-pressed="{{ key == this.chip and this.activeChip ? 'true' : 'false' }}" data-action="history#push live#action" data-live-action-param="tryChip" data-live-key-param="{{ key }}">{{ chip.label }}{% if chip.size > 0 %} <small>{{ chip.size - 1 }} other{{ chip.size > 2 ? 's' }}</small>{% endif %}</button>
+                    <button type="button" class="chip" aria-pressed="{{ key == this.chip and this.activeChip ? 'true' : 'false' }}" data-action="history#push live#action" data-live-action-param="tryChip" data-live-key-param="{{ key }}">{{ chip.label }}{% if chip.size > 1 %} <small>{{ chip.size - 1 }} other{{ chip.size > 2 ? 's' }}</small>{% endif %}</button>
                 {% endfor %}
             </div>
         </div>
@@ -43,8 +43,8 @@
     <div class="lk-pane">
         <fieldset class="segmented" data-live-ignore>
             <legend class="sr-only">View</legend>
-            {% for key, label in {results: 'Results', sql: 'SQL / EXPLAIN', weights: 'Trained weights', clusters: 'Clusters'} %}
-                <input type="radio" name="view" id="view-{{ key }}" value="{{ key }}" data-model="norender|view" data-action="change->history#param"{{ (view == key or (key == 'results' and view not in ['sql', 'weights', 'clusters'])) ? ' checked' }}>
+            {% for key, label in {results: 'Results', sql: 'SQL / EXPLAIN', weights: 'Trained weights', clusters: 'Clusters', review: 'Review', quality: 'Quality'} %}
+                <input type="radio" name="view" id="view-{{ key }}" value="{{ key }}" data-model="{{ key in ['clusters', 'review', 'quality'] ? 'view' : 'norender|view' }}" data-action="change->history#param"{{ (view == key or (key == 'results' and view not in ['sql', 'weights', 'clusters', 'review', 'quality'])) ? ' checked' }}>
                 <label for="view-{{ key }}">{{ label }}</label>
             {% endfor %}
         </fieldset>
@@ -68,7 +68,7 @@
                     <ul class="lk-legend" aria-label="Similarity bands">
                         {% for b in this.bands %}<li><span class="lk-sim band-{{ b.key }}">{{ b.from }}{{ loop.last ? '+' : '' }}</span> <span class="muted">{{ b.label|replace({' similarity': ''}) }}</span></li>{% endfor %}
                     </ul>
-                    {% if o.of is not null %}
+                    {% if o.of is not null and o.of > 0 %}
                         <p class="lk-truth" role="status"><strong>True duplicates found: {{ o.found }} of {{ o.of }}</strong> <span class="muted">({{ o.foundAsMatch }} as match, the rest to review). The example was taken from a row of the register; that row is listed as the source.</span></p>
                     {% endif %}
                     {% if r.ignored %}<p class="muted">Not used: {% for k, why in r.ignored %}{{ k }} ({{ why }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
@@ -93,23 +93,13 @@
                                     </div>
                                     <div class="lk-prob">{% set band = this.band(c.similarity) %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="{{ (c.similarity * 100)|round }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: the evidence of the fields present on both sides as a share of the probe's own">{{ (c.similarity * 100)|round }} %</strong> <span class="muted lk-cov" title="Fields present on both sides; the others carry no evidence">{{ c.comparedFields }}/{{ c.probedFields }} fields</span> <span class="muted">P {{ c.probability >= 0.99995 ? '> 99.99' : (c.probability < 0.00005 ? '< 0.01' : (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1)) }} % · {{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
                                 </div>
-                                <ul class="lk-fields-explained" aria-label="Evidence per field">
-                                    {% for f in c.fields %}
-                                        {% set missing = f.level == 'missing' %}
-                                        <li class="{{ missing ? 'is-missing' : (f.weight >= 0 ? 'is-pos' : 'is-neg') }}">
-                                            <span class="lk-f-name">{{ f.name|replace({'_': ' '}) }}<small class="muted"> {{ comparators[f.name]|default('') }}</small></span>
-                                            <span class="lk-f-level">{{ f.level }}{% if f.note %} <small class="muted">{{ f.note|replace({'_': ' '}) }}</small>{% endif %}</span>
-                                            <span class="lk-f-bar" role="img" aria-label="{{ missing ? 'no evidence' : f.weight|number_format(1) ~ ' bits' }}"><i style="width: {{ missing ? 0 : min(100, f.weight|abs / 14 * 100) }}%"></i></span>
-                                            <span class="lk-f-bits">{{ missing ? '–' : (f.weight >= 0 ? '+' : '') ~ f.weight|number_format(1) }}</span>
-                                        </li>
-                                    {% endfor %}
-                                </ul>
+                                {% include 'linkage/_fields.html.twig' with {fields: c.fields, comparators: comparators} only %}
                             </li>
                         {% else %}
                             <li class="lk-cand"><span class="muted">No candidate: nothing in the register shares a blocking key with this record. It is new.</span></li>
                         {% endfor %}
                     </ol>
-                    <ul class="legend muted" aria-label="Bar colours"><li><i class="lk-pos"></i>evidence for (bits)</li><li><i class="lk-neg"></i>evidence against</li><li><i class="lk-none"></i>missing: no evidence</li></ul>
+                    <ul class="legend muted" aria-label="Bar colours"><li><i class="lk-pos"></i>evidence for (bits)</li><li><i class="lk-neg"></i>evidence against</li><li><i class="lk-none"></i>missing: no evidence</li><li><i class="lk-rule"></i>rule: a bonus, penalty, floor or cap of the profile, in bits</li></ul>
                 {% elseif this.rows > 0 %}
                     <p class="muted lk-hint">Pick an example above, or type a record. Every example is a real corrupted row of the register; the lookup finds its other rows.</p>
                 {% endif %}
@@ -156,9 +146,7 @@
                 {% endif %}
             </div>
 
-            <div class="panel panel-clusters">
-                <p class="muted">Clusters: coming with the dedupe run (duplicate groups of the whole register, a review sample and the precision against the ground truth).</p>
-            </div>
+{% include 'linkage/_dedupe.html.twig' %}
         </div>
     </div>
 </div>
