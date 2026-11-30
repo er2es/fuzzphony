@@ -7,6 +7,7 @@ namespace Fuzzphony\Tests\Unit\Bundle;
 use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
+use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
@@ -129,6 +130,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'alias:' . WeightsProvider::class,
             'service:' . LinkageDecideCommand::class,
             'service:' . LinkageDedupeCommand::class,
+            'service:' . LinkageEvaluateCommand::class,
             'service:' . LinkageMatchCommand::class,
             'service:' . LinkageReviewCommand::class,
             'service:' . LinkageTrainCommand::class,
@@ -146,6 +148,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:fuzzphony.linkage.weights',
             'tag:' . LinkageDecideCommand::class . ':console.command',
             'tag:' . LinkageDedupeCommand::class . ':console.command',
+            'tag:' . LinkageEvaluateCommand::class . ':console.command',
             'tag:' . LinkageMatchCommand::class . ':console.command',
             'tag:' . LinkageReviewCommand::class . ':console.command',
             'tag:' . LinkageTrainCommand::class . ':console.command',
