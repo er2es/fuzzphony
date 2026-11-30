@@ -172,8 +172,14 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
     # The batch dedupe (clusters, review queue) of the whole register, once per start unless a run is already stored (a restart costs nothing).
     if [ "$DEMO_LINKAGE_DEDUPE" != 0 ]; then
         for profile in person company; do
+            # a finished run is kept: a restart costs nothing; an interrupted one is resumed, else restarted; the stack never waits on a failed dedupe
+            runs="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%lk\_${profile}\_\_runs' ORDER BY schemaname LIMIT 1")"
+            if [ -n "$runs" ] && [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM $runs WHERE tenant = '' AND kind = 'batch' AND status = 'done')")" = t ]; then
+                log "the linkage profile $profile is already deduplicated"
+                continue
+            fi
             log "deduplicating the linkage profile $profile"
-            php bin/console fuzzphony:linkage:dedupe "$profile" --no-interaction
+            php bin/console fuzzphony:linkage:dedupe "$profile" --resume --no-interaction                 || php bin/console fuzzphony:linkage:dedupe "$profile" --restart --no-interaction                 || log "the dedupe of $profile failed, skipped"
         done
     fi
 fi
@@ -193,7 +199,7 @@ GRANT UPDATE (city) ON erp_address TO :"role";
 GRANT USAGE ON SCHEMA fuzzphony TO :"role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fuzzphony TO :"role";
 -- (the dedupe decisions of the /linkage review tab, DEMO_ALLOW_DECIDE=1, take the audit sequence)
-GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
 SQL
 
 php bin/console fuzzphony:doctor --no-interaction

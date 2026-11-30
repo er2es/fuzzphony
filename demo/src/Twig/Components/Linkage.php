@@ -54,6 +54,10 @@ final class Linkage
     /** @var array<string, mixed>|null */
     private ?array $outcome = null;
     private ?string $error = null;
+    /** @var array<string, array<string, array{label: string, locale: string, probe: array<string, string>, source: int|null, entity: int|null, size: int}>> the chips of a profile, read once per render */
+    private array $chipMemo = [];
+    /** @var array<string, int> */
+    private array $rowMemo = [];
 
     public function __construct(
         private readonly Service $linkage,
@@ -104,8 +108,8 @@ final class Linkage
     public function getProbe(): array
     {
         $probe = [];
-        foreach (Service::fields($this->getActiveProfile()) as $field) {
-            $value = mb_substr(trim($this->value($field)), 0, 100);
+        foreach ($this->getControls() as $field => $control) { // the controls shown: a hidden field (tax_id in English mode) is never searched
+            $value = mb_substr(trim($control['value']), 0, 100);
             if ($value !== '') {
                 $probe[$field] = $value;
             }
@@ -138,7 +142,7 @@ final class Linkage
     /** @return array<string, array{label: string, locale: string, probe: array<string, string>, source: int|null, entity: int|null, size: int}> */
     public function getChips(): array
     {
-        return $this->linkage->chips($this->getActiveProfile());
+        return $this->chipMemo[$this->getActiveProfile()] ??= $this->linkage->chips($this->getActiveProfile());
     }
 
     public function getActiveLang(): string
@@ -201,7 +205,7 @@ final class Linkage
 
     public function getRows(): int
     {
-        return $this->linkage->rows($this->getActiveProfile());
+        return $this->rowMemo[$this->getActiveProfile()] ??= $this->linkage->rows($this->getActiveProfile());
     }
 
     /** @return array<string, mixed>|null */
@@ -305,6 +309,10 @@ final class Linkage
             return $this->insight->quality($this->getActiveProfile(), $run['id']);
         } catch (FuzzphonyException $e) {
             $this->error = $e->getMessage();
+
+            return null;
+        } catch (\Doctrine\DBAL\Exception) {
+            $this->error = 'The quality sweep could not be computed in time (a database error); try again.';
 
             return null;
         }

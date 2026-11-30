@@ -1612,7 +1612,7 @@ await secContext.close();
     check('linkage: the examples sit above the form (switches, chips, form)', await lk.evaluate(() => document.querySelector('.lk-examples .chips').getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top));
     check('linkage: the English switch gives English placeholders, no tax id field and a note', (await lk.inputValue('#lk-name')) === '' && (await lk.getAttribute('#lk-name', 'placeholder')) === 'William Smith' && (await lk.locator('#lk-tax_id').count()) === 0 && /no tax id/.test(await lk.locator('.lk-note').innerText()));
     await go(lk, BASE + '/linkage?c=en-typo');
-    check('linkage: a c=en-... link selects English by itself', (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'English' || (await lk.locator('.lk-examples .chip[aria-pressed=true]').count()) === 1);
+    check('linkage: a c=en-... link selects English by itself', (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'English' && (await lk.locator('.lk-examples .chip[aria-pressed=true]').count()) === 1);
     await go(lk, BASE + '/linkage');
     check('linkage: nothing is searched before a record is given (a hint, no list)', (await lk.locator('.lk-cand').count()) === 0 && (await lk.locator('.lk-hint').count()) === 1);
 
@@ -1704,7 +1704,7 @@ await secContext.close();
         const before = await lk.locator('.panel-review .lk-cand').first().innerText();
         await lk.locator('.panel-review [data-live-action-param=decide]').first().click();
         await lk.waitForFunction((b) => document.querySelector('.panel-review .lk-cand')?.innerText !== b, before);
-        check('linkage: deciding a pair removes it from the queue', true);
+        check('linkage: deciding a pair removes it from the queue', (await lk.locator('.panel-review .lk-cand').first().innerText()) !== before);
     }
     check('linkage: the legend names the rule lines', /rule:/.test(await lk.locator('.panel-review .legend').innerText()));
     await go(lk, BASE + '/linkage?view=quality');

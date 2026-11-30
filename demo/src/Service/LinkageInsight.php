@@ -233,7 +233,7 @@ final readonly class LinkageInsight
         $share = $profile === 'person' ? 'birth_date' : 'city';
         $n = self::PAIRS;
         $same = $this->dbal->fetchAllAssociative("SELECT a.id AS a, b.id AS b FROM {$t} a JOIN {$t} b ON a.entity_id = b.entity_id AND a.id < b.id ORDER BY md5(a.id::text || ':' || b.id::text) LIMIT {$n}");
-        $hard = $this->dbal->fetchAllAssociative("SELECT a.id AS a, b.id AS b FROM {$t} a JOIN {$t} b ON a.{$share} = b.{$share} AND a.entity_id <> b.entity_id AND a.id < b.id WHERE a.{$share} IS NOT NULL ORDER BY md5(a.id::text || ':' || b.id::text) LIMIT " . intdiv($n, 2));
+        $hard = $this->dbal->fetchAllAssociative("SELECT a.id AS a, b.id AS b FROM (SELECT id, entity_id, {$share} FROM {$t} WHERE {$share} IS NOT NULL ORDER BY md5(id::text) LIMIT " . ($n * 2) . ") a JOIN {$t} b ON a.{$share} = b.{$share} AND a.entity_id <> b.entity_id AND a.id <> b.id ORDER BY md5(a.id::text || ':' || b.id::text) LIMIT " . intdiv($n, 2)); // a sample of one side before the join: every company pair of a city is millions
         $random = $this->dbal->fetchAllAssociative("SELECT x.id AS a, y.id AS b FROM (SELECT id, entity_id, row_number() OVER (ORDER BY md5(id::text || 'x')) AS r FROM {$t} LIMIT {$n}) x JOIN (SELECT id, entity_id, row_number() OVER (ORDER BY md5(id::text || 'y')) AS r FROM {$t} LIMIT {$n}) y USING (r) WHERE x.entity_id <> y.entity_id AND x.id <> y.id LIMIT " . ($n - count($hard)));
         $file = tempnam(sys_get_temp_dir(), 'lkpairs');
         if ($file === false) {
@@ -323,6 +323,11 @@ final readonly class LinkageInsight
     public function audit(string $profile): array
     {
         $table = $this->table($profile, 'decision_log');
+        $item = $this->cache->getItem(sprintf('audit_%s_%d', $profile, $table === null ? 0 : (int) $this->dbal->fetchOne(sprintf("SELECT coalesce(max(seq), 0) FROM %s WHERE tenant = ''", $table)))); // the chain verification reads every row: once per 30 s and log state
+        if ($item->isHit()) {
+            /** @var array{rows: list<array<string, mixed>>, verdict: string, ok: bool} */
+            return $item->get();
+        }
         $rows = $table === null ? [] : $this->dbal->fetchAllAssociative(sprintf("SELECT seq, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS at, action, a, b, decision, actor, via FROM %s WHERE tenant = '' ORDER BY seq DESC LIMIT 10", $table));
         [$code, $text] = $this->console(['command' => 'fuzzphony:linkage:audit', 'profile' => $profile]);
         $text = trim((string) preg_replace('/\s+/', ' ', $text));
@@ -334,7 +339,12 @@ final readonly class LinkageInsight
             $verdict = 'not verified: ' . mb_substr($text, 0, 160);
         }
 
-        return ['rows' => $rows, 'verdict' => $verdict, 'ok' => $code === 0];
+        $result = ['rows' => $rows, 'verdict' => $verdict, 'ok' => $code === 0];
+        $item->set($result);
+        $item->expiresAfter(30);
+        $this->cache->save($item);
+
+        return $result;
     }
 
     /**

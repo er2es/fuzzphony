@@ -77,7 +77,7 @@ final readonly class Linkage
             // the hard cases (the scoring rules of the profile are about these): a second marriage, the mother in married form, a historical place name, and
             // the look-alikes of another entity (their rows carry the flag on both sides: no other row of the entity is needed)
             'second_marriage' => 'second marriage', 'mother_married_form' => 'mother married form', 'place_alias' => 'place alias', 'twin' => 'twins', 'namesake' => 'namesakes'],
-        'company' => ['typo' => 'typo', 'company_renamed' => 'company renamed', 'namesake_company' => 'namesakes', 'legal_form_changed' => 'other legal form', 'legal_form_dropped' => 'no legal form', 'abbrev_place' => 'abbreviated city', 'tax_typo' => 'tax number typo'],
+        'company' => ['typo' => 'typo', 'renamed_company' => 'company renamed', 'namesake_company' => 'namesakes', 'legal_form_changed' => 'other legal form', 'legal_form_dropped' => 'no legal form', 'abbrev_place' => 'abbreviated city', 'tax_typo' => 'tax number typo'],
     ];
 
     /** A probe no entity belongs to (a made-up name), per language. */
