@@ -6,6 +6,7 @@ namespace Fuzzphony\RecordLinkage\Privacy;
 
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 
@@ -52,7 +53,7 @@ final readonly class Pepper
         // an int, not a boolean: a false column value reads as "no row"
         $same = $c->fetchValue(sprintf('SELECT CASE WHEN value = %s THEN 1 ELSE 0 END FROM %s WHERE name = :n', $check, $meta), ['n' => self::CHECK]);
 
-        return $same !== null && (int) $same === 0 ? 'the linkage pepper (fuzzphony.linkage.pepper) is not the one the erasure block list was made with: erased keys would no longer be recognised; restore the previous secret' : null;
+        return $same !== null && Coerce::int($same) === 0 ? 'the linkage pepper (fuzzphony.linkage.pepper) is not the one the erasure block list was made with: erased keys would no longer be recognised; restore the previous secret' : null;
     }
 
     /** @throws InvalidConfiguration a pepper other than the one the block list was made with */
