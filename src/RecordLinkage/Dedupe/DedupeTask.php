@@ -681,9 +681,10 @@ final class DedupeTask
             // keys forgotten while the run ran are not taken in (the block list survives every rebuild)
             $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->salt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
             $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey];
-            // (only an entry listed since the run started can name a key the run took in: the key phase skipped the older ones; listed_at,
-            // not at: an entry imported from an erasure-log export keeps its original `at`)
-            if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND listed_at >= (SELECT started_at FROM %s WHERE tenant = :u AND run_id = :r))', $this->t('erased'), $this->t('runs')), ['t' => $this->tenantKey, 'u' => $this->tenantKey, 'r' => $this->run]) === true) {
+            // (only an entry listed since about when the run started can name a key the run took in: the key phase skipped the older ones;
+            // listed_at, not at: an entry imported from an erasure-log export keeps its original `at`; the overlap covers a forget whose
+            // transaction began before the run but committed after the key phase read the block list)
+            if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND listed_at >= (SELECT started_at - make_interval(secs => %d) FROM %s WHERE tenant = :u AND run_id = :r))', $this->t('erased'), DedupeRun::WATERMARK_OVERLAP, $this->t('runs')), ['t' => $this->tenantKey, 'u' => $this->tenantKey, 'r' => $this->run]) === true) {
                 $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
                 $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
                 $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
