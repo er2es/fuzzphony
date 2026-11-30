@@ -74,6 +74,7 @@ a review queue with decisions and a hash-chained audit log, erasure, subject acc
 
 ### Fixed
 
+- **Scoring rules in dedupe and evaluate (experimental):** `fuzzphony:linkage:dedupe` and `fuzzphony:linkage:evaluate` scored pairs without the profile's rules, so a `cap` veto or a `floor` that holds in `match()` was ignored (a vetoed pair was merged or queued, the evaluation measured another scorer than the lookup). Both now apply the same rules as the lookup; a dedupe run records a hash of the rules and thresholds and `--resume` is refused after they changed (`--restart`). The weights' own guard (comparator hashes) is unchanged: rules need no retraining.
 - **Record linkage review (experimental):** a pair decided while a dedupe run ran no longer stays in the review queue; keys with a
   trailing newline and review cursors with an out-of-range number are refused as `InvalidQuery`; the refusal of a viewer from whom a
   compared field is hidden comes before the rate-limit token and is in the search log; fingerprint values are length-prefixed.

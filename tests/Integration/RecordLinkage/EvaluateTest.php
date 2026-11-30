@@ -88,6 +88,8 @@ final class EvaluateTest extends TestCase
         }
         self::$profiles = new ProfileRegistry(self::$fuzzphony->registry());
         self::$profiles->register(ProfileLoader::fromArray('evp', self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('evp_cap', ['rules' => ['everything' => ['all' => ['name' => 'present'], 'cap' => 'non_match']]] + self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('evp_floor', ['rules' => ['everything' => ['all' => ['name' => 'present'], 'floor' => 'match']]] + self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('evp_tenant', ['index' => 'lkev_tenants'] + self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('evp_untrained', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('evp_comp', [
@@ -95,7 +97,7 @@ final class EvaluateTest extends TestCase
             'block' => [['key' => 'birth_date', 'with' => 'name'], 'name'], 'thresholds' => ['match' => 0.9, 'review' => 0.4],
         ]), 'test');
         self::$weights = new InMemoryWeights();
-        foreach (['evp', 'evp_comp'] as $profile) {
+        foreach (['evp', 'evp_comp', 'evp_cap', 'evp_floor'] as $profile) {
             $definition = self::$profiles->get($profile);
             self::$weights->set($profile, null, new Weights(3, Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.2)));
         }
@@ -245,6 +247,20 @@ final class EvaluateTest extends TestCase
         foreach (['Threshold sweep', 'At the profile thresholds', 'What if (match 0.99, review 0.8)', 'Review band:', 'precision', 'Best F1 at the threshold'] as $text) {
             self::assertStringContainsString($text, $out);
         }
+    }
+
+    public function testACapRuleAndAFloorRuleHoldInTheEvaluationLikeInALookup(): void
+    {
+        $file = self::csv(self::labelled());
+        [, $plain] = self::evaluate('evp', $file);
+        [, $capped] = self::evaluate('evp_cap', $file);
+        [, $floored] = self::evaluate('evp_floor', $file);
+
+        self::assertGreaterThan(0, $plain->at('at_thresholds')->int('match', 'tp'));
+        self::assertSame(0, $capped->at('at_thresholds')->int('review', 'tp'), 'a vetoed pair is a non-match, whatever its evidence');
+        self::assertSame(0, $capped->at('at_thresholds')->int('review', 'fp'));
+        self::assertSame(250, $floored->at('at_thresholds')->int('match', 'tp'), 'a floored pair is a match');
+        self::assertGreaterThan($plain->at('at_thresholds')->int('match', 'fp'), $floored->at('at_thresholds')->int('match', 'fp'));
     }
 
     public function testEveryPairScoresLikeALookupOfRowAAgainstRowB(): void

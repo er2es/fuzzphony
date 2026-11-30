@@ -31,6 +31,8 @@ fuzzphony:
           id_and_date: { all: { tax_id: exact_valid, birth_date: exact }, floor: match }
 ```
 
+The rules apply everywhere a pair is scored: a lookup, a dedupe run (its pair scores, clusters and review queue) and `fuzzphony:linkage:evaluate`, so a `cap` veto or a `floor` that holds in `match()` holds in all three; a resumed dedupe run is refused (`--restart`) when the rules or thresholds changed since it started.
+
 A field is evidence once: a field read by `also_against` is not also a comparator of its own (the validator and the doctor say so). A field
 with `granted` access cannot be compared. The demo's profiles and the rule sets of the benchmarks are in
 [demo/config/packages/fuzzphony.yaml](https://github.com/er2es/fuzzphony/blob/main/demo/config/packages/fuzzphony.yaml) and
