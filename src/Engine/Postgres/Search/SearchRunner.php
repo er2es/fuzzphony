@@ -298,7 +298,7 @@ final readonly class SearchRunner
                 boostBonus: Coerce::float($row['boost_bonus']),
                 recencyBonus: Coerce::float($row['recency_bonus']),
                 bestValues: $query->explainMatches ? self::bestValues($context, $row) : [],
-            ), $highlights[$key] ?? [], index: $index->name);
+            ), $highlights[$key] ?? [], index: $index->name, idParts: $index->idParts($key));
         }
 
         if ($query->explainMatches && $hits !== []) {

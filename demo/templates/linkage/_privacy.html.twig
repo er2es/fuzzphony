@@ -1,0 +1,104 @@
+{# The Privacy tab of /linkage: subject access, dry run and (DEMO_ALLOW_FORGET=1) real erasure, the audit log with its chain check, the status strip and what is processed. #}
+<div class="panel panel-privacy">
+    {% if view == 'privacy' %}
+        {% set st = this.privacyStatus %}
+        {% set key = this.privacyKeyInt %}
+        <p class="muted">What linkage knows about one record, and how a data subject is served (GDPR Art. 15 access, Art. 17 erasure). Keys, levels and counts only: linkage stores no field value beyond the source row.</p>
+
+        <ul class="lk-run" aria-label="Privacy status">
+            <li><strong>{{ st.blocked|number_format }}</strong><span>erased keys on the block list</span></li>
+            <li><strong>{{ st.last_purge ?? 'never' }}</strong><span>last retention purge</span></li>
+            <li><strong>{{ st.retention.audit_days ?? 730 }} / {{ st.retention.orphan_decisions_days ?? 30 }} / {{ st.retention.review_days ?? 180 }} d</strong><span>retention: audit / orphan decisions / review</span></li>
+            <li><strong>yes</strong><span>pepper (application secret outside the database)</span></li>
+        </ul>
+        {% if st.checks %}
+            <ul class="lk-checks" aria-label="Doctor privacy checks">{% for line in st.checks %}<li><code>{{ line }}</code></li>{% endfor %}</ul>
+        {% endif %}
+
+        <h3>Subject access and erasure</h3>
+        <div class="chips example-chips" role="group" aria-label="Example keys">
+            {% for label, id in this.privacyChips %}
+                <button type="button" class="chip" aria-pressed="{{ key == id ? 'true' : 'false' }}" data-action="history#push live#action" data-live-action-param="privacyKeyTo" data-live-key-param="{{ id }}">{{ label }} <small>#{{ id }}</small></button>
+            {% endfor %}
+        </div>
+        <div class="lk-field">
+            <label for="lk-pk">Key (the row id)</label>
+            <input type="text" id="lk-pk" inputmode="numeric" data-model="debounce(350)|privacyKey" value="{{ this.privacyKey }}" placeholder="12345" autocomplete="off" maxlength="17">
+        </div>
+
+        {% if key is null %}
+            <p class="muted lk-hint">Pick a key above or type a row id: the subject report shows its cluster, pairs, decisions and audit entries.</p>
+        {% else %}
+            {% set sub = this.subject %}
+            {% if sub %}
+                <h4>Subject report of #{{ key }} <small class="muted"><code>LinkQuery::subjectReport()</code></small></h4>
+                {% if sub.erased %}<p class="callout" role="status" data-testid="erased"><strong>Erased</strong> ({{ sub.erased.reason }}, {{ sub.erased.at }}): the key is on the block list; linkage never takes it in again.</p>{% endif %}
+                <ul class="lk-run" aria-label="Subject report counts" data-testid="subject">
+                    <li><strong>{{ sub.cluster ? sub.cluster.size : 0 }}</strong><span>cluster members{% if sub.cluster %} (cluster {{ sub.cluster.cluster_id }}){% endif %}</span></li>
+                    <li><strong>{{ sub.pairs|length }}</strong><span>scored pairs</span></li>
+                    <li><strong>{{ sub.review|length }}</strong><span>open review pairs</span></li>
+                    <li><strong>{{ sub.decisions|length }}</strong><span>decisions</span></li>
+                    <li><strong>{{ sub.audit|length }}</strong><span>audit entries</span></li>
+                </ul>
+                {% if sub.cluster %}<p class="muted">Cluster members: {{ sub.cluster.members|slice(0, 12)|join(', ') }}{{ sub.cluster.members|length > 12 ? ' …' }}</p>{% endif %}
+                {% if sub.pairs %}
+                    <div class="table-scroll"><table class="erp-table lk-members" aria-label="Pairs">
+                        <thead><tr><th scope="col">Other key</th><th scope="col">P</th><th scope="col">Verdict</th><th scope="col">Levels per field</th></tr></thead>
+                        <tbody>{% for p in sub.pairs|slice(0, 10) %}<tr><td>{{ p.other }}</td><td>{{ (p.probability * 100)|number_format(1) }} %</td><td>{{ p.verdict }}</td><td>{% for f, l in p.fields %}{{ f|replace({'_': ' '}) }} {{ l }}{{ not loop.last ? ' · ' }}{% endfor %}</td></tr>{% endfor %}</tbody>
+                    </table></div>
+                {% endif %}
+                {% if sub.decisions %}
+                    <div class="table-scroll"><table class="erp-table lk-members" aria-label="Decisions">
+                        <thead><tr><th scope="col">Other key</th><th scope="col">Decision</th><th scope="col">When</th><th scope="col">Actor</th></tr></thead>
+                        <tbody>{% for d in sub.decisions %}<tr><td>{{ d.other }}</td><td>{{ d.decision }}</td><td>{{ d.decided_at }}</td><td>{{ d.actor }}</td></tr>{% endfor %}</tbody>
+                    </table></div>
+                {% endif %}
+                {% if sub.audit %}
+                    <div class="table-scroll"><table class="erp-table lk-members" aria-label="Audit entries of the subject">
+                        <thead><tr><th scope="col">Seq</th><th scope="col">When</th><th scope="col">Action</th><th scope="col">Other key</th><th scope="col">Actor</th></tr></thead>
+                        <tbody>{% for a in sub.audit %}<tr><td>{{ a.seq }}</td><td>{{ a.at }}</td><td>{{ a.action }}</td><td>{{ a.other ?? '(redacted)' }}</td><td>{{ a.actor }}</td></tr>{% endfor %}</tbody>
+                    </table></div>
+                {% endif %}
+
+                <div class="chips" role="group" aria-label="Erasure">
+                    <button type="button" class="chip" data-testid="dry" data-action="history#push live#action" data-live-action-param="previewErasure">Dry run</button>
+                    {% if this.forgetAllowed %}<button type="button" class="chip lk-danger" data-action="live#action" data-live-action-param="erase" data-testid="erase">Erase for real</button>{% endif %}
+                </div>
+                {% if not this.forgetAllowed %}<p class="muted">The real erasure is off in this public demo (<code>DEMO_ALLOW_FORGET=1</code> shows the button; <code>docker compose down -v</code> resets the data).</p>{% endif %}
+                {% set dry = this.dryRun %}
+                {% if dry %}
+                    <p class="muted" role="status" data-testid="dryrun"><strong>Dry run (nothing changed):</strong> <code>forget({{ key }}, dryRun: true)</code> would delete {{ dry.pairs }} pairs, {{ dry.review }} review pairs, {{ dry.decisions }} decisions and {{ dry.members }} cluster membership, redact {{ dry.audit_redacted }} audit rows, split the cluster into {{ dry.clusters_split }} new clusters{{ dry.cluster_dissolved ? ' (the cluster dissolves)' }}, and put the key on the block list.</p>
+                {% endif %}
+                {% if this.erasure %}
+                    <p class="callout" role="status" data-testid="erasure-done"><strong>Erased #{{ key }}:</strong> {{ this.erasure.pairs }} pairs, {{ this.erasure.review }} review pairs, {{ this.erasure.decisions }} decisions, {{ this.erasure.members }} membership deleted, {{ this.erasure.audit_redacted }} audit rows redacted, the cluster {{ this.erasure.cluster_dissolved ? 'dissolved' : 'split into ' ~ this.erasure.clusters_split ~ ' new cluster(s)' }}. The report above is the subject report after the erasure.</p>
+                {% endif %}
+            {% endif %}
+        {% endif %}
+        {% if this.error %}<p class="s-error" role="alert">{{ this.error }}</p>{% endif %}
+
+        {% set au = this.audit %}
+        <h3>Audit log <small class="muted">last 10 decision and erasure rows</small></h3>
+        <p role="status" data-testid="chain" class="{{ au.ok ? 's-ok' : 's-error' }}"><strong>Hash chain: {{ au.verdict }}</strong> <small class="muted">(<code>fuzzphony:linkage:audit {{ active }}</code>)</small></p>
+        {% if au.rows %}
+            <div class="table-scroll"><table class="erp-table lk-members" aria-label="Audit log">
+                <thead><tr><th scope="col">Seq</th><th scope="col">When (UTC)</th><th scope="col">Action</th><th scope="col">Key A</th><th scope="col">Key B</th><th scope="col">Decision</th><th scope="col">Actor</th></tr></thead>
+                <tbody>{% for r in au.rows %}<tr><td>{{ r.seq }}</td><td>{{ r.at }}</td><td>{{ r.action }}</td><td>{{ r.a ?? '(redacted)' }}</td><td>{{ r.b ?? '(redacted)' }}</td><td>{{ r.decision ?? '–' }}</td><td>{{ r.actor }}</td></tr>{% endfor %}</tbody>
+            </table></div>
+        {% else %}
+            <p class="muted">No audit row yet: decisions and erasures are logged here.</p>
+        {% endif %}
+
+        <h3>What we process</h3>
+        <div class="table-scroll"><table class="erp-table lk-members" aria-label="What we process">
+            <thead><tr><th scope="col">Processing</th><th scope="col">Data</th><th scope="col">Purpose</th><th scope="col">Retention</th><th scope="col">Erasure</th></tr></thead>
+            <tbody>
+                <tr><td>lookup</td><td>probe values in memory; a search-log row without values</td><td>find existing records of the same entity</td><td>search log retention</td><td>n/a</td></tr>
+                <tr><td>training</td><td>aggregates and frequent values (k &ge; 50)</td><td>the model's weights</td><td>until the next training</td><td>tenant offboarding</td></tr>
+                <tr><td>dedupe</td><td>keys, probabilities, field agreement levels, clusters</td><td>duplicate detection</td><td>until the next run</td><td><code>forget</code></td></tr>
+                <tr><td>review and decisions</td><td>keys, the decision, the reviewer's id, the note</td><td>human verification</td><td>while both rows exist; orphans 30 days</td><td><code>forget</code></td></tr>
+                <tr><td>audit</td><td>the reviewer's id, the action, the time, an unlinkable digest</td><td>accountability</td><td>730 days</td><td>redaction on <code>forget</code></td></tr>
+            </tbody>
+        </table></div>
+        <p class="muted">The full inventory, the guarantees and your duties: <a href="https://github.com/er2es/fuzzphony/blob/main/docs/linkage-privacy.md" rel="noopener">docs/linkage-privacy.md</a>.</p>
+    {% endif %}
+</div>

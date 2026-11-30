@@ -14,7 +14,24 @@ final readonly class Source
         public ?string $table,
         public ?string $query,
         public string $idColumn,
+        /**
+         * @internal The parts of a composite id (`id: [order_id, line_no]`); $idColumn then holds the first part. Null: the id is the
+         * one column $idColumn.
+         */
+        public ?CompositeKey $key = null,
     ) {}
+
+    /** @internal The same source identified by a composite key (set when the definition is built: the part types come from id_type). */
+    public function withKey(CompositeKey $key): self
+    {
+        return new self($this->table, $this->query, $key->names()[0] ?? $this->idColumn, $key);
+    }
+
+    /** @return list<string> the column(s) of the id */
+    public function idColumns(): array
+    {
+        return $this->key === null ? [$this->idColumn] : $this->key->names();
+    }
 
     public static function table(string $table, string $idColumn = 'id'): self
     {

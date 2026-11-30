@@ -88,7 +88,7 @@ final readonly class MatchExplainer
             $norm,
             self::MAX_CHARS,
             $manyRows === [] ? '' : ', NULL::integer AS vord, NULL::text AS vtext',
-            DocumentSql::select($index, $index->isMultiSource() ? sprintf('CAST(%s AS text[])', $params->add(Sql::arrayLiteral($ids))) : null),
+            DocumentSql::select($index, $index->isMultiSource() || $index->hasCompositeKey() ? sprintf('CAST(%s AS text[])', $params->add(Sql::arrayLiteral($ids))) : null),
             implode(', ', $fieldRows === [] ? ["(0, '', false, NULL::text)"] : $fieldRows),
             $idList(),
         );

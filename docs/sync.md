@@ -67,7 +67,22 @@ index starts at the end of the log (it needs the first `fuzzphony:reindex` as be
   `DELETE` on it (`DELETE ... FOR UPDATE SKIP LOCKED` needs `UPDATE` too), `SELECT` and `UPDATE (cur_xid)` on `fuzzphony_watches`, and the usual rights on the
   queue. `fuzzphony:schema --dump-grants` prints all of them ([Database roles](roles.md)); every function, the drain function included, is `SECURITY INVOKER`.
 - `sync: trigger` and `trigger_level: row` keep a trigger set of their own per index and table: their refresh must run inside the writing statement.
+  So does an index with a [composite id](configuration.md#tables-with-a-composite-key), or a multi-source index with a composite source (next section).
 - A `TRUNCATE` is logged like a change and acted on when the worker drains the log (see [TRUNCATE](#truncate)).
+
+### The write cost of a composite key
+
+An index identified by several columns does not use the shared log: at statement level in queue sync its own triggers run its watch query over the
+changed rows and `INSERT` the document keys into `fuzzphony_queue` (`ON CONFLICT (index_name, doc_id) DO NOTHING`) inside the writing statement, like
+`trigger_level: row` does for a single id today, but once per statement. The write pays for that query and one queue row per affected document
+(one per index that watches the table, where the shared log pays one row per changed row).
+
+- **Two writers that touch different rows of the same document wait for each other.** The queue's primary key `(index_name, doc_id)` is the lock: the
+  second insert of the same key waits until the first transaction ends (two tag rows of one order line, two lines of one order an `orders` watch maps
+  to the same documents). Writers that queue the same documents in opposite order can deadlock; PostgreSQL aborts one of them with `deadlock detected`
+  and the application retries it. Row-level queue triggers (`trigger_level: row`) behave the same today.
+- Keep such transactions short, or write rows that share a document in a fixed order (by key). `sync: trigger` takes the sidecar row's lock instead,
+  which waits the same way.
 
 ## A database where you cannot create triggers
 

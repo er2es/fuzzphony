@@ -21,6 +21,8 @@
     <php>
         <!-- Integration tests are skipped unless this points to a disposable PostgreSQL 15+ database. -->
         <env name="FUZZPHONY_TEST_DSN" value="" force="false"/>
+        <!-- A fixed, wide console: the output of a command is wrapped at the terminal width, which differs between a developer machine and CI. -->
+        <env name="COLUMNS" value="240" force="true"/>
     </php>
     <source>
         <include>

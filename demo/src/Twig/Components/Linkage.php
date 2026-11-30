@@ -1,0 +1,436 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Twig\Components;
+
+use App\Service\Linkage as Service;
+use App\Service\LinkageInsight;
+use Fuzzphony\Core\Exception\FuzzphonyException;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
+use Symfony\UX\LiveComponent\Attribute\LiveAction;
+use Symfony\UX\LiveComponent\Attribute\LiveArg;
+use Symfony\UX\LiveComponent\Attribute\LiveProp;
+use Symfony\UX\LiveComponent\DefaultActionTrait;
+use Symfony\UX\LiveComponent\Metadata\UrlMapping;
+
+/**
+ * The record-linkage lookup: a probe form per profile, example chips from the seeded data, the candidates with the per-field explanation.
+ * Every field is in the address (only a value that differs from the default is written, see App\EventListener\LiveUrlDefaults). All panels
+ * are rendered on every update and the radios switch between them in the browser, as on the Tune page.
+ */
+#[AsLiveComponent]
+final class Linkage
+{
+    use DefaultActionTrait;
+
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'p'))] public string $profile = 'person';
+    /** The example chip the form was filled from (key like `hu-typo`): while the values still equal it, the ground truth of its entity is known. */
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'c'))] public string $chip = '';
+    /** The language of the example chips shown (hu | en); the lookup itself is bilingual. A chip of the other language selects it. */
+    #[LiveProp(writable: true, url: true)] public string $lang = 'hu';
+    #[LiveProp(writable: true, url: true)] public string $name = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'birth_date'))] public string $birthDate = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'birth_place'))] public string $birthPlace = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'mother_name'))] public string $motherName = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'tax_id'))] public string $taxId = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'tax_number'))] public string $taxNumber = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'reg_number'))] public string $regNumber = '';
+    #[LiveProp(writable: true, url: true)] public string $city = '';
+    #[LiveProp(writable: true, url: true)] public bool $analyze = false;
+    /** results | sql | weights | clusters | review | quality | privacy (the radios switch it in the browser, see history_controller.js) */
+    #[LiveProp(writable: true, url: true)] public string $view = 'results';
+    /** The Privacy tab: the key looked at (a row id), what it shows ('' the subject report | dry | done) and the last real erasure of this request. */
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'pk'))] public string $privacyKey = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'pa'))] public string $privacyShow = '';
+    /** @var array<string, mixed>|null */
+    #[LiveProp] public ?array $erasure = null;
+    /** The Clusters tab: the chip (largest | guard | wrong | split), the page and the cluster whose members are open. */
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'cf'))] public string $clusterFilter = 'largest';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'cp'))] public int $clusterPage = 1;
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'cl'))] public int $cluster = 0;
+
+    /** @var array<string, mixed>|null */
+    private ?array $outcome = null;
+    private ?string $error = null;
+
+    public function __construct(
+        private readonly Service $linkage,
+        private readonly LinkageInsight $insight,
+        #[Autowire('%env(bool:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
+    ) {}
+
+    public function getActiveProfile(): string
+    {
+        return isset(Service::PROFILES[$this->profile]) ? $this->profile : 'person';
+    }
+
+    /** @return array<string, array{label: string, hint: string, value: string}> field => the form control of the profile, labelled and hinted in the language of the examples */
+    public function getControls(): array
+    {
+        $profile = $this->getActiveProfile();
+        $en = $this->getActiveLang() === 'en' ? (Service::PROFILES[$profile]['en'] ?? []) : [];
+        $out = [];
+        foreach (Service::PROFILES[$profile]['fields'] as $field => $label) {
+            if ($en !== [] && !isset($en['hints'][$field])) {
+                continue; // the English rows have no such value
+            }
+            $out[$field] = ['label' => $en['labels'][$field] ?? $label, 'hint' => $en['hints'][$field] ?? Service::PROFILES[$profile]['hints'][$field], 'value' => $this->value($field)];
+        }
+
+        return $out;
+    }
+
+    /** @return array{key: string, from: int, label: string} */
+    public function band(float $similarity): array
+    {
+        return Service::band($similarity);
+    }
+
+    /** @return list<array{key: string, from: int, label: string}> */
+    public function getBands(): array
+    {
+        return Service::BANDS;
+    }
+
+    /** A short note under the form when the English examples lack a field. */
+    public function getNote(): ?string
+    {
+        return $this->getActiveLang() === 'en' ? (Service::PROFILES[$this->getActiveProfile()]['en']['note'] ?? null) : null;
+    }
+
+    /** @return array<string, string> the filled fields (field => text), trimmed and cut to 100 characters */
+    public function getProbe(): array
+    {
+        $probe = [];
+        foreach (Service::fields($this->getActiveProfile()) as $field) {
+            $value = mb_substr(trim($this->value($field)), 0, 100);
+            if ($value !== '') {
+                $probe[$field] = $value;
+            }
+        }
+
+        return $probe;
+    }
+
+    private function value(string $field): string
+    {
+        return match ($field) {
+            'name' => $this->name, 'birth_date' => $this->birthDate, 'birth_place' => $this->birthPlace,
+            'mother_name' => $this->motherName, 'tax_id' => $this->taxId, 'tax_number' => $this->taxNumber, 'reg_number' => $this->regNumber,
+            default => $this->city,
+        };
+    }
+
+    private function set(string $field, string $value): void
+    {
+        if (!in_array($field, Service::fields($this->getActiveProfile()), true)) {
+            return; // a chip of an older cache or an old address may carry a field the profile no longer has (birth_name)
+        }
+        match ($field) {
+            'name' => $this->name = $value, 'birth_date' => $this->birthDate = $value,
+            'birth_place' => $this->birthPlace = $value, 'mother_name' => $this->motherName = $value, 'tax_id' => $this->taxId = $value,
+            'tax_number' => $this->taxNumber = $value, 'reg_number' => $this->regNumber = $value, default => $this->city = $value,
+        };
+    }
+
+    /** @return array<string, array{label: string, locale: string, probe: array<string, string>, source: int|null, entity: int|null, size: int}> */
+    public function getChips(): array
+    {
+        return $this->linkage->chips($this->getActiveProfile());
+    }
+
+    public function getActiveLang(): string
+    {
+        $prefix = substr($this->chip, 0, 2);
+        $lang = $prefix === 'en' || $prefix === 'hu' ? $prefix : $this->lang;
+
+        return $lang === 'en' ? 'en' : 'hu';
+    }
+
+    /** An example chip fills the form; only the keys of the chips of the profile are taken. */
+    #[LiveAction]
+    public function tryChip(#[LiveArg] string $key): void
+    {
+        $chip = $this->getChips()[$key] ?? null;
+        if ($chip === null) {
+            return;
+        }
+        $this->clearFields();
+        foreach ($chip['probe'] as $field => $value) {
+            $this->set($field, $value);
+        }
+        $this->chip = $key;
+    }
+
+    #[LiveAction]
+    public function clearField(#[LiveArg] string $name): void
+    {
+        if (in_array($name, Service::fields($this->getActiveProfile()), true)) {
+            $this->set($name, '');
+        }
+    }
+
+    #[LiveAction]
+    public function clearAll(): void
+    {
+        $this->clearFields();
+        $this->chip = '';
+    }
+
+    private function clearFields(): void
+    {
+        foreach (Service::fields($this->getActiveProfile()) as $field) {
+            $this->set($field, '');
+        }
+    }
+
+    /** The chip's ground truth while the form still holds exactly its values (a changed probe is a different one: no truth). */
+    public function getActiveChip(): ?array
+    {
+        $chip = $this->getChips()[$this->chip] ?? null;
+
+        return $chip !== null && $chip['probe'] === $this->getProbe() ? $chip : null;
+    }
+
+    public function getFilterCount(): int
+    {
+        return count($this->getProbe());
+    }
+
+    public function getRows(): int
+    {
+        return $this->linkage->rows($this->getActiveProfile());
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getWeights(): ?array
+    {
+        return $this->linkage->weights($this->getActiveProfile());
+    }
+
+    /** @return array<string, string> */
+    public function getComparators(): array
+    {
+        return $this->linkage->comparators($this->getActiveProfile());
+    }
+
+    public function isDecideAllowed(): bool
+    {
+        return $this->insight->decideAllowed();
+    }
+
+    /** The last batch dedupe run of the profile with its numbers against the truth, or null (DEMO_LINKAGE_DEDUPE=0 or not yet run). */
+    public function getRun(): ?array
+    {
+        $run = $this->insight->lastRun($this->getActiveProfile());
+        $analysis = $run === null ? null : $this->insight->analysis($this->getActiveProfile(), $run['id']);
+
+        return $run === null || $analysis === null ? null : ['run' => $run, 'a' => $analysis];
+    }
+
+    /** @return array{filters: array<string, int>, rows: list<array<string, mixed>>, pages: int, page: int} */
+    public function getClusterList(): array
+    {
+        $run = $this->getRun();
+        if ($run === null) {
+            return ['filters' => [], 'rows' => [], 'pages' => 1, 'page' => 1];
+        }
+        $all = $run['a']['clusters'];
+        $filters = ['largest' => count($all), 'guard' => 0, 'wrong' => 0, 'split' => 0];
+        foreach ($all as $c) {
+            $filters['guard'] += $c['guard'] ? 1 : 0;
+            $filters['wrong'] += $c['wrong'] ? 1 : 0;
+            $filters['split'] += $c['split'] ? 1 : 0;
+        }
+        $key = isset($filters[$this->clusterFilter]) ? $this->clusterFilter : 'largest';
+        $rows = $key === 'largest' ? $all : array_values(array_filter($all, static fn(array $c): bool => $c[$key]));
+        $pages = max(1, (int) ceil(count($rows) / LinkageInsight::PAGE));
+        $page = min(max(1, $this->clusterPage), $pages);
+        $rows = array_slice($rows, ($page - 1) * LinkageInsight::PAGE, LinkageInsight::PAGE);
+        foreach ($rows as $i => $c) {
+            $rows[$i]['members'] = $c['id'] === $this->cluster ? $this->insight->members($this->getActiveProfile(), $c['id']) : [];
+        }
+
+        return ['filters' => $filters, 'rows' => $rows, 'pages' => $pages, 'page' => $page];
+    }
+
+    #[LiveAction]
+    public function setClusterFilter(#[LiveArg] string $key): void
+    {
+        $this->clusterFilter = $key;
+        $this->clusterPage = 1;
+        $this->cluster = 0;
+    }
+
+    #[LiveAction]
+    public function clusterPageTo(#[LiveArg] int $page): void
+    {
+        $this->clusterPage = max(1, $page);
+        $this->cluster = 0;
+    }
+
+    /** Opens (or closes) the members of a cluster. */
+    #[LiveAction]
+    public function toggleCluster(#[LiveArg] int $id): void
+    {
+        $this->cluster = $this->cluster === $id ? 0 : $id;
+    }
+
+    /** @return array{total: int, pairs: list<array<string, mixed>>} */
+    public function getReview(): array
+    {
+        return $this->view === 'review' ? $this->insight->review($this->getActiveProfile()) : ['total' => 0, 'pairs' => []];
+    }
+
+    /** Records the human decision of a review pair (only with DEMO_ALLOW_DECIDE=1); the pair leaves the queue. */
+    #[LiveAction]
+    public function decide(#[LiveArg] int $a, #[LiveArg] int $b, #[LiveArg] string $answer): void
+    {
+        try {
+            $this->insight->decide($this->getActiveProfile(), $a, $b, $answer === 'same');
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+        }
+    }
+
+    public function getQuality(): ?array
+    {
+        $run = $this->insight->lastRun($this->getActiveProfile());
+        if ($this->view !== 'quality' || $run === null) {
+            return null;
+        }
+        try {
+            return $this->insight->quality($this->getActiveProfile(), $run['id']);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+
+            return null;
+        }
+    }
+
+    public function isForgetAllowed(): bool
+    {
+        return $this->insight->forgetAllowed();
+    }
+
+    public function getPrivacyKeyInt(): ?int
+    {
+        return ctype_digit(trim($this->privacyKey)) && strlen(trim($this->privacyKey)) < 18 ? (int) trim($this->privacyKey) : null;
+    }
+
+    /** @return array<string, int> */
+    public function getPrivacyChips(): array
+    {
+        return $this->view === 'privacy' ? $this->insight->privacyChips($this->getActiveProfile()) : [];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getSubject(): ?array
+    {
+        $key = $this->getPrivacyKeyInt();
+        if ($this->view !== 'privacy' || $key === null) {
+            return null;
+        }
+        try {
+            return $this->insight->subject($this->getActiveProfile(), $key);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+
+            return null;
+        }
+    }
+
+    /** @return array<string, mixed>|null the dry run of the shown key */
+    public function getDryRun(): ?array
+    {
+        $key = $this->getPrivacyKeyInt();
+        if ($this->view !== 'privacy' || $key === null || $this->privacyShow !== 'dry') {
+            return null;
+        }
+        try {
+            return $this->insight->forget($this->getActiveProfile(), $key, true);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+
+            return null;
+        }
+    }
+
+    /** @return array{rows: list<array<string, mixed>>, verdict: string, ok: bool} */
+    public function getAudit(): array
+    {
+        return $this->view === 'privacy' ? $this->insight->audit($this->getActiveProfile()) : ['rows' => [], 'verdict' => '', 'ok' => true];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getPrivacyStatus(): ?array
+    {
+        return $this->view === 'privacy' ? $this->insight->privacyStatus($this->getActiveProfile()) : null;
+    }
+
+    #[LiveAction]
+    public function privacyKeyTo(#[LiveArg] string $key): void
+    {
+        $this->privacyKey = $key;
+        $this->privacyShow = '';
+        $this->erasure = null;
+    }
+
+    #[LiveAction]
+    public function previewErasure(): void
+    {
+        $this->privacyShow = 'dry';
+        $this->erasure = null;
+    }
+
+    /** The real erasure of the shown key: only with DEMO_ALLOW_FORGET=1; the page then shows the subject report again, empty. */
+    #[LiveAction]
+    public function erase(): void
+    {
+        $key = $this->getPrivacyKeyInt();
+        if ($key === null || !$this->insight->forgetAllowed()) {
+            return;
+        }
+        try {
+            $this->erasure = $this->insight->forget($this->getActiveProfile(), $key, false);
+            $this->privacyShow = 'done';
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+        }
+    }
+
+    public function isAnalyzeAllowed(): bool
+    {
+        return $this->analyzeAllowed;
+    }
+
+    public function getError(): ?string
+    {
+        $this->getOutcome();
+
+        return $this->error;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getOutcome(): ?array
+    {
+        if ($this->outcome !== null || $this->error !== null) {
+            return $this->outcome;
+        }
+        $probe = $this->getProbe();
+        if ($probe === [] || $this->getRows() === 0) {
+            return null;
+        }
+        try {
+            $outcome = $this->linkage->lookup($this->getActiveProfile(), $probe, $this->getActiveChip(), $this->analyze && $this->analyzeAllowed);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+
+            return null;
+        }
+
+        return $this->outcome = $outcome;
+    }
+}

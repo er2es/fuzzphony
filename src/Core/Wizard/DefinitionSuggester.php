@@ -32,23 +32,37 @@ final class DefinitionSuggester
     /** @var list<Decision> */
     private array $decisions = [];
 
-    public function suggest(TableProfile $table, ?string $indexName = null, string $language = 'english'): Suggestion
+    /** @param list<string> $idColumns the columns of a composite id (2 or more) overriding the table's own key; empty = the table's primary key */
+    public function suggest(TableProfile $table, ?string $indexName = null, string $language = 'english', array $idColumns = []): Suggestion
     {
         $this->decisions = [];
         $notes = $table->notes;
+        $idColumns = $idColumns !== [] ? $idColumns : $table->idColumns;
+        $composite = count($idColumns) > 1;
 
         if (!Identifier::isTable($table->table)) {
             return new Suggestion(null, [], [...$notes, sprintf('Table "%s" %s.', $table->table, self::UNSAFE_NAME)]);
         }
-        if ($table->primaryKey !== null && !Identifier::isColumn($table->primaryKey)) {
+        if ($composite) {
+            $problem = $this->compositeProblem($table, $idColumns);
+            if ($problem !== null) {
+                return new Suggestion(null, [], [...$notes, $problem]);
+            }
+        }
+        if (!$composite && $table->primaryKey !== null && !Identifier::isColumn($table->primaryKey)) {
             return new Suggestion(null, [], [...$notes, sprintf('Primary key "%s" %s.', $table->primaryKey, self::UNSAFE_NAME)]);
         }
-        if ($table->primaryKey === null) {
+        if (!$composite && $table->primaryKey === null) {
             return new Suggestion(null, [], [...$notes, sprintf('Table "%s" has no single-column primary key; Fuzzphony needs one stable id per document.', $table->table)]);
         }
-        $pk = $table->column($table->primaryKey);
+        $keyColumns = $composite ? $idColumns : [(string) $table->primaryKey];
+        $pk = $table->column($keyColumns[0]);
         $name = $indexName ?? $this->indexName($table->table);
-        $fkColumns = array_map(static fn(ForeignKey $fk): string => $fk->column, $table->foreignKeys);
+        $foreignKeys = $composite ? [] : $table->foreignKeys;
+        if ($composite && $table->foreignKeys !== []) {
+            $notes[] = 'Foreign keys are not joined for a composite id; add the related labels by hand.';
+        }
+        $fkColumns = array_map(static fn(ForeignKey $fk): string => $fk->column, $foreignKeys);
 
         $fields = [];      // [column expression alias, weight, fuzzy, select sql]
         $filters = [];     // [name, FilterType, select sql]
@@ -58,8 +72,8 @@ final class DefinitionSuggester
 
         foreach ($table->columns as $column) {
             $c = $column->name;
-            if ($c === $table->primaryKey) {
-                $this->decide($c, 'id', sprintf('primary key (%s)', $column->sqlType));
+            if (in_array($c, $keyColumns, true)) {
+                $this->decide($c, 'id', sprintf($composite ? 'part of the composite id (%s)' : 'primary key (%s)', $column->sqlType));
                 continue;
             }
             if (!Identifier::isColumn($c)) {
@@ -133,7 +147,7 @@ final class DefinitionSuggester
         // Joins: label column of each referenced table (brand.name) becomes a B field.
         $joins = [];
         $watches = [];
-        foreach (array_slice($table->foreignKeys, 0, self::MAX_JOINS) as $i => $fk) {
+        foreach (array_slice($foreignKeys, 0, self::MAX_JOINS) as $i => $fk) {
             $unsafe = match (true) {
                 !Identifier::isColumn($fk->column) => $fk->column,
                 !Identifier::isTable($fk->referencedTable) => $fk->referencedTable,
@@ -159,7 +173,7 @@ final class DefinitionSuggester
                 Identifier::quote($fk->column),
             );
             $fields[] = [$fieldName, $hasTitle ? 'B' : 'A', true, sprintf('%s.%s', $alias, Identifier::quote($label)), $fieldName];
-            $watches[] = [$fk->referencedTable, sprintf('SELECT %s FROM %s WHERE %s = :id', Identifier::quote($table->primaryKey), Identifier::quote($table->table), Identifier::quote($fk->column)), $fk->referencedColumn];
+            $watches[] = [$fk->referencedTable, sprintf('SELECT %s FROM %s WHERE %s = :id', Identifier::quote($keyColumns[0]), Identifier::quote($table->table), Identifier::quote($fk->column)), $fk->referencedColumn];
             $this->decide($fk->column, sprintf('join %s.%s -> field %s', $fk->referencedTable, $label, $fieldName), 'related label (brand, category, author, ...) is searchable; changes in that table are watched');
         }
 
@@ -167,10 +181,10 @@ final class DefinitionSuggester
             return new Suggestion(null, $this->decisions, [...$notes, 'No text column looks searchable. Pick fields manually.']);
         }
 
-        $builder = IndexDefinition::builder($name)->idType($this->idType($pk))->language($language);
+        $builder = IndexDefinition::builder($name)->idType($composite ? array_combine($keyColumns, array_map(fn(string $c): IdType => $this->idType($table->column($c)), $keyColumns)) : $this->idType($pk))->language($language);
         if ($joins === []) {
             // Plain table: keep the real column names, map them to normalised field names.
-            $builder->fromTable($table->table, $table->primaryKey);
+            $builder->fromTable($table->table, $composite ? $keyColumns : (string) $keyColumns[0]);
             foreach ($fields as [$field, $weight, $fuzzy, , $column]) {
                 $builder->field($field, $weight, $fuzzy, column: $column !== $field ? $column : null);
             }
@@ -179,7 +193,7 @@ final class DefinitionSuggester
             }
         } else {
             // Joins: one SELECT with stable aliases; the main table and every joined table are watched.
-            $select = [sprintf('t.%s', Identifier::quote($table->primaryKey))];
+            $select = [sprintf('t.%s', Identifier::quote($keyColumns[0]))];
             foreach ($fields as [$alias, , , $expression]) {
                 $select[] = $expression === 't.' . Identifier::quote($alias) ? $expression : sprintf('%s AS %s', $expression, Identifier::quote($alias));
             }
@@ -189,8 +203,8 @@ final class DefinitionSuggester
             foreach (array_filter([$boost, $recency]) as $extra) {
                 $select[] = 't.' . Identifier::quote($extra->name);
             }
-            $builder->fromQuery(sprintf("SELECT %s\nFROM %s t\n%s", implode(', ', array_unique($select)), Identifier::quote($table->table), implode("\n", $joins)), $table->primaryKey);
-            $builder->watch($table->table, 'SELECT :id', $table->primaryKey);
+            $builder->fromQuery(sprintf("SELECT %s\nFROM %s t\n%s", implode(', ', array_unique($select)), Identifier::quote($table->table), implode("\n", $joins)), $keyColumns[0]);
+            $builder->watch($table->table, 'SELECT :id', $keyColumns[0]);
             foreach ($watches as [$watchTable, $ids, $key]) {
                 $builder->watch($watchTable, $ids, $key);
             }
@@ -277,6 +291,28 @@ final class DefinitionSuggester
         $notes[] = sprintf('Could not estimate the range of "%s"; boost weight 0.01 is a guess, tune it in the playground.', $boost->name);
 
         return 0.01;
+    }
+
+    /** @param list<string> $idColumns */
+    private function compositeProblem(TableProfile $table, array $idColumns): ?string
+    {
+        if (count($idColumns) > 8 || count(array_unique($idColumns)) !== count($idColumns)) {
+            return 'A composite id has 2 to 8 different columns.';
+        }
+        foreach ($idColumns as $name) {
+            $column = $table->column($name);
+            if ($column === null) {
+                return sprintf('Id column "%s" is not a column of "%s".', $name, $table->table);
+            }
+            if (!Identifier::isColumn($name)) {
+                return sprintf('Id column "%s" %s.', $name, self::UNSAFE_NAME);
+            }
+            if (!in_array($column->kind, [ColumnKind::Int, ColumnKind::Uuid, ColumnKind::Text], true)) {
+                return sprintf('Id column "%s" is %s: a composite id part is an int, a uuid or a string (use to_char() in a query source for a date).', $name, $column->sqlType);
+            }
+        }
+
+        return null;
     }
 
     private function idType(?ColumnProfile $pk): IdType

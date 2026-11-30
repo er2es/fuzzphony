@@ -79,7 +79,8 @@
             "Fuzzphony\\Core\\": "src/Core/",
             "Fuzzphony\\Engine\\Postgres\\": "src/Engine/Postgres/",
             "Fuzzphony\\Bridge\\Doctrine\\": "src/Bridge/Doctrine/",
-            "Fuzzphony\\Bundle\\": "src/Bundle/"
+            "Fuzzphony\\Bundle\\": "src/Bundle/",
+            "Fuzzphony\\RecordLinkage\\": "src/RecordLinkage/"
         }
     },
     "autoload-dev": {

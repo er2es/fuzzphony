@@ -12,6 +12,9 @@ use Symfony\Component\Console\Input\InputInterface;
 /** @internal Resolves an optional "index" argument into definitions, with a helpful error. */
 final class IndexArgument
 {
+    /** What schema, reindex and doctor print (exit code 0, no work) when nothing is configured. */
+    public const string NONE = 'No search index is configured: nothing to do.';
+
     /** @return list<IndexDefinition> */
     public static function resolve(Fuzzphony $fuzzphony, InputInterface $input, string $name = 'index'): array
     {

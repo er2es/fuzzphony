@@ -11,6 +11,7 @@ final readonly class TableProfile
      * @param list<ColumnProfile> $columns
      * @param list<ForeignKey>    $foreignKeys
      * @param list<string>        $notes       e.g. "no statistics yet; sampled 1000 rows"
+     * @param list<string>        $idColumns
      */
     public function __construct(
         public string $table,
@@ -19,6 +20,8 @@ final readonly class TableProfile
         public int $estimatedRows = 0,
         public array $foreignKeys = [],
         public array $notes = [],
+        /** The columns of a composite primary key, in key order (empty for a single-column or no key). */
+        public array $idColumns = [],
     ) {}
 
     public function column(string $name): ?ColumnProfile

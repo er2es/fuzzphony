@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Compare;
+
+use Fuzzphony\RecordLinkage\Locale\LocalePack;
+use Fuzzphony\RecordLinkage\Parse\PlaceParser;
+use Fuzzphony\RecordLinkage\Text\Similarity;
+
+/** @internal Places: equal after the alias map, close spelling, or the same region (when the pack knows both). */
+final class PlaceComparator implements Comparator
+{
+    use RemembersComparisons;
+
+    /** @var array<string, string> a value => its parse (the probe's is read once per lookup) */
+    private array $parsed = [];
+
+    public const array LEVELS = ['exact', 'close', 'same_region', 'disagree', Comparison::MISSING];
+
+    private const array PRIORS = ['exact' => [0.80, 0.01], 'close' => [0.08, 0.005], 'same_region' => [0.04, 0.08], 'disagree' => [0.08, 0.905]];
+
+    private readonly PlaceParser $parser;
+
+    public function __construct(LocalePack $pack)
+    {
+        $this->parser = new PlaceParser($pack);
+    }
+
+    public function levels(): array
+    {
+        return self::LEVELS;
+    }
+
+    public function priors(): array
+    {
+        return self::PRIORS;
+    }
+
+    private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
+    {
+        if (!is_string($probe) || !is_string($candidate)) {
+            return Comparison::missing();
+        }
+        $a = $this->parsed($probe);
+        $b = $this->parsed($candidate);
+        if ($a === '' || $b === '') {
+            return Comparison::missing();
+        }
+        if ($a === $b) {
+            return new Comparison('exact', 1.0);
+        }
+        $similarity = Similarity::jaroWinkler($a, $b);
+        if ($similarity >= 0.90) {
+            return new Comparison('close', $similarity);
+        }
+        $region = $this->parser->region($a);
+
+        return $region !== null && $region === $this->parser->region($b) ? new Comparison('same_region', $similarity) : new Comparison('disagree', $similarity);
+    }
+
+    private function parsed(string $value): string
+    {
+        if (count($this->parsed) >= Comparator::SCALAR_MEMO) {
+            $this->parsed = [];
+        }
+
+        return $this->parsed[$value] ??= $this->parser->parse($value);
+    }
+}

@@ -37,7 +37,7 @@ final class GrantsMatrixTest extends TestCase
         $grants = new Grants(new Names('public', 'fz_s'), false);
         $head = ['GRANT USAGE ON SCHEMA "fz_s" TO "r";', 'GRANT USAGE ON SCHEMA "public" TO "r";', 'GRANT EXECUTE ON FUNCTION "fz_s"."fuzzphony_norm"(text) TO "r";', 'GRANT SELECT ON TABLE "fz_s"."fuzzphony_t" TO "r";'];
 
-        self::assertSame([...$head, 'GRANT INSERT, UPDATE ON TABLE "fz_s"."fuzzphony_queue" TO "r";'], self::sql($grants->for(GrantRole::Search, [self::index('row', 'queue')])));
+        self::assertSame([...$head, 'GRANT INSERT, UPDATE ON TABLE "fz_s"."fuzzphony_queue" TO "r";', 'GRANT SELECT ("index_name", "doc_id") ON TABLE "fz_s"."fuzzphony_queue" TO "r";'], self::sql($grants->for(GrantRole::Search, [self::index('row', 'queue')])));
         self::assertSame([...$head, 'GRANT INSERT ON TABLE "fz_s"."fuzzphony_watch_log" TO "r";'], self::sql($grants->for(GrantRole::Search, [self::index('statement', 'queue')])));
         self::assertSame($head, self::sql($grants->for(GrantRole::Search, [self::index('row', 'manual')])), 'no queue, no shared trigger: nothing to append to');
     }

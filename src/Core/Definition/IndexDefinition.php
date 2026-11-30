@@ -169,7 +169,7 @@ final readonly class IndexDefinition
         }
         $table = $this->source->table;
         if ($table !== null && !array_any($watches, static fn(Watch $w): bool => $w->table === $table)) {
-            array_unshift($watches, new Watch($table, 'SELECT :id', $this->source->idColumn));
+            array_unshift($watches, Watch::ofSource($table, $this->source));
         }
 
         return $watches;
@@ -213,15 +213,30 @@ final readonly class IndexDefinition
             if ($many === null) {
                 continue;
             }
-            $byTable[$many->from]['key'] = $many->key;
+            $byTable[$many->from]['key'] = $many->keyColumns();
             $byTable[$many->from]['columns'][] = $many->column;
         }
 
+        // a composite id: the child row's key columns (one per id part, in id order) are the watch key and are selected as the document id
         return array_values(array_map(
-            static fn(string $table, array $w): Watch => new Watch($table, 'SELECT :id', $w['key'], array_values(array_unique($w['columns']))),
+            static fn(string $table, array $w): Watch => count($w['key']) === 1
+                ? new Watch($table, 'SELECT :id', $w['key'][0], array_values(array_unique($w['columns'])))
+                : new Watch($table, 'SELECT ' . implode(', ', array_map(static fn(string $c): string => ':' . $c, $w['key'])), $w['key'][0], array_values(array_unique($w['columns'])), keyColumns: $w['key']),
             array_keys($byTable),
             $byTable,
         ));
+    }
+
+    /** @internal The composite id of a single-source index; null for a single-column id and for a multi-source index (see each source). */
+    public function compositeKey(): ?CompositeKey
+    {
+        return $this->sources === [] ? $this->source->key : null;
+    }
+
+    /** @internal Whether the index or any of its sources is identified by a composite key. */
+    public function hasCompositeKey(): bool
+    {
+        return $this->source->key !== null || array_any($this->sources, static fn(IndexSource $s): bool => $s->source->key !== null);
     }
 
     public function isMultiSource(): bool
@@ -376,13 +391,35 @@ final readonly class IndexDefinition
     public function parseKey(string $key): array
     {
         if ($this->sources === []) {
-            return [$this->name, $this->idType->cast($key)];
+            // a composite id is its canonical text key whole (casting "10|2" by the part type would give 10)
+            return [$this->name, $this->source->key !== null ? $key : $this->idType->cast($key)];
         }
         $at = strpos($key, ':');
         $kind = $at === false ? '' : substr($key, 0, $at);
         $raw = $at === false ? $key : substr($key, $at + 1);
 
-        return [$kind, ($this->sourceNamed($kind)->idType ?? IdType::String)->cast($raw)];
+        $source = $this->sourceNamed($kind);
+        if ($source?->source->key !== null) {
+            return [$kind, $raw]; // a composite source: its canonical text key whole
+        }
+
+        return [$kind, ($source->idType ?? IdType::String)->cast($raw)];
+    }
+
+    /**
+     * The typed parts (by column name) of a stored composite key (a multi-source index: `<kind>:<key>` of a composite source); null for
+     * a single-column id.
+     *
+     * @return array<string, int|string>|null
+     */
+    public function idParts(string $key): ?array
+    {
+        if ($this->sources === []) {
+            return $this->source->key?->parts($key);
+        }
+        [$kind, $raw] = explode(':', $key, 2) + ['', ''];
+
+        return $this->sourceNamed($kind)?->source->key?->parts($raw);
     }
 
     /** One source of a multi-source index as a single-source definition (the doctor checks each source on its own). */

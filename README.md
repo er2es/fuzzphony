@@ -46,7 +46,7 @@ foreach ($result as $hit) {
 }
 ```
 
-Status: stable (v1.0.2). The public API follows [Semantic Versioning](https://semver.org/) ([what is covered](https://github.com/er2es/fuzzphony/blob/main/CONTRIBUTING.md#backward-compatibility));
+Status: stable (v1.1.0; record linkage is experimental). The public API follows [Semantic Versioning](https://semver.org/) ([what is covered](https://github.com/er2es/fuzzphony/blob/main/CONTRIBUTING.md#backward-compatibility));
 changes are listed in the [CHANGELOG](https://github.com/er2es/fuzzphony/blob/main/CHANGELOG.md).
 
 ## Try the demo
@@ -163,6 +163,43 @@ current (see [sync modes](https://github.com/er2es/fuzzphony/blob/main/docs/sync
 Symfony, define indexes with `IndexDefinition::builder()` and a `PdoConnection`
 ([plain PHP setup](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md#builder-plain-php)).
 
+## Composite keys
+
+A table identified by several columns needs no surrogate id: list the columns and a type for each. A hit's `id` is the text key
+(`"10|2"`), `idParts` the typed parts.
+
+```yaml
+fuzzphony:
+    indexes:
+        order_lines:
+            source: { table: order_line, id: [order_id, line_no] }
+            id_type: { order_id: int, line_no: int }
+            fields: { description: A }
+            watch:
+                order_line:
+                    ids: "SELECT :order_id, :line_no"
+                    key: [order_id, line_no]
+```
+
+The same works for a tenant and a SKU (`id: [tenant_id, sku]`, `id_type: { tenant_id: int, sku: string }`) and for one source of a multi-source
+index (its hits are `kind` `line`, `id` `10|2`). See
+[Tables with a composite key](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md#tables-with-a-composite-key) and
+[the write cost](https://github.com/er2es/fuzzphony/blob/main/docs/sync.md#the-write-cost-of-a-composite-key).
+
+## Record linkage (experimental)
+
+"Is this record already in the register?" Record linkage is an opt-in part of the package that scores whether two rows describe the same person or
+company, from the fields you choose (names with nicknames and married names, birth dates, places, mothers' names, tax numbers, company registers). It
+uses the same sidecar index as the search, so the candidates are found as fast as a search, and every result explains itself field by field in bits.
+You get a lookup, batch deduplication into clusters, a review queue with stored decisions and an audit log, weights trained on your own data,
+erasure and retention tools for personal data, and `fuzzphony:linkage:evaluate` to measure precision and recall on your own labelled pairs. Hungarian
+and English name rules and identifier checksums are included.
+
+**Experimental:** the record linkage types, the `fuzzphony.linkage.*` configuration and the `fuzzphony:linkage:*` commands are public and documented,
+but they carry no backward-compatibility promise until a later release declares them stable. The numbers in the
+[linkage tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth;
+check the quality on your own data with `evaluate` before relying on it. Nothing of it is built or registered unless you configure `linkage:`.
+
 ## Query syntax
 
 Search text from end users never throws. Malformed input is repaired and reported in
@@ -207,7 +244,7 @@ Report vulnerabilities privately: see [SECURITY.md](https://github.com/er2es/fuz
 ## Known limitations and roadmap
 
 Typo tolerance is trigram-based (it cannot tell a typo from a similar word), and a word with more matches than `limits.candidates` is ranked over its best
-matches with a lower-bound `total`: see [docs/limitations.md](https://github.com/er2es/fuzzphony/blob/main/docs/limitations.md). PostgreSQL only; what may come next is in the [roadmap](https://github.com/er2es/fuzzphony/blob/main/docs/roadmap.md).
+matches with a lower-bound `total`: see [docs/limitations.md](https://github.com/er2es/fuzzphony/blob/main/docs/limitations.md). Record linkage is experimental, and text without spaces (Japanese, Chinese, Korean) is only partly supported: both are explained in the limitations. PostgreSQL only; what may come next is in the [roadmap](https://github.com/er2es/fuzzphony/blob/main/docs/roadmap.md).
 
 ## Contributing and license
 

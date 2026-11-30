@@ -6,6 +6,7 @@ namespace Fuzzphony\Engine\Postgres\Schema;
 
 use Fuzzphony\Core\Definition\FilterType;
 use Fuzzphony\Core\Definition\IdType;
+use Fuzzphony\Core\Definition\IndexDefinition;
 
 /** @internal PostgreSQL types of document ids and filter columns. */
 final class Types
@@ -17,6 +18,12 @@ final class Types
             IdType::Uuid => 'uuid',
             IdType::String => 'text',
         };
+    }
+
+    /** The type of the id column of a sidecar or log table: the text key of a composite id is compared bytewise (no locale). */
+    public static function idColumn(IndexDefinition $index): string
+    {
+        return $index->hasCompositeKey() ? 'text COLLATE "C"' : self::id($index->idType);
     }
 
     public static function filter(FilterType $type): string

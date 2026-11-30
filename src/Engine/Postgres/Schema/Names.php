@@ -157,6 +157,45 @@ final readonly class Names
         return $this->qualify(self::PREFIX . 'search_log');
     }
 
+    /** The trained record-linkage weights (one row per profile, tenant and version); only created when linkage is configured. */
+    public function linkageWeights(): string
+    {
+        return $this->qualify(self::PREFIX . 'linkage_weights');
+    }
+
+    /** The index that allows one active version per profile and tenant; bare, like the other index names. */
+    public function linkageWeightsActiveName(): string
+    {
+        return self::PREFIX . 'linkage_weights_active';
+    }
+
+    /**
+     * The objects of a later record-linkage release (incremental linkage, golden record) whose names are reserved now: no 1.1.0 object may
+     * take them (fuzzphony_lk_<profile>__<name>).
+     */
+    public const array LINKAGE_RESERVED = ['rows', 'state', 'membership_log', 'golden_override'];
+
+    /** Install-wide record-linkage values (the fingerprint salt); never dropped by `schema --drop`. */
+    public function linkageMeta(): string
+    {
+        return $this->qualify(self::PREFIX . 'linkage_meta');
+    }
+
+    /** A dedupe object of a profile, bare: fuzzphony_lk_<profile>__<object> (a long one is shortened with a hash, like every name). */
+    public function linkageDedupeName(string $profile, string $object): string
+    {
+        if (in_array($object, self::LINKAGE_RESERVED, true)) {
+            throw new \LogicException(sprintf('The linkage object name "%s" is reserved for a later release.', $object));
+        }
+
+        return self::limit(self::PREFIX . 'lk_' . $profile . '__' . $object);
+    }
+
+    public function linkageDedupe(string $profile, string $object): string
+    {
+        return $this->qualify($this->linkageDedupeName($profile, $object));
+    }
+
     /** An index of the search log table ("index_at", "index_norm"); bare, like the other index names. */
     public function searchLogIndexName(string $suffix): string
     {
@@ -334,7 +373,7 @@ final readonly class Names
      */
     public function indexName(IndexDefinition $index, string $suffix): string
     {
-        if (preg_match('/^' . OpenClass::NAME_TAIL . '$/', $suffix) === 1 && strlen($this->sidecarName($index) . '__' . $suffix) > self::MAX_IDENTIFIER_BYTES) {
+        if (preg_match('/^(' . OpenClass::NAME_TAIL . '|' . IndexRequirements::NAME_TAIL . ')$/', $suffix) === 1 && strlen($this->sidecarName($index) . '__' . $suffix) > self::MAX_IDENTIFIER_BYTES) {
             // an open-class index keeps its `__open_..._<hash>` tail whatever the length (the apply, the doctor and the restart reminder
             // find it by that tail): the sidecar part is shortened instead, with its own hash so that two long names stay apart
             $sidecar = $this->sidecarName($index);

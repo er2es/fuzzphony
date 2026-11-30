@@ -1,0 +1,13 @@
+{# The per-field evidence of one scored pair: a bar per field in bits, and a line per scoring rule (`rule:<name>`: a bonus, penalty, floor or cap), drawn in its own colour. #}
+<ul class="lk-fields-explained" aria-label="Evidence per field">
+    {% for f in fields %}
+        {% set rule = f.name starts with 'rule:' %}
+        {% set missing = f.level == 'missing' %}
+        <li class="{{ rule ? 'is-rule' : (missing ? 'is-missing' : (f.weight >= 0 ? 'is-pos' : 'is-neg')) }}">
+            <span class="lk-f-name">{% if rule %}<span class="badge rule" title="A scoring rule of the profile (config: linkage.profiles.*.rules)">rule</span> {{ f.name|slice(5)|replace({'_': ' '}) }}{% else %}{{ f.name|replace({'_': ' '}) }}<small class="muted"> {{ (comparators ?? {})[f.name]|default('') }}</small>{% endif %}</span>
+            <span class="lk-f-level">{{ f.level }}{% if f.note %} <small class="muted">{{ f.note|replace({'_': ' '}) }}</small>{% endif %}</span>
+            <span class="lk-f-bar" role="img" aria-label="{{ missing ? 'no evidence' : f.weight|number_format(1) ~ ' bits' }}"><i style="width: {{ missing ? 0 : min(100, f.weight|abs / 14 * 100) }}%"></i></span>
+            <span class="lk-f-bits">{{ missing ? '–' : (f.weight >= 0 ? '+' : '') ~ f.weight|number_format(1) }}</span>
+        </li>
+    {% endfor %}
+</ul>

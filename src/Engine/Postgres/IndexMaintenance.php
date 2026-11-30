@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\CompositeKey;
+use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Definition\IndexSource;
 use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Support\ErrorSummary;
@@ -14,6 +17,7 @@ use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
 use Fuzzphony\Engine\Postgres\Schema\SharedWatch;
 use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -30,12 +34,17 @@ final readonly class IndexMaintenance
         private EngineGuard $guard,
     ) {}
 
-    /** @param list<int|string> $ids */
+    /**
+     * @param list<int|string|array<array-key, mixed>> $ids a composite id is its key text or an array of every part (any non-canonical spelling resolves to the canonical key)
+     *
+     * @throws InvalidArgument a composite key of the wrong arity, with a missing, unknown, NULL or mistyped part, or an array for a single-column id
+     */
     public function refresh(IndexDefinition $index, array $ids): int
     {
         if ($ids === []) {
             return 0;
         }
+        $ids = self::canonicalIds($index, $ids);
 
         return $this->guard->run('refresh', fn(): int => Coerce::int($this->connection->fetchValue(
             sprintf('SELECT %s(CAST(:ids AS %s[]))', $this->names->refreshFunction($index), Types::id($index->idType)),
@@ -43,11 +52,87 @@ final readonly class IndexMaintenance
         )), 'Run "fuzzphony:schema --apply" to create the refresh function, then "fuzzphony:doctor".');
     }
 
+    /**
+     * The ids a caller passed as the ones the refresh function takes: a composite key (text or array of parts) in its canonical text, once.
+     *
+     * @param list<int|string|array<array-key, mixed>> $ids
+     *
+     * @return list<int|string>
+     */
+    private static function canonicalIds(IndexDefinition $index, array $ids): array
+    {
+        if ($index->isMultiSource()) {
+            return self::canonicalSourceKeys($index, $ids);
+        }
+        $key = $index->compositeKey();
+        $out = [];
+        foreach ($ids as $id) {
+            if (is_array($id) && $key === null) {
+                throw new InvalidArgument(sprintf('Index "%s" has a single-column id: pass an int or a string, not an array of parts.', $index->name));
+            }
+            $out[] = $key === null ? $id : $key->canonical(is_int($id) ? (string) $id : $id);
+        }
+
+        return $key === null ? $out : array_values(array_unique($out));
+    }
+
+    /**
+     * The stored keys of a multi-source index as the refresh function takes them: `<kind>:<key>`, a composite source's key in its
+     * canonical text (an unknown kind or a single-column source's id is passed on as it is: it matches no document).
+     *
+     * @param list<int|string|array<array-key, mixed>> $ids
+     *
+     * @return list<int|string>
+     */
+    private static function canonicalSourceKeys(IndexDefinition $index, array $ids): array
+    {
+        $composite = array_any($index->sources, static fn(IndexSource $s): bool => $s->source->key !== null);
+        $out = [];
+        foreach ($ids as $id) {
+            if (is_array($id)) {
+                throw new InvalidArgument(sprintf('Index "%s" has several sources: pass each key as "<source>:<id>" (a composite id: "<source>:10|2"), not an array of parts.', $index->name));
+            }
+            [$kind, $raw] = explode(':', (string) $id, 2) + ['', ''];
+            $source = $index->sourceNamed($kind);
+            $key = $source?->source->key;
+            if ($source !== null && $key === null && !self::castable($raw, $source->idType)) {
+                // the refresh function casts the id to the source's type: PostgreSQL would fail the whole batch on it
+                throw new InvalidArgument(sprintf('Index "%s": a key of source "%s" is "%s:<id>" with %s id; the id given is not one.', $index->name, $kind, $kind, match ($source->idType) {
+                    IdType::Int => 'an integer',
+                    IdType::Uuid => 'a UUID',
+                    IdType::String => 'a string (valid UTF-8 without NUL bytes)',
+                }));
+            }
+            $out[] = $key === null ? $id : $kind . ':' . $key->canonical($raw);
+        }
+
+        return $composite ? array_values(array_unique($out)) : $out;
+    }
+
+    /**
+     * Whether PostgreSQL takes the text as an id of the type (what the refresh function's `::bigint` / `::uuid` cast accepts, so a
+     * spelling it took before, `007` or an upper-case UUID, still passes): an integer in the bigint range with an optional sign,
+     * leading zeros and surrounding white space; a UUID of 32 hex digits, a hyphen allowed after any group of four, in braces or
+     * not; a string that is valid UTF-8 without NUL bytes.
+     */
+    private static function castable(string $raw, IdType $type): bool
+    {
+        return match ($type) {
+            IdType::Int => preg_match('/^([+-]?)0*(\d{1,19})$/D', trim($raw, " \t\n\r\v\f"), $m) === 1 && is_int(filter_var($m[1] . $m[2], FILTER_VALIDATE_INT)),
+            IdType::Uuid => preg_match('/^(\{[0-9a-f]{4}(-?[0-9a-f]{4}){7}\}|[0-9a-f]{4}(-?[0-9a-f]{4}){7})$/Di', $raw) === 1,
+            IdType::String => preg_match('//u', $raw) === 1 && !str_contains($raw, "\0"),
+        };
+    }
+
     /** @return list<int|string> */
     public function sourceIds(IndexDefinition $index, int|string|null $after, int $limit): array
     {
         if ($index->isMultiSource()) {
             return $this->multiSourceIds($index, $after === null ? null : (string) $after, $limit);
+        }
+        $key = $index->compositeKey();
+        if ($key !== null) {
+            return $this->compositeSourceIds($index, $key, $after === null ? null : (string) $after, $limit);
         }
         $params = ['limit' => $limit];
         $where = '';
@@ -62,6 +147,37 @@ final readonly class IndexMaintenance
         ), $params), 'Run "bin/console fuzzphony:doctor": it checks that the source can be queried.');
 
         return array_map(static fn(array $row): int|string => $index->idType->cast(Coerce::str($row['id'])), $rows);
+    }
+
+    /**
+     * The keys of a composite id, paged by the tuple of the part columns (the source key's own order: an index range scan); a row
+     * with a NULL part is not a document. `$after` is the last key of the previous batch.
+     *
+     * @return list<string>
+     */
+    private function compositeSourceIds(IndexDefinition $index, CompositeKey $key, ?string $after, int $limit): array
+    {
+        $columns = KeySql::columns($key);
+        $where = array_map(static fn(string $c): string => $c . ' IS NOT NULL', $columns);
+        $params = ['limit' => $limit];
+        if ($after !== null) {
+            $cursor = [];
+            $values = array_values($key->parts($after));
+            foreach (array_values($key->parts) as $i => $type) {
+                $cursor[] = sprintf('CAST(:p%d AS %s)', $i, Types::id($type));
+                $params['p' . $i] = (string) $values[$i];
+            }
+            $where[] = sprintf('(%s) > (%s)', implode(', ', $columns), implode(', ', $cursor));
+        }
+        $rows = $this->guard->run('source ids', fn(): array => $this->connection->fetchAll(sprintf(
+            'SELECT %s AS id FROM (%s) AS d WHERE %s ORDER BY %s LIMIT :limit',
+            KeySql::documentId($key),
+            DocumentSql::raw($index),
+            implode(' AND ', $where),
+            implode(', ', $columns),
+        ), $params), 'Run "bin/console fuzzphony:doctor": it checks that the source can be queried.');
+
+        return array_map(static fn(array $row): string => Coerce::str($row['id']), $rows);
     }
 
     /**
@@ -86,6 +202,16 @@ final readonly class IndexMaintenance
         }
         $keys = [];
         foreach (array_slice($sources, $from) as $i => $source) {
+            if ($source->source->key !== null) {
+                // a composite source: paged by the tuple of its part columns, like a single-source composite index
+                foreach ($this->compositeSourceIds($index->forSource($source), $source->source->key, $i === 0 ? $afterId : null, $limit - count($keys)) as $id) {
+                    $keys[] = $source->key($id);
+                }
+                if (count($keys) >= $limit) {
+                    break;
+                }
+                continue;
+            }
             $params = ['limit' => $limit - count($keys)];
             $where = '';
             if ($i === 0 && $afterId !== null) {
@@ -121,7 +247,7 @@ final readonly class IndexMaintenance
         $multi = $index->isMultiSource();
         $kind = $multi ? $index->onlySource : null;
         $idType = $multi ? 'text' : Types::id($index->idType);
-        $documents = $multi ? DocumentSql::select($index, '(SELECT array_agg(x.id) FROM batch AS x)') : DocumentSql::select($index);
+        $documents = $multi || $index->hasCompositeKey() ? DocumentSql::select($index, '(SELECT array_agg(x.id) FROM batch AS x)') : DocumentSql::select($index);
         $sql = static fn(bool $first): string => sprintf(
             <<<'SQL'
                 WITH batch AS (

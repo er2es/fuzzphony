@@ -116,7 +116,7 @@ final readonly class SchemaPlan
         }
         $warnings = $statement->repair?->forEach !== null ? self::each($connection, $statement->repair, true) : [];
         if ($statement->skipIf === null || $connection->fetchValue($statement->skipIf) !== true) {
-            $connection->execute($statement->sql);
+            $connection->execute($statement->sql, $statement->params);
         }
 
         return $warnings;
@@ -126,6 +126,11 @@ final readonly class SchemaPlan
     {
         $out = [];
         foreach ($this->statements as $statement) {
+            if ($statement->params !== []) {
+                $out[] = sprintf("-- %s (written by --apply with a secret that is kept out of SQL text: not part of this script)", $statement->description);
+
+                continue;
+            }
             $out[] = $statement->forEach === null
                 ? sprintf("-- %s%s\n%s;", $statement->description, $statement->transactional ? '' : ' (run outside a transaction)', rtrim($statement->sql, "; \n"))
                 : sprintf("-- %s (run outside a transaction, once for each name this returns when the plan is applied)\n-- %s\n%s;", $statement->description, $statement->forEach, rtrim($statement->sql, "; \n"));

@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Definition;
+
+use Fuzzphony\Core\Exception\InvalidDefinition;
+
+/**
+ * @internal (experimental) Opt-in batch deduplication of a profile: the chaining guard (cluster size cap, veto probability), the largest
+ * block the pair phase expands, and what a stored decision does after one of its rows changed (`keep`: applied anyway, the doctor lists it;
+ * `suspend`: not applied while a fingerprint differs, the pair returns to the review queue with its previous decision), whether a decision
+ * may carry a note (`notes`) and whether the decision audit log is hash-chained (`audit_chain`, tamper evidence).
+ */
+final readonly class Dedupe
+{
+    /** The default veto, tuned on the generator (tools/linkage/README.md, dedupe bench): a scored cross pair below the default review
+     * threshold stops a merge; 0.01 left chains of look-alikes (person pairwise precision 88.9 % vs 95.8 %, recall 99.53 vs 99.45 %). */
+    public const float VETO = 0.5;
+    public const string KEEP = 'keep';
+    public const string SUSPEND = 'suspend';
+    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain'];
+
+    public function __construct(
+        public int $maxClusterSize = 50,
+        public float $veto = self::VETO,
+        public int $blockCap = 500,
+        public string $onChange = self::KEEP,
+        public bool $notes = true,
+        public bool $auditChain = true,
+    ) {
+        $problems = [];
+        if ($maxClusterSize < 2) {
+            $problems[] = 'dedupe: max_cluster_size must be at least 2';
+        }
+        if (!($veto > 0.0 && $veto < 1.0)) {
+            $problems[] = 'dedupe: veto must be between 0 and 1 (exclusive)';
+        }
+        if ($blockCap < 2) {
+            $problems[] = 'dedupe: block_cap must be at least 2';
+        }
+        if (!in_array($onChange, [self::KEEP, self::SUSPEND], true)) {
+            $problems[] = sprintf('dedupe: on_change must be "%s" or "%s"', self::KEEP, self::SUSPEND);
+        }
+        if ($problems !== []) {
+            throw new InvalidDefinition('linkage profile', $problems);
+        }
+    }
+}

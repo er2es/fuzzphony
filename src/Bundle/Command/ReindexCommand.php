@@ -6,6 +6,7 @@ namespace Fuzzphony\Bundle\Command;
 
 use Fuzzphony\Core\Definition\IndexSource;
 use Fuzzphony\Core\Exception\FuzzphonyException;
+use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
@@ -49,8 +50,19 @@ final class ReindexCommand extends Command
             ->addOption('force', null, InputOption::VALUE_NONE, 'Skip the "--prune-empty" confirmation prompt (required in non-interactive runs)');
     }
 
+    /** A composite key holds `|` (a shell pipe): quoted in a command the operator copies. */
+    private static function arg(int|string $id, bool $composite): string
+    {
+        return $composite ? "'" . str_replace("'", "'\''", (string) $id) . "'" : (string) $id;
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        if ($this->fuzzphony->registry()->all() === []) {
+            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+
+            return Command::SUCCESS;
+        }
         $io = new SymfonyStyle($input, $output);
         $batch = max(1, Coerce::int($input->getOption('batch')));
         $from = $input->getOption('from');
@@ -102,17 +114,28 @@ final class ReindexCommand extends Command
 
                 continue;
             }
+            $compositeKey = $index->compositeKey();
+            $composite = $compositeKey !== null;
+            if (is_string($from) && $compositeKey !== null) {
+                try {
+                    $from = $compositeKey->canonical($from);
+                } catch (InvalidArgument $e) {
+                    $io->error(sprintf('--from for "%s": %s', $index->name, $e->getMessage()));
+
+                    return Command::FAILURE;
+                }
+            }
             $lastId = is_string($from) ? $from : null;
             try {
                 $result = $this->fuzzphony->reindex($index->name, new ReindexOptions(
                     batchSize: $batch,
-                    resumeAfter: is_string($from) ? $index->idType->cast($from) : null,
+                    resumeAfter: is_string($from) ? ($compositeKey !== null ? $from : $index->idType->cast($from)) : null,
                     prune: !$noPrune,
                     pruneEmpty: $pruneEmpty,
-                    onBatch: static function (int $done, int|string $last) use ($io, $started, $again, &$lastId): void {
+                    onBatch: static function (int $done, int|string $last) use ($io, $started, $again, &$lastId, $composite): void {
                         $lastId = $last;
                         $rate = $done / max(0.001, microtime(true) - $started);
-                        $io->writeln(sprintf('  %s documents, %s/s, last id %s <comment>(resume: %s--from=%s)</comment>', number_format($done), number_format($rate), $last, $again, $last));
+                        $io->writeln(sprintf('  %s documents, %s/s, last id %s <comment>(resume: %s--from=%s)</comment>', number_format($done), number_format($rate), $last, $again, self::arg($last, $composite)));
                     },
                     inPlace: $inPlace,
                     source: $source,
@@ -121,7 +144,7 @@ final class ReindexCommand extends Command
                 // a failed run keeps what it built (a full run: its rebuild), so resuming continues it
                 $io->writeln(sprintf('  <error>%s</error>', OutputFormatter::escape(ErrorSummary::forOperator($e))));
                 if ($lastId !== null) {
-                    $io->writeln(sprintf('  Resume it: bin/console fuzzphony:reindex %s %s--from=%s', $index->name, $again, $lastId));
+                    $io->writeln(sprintf('  Resume it: bin/console fuzzphony:reindex %s %s--from=%s', $index->name, $again, self::arg($lastId, $composite)));
                 }
 
                 return Command::FAILURE;

@@ -12,7 +12,7 @@ and some are things to do when you deploy. The statements here were checked agai
   [scores](#scores-are-not-stable), [query limits](#long-queries-are-cut), [very long texts](#very-long-texts-limit-where-a-phrase-is-found),
   [did you mean](#did-you-mean-and-completions-come-from-a-vocabulary-that-ages)
 - [Data and sync](#data-and-sync): [partitions](#attaching-or-detaching-a-partition-is-not-followed), [sync modes](#what-each-sync-mode-sees),
-  [document ids](#one-id-column-per-document), [full reindex](#a-full-reindex-needs-room-and-a-session-connection)
+  [document ids](#the-id-of-a-document), [full reindex](#a-full-reindex-needs-room-and-a-session-connection)
 - [Operations](#operations): [registry cache](#the-registry-cache-in-production-needs-cacheclear),
   [process caches](#text-search-configuration-caches-assume-the-configuration-does-not-change-in-a-process),
   [explain()](#explain-and-its-statement-labels-are-not-a-stable-api), [rescued searches in the log](#a-rescued-search-is-not-a-zero-result-search-in-the-log), [search log](#the-search-log-is-best-effort)
@@ -243,6 +243,35 @@ to some fields. Words with a digit, prefixes, excluded words and words a synonym
 What to do: schedule `fuzzphony:reindex --vocabulary` (nightly is plenty), and set `rescue.did_you_mean: false` (with `rescue.correct_when_empty: false`)
 on an index whose visibility filters make the existence of a word a secret. See [Did you mean](searching.md#did-you-mean).
 
+### Text without spaces between words (Japanese, Chinese, Korean)
+
+Typo tolerance works on trigrams, and `pg_trgm` handles CJK characters when the database's character classification treats them as letters (it does
+with `C.UTF-8`; check yours): a two-character word is found inside a sentence by its trigram similarity. The full-text part does not segment:
+PostgreSQL's `simple` configuration leaves an unspaced run of Japanese text as one token, so a word inside it is only found through the trigram path.
+There is no word segmenter, no kana folding (`りんご` and `リンゴ`) and no full-width folding (`ＡＢＣ` and `ABC`) built in; synonym groups can carry
+variants of one word (`林檎`, `りんご`, `リンゴ`). An opt-in CJK analyzer is planned (see the [roadmap](roadmap.md)).
+
+## Record linkage (experimental)
+
+Record linkage (is this row the same person or company as that one?) is experimental: its types, configuration and commands are public and documented,
+but carry no backward-compatibility promise until a later release declares them stable. What to know before relying on it:
+
+- **Quality is shown on synthetic data only.** The numbers in the linkage tools README come from a generated data set with known ground truth; measure
+  precision and recall on your own labelled pairs with `fuzzphony:linkage:evaluate`.
+- **Names, dates, places and identifiers have rules for Hungarian and English** (name order, married names, nicknames, tax number checksums). Other
+  languages and countries need a locale pack and identifier schemes of their own.
+- **Weights are trained on your data per tenant.** A tenant with too few rows cannot be trained, and a lookup of an untrained or out-of-date profile is
+  refused rather than answered with guesses.
+- **Deduplication is a batch snapshot.** A run clusters the rows as of its start; a row that changes afterwards waits for the next run (an incremental
+  mode and a golden record are on the [roadmap](roadmap.md)).
+- **Hard cases need care:** twins, namesakes and companies with the same name look alike; a person whose name changed completely is only found by a
+  blocking pass that does not use the name, and a company renamed without an identifier is hard to find. The profile rules and the numbers per case are in
+  the tools README.
+- **Places are compared by name** (with a region level), not by distance, and without aliases or historical names.
+- **Erasure covers what linkage stores** (pairs, clusters, decisions, the review queue, its audit log); the source row and the search index of the
+  application's data are the application's to delete.
+- **Measured scale:** lookups up to 1 million rows and deduplication up to 500 thousand rows per profile; beyond that, measure first.
+
 ## Data and sync
 
 ### Attaching or detaching a partition is not followed
@@ -270,8 +299,8 @@ things take more writing than with one entity per index.
 
 - **Several tables in one list: use sources.** A hand-written `UNION ALL` with prefixed ids still works, but its hits carry only a string id and every
   watch is yours to get right. An index with [several sources](configuration.md#several-sources-in-one-index) gives each hit its `kind` and typed id.
-- **A watch `key` must be one plain column.** An expression or a composite key is refused ("is not a valid column name"). Key on one column of the group
-  (`order_no`) and return all documents of that group with an `ids` query, or key on the column that points at the document.
+- **A watch `key` is one plain column or a list of them** ([composite key](configuration.md#tables-with-a-composite-key)). An expression is refused
+  ("is not a valid column name"): key on the columns the expression is built from.
 - **A one-to-many join** that returns several rows for one id makes the id repeat. Declare the field [`many`](configuration.md#several-values-per-document-many),
   or `string_agg(...) ... GROUP BY` in the query, one row per document.
 - **Every joined table needs its own watch.** Nothing is derived from the join; a table you do not list is not followed (the doctor warns, see
@@ -324,10 +353,14 @@ A field or filter declared [`many`](configuration.md#several-values-per-document
 - **Filters on a many field are not hidden by `granted`:** a filter is a separate declaration and filters are never role-gated. Do not declare a many
   filter over a column a viewer may not see.
 
-### One id column per document
+### The id of a document
 
-A document is identified by one column (`id` by default) of an integer, UUID or string type, and the string `*` is reserved. A table with a composite key
-needs a source query that builds one id (a string id type, for example `a || '-' || b AS id`).
+A document is identified by one column (`id` by default) of an integer, UUID or string type, and the string `*` is reserved; or by up to 8 columns
+([composite key](configuration.md#tables-with-a-composite-key)), whose hits carry the text key `a|b`. A source of a multi-source index may have one
+too (stored as `<kind>:a|b`). A composite-keyed index queues its changes in the writing statement
+([write cost and lock waits](sync.md#the-write-cost-of-a-composite-key)). After a change between a single and a composite id (or of an id type) the
+refresh functions of the old id type stay in the database unused; `DROP FUNCTION fuzzphony_refresh_<index>(<old type>[])` and
+`fuzzphony_refresh_<index>__next(<old type>[])` remove them.
 
 ### One unreadable document does not stop its index's queue
 

@@ -28,7 +28,7 @@ Fuzzphony supports that with **three roles** and prints the exact `GRANT` statem
 | vocabulary table (fuzzy indexes) | S | S I U D | owner | "did you mean" reads it |
 | values table (indexes with a `many` field) | S | S I D | owner | the matched value and the highlight read it; the refresh rewrites a document's rows (`sync: trigger`: the role that writes the child table needs I D too) |
 | child tables of the `many` fields | - | S | S, `TRIGGER` | they are watched tables: the worker reads them, the admin creates their trigger |
-| `fuzzphony_queue` | - | S I U D | owner | the drain fills it, the batch takes from it and records failures |
+| `fuzzphony_queue` | I U and S on `index_name`, `doc_id` only, for the indexes whose writers queue (below) | S I U D | owner | the drain fills it, the batch takes from it and records failures; a queue trigger's `ON CONFLICT (index_name, doc_id)` needs `SELECT` on those two columns |
 | `fuzzphony_watch_log` | I | S **U** D | owner | the shared trigger appends as the role that writes a watched table; the worker's `DELETE ... FOR UPDATE SKIP LOCKED` needs `UPDATE` too |
 | `fuzzphony_watches` | - | S, U on `cur_xid`, `bad_rows`, `bad_at` only | owner | each index's position in the log; the worker cannot rewrite which table an index watches (the admin trusts those names) |
 | `fuzzphony_meta` | - | S U | owner | the worker records a failed rebuild; the reindex records its run |
@@ -45,8 +45,13 @@ Notes that follow from the code:
 - **Identity columns need no sequence privilege.** The search log's `id` and the other generated columns are `GENERATED ... AS IDENTITY`; inserting
   needs `INSERT` on the table only, which is why no sequence appears above.
 - **The role that writes a watched table is the application.** With `sync: queue` (statement level, the default) it needs `INSERT` on
-  `fuzzphony_watch_log`; with `trigger_level: row` it needs `INSERT, UPDATE` on `fuzzphony_queue`; with `sync: trigger` the refresh runs in its statement,
-  so it needs the sidecar write and the source `SELECT` too. `--dump-grants` adds exactly these to the search role for the indexes that use them.
+  `fuzzphony_watch_log`; with `trigger_level: row`, or for an index with a composite id (its own statement-level triggers queue directly), it needs
+  `INSERT, UPDATE` on `fuzzphony_queue` and `SELECT (index_name, doc_id)` for the trigger's `ON CONFLICT`: a column privilege, so it still cannot read
+  `queued_at` nor `DELETE` from the queue; with `sync: trigger` the refresh runs in its statement, so it needs the sidecar write and the source `SELECT`
+  too. `--dump-grants` adds exactly these to the search role for the indexes that use them.
+- **A `TRUNCATE` that empties the index's own table** (a `table` source) under `sync: queue` with `trigger_level: row` or a composite id empties the
+  index inside the truncating statement: that role needs the worker's `DELETE` on the sidecar, values table and queue, which the search grants do not
+  give. Truncate such a table as the worker or admin role (a `TRUNCATE` of any other watched table only queues a full rebuild and needs nothing more).
 - **A refresh in the request** (`orm_sync` without `async`, a call of `refresh()`) writes the sidecar as the application user. Give that user the
   worker's grants as well (`--role=worker --to=<the application user>`), or use `orm_sync: { async: true }` so the worker connection does it.
 - **No DDL for the worker.** A full rebuild a `TRUNCATE` queued then runs in place (the worker cannot build next to the live table, which needs `CREATE`
@@ -60,6 +65,15 @@ Notes that follow from the code:
   A `returnable` **many field** also makes it print `SELECT` on the field's child table (`many.from`), and the values table of any index with a `many` field is granted `SELECT` too. Both grants are on the **whole table**: every column and the rows of every tenant, because the search role cannot be limited to the rows of one document or tenant in PostgreSQL's grants; the library's statements select the value column, `doc` and the key only, and repeat the tenant condition. If that is too much for the search role, expose a view of the child table to it instead.
 - **A custom query source** (`source: { query: ... }`, or each of `sources`) lists its tables in `watch`; the grants cover the watched tables and the table of a `table` source. A table the query reads
   without watching it is yours to grant `SELECT` on.
+
+## Record linkage tables (experimental)
+
+With `fuzzphony.linkage` configured and a profile with `dedupe:`, the grants add, per profile: the **search** role reads `__clusters`
+(`clusterOf()`) and `__review` (the queue), nothing else; the **worker** role (the Linker's writer: decide, undo, forget) reads the salt and
+the weights, writes `__decisions`, inserts `__decision_log` rows (with `UPDATE` on `__audit_seq` for their number, and `UPDATE` only on
+the key columns `a, b, nonce, decision_id` to redact them on an erasure: never on a hash), deletes from `__review` and `__pairs`, deletes
+`__clusters` rows and updates their cluster id and guard flag only, writes `__cluster_ids`, adds `__erased` entries (never deletes one) and takes ids from `__cluster_seq` (a split cluster); the **admin** role
+owns every linkage table (training, dedupe, purge, the erasure-log import). See [data protection](linkage-privacy.md#who-may-the-attributes).
 
 ## `fuzzphony:schema --dump-grants`
 
@@ -108,6 +122,16 @@ The worker's `UPDATE (cur_xid, bad_rows, bad_at)` on `fuzzphony_watches` covers 
 change log forward (changes are never applied) or back (they are applied again), and reset the `bad_rows` counter. `bad_rows` is advisory, a hint for the doctor,
 not a security record. The same role can already lose data through `DELETE` on the change log. Give the worker role only to a process you trust with the
 whole sync; it cannot change what an index watches, run DDL, or read a hidden field through a search.
+
+## Linkage, tenants and the worker role
+
+The linkage tables (the block list, clusters, pairs, decisions, the audit chain) carry a `tenant` column, but there is **no row-level
+security**: the worker role may `INSERT` into the block list and `DELETE` clusters, pairs and decisions of *any* tenant, so a compromised
+worker can erase or block another tenant's people. Treat the worker role as trusted for all tenants of the database, or separate tenants by
+database, or add your own `CREATE POLICY` rules (keyed on a session setting you control) to the linkage tables. The worker role does not
+write the meta table, which is why a `forget` under it needs the pepper check value stored by the admin first (see
+[the pepper](linkage-privacy.md#the-pepper)). Database logs can hold bound parameter values (the subject keys and the derived pepper key
+with `log_statement = 'all'`): set `log_parameter_max_length = 0` for these roles.
 
 ## The worker role must see every row
 

@@ -27,7 +27,10 @@ final class IndexBuilder
     private array $filters = [];
     /** @var list<Watch> */
     private array $watches = [];
-    private IdType $idType = IdType::Int;
+    /** @var IdType|array<string, IdType> one type for every id part, or part => type */
+    private IdType|array $idType = IdType::Int;
+    /** @var list<string> the parts of a composite id of the single source (empty: one id column) */
+    private array $idParts = [];
     private SyncMode $sync = SyncMode::Queue;
     private TriggerLevel $triggerLevel = TriggerLevel::Statement;
     private TextConfig $text;
@@ -59,9 +62,11 @@ final class IndexBuilder
         $this->synonyms = new Synonyms();
     }
 
-    public function fromTable(string $table, string $idColumn = 'id'): self
+    /** @param string|list<string> $idColumn the id column, or the columns of a composite id in key order (`['order_id', 'line_no']`) */
+    public function fromTable(string $table, string|array $idColumn = 'id'): self
     {
-        $this->source = Source::table($table, $idColumn);
+        [$column, $this->idParts] = $this->idColumns($idColumn, '');
+        $this->source = Source::table($table, $column);
 
         return $this;
     }
@@ -71,10 +76,13 @@ final class IndexBuilder
      *
      * The SQL is trusted developer input and is embedded verbatim in generated DDL (functions and
      * triggers): never build it from user input. It must not contain the "$fuzzphony$" dollar-quote tag.
+     *
+     * @param string|list<string> $idColumn the id column, or the columns of a composite id in key order (an expression id is a column alias)
      */
-    public function fromQuery(string $sql, string $idColumn = 'id'): self
+    public function fromQuery(string $sql, string|array $idColumn = 'id'): self
     {
-        $this->source = Source::query($sql, $idColumn);
+        [$column, $this->idParts] = $this->idColumns($idColumn, '');
+        $this->source = Source::query($sql, $column);
 
         return $this;
     }
@@ -82,8 +90,10 @@ final class IndexBuilder
     /**
      * The source query from an SQL file, read now (so its content is part of the definition and its fingerprint). The path is relative
      * to $baseDir (default: the current working directory; the bundle uses the project root) and must stay inside it.
+     *
+     * @param string|list<string> $idColumn see fromQuery()
      */
-    public function fromQueryFile(string $path, ?string $baseDir = null, string $idColumn = 'id'): self
+    public function fromQueryFile(string $path, ?string $baseDir = null, string|array $idColumn = 'id'): self
     {
         return $this->fromQuery(QueryFile::read($this->name, $path, $baseDir), $idColumn);
     }
@@ -95,10 +105,14 @@ final class IndexBuilder
      * @param array<array-key, mixed>      $watch  Watch objects, or table => "SELECT ... :id" / table => { ids, key, columns } as in YAML
      * @param class-string|null            $entity
      * @param array<array-key, string>        $returnable columns of this source (a list, or alias => column) a search may return with SearchBuilder::with()
+     * @param IdType|string|array<string, IdType|string>|null $idType one type for every id part, or part => type
+     * @param string|list<string>             $idColumn the id column, or the columns of a composite id (its key is `<name>:10|2`)
      */
-    public function source(string $name, string $sql, ?string $entity = null, array $watch = [], IdType|string|null $idType = null, string $idColumn = 'id', array $returnable = []): self
+    public function source(string $name, string $sql, ?string $entity = null, array $watch = [], IdType|string|array|null $idType = null, string|array $idColumn = 'id', array $returnable = []): self
     {
-        return $this->addSource($name, Source::query($sql, $idColumn), $entity, $watch, $idType, $returnable);
+        [$column, $parts] = $this->idColumns($idColumn, sprintf(' of source "%s"', $name));
+
+        return $this->addSource($name, Source::query($sql, $column), $entity, $watch, $idType, $returnable, $parts);
     }
 
     /**
@@ -108,20 +122,29 @@ final class IndexBuilder
      * @param array<array-key, mixed> $watch
      * @param class-string|null       $entity
      * @param array<array-key, string>   $returnable columns of this source (a list, or alias => column) a search may return with SearchBuilder::with()
+     * @param IdType|string|array<string, IdType|string>|null $idType see source()
+     * @param string|list<string>        $idColumn see source()
      */
-    public function sourceFromTable(string $name, string $table, ?string $entity = null, array $watch = [], IdType|string|null $idType = null, string $idColumn = 'id', array $returnable = []): self
+    public function sourceFromTable(string $name, string $table, ?string $entity = null, array $watch = [], IdType|string|array|null $idType = null, string|array $idColumn = 'id', array $returnable = []): self
     {
-        return $this->addSource($name, Source::table($table, $idColumn), $entity, $watch, $idType, $returnable);
+        [$column, $parts] = $this->idColumns($idColumn, sprintf(' of source "%s"', $name));
+
+        return $this->addSource($name, Source::table($table, $column), $entity, $watch, $idType, $returnable, $parts);
     }
 
     /**
      * @param array<array-key, mixed> $watch
      * @param class-string|null       $entity
      * @param array<array-key, string> $returnable
+     * @param IdType|string|array<array-key, mixed>|null $idType
+     * @param list<string>            $parts the parts of a composite id (empty: one id column)
      */
-    private function addSource(string $name, Source $source, ?string $entity, array $watch, IdType|string|null $idType, array $returnable = []): self
+    private function addSource(string $name, Source $source, ?string $entity, array $watch, IdType|string|array|null $idType, array $returnable = [], array $parts = []): self
     {
-        $type = $idType === null ? IdType::Int : ($idType instanceof IdType ? $idType : EnumOption::parse(IdType::class, $idType, $this->name, 'id type', sprintf(' of source "%s"', $name)));
+        $types = $this->parseIdType($idType ?? IdType::Int, sprintf(' of source "%s"', $name));
+        $key = $this->keyOf($source, $parts, $types, sprintf('Source "%s": ', $name));
+        $source = $key === null ? $source : $source->withKey($key);
+        $type = $key === null ? self::singleType($source, $types) : IdType::String;
         ['map' => $map, 'clashes' => $clashes] = Returnable::normalise($returnable);
         foreach ($clashes as $clash) {
             $this->sourceProblems[] = sprintf('Source "%s": %s', $name, $clash);
@@ -151,7 +174,17 @@ final class IndexBuilder
                     $this->sourceProblems[] = sprintf('Source "%s": watch on "%s": "columns" must be a list of strings.', $source, $key);
                     $columns = null;
                 }
-                $list[] = new Watch($key, is_string($entry['ids'] ?? null) ? $entry['ids'] : 'SELECT :id', is_string($entry['key'] ?? null) ? $entry['key'] : 'id', $columns === null || $columns === [] ? null : array_values($columns));
+                $ids = is_string($entry['ids'] ?? null) ? $entry['ids'] : 'SELECT :id';
+                $columns = $columns === null || $columns === [] ? null : array_values($columns);
+                $watchKey = $entry['key'] ?? 'id';
+                if (is_array($watchKey) && $watchKey !== [] && array_is_list($watchKey) && array_filter($watchKey, 'is_string') === $watchKey) {
+                    $list[] = self::keyedWatch($key, $ids, $watchKey, $columns);
+                } else {
+                    if (!is_string($watchKey)) {
+                        $this->sourceProblems[] = sprintf('Source "%s": watch on "%s": "key" must be a column name or a non-empty list of column names.', $source, $key);
+                    }
+                    $list[] = new Watch($key, $ids, is_string($watchKey) ? $watchKey : 'id', $columns);
+                }
             } else {
                 $this->sourceProblems[] = sprintf('Source "%s": a watch is a Watch object or table => "SELECT ... :id" / table => { ids, key, columns }.', $source);
             }
@@ -185,22 +218,136 @@ final class IndexBuilder
      * The SQL is trusted developer input and is embedded verbatim in generated trigger functions:
      * never build it from user input. It must not contain the "$fuzzphony$" dollar-quote tag.
      *
-     * @param list<string>|null $columns
+     * A composite key of the changed row (`$keyColumn` a list: `['order_id', 'line_no']`) binds each key column as `:<column>`
+     * (`SELECT :order_id, :line_no`); the SELECT returns the document id (every part of a composite id, in key order).
+     *
+     * @param string|list<string> $keyColumn
+     * @param list<string>|null   $columns
      */
-    public function watch(string $table, string $affectedIds = 'SELECT :id', string $keyColumn = 'id', ?array $columns = null): self
+    public function watch(string $table, string $affectedIds = 'SELECT :id', string|array $keyColumn = 'id', ?array $columns = null): self
     {
         // Normalize [] to null at the source, so Watch::$columns is never a distinguishable-
         // but-equivalent [] — every downstream consumer already treats them the same anyway.
-        $this->watches[] = new Watch($table, $affectedIds, $keyColumn, $columns !== [] ? $columns : null);
+        if (is_array($keyColumn)) {
+            $this->watches[] = self::keyedWatch($table, $affectedIds, $this->columnList($keyColumn, sprintf('The key of the watch on "%s"', $table)), $columns !== [] ? $columns : null);
+        } else {
+            $this->watches[] = new Watch($table, $affectedIds, $keyColumn, $columns !== [] ? $columns : null);
+        }
 
         return $this;
     }
 
-    public function idType(IdType|string $type): self
+    /**
+     * The type of the id: one type, or for a composite id one type for every part (`'int'`) or one per part
+     * (`['order_id' => 'int', 'code' => 'string']`, every part named). Types: int, uuid, string.
+     *
+     * @param IdType|string|array<string, IdType|string> $type
+     */
+    public function idType(IdType|string|array $type): self
     {
-        $this->idType = $type instanceof IdType ? $type : EnumOption::parse(IdType::class, $type, $this->name, 'id type');
+        $this->idType = $this->parseIdType($type, '');
 
         return $this;
+    }
+
+    /**
+     * @param IdType|string|array<array-key, mixed> $type
+     *
+     * @return IdType|array<string, IdType>
+     */
+    private function parseIdType(IdType|string|array $type, string $context): IdType|array
+    {
+        if (!is_array($type)) {
+            return $type instanceof IdType ? $type : EnumOption::parse(IdType::class, $type, $this->name, 'id type', $context);
+        }
+        if ($type === [] || array_is_list($type)) {
+            throw new InvalidDefinition($this->name, [sprintf('The id type%s must be one type (int, uuid, string) or a map of id part => type, e.g. { order_id: int, line_no: int }.', $context)]);
+        }
+        $types = [];
+        foreach ($type as $part => $one) {
+            $part = (string) $part;
+            $types[$part] = $one instanceof IdType ? $one : EnumOption::parse(IdType::class, is_string($one) ? $one : get_debug_type($one), $this->name, 'id type', sprintf(' of id part "%s"%s', $part, $context));
+        }
+
+        return $types;
+    }
+
+    /**
+     * @param string|array<array-key, mixed> $idColumn
+     *
+     * @return array{string, list<string>} the id column (the first part of a composite id) and the parts of a composite id (empty: one column)
+     */
+    private function idColumns(string|array $idColumn, string $context): array
+    {
+        if (is_string($idColumn)) {
+            return [$idColumn, []];
+        }
+        $columns = $this->columnList($idColumn, 'The id' . $context);
+
+        return [$columns[0], count($columns) > 1 ? $columns : []];
+    }
+
+    /**
+     * @param array<array-key, mixed> $columns
+     *
+     * @return non-empty-list<string>
+     */
+    private function columnList(array $columns, string $what): array
+    {
+        $strings = array_values(array_filter($columns, 'is_string'));
+        if ($strings === [] || !array_is_list($columns) || count($strings) !== count($columns)) {
+            throw new InvalidDefinition($this->name, [sprintf('%s must be a column name or a non-empty list of column names, e.g. [order_id, line_no].', $what)]);
+        }
+
+        return $strings;
+    }
+
+    /**
+     * A watch keyed by one column (a list of one) or by several (a composite key of the changed row).
+     *
+     * @param non-empty-list<string> $keyColumns
+     * @param list<string>|null      $columns
+     */
+    private static function keyedWatch(string $table, string $affectedIds, array $keyColumns, ?array $columns): Watch
+    {
+        return count($keyColumns) === 1
+            ? new Watch($table, $affectedIds, $keyColumns[0], $columns)
+            : new Watch($table, $affectedIds, $keyColumns[0], $columns, keyColumns: $keyColumns);
+    }
+
+    /**
+     * The composite key of a source with several id parts; null for one id column. A map of types must name exactly the parts.
+     *
+     * @param list<string>                 $parts
+     * @param IdType|array<string, IdType> $type
+     */
+    private function keyOf(Source $source, array $parts, IdType|array $type, string $label): ?CompositeKey
+    {
+        $columns = $parts === [] ? [$source->idColumn] : $parts;
+        $problems = [];
+        foreach (array_keys(array_filter(array_count_values($columns), static fn(int $n): bool => $n > 1)) as $twice) {
+            // CompositeKey is keyed by part name: a part listed twice would silently become one
+            $problems[] = sprintf('%sId part "%s" is listed twice.', $label, $twice);
+        }
+        if (is_array($type)) {
+            foreach (array_diff(array_keys($type), $columns) as $unknown) {
+                $problems[] = sprintf('%sThe id type names "%s", which is not a part of the id (%s).', $label, $unknown, implode(', ', $columns));
+            }
+            foreach (array_diff($columns, array_keys($type)) as $missing) {
+                $problems[] = sprintf('%sThe id type gives no type for the id part "%s": name every part or give one type for all.', $label, $missing);
+            }
+        }
+        if ($problems !== []) {
+            throw new InvalidDefinition($this->name, $problems);
+        }
+
+        return $parts === [] ? null : CompositeKey::of($parts, $type);
+    }
+
+    /** @param IdType|array<string, IdType> $type the type of a single id column (a map names only that column: keyOf() checked it) */
+    private static function singleType(Source $source, IdType|array $type): IdType
+    {
+        return is_array($type) ? ($type[$source->idColumn] ?? IdType::Int) : $type;
     }
 
     public function sync(SyncMode|string $mode): self
@@ -323,13 +470,16 @@ final class IndexBuilder
             throw new InvalidDefinition($this->name, $this->returnableClashes);
         }
         ['plain' => $plain, 'aliases' => $aliases] = Returnable::split($this->returnable);
+        $source = $this->source ?? Source::table($this->name);
+        $key = $this->keyOf($source, $this->idParts, $this->idType, '');
         $definition = new IndexDefinition(
             name: $this->name,
-            source: $this->source ?? Source::table($this->name),
+            source: $key === null ? $source : $source->withKey($key),
             fields: $this->fields,
             filters: $this->filters,
             watches: $this->watches,
-            idType: $this->idType,
+            // a composite id is stored as its text key
+            idType: $key === null ? self::singleType($source, $this->idType) : IdType::String,
             sync: $this->sync,
             text: $this->text,
             boostColumn: $this->boost,

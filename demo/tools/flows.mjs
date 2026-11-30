@@ -1,5 +1,10 @@
 // Behaviour of the interface that screenshots cannot show: the results appear in place while typing, the field's clear button and
 // the "/" shortcut, the suggestion panel with the keyboard, a facet, the Speed view. Run like shots.mjs (see there); exits 1 on a failure.
+//
+// Needs Playwright 1.55.0 (the version of the official image mcr.microsoft.com/playwright:v1.55.0-noble; shots.mjs has the docker command, with `node flows.mjs`).
+// With a locally installed browser: `cd demo/tools && npm i --no-save playwright@1.55.0 @axe-core/playwright`, then
+//   BASE=http://localhost:8000 PW_CHANNEL=msedge node flows.mjs
+// Checks that depend on the catalogue size read it from the page, so they hold on a 20 000-row stack as on the 500 000-row default.
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -321,7 +326,7 @@ await moveSlider('exactBonus', 0.5);
 await page.click('.example-chips .chip >> text=hedphones');
 await page.waitForFunction(() => document.querySelector('input[type=search]').value === 'hedphones');
 await page.waitForFunction(() => /typo tolerant/.test(document.querySelector('.summary .stat-caption')?.innerText ?? ''), null, { timeout: 20000 });
-check('tune: the typos chip searches `hedphones` and finds the headphones', /2,000\+ hits/.test(await tuneHits()) && (await tuneTitles())[0].includes('headphones'));
+check('tune: the typos chip searches `hedphones` and finds the headphones', /^[1-9][\d,]*\+? hits/.test(await tuneHits()) && (await tuneTitles())[0].includes('headphones'));
 await moveSlider('fuzzy', 0);
 check('tune: Fuzzy weight 0 leaves the typo search without a hit', /^0 hits/.test(await tuneHits()));
 await go(page, BASE + '/tune?q=mouse');
@@ -769,12 +774,12 @@ for (const [what, q, hits] of [['a normal query', 'mouse', true], ['a typo that 
     check(`rescue: ${what} shows no bar`, (await page.locator('.corrected').count()) === 0 && ((await page.locator('#results .hit-row').count()) > 0) === hits);
 }
 
-// nothing found: one block across the whole results area (not in the narrow facet column), no repeated examples, no "0 products" headline
+// nothing found: one block across the whole results area (not in the narrow facet column), no repeated examples, the time as a small stat
 await go(page, `${BASE}/?q=qzxv${suffix}6`);
 const emptyBox = await page.locator('#results .empty').boundingBox();
 const resultsBox = await page.locator('#results .results').boundingBox();
 check('nothing found: the message spans the results area', emptyBox !== null && resultsBox !== null && emptyBox.width > resultsBox.width * 0.9, JSON.stringify([emptyBox, resultsBox]));
-check('nothing found: no copy of the example chips and no "0 products" headline', (await page.locator('#results .empty .chip').count()) === 0 && (await page.locator('#results .stat').count()) === 0);
+check('nothing found: no copy of the example chips; the time is shown ("0 products" only as its caption)', (await page.locator('#results .empty .chip').count()) === 0 && /^0 products/.test(await page.locator('#results .stat .stat-caption').innerText()));
 
 // a typo that typo tolerance already found says "Including results for ...", not "Did you mean": the results are the suggestion's
 await go(page, `${BASE}/?q=hedphones`);
@@ -998,7 +1003,7 @@ check('footer: links to the documentation, GitHub, the changelog and the licence
             return { navCentre: (nav.left + nav.right) / 2, wmCentre: (wm.left + wm.right) / 2, vw: document.documentElement.clientWidth, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, wmRight: wm.right, navLeft: nav.left, stacked: nav.top > wm.bottom - 1 };
         });
         const fixedNav = width <= 640; // a tab bar at the bottom: centred too, the brand centred above
-        check(`menu: centred on the page at ${width} px, no overflow`, Math.abs(c.navCentre - c.vw / 2) < 2 && c.over <= 0 && (width >= 768 ? c.wmRight <= c.navLeft : Math.abs(c.wmCentre - c.vw / 2) < 2), JSON.stringify(c) + String(fixedNav));
+        check(`menu: centred on the page at ${width} px, no overflow`, Math.abs(c.navCentre - c.vw / 2) < 2 && c.over <= 0 && (width >= 960 ? c.wmRight <= c.navLeft : Math.abs(c.wmCentre - c.vw / 2) < 2), JSON.stringify(c) + String(fixedNav));
     }
     await phone.close();
 }
@@ -1581,6 +1586,181 @@ await secContext.close();
     check('magic endpoint: the refusal says when to try again', limited.status() !== 429 || (Number(limited.headers()['retry-after']) >= 1 && /Try again/.test((await limited.json()).error)));
     await burst.close();
     await new Promise((r) => setTimeout(r, 10500));
+}
+
+// ---- the Linkage page: chips fill the form from real rows, results with explanation, the address holds the state, the other tabs, a phone
+{
+    const ctx = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    const lk = await ctx.newPage();
+    lk.setDefaultTimeout(15000);
+    const errors = [];
+    lk.on('pageerror', (e) => errors.push(e.message));
+    await go(lk, BASE + '/linkage');
+    check('linkage: the menu has the item and marks it as the current page', (await lk.locator('.nav a[aria-current=page]').innerText()).trim() === 'Linkage');
+    const chipCount = await lk.locator('.lk-examples .chip').count();
+    check('linkage: the examples show the Hungarian chips first (a Hungarian | English switch, switch at the top beside Person | Company, above the form)', chipCount >= 5 && (await lk.evaluate(() => { const sw = document.querySelector('[aria-label="Language of the examples"]'); return sw.getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top; })) && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'Hungarian' && !new URL(lk.url()).searchParams.has('lang'), String(chipCount));
+    const huChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
+    await lk.locator('.lk-switches [aria-label="Language of the examples"] a', { hasText: 'English' }).click();
+    await lk.waitForURL(/lang=en/);
+    check('linkage: the English switch shows the other chips, keeps one "no match" and puts lang=en into the address', (await lk.locator('.lk-examples .chip').count()) >= 5 && (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|') !== huChips && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && new URL(lk.url()).searchParams.get('lang') === 'en');
+    await lk.goBack();
+    await lk.waitForSelector('.lk-examples .chip');
+    check('linkage: Back returns to the Hungarian chips', !new URL(lk.url()).searchParams.has('lang') && (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|') === huChips);
+    await lk.goForward();
+    await lk.waitForURL(/lang=en/);
+    check('linkage: Forward returns to the English chips', (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'English');
+    check('linkage: the examples sit above the form (switches, chips, form)', await lk.evaluate(() => document.querySelector('.lk-examples .chips').getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top));
+    check('linkage: the English switch gives English placeholders, no tax id field and a note', (await lk.inputValue('#lk-name')) === '' && (await lk.getAttribute('#lk-name', 'placeholder')) === 'William Smith' && (await lk.locator('#lk-tax_id').count()) === 0 && /no tax id/.test(await lk.locator('.lk-note').innerText()));
+    await go(lk, BASE + '/linkage?c=en-typo');
+    check('linkage: a c=en-... link selects English by itself', (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'English' || (await lk.locator('.lk-examples .chip[aria-pressed=true]').count()) === 1);
+    await go(lk, BASE + '/linkage');
+    check('linkage: nothing is searched before a record is given (a hint, no list)', (await lk.locator('.lk-cand').count()) === 0 && (await lk.locator('.lk-hint').count()) === 1);
+
+    // every kind of person chip: results, the source row, the bars, the verdict badges, k of n
+    for (const label of ['typo', 'married name', 'nickname', 'day / month swapped']) {
+        await go(lk, BASE + '/linkage');
+        await lk.locator('.lk-examples .chip').filter({ hasText: label }).first().click();
+        await lk.waitForSelector('.lk-cand');
+        const n = await lk.locator('.lk-cand').count();
+        check(`linkage: the chip "${label}" lists candidates with bars per field`, n > 0 && (await lk.locator('.lk-cand').first().locator('.lk-fields-explained li').count()) >= 4, String(n));
+        check(`linkage: the chip "${label}" shows the source row, verdict badges and "true duplicates found k of n"`, (await lk.locator('.badge.source').count()) === 1 && (await lk.locator('.badge[class*=verdict-]').count()) === n && /True duplicates found: \d+ of \d+/.test(await lk.locator('.lk-truth').innerText()));
+        const sims = await lk.locator('.lk-cand .lk-sim').allInnerTexts();
+        const bits = (await lk.locator('.lk-cand .lk-prob').allInnerTexts()).map((t) => parseFloat(t.match(/(-?[\d.]+) bits/)[1]));
+        check(`linkage: the chip "${label}" lists the candidates by bits, best first, with the best-match chip on the top one only and the field coverage shown`, bits.length === n && bits.every((v, k) => k === 0 || bits[k - 1] >= v) && (await lk.locator('.badge.best').count()) === 1 && (await lk.locator('.lk-cand').first().locator('.badge.best').count()) === 1 && (await lk.locator('.lk-cov').count()) === n && !(await lk.locator('.lk-prob').allInnerTexts()).some((t) => /100\.00 %/.test(t)), sims.join(',') + ' / ' + bits.join(','));
+    }
+    await go(lk, BASE + '/linkage?p=company');
+    await lk.locator('.lk-examples .chip').filter({ hasText: 'other legal form' }).first().click();
+    await lk.waitForSelector('.lk-cand');
+    const bands = await lk.locator('.lk-cand .lk-sim').evaluateAll((els) => els.map((e) => [e.className.match(/band-([a-z-]+)/)[1], e.getAttribute('aria-label'), getComputedStyle(e).color]));
+    check('linkage: the similarity is a badge with a band class and a band name in its label; the best candidate is in a high band, the worst in the lowest', bands.length > 2 && /dark-green|green/.test(bands[0][0]) && bands.at(-1)[0] === 'red' && /similarity/.test(bands[0][1]) && bands.every((b) => b[2] === 'rgb(255, 255, 255)'), JSON.stringify(bands.slice(0, 2)));
+    check('linkage: the legend lists the six bands', (await lk.locator('.lk-legend li').count()) === 6);
+    for (const w of [480, 560, 640]) {
+        await lk.setViewportSize({ width: w, height: 900 });
+        check(`linkage: at ${w} px the cards are not cut off`, await lk.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('.lk-cand, .lk-cand *')].every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)));
+    }
+    await lk.setViewportSize({ width: 1280, height: 900 });
+    for (const theme of ['light', 'dark']) {
+        await lk.emulateMedia({ colorScheme: theme });
+        const axeB = await new AxeBuilder({ page: lk }).withTags(['wcag2aa']).analyze();
+        check(`linkage: no AA contrast violation on the similarity badges (${theme})`, !axeB.violations.some((v) => v.id === 'color-contrast'), axeB.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 80)}`).join(' | '));
+    }
+    await lk.emulateMedia({ colorScheme: null });
+    await go(lk, BASE + '/linkage');
+    await lk.locator('.lk-examples .chip').filter({ hasText: 'typo' }).first().click();
+    await lk.waitForSelector('.lk-cand');
+    const url = new URL(lk.url());
+    check('linkage: the address holds the chip and the filled fields only (no default value)', url.searchParams.get('c') === 'hu-typo' && url.searchParams.has('name') && !url.searchParams.has('p') && !url.searchParams.has('view'), lk.url());
+    const caption = await lk.locator('.summary .stat-caption').innerText();
+    check('linkage: the timing is shown, blocking SQL and scoring, with the candidates scored', /blocking SQL [\d.]+ ms · scoring [\d.]+ ms · \d+ candidates scored/.test(caption), caption);
+    const bitsClasses = await lk.locator('.lk-fields-explained li').evaluateAll((els) => els.map((e) => e.className));
+    check('linkage: the bars are coloured by sign (green for, red against) and a missing value is grey', bitsClasses.includes('is-pos') && bitsClasses.every((c) => ['is-pos', 'is-neg', 'is-missing', 'is-rule'].includes(c)));
+    // a typed value removes the truth (the probe is no longer the chip's)
+    await lk.fill('#lk-birth_place', 'Pécs');
+    await lk.waitForFunction(() => !document.querySelector('.lk-truth'));
+    check('linkage: a changed probe has no ground truth any more (no badge, no k of n)', (await lk.locator('.badge.truth').count()) === 0);
+    check('linkage: the typed fields are removable tokens, "Clear all" from two', (await lk.locator('.token').count()) >= 3 && (await lk.locator('.token-clear').count()) === 1);
+    await lk.locator('.token').filter({ hasText: 'birth place' }).click();
+    await lk.waitForFunction(() => !new URL(location.href).searchParams.has('birth_place'));
+    check('linkage: a token removes its field from the form and the address', (await lk.inputValue('#lk-birth_place')) === '');
+    await lk.locator('.token-clear').click();
+    await lk.waitForFunction(() => document.querySelectorAll('.lk-cand').length === 0);
+    check('linkage: Clear all empties the form and the address', (await lk.locator('.token').count()) === 0 && new URL(lk.url()).search === '', lk.url());
+    // a stranger
+    await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).first().click();
+    await lk.waitForFunction(() => document.querySelector('#lk-name').value !== '');
+    await lk.waitForSelector('.lk-cand');
+    check('linkage: the "no match" chip has no source row and no ground truth', (await lk.locator('.badge.source, .badge.truth').count()) === 0 && (await lk.locator('.lk-truth').count()) === 0);
+    // the address reproduces the page
+    await lk.waitForFunction(() => new URL(location.href).searchParams.get('c') === 'hu-new');
+    await go(lk, lk.url());
+    check('linkage: a shared address reproduces the page', (await lk.inputValue('#lk-name')) !== '', lk.url() + ' / ' + (await lk.inputValue('#lk-name')));
+    await lk.locator('.lk-examples .chip').filter({ hasText: 'typo' }).first().click();
+    await lk.waitForSelector('.lk-cand');
+    await lk.waitForLoadState('networkidle');
+    await lk.waitForTimeout(500); // a pending update of the chip would rewrite the address after the tab's own change
+    await lk.locator('label[for=view-sql]').click();
+    check('linkage: the SQL tab shows the blocking statement and its plan', (await lk.locator('.panel-sql pre').first().isVisible()) && /SELECT/.test(await lk.locator('.panel-sql pre').first().innerText()) && (await lk.locator('.panel-sql pre').last().innerText()).length > 40 && !(await lk.locator('.panel-results').isVisible()));
+    await lk.waitForFunction(() => new URL(location.href).searchParams.get('view') === 'sql');
+    check('linkage: the tab is in the address', new URL(lk.url()).searchParams.get('view') === 'sql', lk.url());
+    await lk.locator('label[for=view-weights]').click();
+    const rowsW = await lk.locator('.lk-weights tbody tr').count();
+    check('linkage: the trained weights panel lists m, u and the weight per comparator level, with version, lambda and the training time', rowsW >= 10 && /version \d+, trained \d{4}-\d\d-\d\d .* lambda/.test(await lk.locator('.panel-weights > p').innerText()), String(rowsW));
+    await lk.locator('label[for=view-clusters]').click();
+    await lk.waitForSelector('.panel-clusters .lk-hist');
+    const cl = await lk.locator('.panel-clusters').innerText();
+    check('linkage: the Clusters tab shows the last run (phases, pairs scored, guard cuts), pairwise and B-cubed precision / recall and the two histograms', /pairs scored/.test(cl) && /guard/.test(cl) && /Pairwise/.test(cl) && /B-cubed/.test(cl) && (await lk.locator('.lk-hist li').count()) === 8, cl.slice(0, 200));
+    check('linkage: the cluster list has the four chips with counts and pages of clusters', (await lk.locator('.panel-clusters [aria-label="Cluster filter"] .chip').count()) === 4 && (await lk.locator('.lk-cluster').count()) > 0);
+    await lk.locator('.lk-c-head').first().click();
+    await lk.waitForSelector('.lk-members tbody tr');
+    check('linkage: a cluster expands into its members and the address holds it', (await lk.locator('.lk-members tbody tr').count()) >= 2 && new URL(lk.url()).searchParams.has('cl'), lk.url());
+    await lk.locator('.panel-clusters [aria-label="Cluster filter"] .chip').filter({ hasText: 'wrong merge' }).click();
+    await lk.waitForFunction(() => new URL(location.href).searchParams.get('cf') === 'wrong');
+    check('linkage: the "wrong merge" chip lists only clusters with more than one entity', (await lk.locator('.lk-c-head .badge', { hasText: 'wrong merge' }).count()) === (await lk.locator('.lk-cluster').count()));
+    await go(lk, BASE + '/linkage?view=review');
+    await lk.waitForSelector('.panel-review .lk-cand');
+    check('linkage: the Review tab lists 20 open pairs with a similarity badge and per-field bars', (await lk.locator('.panel-review .lk-cand').count()) === 20 && (await lk.locator('.panel-review .lk-sim').count()) >= 20 && (await lk.locator('.panel-review .lk-fields-explained li').count()) > 40);
+    check('linkage: the decide buttons are there only with DEMO_ALLOW_DECIDE=1 (DECIDE=1 tells the check the stack has it)', (await lk.locator('.panel-review [data-live-action-param=decide]').count()) === (process.env.DECIDE === '1' ? 40 : 0));
+    if (process.env.DECIDE === '1') {
+        const before = await lk.locator('.panel-review .lk-cand').first().innerText();
+        await lk.locator('.panel-review [data-live-action-param=decide]').first().click();
+        await lk.waitForFunction((b) => document.querySelector('.panel-review .lk-cand')?.innerText !== b, before);
+        check('linkage: deciding a pair removes it from the queue', true);
+    }
+    check('linkage: the legend names the rule lines', /rule:/.test(await lk.locator('.panel-review .legend').innerText()));
+    await go(lk, BASE + '/linkage?view=quality');
+    await lk.waitForSelector('.panel-quality table');
+    check('linkage: the Quality tab shows the threshold sweep with the best-F1 row and the evaluate note', (await lk.locator('.panel-quality tbody tr').count()) >= 5 && (await lk.locator('.panel-quality .badge.best').count()) === 1 && /fuzzphony:linkage:evaluate/.test(await lk.locator('.panel-quality').innerText()));
+    await go(lk, BASE + '/linkage?view=privacy');
+    await lk.waitForSelector('.panel-privacy .lk-run');
+    check('linkage: the Privacy tab has the status strip, the audit log with the chain result and the processing table', /erased keys on the block list/.test(await lk.locator('.panel-privacy').innerText()) && /Hash chain: OK/.test(await lk.locator('[data-testid=chain]').innerText()) && (await lk.locator('[aria-label="What we process"] tbody tr').count()) === 5);
+    await lk.locator('.panel-privacy .chip').filter({ hasText: 'clustered row' }).click();
+    await lk.waitForSelector('[data-testid=subject]');
+    check('linkage: a key chip renders the subject report and the key is in the address', /cluster members/.test(await lk.locator('[data-testid=subject]').innerText()) && new URL(lk.url()).searchParams.has('pk'), lk.url());
+    await lk.locator('[data-testid=dry]').click();
+    await lk.waitForSelector('[data-testid=dryrun]');
+    check('linkage: the dry run shows what would be deleted per table', /would delete \d+ pairs, \d+ review pairs, \d+ decisions/.test(await lk.locator('[data-testid=dryrun]').innerText()));
+    check('linkage: the erase button exists only with DEMO_ALLOW_FORGET=1 (FORGET=1 tells the check the stack has it)', (await lk.locator('[data-testid=erase]').count()) === (process.env.FORGET === '1' ? 1 : 0));
+    if (process.env.FORGET === '1') {
+        await lk.locator('[data-testid=erase]').click();
+        await lk.waitForSelector('[data-testid=erasure-done]');
+        check('linkage: after the erasure the subject report shows the key as erased, empty, with the chain intact', (await lk.locator('[data-testid=erased]').count()) === 1 && /0\s*scored pairs/.test(await lk.locator('[data-testid=subject]').innerText()) && /Hash chain: OK/.test(await lk.locator('[data-testid=chain]').innerText()));
+    }
+    await go(lk, BASE + '/linkage');
+    await lk.locator('.lk-examples .chip').first().waitFor();
+    const hardChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
+    check('linkage: the hard-case chips are there (second marriage, mother married form, place alias, twins, namesakes)', /second marriage/.test(hardChips) && /twins/.test(hardChips) && /namesakes/.test(hardChips), hardChips);
+
+    // the company profile
+    check('linkage: the Hungarian placeholders return with the switch', (await lk.getAttribute('#lk-name', 'placeholder')) === 'Kovács János');
+    await go(lk, BASE + '/linkage?p=company&lang=en');
+    check('linkage: English company form: EIN and Company number labels, English placeholders', (await lk.locator('label[for=lk-tax_number]').innerText()) === 'EIN' && (await lk.locator('label[for=lk-reg_number]').innerText()) === 'Company number' && (await lk.getAttribute('#lk-name', 'placeholder')) === 'Acme Consulting Ltd');
+    await go(lk, BASE + '/linkage?p=company');
+    check('linkage: the company form has name, tax number, registration number and city', (await lk.locator('.lk-field input').count()) === 4);
+    for (const label of ['typo', 'other legal form', 'tax number typo']) {
+        await go(lk, BASE + '/linkage?p=company');
+        const chip = lk.locator('.lk-examples .chip').filter({ hasText: label }).first();
+        if ((await chip.count()) === 0) {
+            continue;
+        }
+        await chip.click();
+        await lk.waitForSelector('.lk-cand');
+        check(`linkage: the company chip "${label}" lists candidates`, (await lk.locator('.lk-cand').count()) > 0);
+    }
+    check('linkage: no script error on the page', errors.length === 0, errors.join(' | '));
+    const axe = await new AxeBuilder({ page: lk }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+    check('linkage: no axe violation', axe.violations.length === 0, axe.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+    await ctx.close();
+
+    const phone = await browser.newContext({ bypassCSP, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true });
+    const ph = await phone.newPage();
+    ph.setDefaultTimeout(15000);
+    await go(ph, BASE + '/linkage');
+    await ph.locator('.lk-examples .chip').filter({ hasText: 'typo' }).first().tap();
+    await ph.waitForSelector('.lk-cand');
+    check('linkage: on a phone nothing scrolls sideways and the evidence stacks under the candidate', (await ph.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) === 0 && await ph.evaluate(() => { const c = document.querySelector('.lk-cand'); return c.querySelector('.lk-fields-explained').getBoundingClientRect().top >= c.querySelector('.lk-record').getBoundingClientRect().bottom - 1; }));
+    const axeP = await new AxeBuilder({ page: ph }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+    check('linkage: no axe violation on a phone', axeP.violations.length === 0, axeP.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+    await phone.close();
 }
 
 await browser.close();

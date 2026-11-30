@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres\Inspection;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\FilterType;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -18,12 +19,15 @@ use Fuzzphony\Core\Ranking\FuzzyMode;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\ColumnMap;
 use Fuzzphony\Engine\Postgres\Schema\Fingerprint;
+use Fuzzphony\Engine\Postgres\Schema\IndexRequirements;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\OpenClass;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
 use Fuzzphony\Engine\Postgres\Schema\SharedWatch;
 use Fuzzphony\Engine\Postgres\Schema\Types;
+use Fuzzphony\Engine\Postgres\Schema\WatchSql;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -67,6 +71,9 @@ final readonly class PostgresInspector
             if ($part->source->table !== null) {
                 $partChecks[] = $this->sourceKey($part);
             }
+            if ($partColumns !== null && $part->source->key !== null) {
+                array_push($partChecks, ...$this->compositeKeyRows($part, $part->source->key, $options->deep));
+            }
             if ($partColumns !== null) {
                 array_push($partChecks, ...(new WatchCoverage($this->connection, $this->names->schema))->check($part, $one?->name));
             }
@@ -91,6 +98,7 @@ final readonly class PostgresInspector
         );
         $checks[] = $this->function($this->names->trackFunction($index) . '()', 'Rebuild change log function');
         array_push($checks, ...$this->triggers($index));
+        array_push($checks, ...$this->compositeWatchColumns($index));
         $checks[] = $this->queue($index, $options);
         if ($sidecarExists && $queryable) {
             $checks[] = $this->coverage($index, $options);
@@ -393,18 +401,27 @@ final readonly class PostgresInspector
         $checks = [];
         $known = implode(', ', array_keys($columns));
 
-        $id = $index->source->idColumn;
-        $idTypes = match ($index->idType) {
-            IdType::Int => ['smallint', 'integer', 'bigint'],
-            IdType::Uuid => ['uuid'],
-            IdType::String => ['text', 'character varying', 'character'],
-        };
-        if (!isset($columns[$id])) {
-            $checks[] = Check::error('Id column', sprintf('Column "%s" not found in the source. Available: %s.', $id, $known));
-        } elseif (!in_array($columns[$id], $idTypes, true)) {
-            $checks[] = Check::error('Id column', sprintf('"%s" is %s, but the index expects id type "%s".', $id, $columns[$id], $index->idType->value));
-        } else {
-            $checks[] = Check::ok('Id column', sprintf('%s (%s)', $id, $columns[$id]));
+        $composite = $index->source->key;
+        foreach ($index->source->idColumns() as $id) {
+            $type = $composite !== null ? $composite->parts[$id] : $index->idType;
+            $idTypes = match ($type) {
+                IdType::Int => ['smallint', 'integer', 'bigint'],
+                IdType::Uuid => ['uuid'],
+                IdType::String => ['text', 'character varying', 'character'],
+            };
+            // a composite key part of a case-insensitive text type (citext) is a string part, warned about below
+            $citext = $composite !== null && $type === IdType::String && preg_match('/(^|\.)citext$/', $columns[$id] ?? '') === 1;
+            if (!isset($columns[$id])) {
+                $checks[] = Check::error('Id column', sprintf('Column "%s" not found in the source. Available: %s.', $id, $known));
+            } elseif ($citext) {
+                $checks[] = Check::warning('Id column', sprintf('"%s" is citext: the source treats "ABC" and "abc" as one value, but they are two keys (a refresh by the other spelling finds no document).', $id), sprintf('normalise it in a query source: lower(%s) AS %s', Sql::ident($id), Sql::ident($id)));
+            } elseif ($composite !== null && $columns[$id] === 'character') {
+                $checks[] = Check::warning('Id column', sprintf('"%s" is character(n): the key drops its padding (trailing spaces) and the source compares it ignoring them, so a key typed with trailing spaces is a second spelling of the same row.', $id), sprintf('use varchar or text for the key column, or cast it in a query source: rtrim(%s)::text AS %s', Sql::ident($id), Sql::ident($id)));
+            } elseif (!in_array($columns[$id], $idTypes, true)) {
+                $checks[] = Check::error('Id column', sprintf('"%s" is %s, but the index expects id type "%s".', $id, $columns[$id], $type->value));
+            } else {
+                $checks[] = Check::ok('Id column', sprintf('%s (%s)', $id, $columns[$id]));
+            }
         }
 
         $missing = [];
@@ -454,8 +471,52 @@ final readonly class PostgresInspector
         return $checks;
     }
 
+    /** Rows read for the key-part checks without --deep: a bound on the cost of the doctor on a big source. */
+    public const int KEY_SAMPLE = 100_000;
+
+    /** A btree entry holds about 2.7 KB; a key longer than this is too close to the limit to be stored reliably. */
+    public const int KEY_BYTES_LIMIT = 2000;
+
+    /**
+     * The rows of a composite source: how many have a NULL key part (they are not documents) and how long the longest encoded key is
+     * (the sidecar's primary key must hold it). Without --deep a sample of KEY_SAMPLE rows is read; counts only, never a value.
+     *
+     * @return list<Check>
+     */
+    private function compositeKeyRows(IndexDefinition $index, CompositeKey $key, bool $deep): array
+    {
+        $nulls = implode(' OR ', array_map(static fn(string $c): string => $c . ' IS NULL', KeySql::columns($key)));
+        try {
+            $row = $this->connection->fetchAll(sprintf(
+                'SELECT count(*) AS n, count(*) FILTER (WHERE %s) AS nulls, coalesce(max(octet_length(%s)), 0) AS longest FROM (SELECT * FROM (%s) AS s%s) AS d',
+                $nulls,
+                KeySql::documentId($key),
+                DocumentSql::raw($index),
+                $deep ? '' : ' LIMIT ' . self::KEY_SAMPLE,
+            ))[0] ?? [];
+        } catch (\Throwable) {
+            return []; // the source check reports a source that cannot be read
+        }
+        $read = Coerce::int($row['n'] ?? 0);
+        $sampled = !$deep && $read >= self::KEY_SAMPLE ? sprintf(' (in a sample of %d rows; --deep reads them all)', self::KEY_SAMPLE) : '';
+        $checks = [];
+        $null = Coerce::int($row['nulls'] ?? 0);
+        $checks[] = $null === 0
+            ? Check::ok('Key parts', sprintf('no source row has a NULL key part%s', $sampled))
+            : Check::warning('Key parts', sprintf('%d source row(s) have a NULL key part%s: they are not documents and no search finds them.', $null, $sampled), 'give every key column a value (NOT NULL), or filter such rows out in the source query on purpose');
+        $longest = Coerce::int($row['longest'] ?? 0);
+        $checks[] = $longest > self::KEY_BYTES_LIMIT
+            ? Check::error('Key length', sprintf('the longest encoded key is %d bytes%s: an index entry holds about 2.7 KB, so writing such a document can fail.', $longest, $sampled), 'shorten the string parts (a hash or a surrogate key in a query source)')
+            : Check::ok('Key length', sprintf('the longest encoded key is %d bytes%s', $longest, $sampled));
+
+        return $checks;
+    }
+
     private function sourceKey(IndexDefinition $index): Check
     {
+        if ($index->source->key !== null) {
+            return $this->compositeSourceKey($index, $index->source->key->names());
+        }
         $indexed = (bool) $this->connection->fetchValue(
             <<<'SQL'
                 SELECT count(*) > 0
@@ -473,6 +534,41 @@ final readonly class PostgresInspector
                 sprintf('"%s" is not a primary or unique key: refreshes will scan the table and duplicate ids are ambiguous.', $index->source->idColumn),
                 sprintf('CREATE UNIQUE INDEX CONCURRENTLY ON %s (%s);', Sql::ident((string) $index->source->table), Sql::ident($index->source->idColumn)),
             );
+    }
+
+    /** @param list<string> $parts the id columns in key order */
+    private function compositeSourceKey(IndexDefinition $index, array $parts): Check
+    {
+        $rows = $this->connection->fetchAll(
+            <<<'SQL'
+                SELECT array_to_string(array_agg(a.attname ORDER BY k.ord), ',') AS cols
+                FROM pg_index i
+                CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+                JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+                WHERE i.indrelid = to_regclass(:table) AND (i.indisprimary OR i.indisunique) AND i.indnkeyatts = :arity AND i.indpred IS NULL AND k.ord <= i.indnkeyatts
+                GROUP BY i.indexrelid
+                SQL,
+            ['table' => Sql::ident((string) $index->source->table), 'arity' => count($parts)],
+        );
+        $wanted = implode(',', $parts);
+        $sorted = $parts;
+        sort($sorted);
+        $sameSet = false;
+        foreach ($rows as $row) {
+            $cols = Coerce::str($row['cols']);
+            if ($cols === $wanted) {
+                return Check::ok('Source key', sprintf('(%s) is a primary/unique key', $wanted));
+            }
+            $have = explode(',', $cols);
+            sort($have);
+            $sameSet = $sameSet || $have === $sorted;
+        }
+
+        $fix = sprintf('CREATE UNIQUE INDEX CONCURRENTLY ON %s (%s);', Sql::ident((string) $index->source->table), implode(', ', array_map(Sql::ident(...), $parts)));
+
+        return $sameSet
+            ? Check::warning('Source key', sprintf('a unique key on (%s) exists, but not in the id\'s column order: keyset paging of a reindex scans the table; declare the id in the key\'s order or add the index.', $wanted), $fix)
+            : Check::warning('Source key', sprintf('(%s) is not a primary or unique key: refreshes will scan the table and duplicate ids are ambiguous.', $wanted), $fix);
     }
 
     /** @return list<Check> */
@@ -577,6 +673,8 @@ final readonly class PostgresInspector
         foreach (array_keys($valid) as $name) {
             if (!in_array($name, $expected, true) && OpenClass::isOpenClassName($name)) {
                 $checks[] = Check::error('Index ' . $name, 'STALE (built for other granted fields; no search uses it)', sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply"', $this->names->index($name)));
+            } elseif (!in_array($name, $expected, true) && preg_match('/_' . IndexRequirements::NAME_TAIL . '$/', $name) === 1) {
+                $checks[] = Check::warning('Index ' . $name, 'STALE (a linkage trigram index no profile asks for; it costs every write)', sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply" (with linkage configured)', $this->names->index($name)));
             }
         }
 
@@ -694,6 +792,73 @@ final readonly class PostgresInspector
         }
         if (!$index->sync->usesTriggers()) {
             $checks[] = Check::ok('Sync', sprintf('"%s" mode: no database triggers expected', $index->sync->value));
+        }
+
+        return $checks;
+    }
+
+    /**
+     * The watch queries of a composite-keyed index return one column per id part: the triggers read them as `a(fz_p1, ..., fz_pN)`, so a
+     * query with fewer columns fails every write of the watched table, and one with more names a document by its first columns only.
+     * Counted without reading a row and without parsing SQL: the query (the changed row's key in place of its placeholders) is made a temporary view
+     * and PostgreSQL says how many columns it returns (a temporary view's attributes). A query that does not prepare (a table
+     * that is not there yet) is left to the other checks.
+     *
+     * @return list<Check>
+     */
+    private function compositeWatchColumns(IndexDefinition $index): array
+    {
+        if ($index->isMultiSource()) {
+            // each composite source on its own (its watches return the parts of ITS id), the checks named after it
+            $checks = [];
+            foreach ($index->sources as $one) {
+                foreach ($this->compositeWatchColumns($index->forSource($one)) as $c) {
+                    $checks[] = new Check(sprintf('Source "%s": %s', $one->name, $c->name), $c->status, $c->message, $c->fix);
+                }
+            }
+
+            return $checks;
+        }
+        $key = $index->compositeKey();
+        if ($key === null || !$index->sync->usesTriggers()) {
+            return [];
+        }
+        $checks = [];
+        foreach ($index->effectiveWatches() as $watch) {
+            if (!$this->regclass(Sql::ident($watch->table))) {
+                continue; // the trigger check reports it
+            }
+            $statement = 'fuzzphony_probe_' . bin2hex(random_bytes(4));
+            try {
+                $columns = Coerce::int($this->connection->transactional(static function (Connection $c) use ($statement, $watch): mixed {
+                    // a temporary view and its columns in the catalogue: pg_prepared_statements.result_types exists only from PostgreSQL 16
+                    $c->execute(sprintf('CREATE TEMPORARY VIEW %s AS SELECT q.* FROM %s AS k CROSS JOIN LATERAL (%s) AS q', Sql::ident($statement), Sql::ident($watch->table), WatchSql::affected($watch, 'k')));
+                    $count = $c->fetchValue('SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass(:n) AND attnum > 0 AND NOT attisdropped', ['n' => 'pg_temp.' . Sql::ident($statement)]);
+                    $c->execute(sprintf('DROP VIEW %s', Sql::ident($statement)));
+
+                    return $count;
+                }));
+            } catch (\Throwable) {
+                continue;
+            } finally {
+                try {
+                    $this->connection->execute(sprintf('DROP VIEW IF EXISTS %s', Sql::ident($statement)));
+                } catch (\Throwable) {
+                }
+            }
+            if ($columns !== $key->arity()) {
+                $checks[] = ($columns < $key->arity() ? Check::error(...) : Check::warning(...))(
+                    'Watch on ' . $watch->table,
+                    sprintf(
+                        'the watch query returns %d column(s) but a document id has %d (%s)%s',
+                        $columns,
+                        $key->arity(),
+                        implode(', ', $index->source->idColumns()),
+                        $columns < $key->arity() ? ': every write of this table fails' : ': the extra columns are ignored',
+                    ),
+                    'select one column per id part, in the order of the id, then bin/console fuzzphony:schema --apply',
+                );
+            }
         }
 
         return $checks;

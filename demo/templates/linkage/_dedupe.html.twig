@@ -1,0 +1,143 @@
+{# The Clusters, Review and Quality tabs of /linkage. Each is rendered only while its tab is the current view (those radios re-render); read-only except the decide button (DEMO_ALLOW_DECIDE=1). #}
+{% set active = this.activeProfile %}
+{% set comparators = this.comparators %}
+<div class="panel panel-clusters">
+    {% if view == 'clusters' %}
+        {% set d = this.run %}
+        {% if d is null %}
+            <p class="callout" role="status">No dedupe run is stored for the {{ active }} profile: this stack was started with <code>DEMO_LINKAGE_DEDUPE=0</code> (or the run did not finish). Start it with <code>DEMO_LINKAGE_DEDUPE=1</code> to run <code>fuzzphony:linkage:dedupe {{ active }}</code> after training.</p>
+        {% else %}
+            {% set run = d.run %}
+            {% set st = run.stats %}
+            {% set an = d.a %}
+            {% set mt = an.metrics %}
+            <p class="muted">The last batch run (<code>fuzzphony:linkage:dedupe {{ active }}</code>, run {{ run.id }}, finished {{ (run.finished ?? run.started)|slice(0, 19) }} UTC) grouped <strong>{{ an.rows|number_format }}</strong> rows into <strong>{{ (st.clusters ?? 0)|number_format }}</strong> clusters of two or more rows (largest {{ st.largest_cluster ?? '?' }}), with <strong>{{ (st.guard_cuts ?? 0)|number_format }}</strong> edges cut by the chaining guard and {{ (st.review ?? 0)|number_format }} pairs left for review.</p>
+            <ul class="lk-run" aria-label="The run">
+                <li><strong>{{ (st.candidates ?? 0)|number_format }}</strong><span>candidate pairs</span></li>
+                <li><strong>{{ (st.pairs_scored ?? st.candidates ?? 0)|number_format }}</strong><span>pairs scored</span></li>
+                <li><strong>{{ (st.edges ?? 0)|number_format }}</strong><span>match edges</span></li>
+                <li><strong>{{ (st.vetoes ?? 0)|number_format }}</strong><span>vetoes</span></li>
+                {% for phase, sec in (st.seconds ?? {}) %}<li><strong>{{ sec|number_format(sec < 10 ? 1 : 0) }} s</strong><span>{{ phase }}</span></li>{% endfor %}
+            </ul>
+
+            <h3>Measured against the truth <small class="muted">(the generator's <code>entity_id</code>, read by this page only)</small></h3>
+            <div class="table-scroll">
+            <table class="erp-table lk-weights">
+                <thead><tr><th scope="col"></th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Pairwise <small class="muted">(pairs inside a cluster)</small></th><td>{{ (mt.pair_precision * 100)|number_format(2) }} %</td><td>{{ (mt.pair_recall * 100)|number_format(2) }} %</td><td>{{ (mt.pair_f1 * 100)|number_format(2) }} %</td></tr>
+                    <tr><th scope="row">B-cubed <small class="muted">(per row)</small></th><td>{{ (mt.b3_precision * 100)|number_format(2) }} %</td><td>{{ (mt.b3_recall * 100)|number_format(2) }} %</td><td>{{ (mt.b3_f1 * 100)|number_format(2) }} %</td></tr>
+                </tbody>
+            </table>
+            </div>
+
+            <h3>Cluster sizes <small class="muted">(rows per cluster; bars on a log scale)</small></h3>
+            <ul class="lk-hist" aria-label="Cluster size histogram: found against truth">
+                {% for l, h in an.histogram %}
+                    <li><span class="lk-h-label">{{ l }}</span>
+                        <span class="lk-h-bars">
+                            <span class="lk-h-bar"><i class="found" style="width: {{ h.predicted_pct }}%"></i><b>{{ h.predicted|number_format }}</b></span>
+                            <span class="lk-h-bar"><i class="truth" style="width: {{ h.truth_pct }}%"></i><b>{{ h.truth|number_format }}</b></span>
+                        </span></li>
+                {% endfor %}
+            </ul>
+            <ul class="legend muted" aria-label="Histogram colours"><li><i class="lk-h-found"></i>found by the run</li><li><i class="lk-h-truth"></i>truth (entities)</li></ul>
+
+            {% set list = this.clusterList %}
+            <h3>Clusters</h3>
+            <div class="chips" role="group" aria-label="Cluster filter">
+                {% for key, label in {largest: 'largest', guard: 'guard cut', wrong: 'wrong merge', split: 'split entity'} %}
+                    <button type="button" class="chip" aria-pressed="{{ (this.clusterFilter == key or (key == 'largest' and list.filters[this.clusterFilter] is not defined)) ? 'true' : 'false' }}" data-action="history#push live#action" data-live-action-param="setClusterFilter" data-live-key-param="{{ key }}">{{ label }} <small>{{ list.filters[key]|number_format }}</small></button>
+                {% endfor %}
+            </div>
+            <ol class="lk-clusters" aria-label="Clusters">
+                {% for c in list.rows %}
+                    <li class="lk-cluster">
+                        <button type="button" class="lk-c-head" aria-expanded="{{ c.id == this.cluster ? 'true' : 'false' }}" data-action="history#push live#action" data-live-action-param="toggleCluster" data-live-id-param="{{ c.id }}">
+                            <span class="row-title">{{ c.label }}</span>
+                            <span class="muted">{{ c.size }} rows · cluster {{ c.id }}</span>
+                            {% if c.guard %}<span class="badge other">guard cut</span>{% endif %}
+                            {% if c.wrong %}<span class="badge verdict-non_match">wrong merge: {{ c.entities }} entities</span>{% endif %}
+                            {% if c.split %}<span class="badge verdict-review">split entity</span>{% endif %}
+                            {% if not c.wrong and not c.split %}<span class="badge truth">exact</span>{% endif %}
+                        </button>
+                        {% if c.id == this.cluster %}
+                            <div class="table-scroll"><table class="erp-table lk-members">
+                                <thead><tr><th scope="col">#</th><th scope="col">Entity</th>{% for f, control in this.controls %}<th scope="col">{{ control.label }}</th>{% endfor %}</tr></thead>
+                                <tbody>{% for m in c.members %}<tr><td>{{ m.id }}</td><td>{{ m.entity_id }}</td>{% for f, control in this.controls %}<td>{{ m[f] ?? '' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+                            </table></div>
+                        {% endif %}
+                    </li>
+                {% else %}
+                    <li class="muted">No cluster in this group.</li>
+                {% endfor %}
+            </ol>
+            {% if list.pages > 1 %}
+                <nav class="lk-pager" aria-label="Cluster pages">
+                    <button type="button" class="chip" {{ list.page <= 1 ? 'disabled' }} data-action="history#push live#action" data-live-action-param="clusterPageTo" data-live-page-param="{{ list.page - 1 }}">Previous</button>
+                    <span class="muted">page {{ list.page }} of {{ list.pages }}</span>
+                    <button type="button" class="chip" {{ list.page >= list.pages ? 'disabled' }} data-action="history#push live#action" data-live-action-param="clusterPageTo" data-live-page-param="{{ list.page + 1 }}">Next</button>
+                </nav>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+</div>
+
+<div class="panel panel-review">
+    {% if view == 'review' %}
+        {% set rv = this.review %}
+        {% if rv.pairs is empty %}
+            <p class="callout" role="status">The review queue of the {{ active }} profile is empty: either no dedupe run is stored (<code>DEMO_LINKAGE_DEDUPE=1</code> runs it at the start) or every uncertain pair is decided.</p>
+        {% else %}
+            <p class="muted">{{ rv.total|number_format }} open pairs, the most uncertain first (<code>LinkQuery::reviewQueue()</code>); the first {{ rv.pairs|length }} are shown. {% if this.decideAllowed %}The buttons record a human decision as the demo's system actor and the pair leaves the queue.{% else %}This public demo is read-only: decisions are off (<code>DEMO_ALLOW_DECIDE=1</code> enables the buttons).{% endif %}</p>
+            <ol class="lk-list" aria-label="Pairs to review">
+                {% for pair in rv.pairs %}
+                    {% set band = this.band(pair.similarity) %}
+                    <li class="lk-cand">
+                        <div class="lk-record">
+                            {% for side in [pair.a, pair.b] %}
+                                <div class="lk-title"><span class="row-title">{{ side.name ?? side.id }}</span> <span class="muted">#{{ side.id }}{% if side.locale is defined %} · {{ side.locale }}{% endif %}</span></div>
+                                <div class="row-sub">{% set parts = this.controls|keys|filter(f => f != 'name' and side[f] is defined and side[f]) %}{% for field in parts %}{{ side[field] }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+                            {% endfor %}
+                            <div class="lk-prob"><strong class="lk-sim band-{{ band.key }}" role="img" aria-label="{{ (pair.similarity * 100)|round }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: positive evidence as a share of all the evidence of the pair">{{ (pair.similarity * 100)|round }} %</strong>
+                                <span class="muted">{% if pair.probability is not null %}P {{ (pair.probability * 100)|number_format(1) }} %{% else %}not scored{% endif %}{% if pair.guard %} · cut by the chaining guard{% endif %}</span>
+                                {% if pair.a.entity_id is defined and pair.b.entity_id is defined %}<span class="badge {{ pair.a.entity_id == pair.b.entity_id ? 'truth' : 'other' }}">{{ pair.a.entity_id == pair.b.entity_id ? 'Ground truth: same entity' : 'Ground truth: different entities' }}</span>{% endif %}</div>
+                            {% if this.decideAllowed %}
+                                <div class="chips">
+                                    <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="same">Same</button>
+                                    <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="different">Different</button>
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% include 'linkage/_fields.html.twig' with {fields: pair.fields, comparators: comparators} only %}
+                    </li>
+                {% endfor %}
+            </ol>
+            <ul class="legend muted" aria-label="Bar colours"><li><i class="lk-pos"></i>evidence for (bits)</li><li><i class="lk-neg"></i>evidence against</li><li><i class="lk-none"></i>missing: no evidence</li><li><i class="lk-rule"></i>rule: a bonus, penalty, floor or cap of the profile, in bits</li></ul>
+        {% endif %}
+        {% if this.error %}<p class="s-error" role="alert">{{ this.error }}</p>{% endif %}
+    {% endif %}
+</div>
+
+<div class="panel panel-quality">
+    {% if view == 'quality' %}
+        {% set q = this.quality %}
+        {% if q is null %}
+            <p class="callout" role="status">{{ this.error ?? 'No dedupe run is stored for this profile, so there are no labelled pairs to measure yet (DEMO_LINKAGE_DEDUPE=1).' }}</p>
+        {% else %}
+            <p class="muted">{{ q.pairs.same|number_format }} pairs of the same entity and {{ q.pairs.different|number_format }} of different entities (half of them sharing a {{ active == 'person' ? 'birth date' : 'city' }}, so they are not trivial), built from the generator's truth and scored with weights v{{ q.weights }} in {{ q.ms|number_format(0) }} ms by <code>LinkQuery::evaluate()</code>. This is what <code>fuzzphony:linkage:evaluate {{ active }} pairs.csv</code> does on your own labelled pairs.</p>
+            <div class="table-scroll">
+            <table class="erp-table lk-weights">
+                <thead><tr><th scope="col">Threshold (P)</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
+                <tbody>
+                    {% for row in q.sweep %}
+                        <tr{% if q.best is not null and row.threshold == q.best %} class="lk-best"{% endif %}><th scope="row">&ge; {{ row.threshold }}{% if q.best is not null and row.threshold == q.best %} <span class="badge best">best F1</span>{% endif %}</th><td>{{ row.precision is null ? '–' : (row.precision * 100)|number_format(2) ~ ' %' }}</td><td>{{ row.recall is null ? '–' : (row.recall * 100)|number_format(2) ~ ' %' }}</td><td>{{ row.f1 is null ? '–' : (row.f1 * 100)|number_format(2) ~ ' %' }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            <p class="muted">Best F1 at <strong>{{ q.best is null ? '–' : 'P ≥ ' ~ q.best }}</strong>. The profile decides at its own match and review thresholds; the sweep shows what a stricter or looser one would trade.</p>
+        {% endif %}
+    {% endif %}
+</div>
+{% include 'linkage/_privacy.html.twig' %}

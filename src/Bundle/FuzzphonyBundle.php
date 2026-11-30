@@ -14,6 +14,18 @@ use Fuzzphony\Bundle\Analytics\BufferedSearchLog;
 use Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter;
 use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\LinkageAuditCommand;
+use Fuzzphony\Bundle\Command\LinkageDecideCommand;
+use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
+use Fuzzphony\Bundle\Command\LinkageErasedCommand;
+use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
+use Fuzzphony\Bundle\Command\LinkageForgetCommand;
+use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
+use Fuzzphony\Bundle\Command\LinkageReviewCommand;
+use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
+use Fuzzphony\Bundle\Command\LinkageTrainCommand;
+use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\Command\SearchCommand;
@@ -28,6 +40,7 @@ use Fuzzphony\Bundle\Observability\MetricsCollectorFactory;
 use Fuzzphony\Bundle\Registry\RegistryCacheWarmer;
 use Fuzzphony\Bundle\Registry\RegistryFactory;
 use Fuzzphony\Bundle\Security\AuthorizationGuard;
+use Fuzzphony\Bundle\Security\LinkAuthorization;
 use Fuzzphony\Bundle\Security\NullActorResolver;
 use Fuzzphony\Bundle\Security\PropertyPathActorResolver;
 use Fuzzphony\Bundle\Security\RateLimitGuard;
@@ -45,6 +58,7 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Schema\SchemaPlan;
 use Fuzzphony\Core\Search\ActorResolver;
 use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\Core\Support\Coerce;
@@ -56,6 +70,28 @@ use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Wizard\PostgresIntrospector;
+use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeProfiles;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
+use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
+use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
+use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Lookup\LinkageIndexes;
+use Fuzzphony\RecordLinkage\Maintenance\PurgeJob;
+use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
+use Fuzzphony\RecordLinkage\Maintenance\RetrainSchedule;
+use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
+use Fuzzphony\RecordLinkage\Privacy\Retention;
+use Fuzzphony\RecordLinkage\Training\Trainer;
+use Fuzzphony\RecordLinkage\Training\TrainOptions;
+use Fuzzphony\RecordLinkage\Weights\Freshness;
+use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
+use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -118,6 +154,9 @@ final class FuzzphonyBundle extends AbstractBundle
     /** The tag of the services that implement DefinitionProvider (autoconfigured). */
     public const string DEFINITION_PROVIDER_TAG = 'fuzzphony.definition_provider';
 
+    /** The tag of the services with #[AsLinkProfile] (only used when `linkage` is configured). */
+    public const string LINK_PROFILE_TAG = 'fuzzphony.link_profile';
+
     private const string DOCTRINE_PARAMETER = 'fuzzphony.doctrine_orm';
 
     /** The DBAL connection names DoctrineBundle is configured with (set by prependExtension(), for the check of fuzzphony.connections). */
@@ -140,6 +179,12 @@ final class FuzzphonyBundle extends AbstractBundle
             AsIndexDefinition::class,
             static function (ChildDefinition $definition): void {
                 $definition->addTag(self::INDEX_DEFINITION_TAG);
+            },
+        );
+        $container->registerAttributeForAutoconfiguration(
+            AsLinkProfile::class,
+            static function (ChildDefinition $definition): void {
+                $definition->addTag(self::LINK_PROFILE_TAG);
             },
         );
         $container->registerForAutoconfiguration(DefinitionProvider::class)->addTag(self::DEFINITION_PROVIDER_TAG);
@@ -215,6 +260,53 @@ final class FuzzphonyBundle extends AbstractBundle
                     ->useAttributeAsKey('name')
                     ->variablePrototype()->end()
                 ->end()
+                ->arrayNode('linkage')
+                    ->info('(experimental) Record linkage: absent = nothing is registered or built; `linkage: ~` turns it on without profiles of its own (profile classes with #[AsLinkProfile] are found as services)')
+                    ->children()
+                        ->arrayNode('locale_paths')->scalarPrototype()->end()->info('Directories with extra or overriding locale packs (<locale>.php)')->end()
+                        ->arrayNode('profiles')
+                            ->info('Link profiles by name; validated by Fuzzphony with precise error messages')
+                            ->useAttributeAsKey('name')
+                            ->variablePrototype()->end()
+                        ->end()
+                        ->arrayNode('retrain')
+                            ->info('The worker (fuzzphony:worker) retrains the weights by itself when the doctor would ask for it (rows without weights, a changed profile, a row count 25 % off); `retrain: false` turns it off, then run fuzzphony:linkage:train <profile> --if-stale yourself')
+                            ->canBeDisabled()
+                            ->children()
+                                ->integerNode('interval')->defaultValue(3600)->min(1)->info('Seconds between two checks')->end()
+                                ->integerNode('max_per_day')->defaultValue(1)->min(1)->max(5)->info('Automatic trainings per profile and tenant in 24 hours')->end()
+                                ->scalarNode('window')->defaultNull()->info('Only retrain in this daily window, server time, "HH:MM-HH:MM" (e.g. "02:00-05:00"); null = any time')->end()
+                            ->end()
+                        ->end()
+                        ->scalarNode('pepper')->defaultValue('%kernel.secret%')->cannotBeEmpty()->info('An application secret kept outside the database, mixed into the erasure digests of the block list; NEVER change it once keys are erased (linkage refuses a changed one); default: the kernel secret')->end()
+                        ->arrayNode('training')
+                            ->addDefaultsIfNotSet()
+                            ->children()
+                                ->arrayNode('frequent_values')
+                                    ->info('Frequent names (shared by at least `floor` rows of the tenant) get their own u: the one place linkage stores values; `enabled: false` for a DPIA that allows none (precision on common names drops)')
+                                    ->canBeDisabled()
+                                    ->children()
+                                        ->integerNode('floor')->defaultValue(50)->min(20)->info('Rows that must share a value before it is stored (k-anonymity)')->end()
+                                    ->end()
+                                ->end()
+                            ->end()
+                        ->end()
+                        ->arrayNode('retention')
+                            ->info('How long linkage keeps its audit log, orphan decisions and review entries; the worker purges once a day (`retention: false` turns the job off: run fuzzphony:linkage:purge yourself). The erasure block list is never purged')
+                            ->canBeDisabled()
+                            ->children()
+                                ->integerNode('audit_days')->defaultValue(730)->min(1)->info('Audit rows older than this are deleted (oldest first: the rest of the chain still verifies)')->end()
+                                ->integerNode('orphan_decisions_days')->defaultValue(30)->min(1)->info('A decision whose row is gone for this long is deleted (null = keep)')->end()
+                                ->integerNode('review_days')->defaultValue(180)->min(1)->info('Review entries of a run that finished this long ago are deleted (null = keep)')->end()
+                                ->integerNode('decisions_days')->defaultNull()->min(1)->info('Decisions older than this are deleted (null = keep while both rows exist)')->end()
+                                ->integerNode('clusters_days')->defaultNull()->min(1)->info('Cluster members of a run that finished this long ago are deleted (null = keep)')->end()
+                                ->integerNode('max_rows')->defaultValue(10000)->min(1)->max(1000000)->info('Rows deleted per table, profile and tenant in one purge')->end()
+                                ->integerNode('interval')->defaultValue(3600)->min(1)->info('Seconds between two looks until the daily purge has run')->end()
+                                ->scalarNode('window')->defaultNull()->info('Only purge in this daily window, server time, "HH:MM-HH:MM"; null = any time')->end()
+                            ->end()
+                        ->end()
+                    ->end()
+                ->end()
             ->end();
     }
 
@@ -244,6 +336,9 @@ final class FuzzphonyBundle extends AbstractBundle
         $connection = 'default';
         $schema = 'public';
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
+            if (!is_array($config)) {
+                continue;
+            }
             $connection = is_string($config['connection'] ?? null) ? $config['connection'] : $connection;
             $schema = is_string($config['schema'] ?? null) ? $config['schema'] : $schema;
         }
@@ -252,6 +347,9 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         $applicationFilter = null;
         foreach ($builder->getExtensionConfig('doctrine') as $doctrine) {
+            if (!is_array($doctrine)) {
+                continue;
+            }
             $dbal = is_array($doctrine['dbal'] ?? null) ? $doctrine['dbal'] : [];
             $connections = is_array($dbal['connections'] ?? null) ? $dbal['connections'] : [];
             $named = is_array($connections[$connection] ?? null) ? $connections[$connection] : [];
@@ -277,6 +375,9 @@ final class FuzzphonyBundle extends AbstractBundle
         $per = null;
         $limiter = null;
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
+            if (!is_array($config)) {
+                continue;
+            }
             $rateLimit = is_array($config['rate_limit'] ?? null) ? $config['rate_limit'] : [];
             $per = array_key_exists('per', $rateLimit) ? $rateLimit['per'] : $per;
             $limiter = array_key_exists('limiter', $rateLimit) ? $rateLimit['limiter'] : $limiter;
@@ -286,6 +387,9 @@ final class FuzzphonyBundle extends AbstractBundle
             return;
         }
         foreach ($builder->getExtensionConfig('framework') as $framework) {
+            if (!is_array($framework)) {
+                continue;
+            }
             $limiters = is_array($framework['rate_limiter'] ?? null) ? $framework['rate_limiter'] : [];
             // the entries are keyed by name directly, and the `limiters` / `limiter` wrappers are accepted too
             foreach ([$limiters, $limiters['limiters'] ?? null, $limiters['limiter'] ?? null] as $named) {
@@ -419,7 +523,116 @@ final class FuzzphonyBundle extends AbstractBundle
                 $listener->tag('doctrine.event_listener', ['event' => $event, 'connection' => $settings->connectionName]);
             }
         }
-        $this->registerConsole($services, $builder, $settings);
+        $linkage = array_key_exists('linkage', $config) ? (is_array($config['linkage']) ? $config['linkage'] : []) : null;
+        $retrain = is_array($linkage['retrain'] ?? null) && ($linkage['retrain']['enabled'] ?? true) !== false ? $linkage['retrain'] : null;
+        $retention = is_array($linkage['retention'] ?? null) ? $linkage['retention'] : [];
+        $purge = $linkage !== null && ($retention['enabled'] ?? true) !== false;
+        $this->registerConsole($services, $builder, $settings, $linkage !== null, $retrain !== null, $purge);
+        if ($linkage !== null) {
+            $this->registerLinkage($services, $linkage, $settings, $retrain, $retention, $purge);
+        }
+    }
+
+    /**
+     * Only called when `fuzzphony.linkage` is configured: nothing of record linkage exists in the container otherwise.
+     *
+     * @param array<array-key, mixed>      $linkage
+     * @param array<array-key, mixed>|null $retrain the worker's retraining (null = `retrain: false`)
+     * @param array<array-key, mixed>      $retention fuzzphony.linkage.retention
+     */
+    private function registerLinkage(DefaultsConfigurator $services, array $linkage, BundleSettings $settings, ?array $retrain, array $retention = [], bool $purge = false): void
+    {
+        $profiles = is_array($linkage['profiles'] ?? null) ? $linkage['profiles'] : [];
+        foreach ($profiles as $name => $profile) {
+            // the structure of a YAML profile fails the container build; what needs the index (and the database-free registry) fails on first use
+            ProfileLoader::fromArray((string) $name, is_array($profile) ? $profile : []);
+        }
+        $paths = is_array($linkage['locale_paths'] ?? null) ? array_values($linkage['locale_paths']) : [];
+        $services->set('fuzzphony.linkage.profiles', ProfileRegistry::class)
+            ->factory([ProfileRegistryFactory::class, 'create'])
+            ->args([service('fuzzphony.registry'), $profiles, $paths, tagged_iterator(self::LINK_PROFILE_TAG)]);
+        $services->alias(ProfileRegistry::class, 'fuzzphony.linkage.profiles')->public();
+        // the trigram GINs of the profiles that opt in (trigram_index): every engine that builds or checks a schema (apply, shadow rebuild, doctor) knows them
+        $services->set('fuzzphony.linkage.index_requirements', LinkageIndexes::class)->args([service_closure('fuzzphony.linkage.profiles')]);
+        foreach (['fuzzphony.engine' => true, 'fuzzphony.engine.worker' => $settings->hasSeparateWorker(), 'fuzzphony.engine.admin' => $settings->hasSeparateAdmin()] as $engine => $exists) {
+            if ($exists) {
+                $services->get($engine)->arg(6, service('fuzzphony.linkage.index_requirements'));
+            }
+        }
+        $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
+        // the active trained versions, read by the application's (search) role; an application may set its own provider here
+        $services->set('fuzzphony.linkage.pepper', Pepper::class)->args([$linkage['pepper'] ?? '%kernel.secret%']);
+        $services->set('fuzzphony.linkage.weights', PostgresWeights::class)
+            ->args([service('fuzzphony.connection'), $names()])
+            ->tag('kernel.reset', ['method' => 'resetCaches']);
+        $services->alias(WeightsProvider::class, 'fuzzphony.linkage.weights');
+        if ($settings->authorizationEnabled) {
+            $services->set('fuzzphony.linkage.authorizer', LinkAuthorization::class)
+                ->args([service('security.authorization_checker'), service('security.token_storage')]);
+        }
+        $services->set('fuzzphony.linkage.linker', Linker::class)
+            // the dedupe output: read by the application's role, decisions written by the worker's (docs/roles.md)
+            ->args([service('fuzzphony'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), $settings->authorizationEnabled ? service('fuzzphony.linkage.authorizer') : null, service('fuzzphony.connection'), service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), service('fuzzphony.linkage.pepper')]);
+        $services->alias(Linker::class, 'fuzzphony.linkage.linker')->public();
+        // fuzzphony:linkage:match is an operator tool like fuzzphony:search: the operator gate runs no guard and asks no voter
+        $services->set('fuzzphony.linkage.linker.operator', Linker::class)
+            ->args([service('fuzzphony.operator'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), null]);
+        $services->set(LinkageMatchCommand::class)->args([service('fuzzphony.linkage.linker.operator')])->tag('console.command');
+        $services->set(LinkageEvaluateCommand::class)->args([service('fuzzphony.linkage.linker.operator')])->tag('console.command');
+        // training and the versions run as system with the admin connection (DDL-owning role, like fuzzphony:reindex)
+        $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
+        $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
+        // the review and decide commands: operator tools on the admin connection (it owns the dedupe tables), as system
+        $services->set('fuzzphony.linkage.linker.admin', Linker::class)
+            ->args([service('fuzzphony.operator'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), null, service($adminConnection), service($adminConnection), service('fuzzphony.linkage.pepper')]);
+        $services->set(LinkageReviewCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkageDecideCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
+        $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
+        $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
+        $frequent = is_array($linkage['training'] ?? null) && is_array($linkage['training']['frequent_values'] ?? null) ? $linkage['training']['frequent_values'] : [];
+        $trainOptions = static fn() => inline_service(TrainOptions::class)->args(['$frequencyFloor' => Coerce::int($frequent['floor'] ?? 50), '$frequentValues' => ($frequent['enabled'] ?? true) !== false]);
+        $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.freshness'), $trainOptions()])->tag('console.command');
+        $services->set(LinkageWeightsCommand::class)->args([service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        // batch dedupe (profiles with dedupe:), as system with the admin connection; it reads the active weights there too
+        $services->set('fuzzphony.linkage.dedupe', DedupeRun::class)
+            ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(PostgresWeights::class)->args([service($adminConnection), $names()]), service('fuzzphony.linkage.pepper')]);
+        $services->set(LinkageDedupeCommand::class)->args([service('fuzzphony.linkage.dedupe'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        // data protection (forget, subject access, retention, erasure-log export/import, audit chain), as system with the admin connection
+        $days = static fn(string $key, ?int $default): ?int => array_key_exists($key, $retention) ? ($retention[$key] === null ? null : Coerce::int($retention[$key])) : $default;
+        $policy = new Retention(Coerce::int($retention['audit_days'] ?? 730), $days('orphan_decisions_days', 30), $days('review_days', 180), $days('decisions_days', null), $days('clusters_days', null), Coerce::int($retention['max_rows'] ?? 10000)); // a wrong value fails the container build
+        $services->set('fuzzphony.linkage.privacy', LinkagePrivacy::class)
+            ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(Retention::class)->args([$policy->auditDays, $policy->orphanDecisionDays, $policy->reviewDays, $policy->decisionDays, $policy->clusterDays, $policy->maxRows]), service('fuzzphony.linkage.pepper')]);
+        $services->set(LinkageForgetCommand::class)->args([service('fuzzphony.linkage.linker.admin'), service('fuzzphony.linkage.privacy')])->tag('console.command');
+        $services->set(LinkageSubjectCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        foreach ([LinkagePurgeCommand::class, LinkageErasedCommand::class, LinkageAuditCommand::class] as $command) {
+            $services->set($command)->args([service('fuzzphony.linkage.privacy')])->tag('console.command');
+        }
+        if ($purge) {
+            $window = is_string($retention['window'] ?? null) ? $retention['window'] : null;
+            $schedule = new RetrainSchedule(Coerce::int($retention['interval'] ?? 3600), 1, $window, 'fuzzphony.linkage.retention'); // a wrong value fails the container build
+            $services->set('fuzzphony.linkage.purge', PurgeJob::class)
+                ->args([service('fuzzphony.linkage.privacy'), inline_service(RetrainSchedule::class)->args([$schedule->interval, 1, $window, 'fuzzphony.linkage.retention']), service('logger')->nullOnInvalid()])
+                ->tag('monolog.logger', ['channel' => 'fuzzphony']);
+        }
+        if ($retrain !== null) {
+            $window = is_string($retrain['window'] ?? null) ? $retrain['window'] : null;
+            $schedule = new RetrainSchedule(Coerce::int($retrain['interval'] ?? 3600), Coerce::int($retrain['max_per_day'] ?? 1), $window); // a wrong value fails the container build
+            // the worker's job registry: retraining; the dedupe schedule (linkage.dedupe.schedule, default off, a MaintenanceJob around
+            // fuzzphony.linkage.dedupe with an --if-stale condition) is the next entry here: not wired in 1.1.0
+            $services->set('fuzzphony.linkage.retrain', RetrainJob::class)
+                ->args([
+                    service($admin),
+                    service('fuzzphony.linkage.trainer'),
+                    service('fuzzphony.linkage.store'),
+                    service('fuzzphony.linkage.freshness'),
+                    service('fuzzphony.linkage.profiles'),
+                    inline_service(RetrainSchedule::class)->args([$schedule->interval, $schedule->maxPerDay, $window]),
+                    $trainOptions(),
+                    service('logger')->nullOnInvalid(),
+                ])
+                ->tag('monolog.logger', ['channel' => 'fuzzphony']);
+        }
     }
 
     /** The service of a role: its own when fuzzphony.connections gives the role another connection, otherwise the one everything shares. */
@@ -626,7 +839,7 @@ final class FuzzphonyBundle extends AbstractBundle
     }
 
     /** The console commands, and the search log with its commands when it is enabled. */
-    private function registerConsole(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings): void
+    private function registerConsole(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings, bool $linkage, bool $retrain = false, bool $purge = false): void
     {
         $applicationSchemaFilter = $builder->hasParameter('fuzzphony.app_schema_filter')
             ? Coerce::str($builder->getParameter('fuzzphony.app_schema_filter'))
@@ -634,18 +847,24 @@ final class FuzzphonyBundle extends AbstractBundle
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
         $commands = [
-            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled])],
+            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')])] : [])])],
             DoctorCommand::class => [service($admin), $applicationSchemaFilter, $settings->names->schema, $settings->authorizationEnabled, inline_service(PrivilegeCheck::class)->args([
                 service($adminConnection),
-                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled]),
+                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')])] : [])]),
                 // the roles in use: the application's, the worker's, and the admin's only when it is a user of its own (an admin that is the application user is not asked for DDL)
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
             ])],
             ReindexCommand::class => [service($admin), service('fuzzphony.metrics')],
-            WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics')],
+            WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics'), ...($retrain || $purge ? [array_values(array_filter([$retrain ? service('fuzzphony.linkage.retrain') : null, $purge ? service('fuzzphony.linkage.purge') : null]))] : [])],
             SearchCommand::class => [service('fuzzphony.operator')],
             WizardCommand::class => [service('fuzzphony.introspector'), service('fuzzphony.engine'), service('fuzzphony.connection')],
         ];
+        if ($linkage) {
+            // only with `linkage:` configured: the weights table in the schema and the grants, the linkage checks in the doctor
+            $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
+            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([DedupeSchema::class, 'plan'])->args([$names(), service('fuzzphony.linkage.profiles'), service($admin), service('fuzzphony.linkage.pepper')]);
+            $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names(), service('fuzzphony.linkage.privacy')]);
+        }
         if ($settings->searchLogEnabled) {
             $services->set('fuzzphony.search_log', BufferedSearchLog::class)
                 ->args([service_closure('fuzzphony.engine'), service('fuzzphony.metrics'), service('logger')])

@@ -11,6 +11,7 @@ use Fuzzphony\Core\Search\Hit;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\ParameterBag;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
@@ -104,8 +105,16 @@ final readonly class SourceFields
             if ($pairs === []) {
                 continue;
             }
-            $id = 'd.' . Sql::ident($part->source->idColumn);
-            $where = sprintf('%s = ANY (CAST(%s AS %s[]))', $id, $params->add(Sql::arrayLiteral(array_values(array_unique($list)))), Types::id($part->idType));
+            $key = $part->source->key;
+            $bound = $params->add(Sql::arrayLiteral(array_values(array_unique($list))));
+            if ($key === null) {
+                $id = 'd.' . Sql::ident($part->source->idColumn);
+                $where = sprintf('%s = ANY (CAST(%s AS %s[]))', $id, $bound, Types::id($part->idType));
+            } else {
+                // a composite key: the canonical text key of the row, and the rows of the decoded keys (served by the source key's index)
+                $id = KeySql::documentId($key);
+                $where = KeySql::rowIn($key, sprintf('CAST(%s AS text[])', $bound));
+            }
             if ($index->tenant !== null) {
                 $filter = $index->filter($index->tenant);
                 $where .= sprintf(' AND d.%s::%s = CAST(%s AS %s)', Sql::ident($filter->column()), Types::filter($filter->type), $params->add($filter->type->normalize($query->tenant, $filter->name)), Types::filter($filter->type));

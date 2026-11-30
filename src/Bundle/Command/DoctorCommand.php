@@ -13,6 +13,7 @@ use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
+use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Completion\CompletionInput;
@@ -38,6 +39,8 @@ final class DoctorCommand extends Command
         private readonly bool $authorizationEnabled = true,
         /** The check of the roles' privileges (docs/roles.md); null = not checked. */
         private readonly ?PrivilegeCheck $privileges = null,
+        /** The record-linkage checks of the profiles on an index; null = linkage is not configured. */
+        private readonly ?LinkageDoctor $linkage = null,
     ) {
         parent::__construct();
     }
@@ -55,6 +58,11 @@ final class DoctorCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        if ($this->fuzzphony->registry()->all() === []) {
+            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+
+            return Command::SUCCESS;
+        }
         $io = new SymfonyStyle($input, $output);
         $failOn = $input->getOption('fail-on');
         if (!in_array($failOn, ['error', 'warning'], true)) {
@@ -73,8 +81,16 @@ final class DoctorCommand extends Command
             if (!$this->authorizationEnabled && $index->hasGrantedField()) {
                 $report = new InspectionReport($report->index, [...$report->checks, Check::error('Authorization', RegistryFactory::GRANTED_WITHOUT_AUTHORIZATION, 'set fuzzphony.authorization.enabled: true')]);
             }
+            $composite = CompositeKeyChecks::of($index, array_values($this->fuzzphony->registry()->all()));
+            if ($composite !== []) {
+                $report = new InspectionReport($report->index, [...$report->checks, ...$composite]);
+            }
             if ($this->privileges !== null) {
                 $report = new InspectionReport($report->index, [...$report->checks, $this->privileges->check($index)]);
+            }
+            $linkage = $this->linkage?->checks($index) ?? [];
+            if ($linkage !== []) {
+                $report = new InspectionReport($report->index, [...$report->checks, ...$linkage]);
             }
             if ($format === 'prometheus') {
                 $queueCheckOk = true;

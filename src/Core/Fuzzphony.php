@@ -19,9 +19,11 @@ use Fuzzphony\Core\Definition\Synonyms;
 use Fuzzphony\Core\Engine\Engine;
 use Fuzzphony\Core\Exception\AccessDenied;
 use Fuzzphony\Core\Exception\ActorRequired;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Exception\RateLimited;
+use Fuzzphony\Core\Exception\SchemaNotApplied;
 use Fuzzphony\Core\Exception\UnknownIndex;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
@@ -188,7 +190,19 @@ final readonly class Fuzzphony
         return $this->engine->inspect($this->registry->get($index), $options);
     }
 
-    /** @param list<int|string> $ids */
+    /**
+     * Rebuilds the documents with these ids (ids the source no longer returns are removed). A composite id is its key text
+     * (`'10|2'`) or an array of every part (`['order_id' => 10, 'line_no' => 2]`); a non-canonical spelling resolves to the
+     * canonical key, a wrong one (arity, unknown/NULL/mistyped part) is an InvalidArgument that never echoes a value.
+     * A multi-source index takes each key as `'<source>:<id>'` (`'line:10|2'`), never an array of parts; an id that a
+     * single-column source's type cannot take (`'order:abc'` for an int id) is refused the same way.
+     *
+     * @param list<int|string|array<array-key, mixed>> $ids
+     *
+     * @throws InvalidArgument  a malformed composite key, an array on a single-column or multi-source index, or a source id its type cannot take
+     * @throws SchemaNotApplied the sidecar lacks a column the definition needs (run fuzzphony:schema --apply)
+     * @throws EngineFailure    the database failed the refresh
+     */
     public function refresh(string $index, array $ids): int
     {
         return $this->engine->refresh($this->registry->get($index), $ids);

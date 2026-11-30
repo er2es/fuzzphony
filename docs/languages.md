@@ -59,3 +59,20 @@ Typo tolerance (trigram similarity) works the same in every language.
 - A custom configuration you installed yourself (a Hunspell dictionary, say) works with
   `unaccent: false`. With accent folding, Fuzzphony pairs the name with the built-in
   `<language>_stem` dictionary, so it must be one of the configurations above.
+
+## Japanese and other text without spaces (what works today)
+
+Chinese, Japanese and Korean text has no spaces between words. Measured on PostgreSQL 17 with a UTF-8 database and the `C.UTF-8` character
+classification (check yours: the characters must count as letters):
+
+- **Typo tolerance works in part.** `pg_trgm` takes the characters as letters, so `word_similarity('東京', '東京都に住んでいます')` is 0.67: a two-character
+  word is found inside a sentence by its trigrams.
+- **Full-text search does not segment.** The `simple` configuration keeps an unspaced run of text as one token, so a word inside it is not a lexeme.
+- **No folding is built in.** `normalize(text, NFKC)` (PostgreSQL 13 and later) makes full-width letters and half-width katakana plain, and
+  `translate()` can fold hiragana to katakana, but the library does not apply them.
+- **Variants of one word** (`林檎`, `りんご`, `リンゴ`) can be a [synonym group](searching.md).
+
+A recipe, not tested by the library's test suite: build the text of a field in the index's source query with `normalize(title, NFKC)`, fold the
+kana with `translate()`, and append overlapping two-character tokens (`generate_series` and `substr`); give the application the same split for the
+query words (a phrase of the two-character tokens). A two-character split is noisy: `京都` also matches `東京都`. An opt-in CJK analyzer and a real
+word segmenter are on the [roadmap](roadmap.md).

@@ -69,6 +69,8 @@ Running Fuzzphony in production:
 - Monitoring: [Observability](observability.md) and the [Grafana dashboard](grafana/README.md).
 - Access and privacy: [Security](security.md), [the search log](analytics.md) and the
   [security policy](../SECURITY.md) for reporting a vulnerability.
+- Runtime: [Production runtime checklist](production.md) (OPcache, connections, PostgreSQL `jit`, worker batch size).
+- Record linkage (experimental): [Record linkage](linkage.md), [keeping it fresh](linkage-freshness.md) and [personal data](linkage-privacy.md).
 - Capacity: [Benchmarks](benchmarks.md) and [Known limitations](limitations.md).
 - Upgrading: [UPGRADE.md](../UPGRADE.md) for the upgrade steps and the [CHANGELOG](../CHANGELOG.md) for
   what each release contains.

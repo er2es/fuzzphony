@@ -19,21 +19,25 @@ final class BuilderExporter
         $e = static fn(mixed $v): string => var_export($v, true);
         $lines = [sprintf('$%s = IndexDefinition::builder(%s)', $this->variable($index->name), $e($index->name))];
         $source = $index->source;
+        $idArg = $source->key !== null ? '[' . implode(', ', array_map($e, $source->key->names())) . ']' : ($source->idColumn !== 'id' ? $e($source->idColumn) : null);
         $lines[] = $source->query !== null
-            ? sprintf("    ->fromQuery(<<<'SQL'\n        %s\n        SQL%s)", str_replace("\n", "\n        ", $source->query), $source->idColumn !== 'id' ? ', ' . $e($source->idColumn) : '')
-            : sprintf('    ->fromTable(%s%s)', $e($source->table), $source->idColumn !== 'id' ? ', ' . $e($source->idColumn) : '');
-        if ($index->idType->value !== 'int') {
+            ? sprintf("    ->fromQuery(<<<'SQL'\n        %s\n        SQL%s)", str_replace("\n", "\n        ", $source->query), $idArg !== null ? ', ' . $idArg : '')
+            : sprintf('    ->fromTable(%s%s)', $e($source->table), $idArg !== null ? ', ' . $idArg : '');
+        if ($source->key !== null) {
+            $lines[] = sprintf('    ->idType([%s])', implode(', ', array_map(static fn(string $n, \Fuzzphony\Core\Definition\IdType $t): string => $e($n) . ' => ' . $e($t->value), $source->key->names(), $source->key->parts)));
+        } elseif ($index->idType->value !== 'int') {
             $lines[] = sprintf('    ->idType(%s)', $e($index->idType->value));
         }
         foreach ($index->watches as $watch) {
             $args = [$e($watch->table), $e($watch->affectedIds)];
+            $key = $watch->keyColumns !== [] ? '[' . implode(', ', array_map($e, $watch->keyColumns)) . ']' : ($watch->keyColumn !== 'id' ? $e($watch->keyColumn) : null);
             if ($watch->columns !== null) {
-                if ($watch->keyColumn !== 'id') {
-                    $args[] = $e($watch->keyColumn);
+                if ($key !== null) {
+                    $args[] = $key;
                 }
                 $args[] = 'columns: [' . implode(', ', array_map($e, $watch->columns)) . ']';
-            } elseif ($watch->keyColumn !== 'id') {
-                $args[] = $e($watch->keyColumn);
+            } elseif ($key !== null) {
+                $args[] = $key;
             }
             $lines[] = sprintf('    ->watch(%s)', implode(', ', $args));
         }
@@ -154,11 +158,12 @@ final class BuilderExporter
     }
 
     /**
-     * @param array<string, int|string> $many
+     * @param array<string, int|string|list<string>> $many
      * @param \Closure(mixed): string  $e
      */
     private static function many(array $many, \Closure $e): string
     {
-        return '[' . implode(', ', array_map(static fn(string $key, int|string $value): string => $e($key) . ' => ' . $e($value), array_keys($many), $many)) . ']';
+        // a composite key or id is a list of columns: ['tenant_id', 'order_no']
+        return '[' . implode(', ', array_map(static fn(string $key, int|string|array $value): string => $e($key) . ' => ' . (is_array($value) ? '[' . implode(', ', array_map($e, $value)) . ']' : $e($value)), array_keys($many), $many)) . ']';
     }
 }

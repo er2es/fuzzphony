@@ -155,6 +155,26 @@ final readonly class SearchGate
     }
 
     /**
+     * @internal Record linkage: a lookup is gated as a search of the profile's index (actor, system switch, tenant, guards with one
+     * rate-limit token, refusals counted and recorded) and records one ok row with $typed, which must never carry a probe value.
+     *
+     * @template T
+     *
+     * @param \Closure(SearchQuery): void        $check   runs once the actor and the tenant are settled, before the guards: a refusal it throws
+     *                                                   (SearchRefused) is recorded and charges no token; any other exception passes unrecorded
+     * @param \Closure(SearchQuery): T           $run     receives the query restricted to the fields the guards allow
+     * @param \Closure(T): array{int, float}     $outcome the hits and the milliseconds of the ok row
+     *
+     * @return T
+     *
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function linked(IndexDefinition $index, SearchQuery $query, string $typed, \Closure $check, \Closure $run, \Closure $outcome): mixed
+    {
+        return $this->guarded($index, $query, $run, $typed, true, $check, $outcome);
+    }
+
+    /**
      * What the guards let this actor see of the index: the intersection of every guard, in the order of the guards (an
      * authorization guard placed first refuses before a rate limit is charged). Names that are no field of the index
      * are dropped; Access::only([]) stays "no field" (the search is restricted to the empty list, it fails closed). A
@@ -213,10 +233,12 @@ final readonly class SearchGate
      * @template T
      *
      * @param \Closure(SearchQuery): T $run receives the query the engine is asked: restricted to the fields the guards allow
+     * @param (\Closure(SearchQuery): void)|null $check see linked()
+     * @param (\Closure(T): array{int, float})|null $outcome see linked(); null records a SearchResult
      *
      * @return T
      */
-    private function guarded(IndexDefinition $index, SearchQuery $query, \Closure $run, ?string $typed, bool $charge): mixed
+    private function guarded(IndexDefinition $index, SearchQuery $query, \Closure $run, ?string $typed, bool $charge, ?\Closure $check = null, ?\Closure $outcome = null): mixed
     {
         $asked = $query;
 
@@ -229,6 +251,9 @@ final readonly class SearchGate
             $asked = $query; // a refusal is recorded with the actor that was asked
             self::assertActorHasTenant($index, $query);
             self::assertTenantAgrees($index, $query);
+            if ($check !== null) {
+                $check($query);
+            }
             // a system search runs no guard; any other search does, as the ambient actor when the caller named none
             if ($query->actor !== null && $this->guards !== []) {
                 $access = $this->access($index, $query->actor, $charge);
@@ -244,6 +269,14 @@ final readonly class SearchGate
         }
 
         $result = $run($query);
+        if ($outcome !== null) {
+            if ($query->log) {
+                [$hits, $tookMs] = $outcome($result);
+                $this->record($index, $query, $typed, $hits, $tookMs, false, RecordStatus::Ok);
+            }
+
+            return $result;
+        }
         if ($result instanceof SearchResult && $query->log) {
             // explain() runs the search again for a developer and records nothing: only search() passes a SearchResult;
             // an unlogged search records no ok row (a refusal is always recorded)

@@ -44,6 +44,9 @@
             <a href="{{ path('tune') }}" data-loading-message="Opening tune…"{% if route == 'tune' %} aria-current="page"{% endif %}>
                 <svg class="icon nav-icon" aria-hidden="true"><use href="#i-sliders"/></svg>Tune
             </a>
+            <a href="{{ path('linkage') }}" data-loading-message="Opening linkage…"{% if route == 'linkage' %} aria-current="page"{% endif %}>
+                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-link"/></svg>Linkage
+            </a>
             <details class="menu" data-controller="menu">
                 <summary>
                     <svg class="icon nav-icon" aria-hidden="true"><use href="#i-more"/></svg>

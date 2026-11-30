@@ -42,6 +42,8 @@ final class SchemaCommand extends Command
         private readonly Fuzzphony $fuzzphony,
         private readonly Connection $connection,
         private readonly Grants $grants = new Grants(new Names(), false),
+        /** The record-linkage objects (the weights table); null = linkage is not configured. */
+        private readonly ?SchemaPlan $linkage = null,
     ) {
         parent::__construct();
     }
@@ -74,6 +76,11 @@ final class SchemaCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        if ($this->fuzzphony->registry()->all() === []) {
+            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+
+            return Command::SUCCESS;
+        }
         $io = new SymfonyStyle($input, $output);
         $indexes = IndexArgument::resolve($this->fuzzphony, $input);
         if ($input->getOption('dump-grants') === true) {
@@ -88,6 +95,9 @@ final class SchemaCommand extends Command
             }
         } else {
             $plan = $engine->globalSchema(...$indexes);
+            if ($this->linkage !== null) {
+                $plan = $plan->merge($this->linkage);
+            }
             foreach ($indexes as $index) {
                 $plan = $plan->merge($engine->indexSchema($index));
             }
@@ -263,7 +273,7 @@ final class SchemaCommand extends Command
         $up = implode("\n", array_map(
             static fn(Statement $s): string => sprintf("        // %s\n        \$this->addSql(%s);", $s->description, var_export($s->sql, true)),
             // a statement that needs the database's answer to know what to run (dropping stale indexes) is for --apply, the doctor reports what is left
-            array_filter($plan->statements, static fn(Statement $s): bool => $s->forEach === null),
+            array_filter($plan->statements, static fn(Statement $s): bool => $s->forEach === null && $s->params === []),
         ));
         $code = <<<PHP
             <?php

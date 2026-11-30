@@ -41,5 +41,12 @@ final readonly class Searchable
         public ?string $synonymsFile = null,
         /** Whether searches on this index go to the search log; false keeps the index out of it. */
         public bool $log = true,
+        /**
+         * The id column(s) with their types, when they are not the mapping's (or the convention's) single id: a composite id
+         * `['order_id' => 'int', 'line_no' => 'int']` (in key order; types int, uuid, string), or one column `['code' => 'string']`.
+         *
+         * @var array<string, string>|null
+         */
+        public ?array $id = null,
     ) {}
 }

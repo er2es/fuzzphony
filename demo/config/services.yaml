@@ -1,7 +1,14 @@
 parameters:
     # Opt-in switches for the expensive diagnostics (off unless the environment sets them to 1):
     # EXPLAIN ANALYZE in the playground re-runs every query, /doctor?deep=1 counts every row exactly.
+    # PHP-FPM keeps its database connection between requests (PDO persistent); the worker and init are CLI processes and do not.
+    env(DEMO_DB_PERSISTENT): '0'
     env(DEMO_ALLOW_ANALYZE): '0'
+    env(DEMO_ALLOW_DECIDE): '0'
+    # The Privacy tab of /linkage: the real erasure (forget) is off unless the stack is started with DEMO_ALLOW_FORGET=1 (docker compose down -v resets the data).
+    env(DEMO_ALLOW_FORGET): '0'
+    # The linkage retention (config/packages/fuzzphony.yaml uses it; the Privacy tab shows it).
+    app.linkage.retention: { audit_days: 730, orphan_decisions_days: 30, review_days: 180 }
     env(DEMO_ALLOW_DEEP_DOCTOR): '0'
     # Exact counts (a total and facets over every match, not only the candidates) read everything a query matches: opt-in too.
     env(DEMO_ALLOW_EXACT): '0'
@@ -28,6 +35,11 @@ services:
     app.synonym_cache:
         class: Symfony\Component\Cache\Adapter\FilesystemAdapter
         arguments: ['synonyms', 0, '/tmp/fuzzphony-demo-cache']
+
+    # The example chips of the /linkage page, picked from the seeded data once per row count (same /tmp, same reason).
+    app.linkage_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments: ['linkage', 0, '/tmp/fuzzphony-demo-cache']
 
     # Where the rate limiter of the Security page counts (framework.rate_limiter.fuzzphony_search): the same /tmp, for the same reason.
     app.rate_limit_cache:

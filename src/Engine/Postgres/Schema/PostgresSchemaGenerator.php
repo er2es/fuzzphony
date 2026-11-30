@@ -19,6 +19,7 @@ use Fuzzphony\Core\Schema\Statement;
 use Fuzzphony\Engine\Postgres\SameRow;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
 use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
+use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -66,7 +67,8 @@ final readonly class PostgresSchemaGenerator
     public const string LOCK_TIMEOUT = '3s';
 
     /** @param bool $searchLog whether the shared schema includes the search log table (the engine was built with searchLog: true) */
-    public function __construct(private Names $names = new Names(), private bool $searchLog = false) {}
+    /** @param IndexRequirements|null $requirements extra sidecar indexes another part asks for (record linkage); null = none */
+    public function __construct(private Names $names = new Names(), private bool $searchLog = false, private ?IndexRequirements $requirements = null) {}
 
     public function names(): Names
     {
@@ -312,6 +314,13 @@ final readonly class PostgresSchemaGenerator
         foreach ($this->indexes($index) as $name => $definition) {
             array_push($statements, ...$this->concurrentIndex($name, $table, $definition, sprintf('Index %s', $name)));
         }
+        foreach ($this->requiredNames($index) as $name) {
+            $statements[] = new Statement(
+                sprintf('ALTER INDEX IF EXISTS %s ALTER COLUMN 1 SET STATISTICS %d', $this->names->index($name), IndexRequirements::STATISTICS),
+                sprintf('Statistics target of %s: cheap planning of its trigram conditions', $name),
+                skipIf: sprintf('SELECT coalesce((SELECT attstattarget FROM pg_attribute WHERE attrelid = to_regclass(%s) AND attnum = 1), -1) = %d', Sql::string($this->names->index($name)), IndexRequirements::STATISTICS),
+            );
+        }
         foreach ($index->manyBestFields() as $field) {
             // the values table is small next to the sidecar and has its own partial GIN per field that ranks through its best value
             array_push($statements, ...$this->concurrentIndex(
@@ -342,6 +351,20 @@ final readonly class PostgresSchemaGenerator
                 'ARRAY[' . implode(', ', array_map(Sql::string(...), [...OpenClass::expectedNames($index, $this->names), ''])) . ']::text[]',
             ),
         );
+        if ($this->requirements !== null) {
+            // the same for a required index (a linkage profile's per-field trigram GIN) that no profile asks for any more, or asks for another body
+            $statements[] = new Statement(
+                'DROP INDEX CONCURRENTLY IF EXISTS {name}',
+                'Drop a linkage trigram index no profile needs',
+                transactional: false,
+                forEach: sprintf(
+                    'SELECT quote_ident(n.nspname) || \'.\' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass(%1$s) AND c.relname ~ %2$s AND c.relname <> ALL (%3$s)',
+                    Sql::string($table),
+                    Sql::string('_' . IndexRequirements::NAME_TAIL . '$'),
+                    'ARRAY[' . implode(', ', array_map(Sql::string(...), [...$this->requiredNames($index), ''])) . ']::text[]',
+                ),
+            );
+        }
         if ($index->manyFields() !== []) {
             // the partial index of a field that no longer ranks through its best value (or is gone): the names are read when the plan is applied
             $statements[] = new Statement(
@@ -494,7 +517,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     public function columns(IndexDefinition $index): array
     {
         $columns = [
-            'id' => Types::id($index->idType) . sprintf(' CONSTRAINT %s PRIMARY KEY', Sql::ident($this->names->indexName($index, 'pkey'))),
+            'id' => Types::idColumn($index) . sprintf(' CONSTRAINT %s PRIMARY KEY', Sql::ident($this->names->indexName($index, 'pkey'))),
             'tsv' => 'tsvector NOT NULL',
             // NULL = not known (a document written before the column existed): treated as capped, see cappedExpression()
             self::CAPPED_COLUMN => 'boolean',
@@ -587,8 +610,17 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             // a many filter holds the array of its values: "any of them" is containment, which a GIN index answers
             $indexes[$this->names->indexName($index, 'f_' . $filter->name)] = sprintf($filter->many !== null ? 'USING gin (%s)' : '(%s)', FilterCompiler::column($filter->name));
         }
+        foreach ($this->requirements?->indexes($index, $this->names) ?? [] as $suffix => $definition) {
+            $indexes[$this->names->indexName($index, $suffix)] = $definition;
+        }
 
         return $indexes;
+    }
+
+    /** @return list<string> the names of the indexes the requirements add (none without requirements) */
+    private function requiredNames(IndexDefinition $index): array
+    {
+        return array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys($this->requirements?->indexes($index, $this->names) ?? []));
     }
 
     /**
@@ -741,11 +773,14 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             // the number of values the values table gets for the document (see valuesRefresh(): the non-null ones, at most `limit`); the key is compared as it is, with no cast on the child column, so its index serves the count
             $many = $field->many ?? throw new \LogicException('A rank: best field has many values.');
             $columns[] = $this->names->valueCountName($field->name);
+            $key = $index->compositeKey();
             $values[] = sprintf(
-                'least(%d, (SELECT count(*) FROM %s AS c WHERE c.%s = doc.fz_id AND c.%s IS NOT NULL))::smallint',
+                'least(%d, (SELECT count(*) FROM %s AS c WHERE %s AND c.%s IS NOT NULL))::smallint',
                 $many->limit,
                 Sql::ident($many->from),
-                Sql::ident($many->key),
+                $key === null
+                    ? sprintf('c.%s = doc.fz_id', Sql::ident($many->keyColumns()[0]))
+                    : KeySql::rowInColumns($key, array_map(static fn(string $c): string => 'c.' . Sql::ident($c), $many->keyColumns()), 'ARRAY[doc.fz_id]'),
                 Sql::ident($many->column),
             );
         }
@@ -768,7 +803,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             static fn(string $c): string => sprintf('%1$s = EXCLUDED.%1$s', Sql::ident($c)),
             array_slice($columns, 1),
         ));
-        $document = DocumentSql::select($index, 'p_ids');
+        $composite = $index->hasCompositeKey();
+        $document = DocumentSql::select($index, 'p_ids', canonical: $composite);
 
         return sprintf(
             <<<'SQL'
@@ -785,16 +821,13 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     SELECT DISTINCT ON (doc.fz_id)
                         %5$s
                     FROM (%6$s) AS doc
-                    CROSS JOIN LATERAL (SELECT f.*, %10$s AS fz_tsv FROM (SELECT %12$s OFFSET 0) AS f OFFSET 0) AS v
-                    WHERE doc.fz_id = ANY(p_ids)
+                    CROSS JOIN LATERAL (SELECT f.*, %10$s AS fz_tsv FROM (SELECT %12$s OFFSET 0) AS f OFFSET 0) AS v%14$s
                     ORDER BY doc.fz_id
                     ON CONFLICT (id) DO UPDATE SET
                         %7$s;
                     GET DIAGNOSTICS written = ROW_COUNT;
 
-                    DELETE FROM %3$s AS s
-                    WHERE s.id = ANY(p_ids)
-                      AND NOT EXISTS (SELECT 1 FROM (%6$s) AS doc WHERE doc.fz_id = s.id);%9$s%11$s
+                    %13$s;%9$s%11$s
 
                     RETURN written;
                 END
@@ -820,6 +853,45 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             $this->tsvectorExpression($index),
             $index->manyFields() === [] ? '' : $this->valuesRefresh($index, $table),
             $this->fieldExpressions($index),
+            $this->orphanDelete($index, $table, $document),
+            // a composite id: the documents are looked up by canonical keys only, so each has one of p_ids as its id; a filter
+            // `fz_id = ANY(p_ids)` would search the whole array for every document (hashed only for a constant array, not in the
+            // generic plan PL/pgSQL settles on after a few calls): quadratic in the batch size
+            $composite ? '' : "\n    WHERE doc.fz_id = ANY(p_ids)",
+        );
+    }
+
+    /**
+     * The refresh function's DELETE of the ids in p_ids the source no longer returns. A single-column id: an anti-join of the
+     * documents of p_ids on fz_id. A composite id cannot do that: fz_id is an expression no index serves and the planner, guessing
+     * one key, takes a nested loop that compares every candidate with every document (quadratic in the batch size). A single
+     * source's composite id instead anti-joins the canonical keys of p_ids on the source's part columns (its key index serves
+     * it); a multi-source index with a composite source looks up each candidate's own key (one probe of its source per row).
+     * The sidecar's id is COLLATE "C": the parts decoded from it would carry it and no longer match the source's key index, so
+     * the per-row form drops it, like p_ids has none.
+     */
+    private function orphanDelete(IndexDefinition $index, string $table, string $document): string
+    {
+        $key = $index->compositeKey();
+        if ($key !== null) {
+            $match = [];
+            foreach (KeySql::columns($key) as $i => $column) {
+                $match[] = sprintf('%s = x.p%d', $column, $i + 1);
+            }
+
+            return sprintf(
+                "DELETE FROM %s AS s\n    USING (%s) AS x\n    WHERE s.id = x.k\n      AND NOT EXISTS (SELECT 1 FROM (%s) AS d WHERE %s)",
+                $table,
+                KeySql::decodedRows($key, 'p_ids', canonical: true, keyed: true),
+                DocumentSql::raw($index),
+                implode(' AND ', $match),
+            );
+        }
+
+        return sprintf(
+            "DELETE FROM %s AS s\n    WHERE s.id = ANY(p_ids)\n      AND NOT EXISTS (SELECT 1 FROM (%s) AS doc WHERE doc.fz_id = s.id)",
+            $table,
+            $index->hasCompositeKey() ? DocumentSql::select($index, 'ARRAY[s.id COLLATE "default"]') : $document,
         );
     }
 
@@ -849,6 +921,33 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     $stored .= ', NULL::text[]';
                 }
             }
+            $key = $index->compositeKey();
+            if ($key !== null) {
+                // a composite id: the child's key columns (paired with the id parts by position) give the document's text key
+                $childKey = array_map(static fn(string $c): string => 'c.' . Sql::ident($c), $many->keyColumns());
+                $parts[] = sprintf(
+                    "SELECT m.doc, %1\$s, m.ord, m.v, setweight(to_tsvector(%2\$s, m.v), '%3\$s'), %4\$s%11\$s
+        FROM (SELECT %5\$s AS doc, c.%6\$s::text AS v, (row_number() OVER (PARTITION BY %7\$s ORDER BY c.%6\$s::text, %8\$s) - 1)::integer AS ord%12\$s
+              FROM %9\$s AS c WHERE %13\$s AND c.%6\$s IS NOT NULL) AS m
+        WHERE m.ord < %10\$d AND EXISTS (SELECT 1 FROM %14\$s AS s WHERE s.id = m.doc)",
+                    Sql::string($field->name),
+                    $this->names->regconfig($index->text),
+                    $field->weight->value,
+                    $field->fuzzy ? sprintf('%s(m.v)', $this->names->normFunction()) : "''",
+                    KeySql::encode($key, $childKey),
+                    Sql::ident($many->column),
+                    implode(', ', $childKey),
+                    implode(', ', array_map(static fn(string $c): string => 'c.' . Sql::ident($c), $many->idColumns())),
+                    Sql::ident($many->from),
+                    $many->limit,
+                    $stored,
+                    $selected,
+                    KeySql::rowInColumns($key, $childKey, 'p_ids'),
+                    $table,
+                );
+
+                continue;
+            }
             $parts[] = sprintf(
                 "SELECT m.doc, %1\$s, m.ord, m.v, setweight(to_tsvector(%2\$s, m.v), '%3\$s'), %4\$s%12\$s
         FROM (SELECT c.%5\$s::%6\$s AS doc, c.%7\$s::text AS v, (row_number() OVER (PARTITION BY c.%5\$s ORDER BY c.%7\$s::text, c.%8\$s) - 1)::integer AS ord%13\$s
@@ -858,10 +957,10 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                 $this->names->regconfig($index->text),
                 $field->weight->value,
                 $field->fuzzy ? sprintf('%s(m.v)', $this->names->normFunction()) : "''",
-                Sql::ident($many->key),
+                Sql::ident($many->keyColumns()[0]),
                 Types::id($index->idType),
                 Sql::ident($many->column),
-                Sql::ident($many->id),
+                Sql::ident($many->idColumns()[0]),
                 Sql::ident($many->from),
                 $many->limit,
                 $table,
@@ -898,7 +997,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     CONSTRAINT %s PRIMARY KEY (doc, field, ord)
 )",
             $this->names->values($index),
-            Types::id($index->idType),
+            Types::idColumn($index),
             Sql::ident($this->names->valuesIndexName($index, 'pkey')),
         ), sprintf('Values table of "%s": one row per value of its many fields (which value matched, highlight)', $index->name));
     }
@@ -966,7 +1065,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             self::TAG,
             $this->names->shadow($index),
             $this->names->changes($index),
-            Types::id($index->idType),
+            Types::idColumn($index),
             Sql::string($this->names->sidecar($index)),
             Sql::string($this->names->changes($index)),
             $this->shadowTable($index),
@@ -980,7 +1079,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     private function shadowTable(IndexDefinition $index): string
     {
         $columns = $this->columns($index);
-        $columns['id'] = Types::id($index->idType) . ' NOT NULL';
+        $columns['id'] = Types::idColumn($index) . ' NOT NULL';
         $definitions = array_map(static fn(string $name, string $type): string => sprintf('    %s %s', Sql::ident($name), $type), array_keys($columns), $columns);
         $definitions[] = sprintf('    CONSTRAINT %s PRIMARY KEY (%s)', Sql::ident($this->names->shadowIndexName($this->names->indexName($index, 'pkey'))), Sql::ident('id'));
 
@@ -998,6 +1097,9 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         $statements = [];
         foreach ($this->indexes($index) as $name => $definition) {
             $statements[] = sprintf('CREATE INDEX IF NOT EXISTS %s ON %s %s', Sql::ident($this->names->shadowIndexName($name)), $this->names->shadow($index), $definition);
+        }
+        foreach ($this->requiredNames($index) as $name) {
+            $statements[] = sprintf('ALTER INDEX %s ALTER COLUMN 1 SET STATISTICS %d', $this->names->index($this->names->shadowIndexName($name)), IndexRequirements::STATISTICS);
         }
         $statements[] = sprintf('ANALYZE %s', $this->names->shadow($index));
 
@@ -1106,25 +1208,29 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             // from under the old document and in under a new one, and both refreshes are required.
             $diff = implode(' OR ', array_map(
                 static fn(string $c): string => sprintf('NEW.%1$s IS DISTINCT FROM OLD.%1$s', Sql::ident($c)),
-                array_unique([...$columns, $watch->keyColumn]),
+                array_unique([...$columns, ...$watch->keyColumnList()]),
             ));
             $body[] = sprintf("    IF TG_OP = 'UPDATE' AND NOT (%s) THEN\n        RETURN NULL;\n    END IF;", $diff);
         }
         foreach (['NEW' => "TG_OP <> 'DELETE'", 'OLD' => "TG_OP <> 'INSERT'"] as $record => $condition) {
-            $affected = (string) preg_replace('/:id\b/', $record . '.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
+            $affected = WatchSql::affected($watch, $record);
             $action = $index->sync === SyncMode::Trigger
                 ? sprintf(
-                    'PERFORM %s(ARRAY(SELECT %s FROM (%s) AS a(doc_id) WHERE a.doc_id IS NOT NULL));',
+                    'PERFORM %s(ARRAY(SELECT %s FROM (%s) AS %s WHERE %s));',
                     $this->names->refreshFunction($index),
                     $this->keyExpression($index, $watch, false),
                     $affected,
+                    WatchSql::documents($index, $watch->source),
+                    WatchSql::present($index, $watch->source),
                 )
                 : sprintf(
-                    "INSERT INTO %s (index_name, doc_id)\n        SELECT %s, %s FROM (%s) AS a(doc_id) WHERE a.doc_id IS NOT NULL\n        ON CONFLICT (index_name, doc_id) DO NOTHING;",
+                    "INSERT INTO %s (index_name, doc_id)\n        SELECT %s, %s FROM (%s) AS %s WHERE %s\n        ON CONFLICT (index_name, doc_id) DO NOTHING;",
                     $this->names->queue(),
                     Sql::string($index->name),
                     $this->keyExpression($index, $watch, true),
                     $affected,
+                    WatchSql::documents($index, $watch->source),
+                    WatchSql::present($index, $watch->source),
                 );
             $body[] = sprintf("    IF %s THEN\n        %s\n    END IF;", $condition, $action);
         }
@@ -1240,8 +1346,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     {
         $body = [];
         foreach (['fz_new' => "TG_OP IN ('INSERT', 'UPDATE')", 'fz_old' => "TG_OP IN ('UPDATE', 'DELETE')"] as $rows => $condition) {
-            $affected = (string) preg_replace('/:id\b/', 'r.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
-            $source = sprintf('%s AS r CROSS JOIN LATERAL (%s) AS a(doc_id)', $rows, $affected);
+            $source = sprintf('%s AS r CROSS JOIN LATERAL (%s) AS %s', $rows, WatchSql::affected($watch, 'r'), WatchSql::documents($index, $watch->source));
             $body[] = sprintf("    IF %s THEN\n        %s\n    END IF;", $condition, $this->statementAction($index, $watch, $source));
         }
 
@@ -1261,18 +1366,19 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
      */
     private function statementBodyFiltered(IndexDefinition $index, Watch $watch, array $columns): string
     {
-        $key = Sql::ident($watch->keyColumn);
+        // a row whose key has no match on the other side: the first key column of the LEFT JOINed row is NULL
+        $key = Sql::ident($watch->keyColumnList()[0]);
         $body = [];
-        $body[] = sprintf("    IF TG_OP = 'INSERT' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($watch, 'fz_new', 'r')));
-        $body[] = sprintf("    IF TG_OP = 'DELETE' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($watch, 'fz_old', 'r')));
+        $body[] = sprintf("    IF TG_OP = 'INSERT' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($index, $watch, 'fz_new', 'r')));
+        $body[] = sprintf("    IF TG_OP = 'DELETE' THEN\n        %s\n    END IF;", $this->statementAction($index, $watch, $this->statementSource($index, $watch, 'fz_old', 'r')));
 
         $diffNew = implode(' OR ', array_map(static fn(string $c): string => sprintf('r.%1$s IS DISTINCT FROM o.%1$s', Sql::ident($c)), $columns));
         $diffOld = implode(' OR ', array_map(static fn(string $c): string => sprintf('r.%1$s IS DISTINCT FROM n.%1$s', Sql::ident($c)), $columns));
         // Both perspectives correlate on the same key, from the same "r" alias, so the affected-ids
         // expression itself (not just the key column) is identical either way.
-        $affected = (string) preg_replace('/:id\b/', 'r.' . $key, $watch->affectedIds, 1);
-        $updateNewSource = sprintf('fz_new AS r LEFT JOIN fz_old o ON o.%1$s = r.%1$s CROSS JOIN LATERAL (%2$s) AS a(doc_id)', $key, $affected);
-        $updateOldSource = sprintf('fz_old AS r LEFT JOIN fz_new n ON n.%1$s = r.%1$s CROSS JOIN LATERAL (%2$s) AS a(doc_id)', $key, $affected);
+        $affected = WatchSql::affected($watch, 'r');
+        $updateNewSource = sprintf('fz_new AS r LEFT JOIN fz_old o ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'o', 'r'), $affected, WatchSql::documents($index, $watch->source));
+        $updateOldSource = sprintf('fz_old AS r LEFT JOIN fz_new n ON %s CROSS JOIN LATERAL (%s) AS %s', WatchSql::sameKey($watch, 'n', 'r'), $affected, WatchSql::documents($index, $watch->source));
         $body[] = sprintf(
             "    IF TG_OP = 'UPDATE' THEN\n        %s\n        %s\n    END IF;",
             $this->statementAction($index, $watch, $updateNewSource, sprintf('o.%1$s IS NULL OR (%2$s)', $key, $diffNew)),
@@ -1282,11 +1388,9 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         return implode("\n", $body);
     }
 
-    private function statementSource(Watch $watch, string $transitionTable, string $alias): string
+    private function statementSource(IndexDefinition $index, Watch $watch, string $transitionTable, string $alias): string
     {
-        $affected = (string) preg_replace('/:id\b/', $alias . '.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
-
-        return sprintf('%s AS %s CROSS JOIN LATERAL (%s) AS a(doc_id)', $transitionTable, $alias, $affected);
+        return sprintf('%s AS %s CROSS JOIN LATERAL (%s) AS %s', $transitionTable, $alias, WatchSql::affected($watch, $alias), WatchSql::documents($index, $watch->source));
     }
 
     /**
@@ -1296,15 +1400,15 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     private function keyExpression(IndexDefinition $index, Watch $watch, bool $queue): string
     {
         if ($watch->source !== null && $index->isMultiSource()) {
-            return sprintf('%s || a.doc_id::text', Sql::string($watch->source . ':'));
+            return WatchSql::key($index, $watch->source, 'a.doc_id::text');
         }
 
-        return $queue ? 'a.doc_id::text' : 'a.doc_id::' . Types::id($index->idType);
+        return WatchSql::key($index, null, $queue ? 'a.doc_id::text' : 'a.doc_id::' . Types::id($index->idType));
     }
 
     private function statementAction(IndexDefinition $index, Watch $watch, string $source, ?string $extraWhere = null): string
     {
-        $where = $extraWhere !== null ? sprintf('a.doc_id IS NOT NULL AND (%s)', $extraWhere) : 'a.doc_id IS NOT NULL';
+        $where = $extraWhere !== null ? sprintf('%s AND (%s)', WatchSql::present($index, $watch->source), $extraWhere) : WatchSql::present($index, $watch->source);
 
         return $index->sync === SyncMode::Trigger
             ? sprintf(

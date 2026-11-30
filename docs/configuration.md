@@ -345,6 +345,10 @@ it, and the doctor warns when there is none.
   document are indexed. `fuzzphony:doctor` reports how many documents have more (a count, never an id or a value).
 - **Sync is derived.** The child table is watched for you (its `key` column, and the value column for updates). All sync modes work; a `TRUNCATE` of the
   child table queues a rebuild of the index. A watch you declare yourself on the child table replaces the derived one.
+- **A [composite id](#tables-with-a-composite-key)** links the child rows by one column per id part, paired by position:
+  `many: { from: order_line, key: [tenant_id, order_no], column: description, id: [tenant_id, order_no, line_no] }` (the `key` names as many columns
+  as the id has parts; `id`, the tie-breaker, may be a list too). The child table is then watched by those columns (`SELECT :tenant_id, :order_no`);
+  index them together (`CREATE INDEX ON order_line (tenant_id, order_no)`).
 - **Roles**: the worker (and the role that writes the child table under `sync: trigger`) needs the child table and the values table in its grants
   (`fuzzphony:schema --dump-grants` prints them; the doctor checks them).
 
@@ -354,26 +358,50 @@ cannot also name a `column` (the values column is `many.column`). Changing an ex
 `fuzzphony:reindex`; a filter that was single-valued has a different column type, so give the many filter a new name. What it does not do:
 [ranks by the whole field, not the best value](limitations.md#several-values-per-document) (unless `rank: best`).
 
-### Legacy tables with a composite key
+### Tables with a composite key
 
-A document has one id column. Build it in the query and make the watch return the same text. A watch `key` is one real column, so key on a column of
-the primary key and return every document of that group:
+An index can be identified by several columns: list them as the `id` and give each its type. A hit's `id` is the canonical text key
+`<part>|<part>` (`|` and `%` inside a part are escaped as `%7C` and `%25`: `('ACME', 'a|b')` is `ACME|a%7Cb`), and `Hit::$idParts` holds the typed
+parts by column name (`['order_id' => 10, 'line_no' => 2]`; `null` for a single-column id, and left out of `toArray()` then).
 
 <!-- fragment -->
 ```yaml
     order_lines:
-      id_type: string
-      source:
-        query: "SELECT order_no || '/' || line_no AS id, description FROM order_line"
+      source: { table: order_line, id: [order_id, line_no] }
+      id_type: { order_id: int, line_no: int }
       fields: { description: A }
       watch:
-        order_line:
-          ids: "SELECT order_no || '/' || line_no FROM order_line WHERE order_no = :id"
-          key: order_no
+        order_line_tag:
+          ids: "SELECT :order_id, :line_no"
+          key: [order_id, line_no]
+        orders:
+          ids: "SELECT order_id, line_no FROM order_line WHERE order_id = :id"
+          key: id
 ```
 
-Changing line `SO-1/2` refreshes `SO-1/1` and `SO-1/2` (the whole order). An expression as the key (`key: "(order_no || '/' || line_no)"`) is refused
-with "is not a valid column name".
+The builder takes the same as `fromTable('order_line', ['order_id', 'line_no'])->idType([...])` and
+`watch('order_line_tag', 'SELECT :order_id, :line_no', ['order_id', 'line_no'])`, an entity `#[Searchable(id: [...])]`.
+
+- **A watch query returns one column per id part**, in the order of the id. A query that only selects placeholders is checked when the definition loads;
+  a longer one by the doctor (too few columns fail every write of the watched table).
+- **A composite watch `key` binds each key column by name** (`:order_id`), case-sensitively; a `:name` inside a string literal is text. A watch
+  keyed on one column binds `:id` as before.
+- **Passing a key in:** `refresh('order_lines', ['10|2', ['order_id' => 10, 'line_no' => 2]])` takes the key text or an array of every part (any order);
+  both resolve to the canonical key, so `'10|2'` and `['line_no' => '2', 'order_id' => 10]` are one document. A wrong key (wrong number of parts, a
+  missing, unknown or NULL part, a value that is not of its part's type, `acme|01`, an unescaped `%`, a key whose escaped text is longer than 8192
+  bytes, in either form) is an `InvalidArgument` that names the part, never
+  the value, and nothing is refreshed. `fuzzphony:reindex --from='10|2'` takes the escaped key (quote it: `|` is a shell pipe); the progress line prints
+  it quoted.
+- Every sync mode works; an update of a key part removes the old document and adds the new one. At statement level in queue sync such an index keeps
+  its own triggers that queue the changed rows (the [shared change log](sync.md#one-trigger-per-table-one-change-log) stays for single-column keys);
+  see [the write cost](sync.md#the-write-cost-of-a-composite-key).
+- **Several values per document** ([`many`](#several-values-per-document-many)) work: `many.key` lists one child column per id part, in the order of the
+  id (`key: [tenant_id, order_no]`), and `many.id` may be a list.
+- **In a multi-source index** a source can have a composite id too: `sources: { line: { table: order_line, id: [order_id, line_no], id_type: int } }`
+  stores `line:10|2`, the hit's `kind` is `line`, its `id` the canonical key `10|2` and `idParts` its typed parts (`null` for a single-id source).
+  Pass `refresh('site', ['line:10|2'])` (the key text after the kind; an array of parts is refused, it has no kind). The index then keeps its own
+  triggers per watched table, as a single-source composite index does; `kinds()`, `with()`, federated searches and the
+  [`EntityLoader`](integrations.md#loading-mixed-results) work as for any source.
 
 ### A database where Fuzzphony may not create triggers
 
@@ -390,7 +418,7 @@ Without that right, run `fuzzphony:reindex` from cron or after an import, and ca
 | Several kinds of things in one search box, each shown as its own kind | one index per kind, searched with `federated()` |
 | One list of mixed rows with one ranking, each row its own kind and id type | one index with [several sources](#several-sources-in-one-index) |
 | The same table with two configurations | two indexes with different names, in YAML or the builder |
-| A table with a composite key | a string id built in the query, a watch keyed on one column |
+| A table with a composite key | `id: [a, b]` with a type per part, watches keyed on the same columns ([composite key](#tables-with-a-composite-key)) |
 
 | | One index, several sources | Several indexes, `federated()` |
 |---|---|---|

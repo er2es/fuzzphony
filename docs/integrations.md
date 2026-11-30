@@ -27,6 +27,9 @@ $entities = $loader->loadHits($result);                       // list<object>: P
   work as they are (an `int` for the product, a uuid string for the article).
 - **Rank order** is kept across the classes. A hit is skipped, without an exception, when its entity was deleted meanwhile or when its source or index
   names **no** entity class.
+- **A composite identifier** (`#[Id]` on two fields, or on a field and a `#[ManyToOne]` with one join column: the part is the join column, typed like
+  the target's id) is indexed without `id:`, and the loader finds the entity by `Hit::$idParts`, one DQL per 500 keys
+  (`WHERE (e.a = :a0 AND e.b = :b0) OR ...`: Doctrine has no tuple `IN`). `orm` sync refreshes it by the canonical key of its identifier.
 - The loader needs the `Fuzzphony` service to find the definitions: the bundle wires it (`new EntityLoader($entityManager, $fuzzphony)` without the bundle).
   `load($result, Article::class)` for a single class is unchanged.
 
