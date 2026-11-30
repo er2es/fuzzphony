@@ -681,7 +681,7 @@
     .lk-h-label { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
     .lk-h-bars { display: grid; gap: .15rem; }
     .lk-h-bar { position: relative; display: block; height: 1rem; background: var(--surface-2); border-radius: .25rem; overflow: hidden; }
-    .lk-h-bar i { display: block; height: 100%; } .lk-h-bar i.found, .lk-found { background: var(--accent); } .lk-h-bar i.truth, .lk-truth { background: var(--band-yellow); }
+    .lk-h-bar i { display: block; height: 100%; } .lk-h-bar i.found, .lk-h-found { background: var(--accent); } .lk-h-bar i.truth, .lk-h-truth { background: var(--band-yellow); }
     .lk-h-bar b { position: absolute; left: .4rem; top: 0; line-height: 1rem; font-size: .75rem; font-variant-numeric: tabular-nums; mix-blend-mode: normal; color: var(--label); text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface); }
     .lk-clusters { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
     .lk-cluster { background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); padding: .5rem .75rem; min-width: 0; }

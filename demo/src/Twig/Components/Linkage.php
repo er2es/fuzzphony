@@ -379,7 +379,7 @@ final class Linkage
     }
 
     #[LiveAction]
-    public function dryRun(): void
+    public function previewErasure(): void
     {
         $this->privacyShow = 'dry';
         $this->erasure = null;

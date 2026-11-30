@@ -1653,7 +1653,7 @@ await secContext.close();
     const caption = await lk.locator('.summary .stat-caption').innerText();
     check('linkage: the timing is shown, blocking SQL and scoring, with the candidates scored', /blocking SQL [\d.]+ ms · scoring [\d.]+ ms · \d+ candidates scored/.test(caption), caption);
     const bitsClasses = await lk.locator('.lk-fields-explained li').evaluateAll((els) => els.map((e) => e.className));
-    check('linkage: the bars are coloured by sign (green for, red against) and a missing value is grey', bitsClasses.includes('is-pos') && bitsClasses.every((c) => ['is-pos', 'is-neg', 'is-missing'].includes(c)));
+    check('linkage: the bars are coloured by sign (green for, red against) and a missing value is grey', bitsClasses.includes('is-pos') && bitsClasses.every((c) => ['is-pos', 'is-neg', 'is-missing', 'is-rule'].includes(c)));
     // a typed value removes the truth (the probe is no longer the chip's)
     await lk.fill('#lk-birth_place', 'Pécs');
     await lk.waitForFunction(() => !document.querySelector('.lk-truth'));
@@ -1686,7 +1686,49 @@ await secContext.close();
     const rowsW = await lk.locator('.lk-weights tbody tr').count();
     check('linkage: the trained weights panel lists m, u and the weight per comparator level, with version, lambda and the training time', rowsW >= 10 && /version \d+, trained \d{4}-\d\d-\d\d .* lambda/.test(await lk.locator('.panel-weights > p').innerText()), String(rowsW));
     await lk.locator('label[for=view-clusters]').click();
-    check('linkage: the Clusters tab says it comes with the dedupe run', /coming with the dedupe run/.test(await lk.locator('.panel-clusters').innerText()));
+    await lk.waitForSelector('.panel-clusters .lk-hist');
+    const cl = await lk.locator('.panel-clusters').innerText();
+    check('linkage: the Clusters tab shows the last run (phases, pairs scored, guard cuts), pairwise and B-cubed precision / recall and the two histograms', /pairs scored/.test(cl) && /guard/.test(cl) && /Pairwise/.test(cl) && /B-cubed/.test(cl) && (await lk.locator('.lk-hist li').count()) === 8, cl.slice(0, 200));
+    check('linkage: the cluster list has the four chips with counts and pages of clusters', (await lk.locator('.panel-clusters [aria-label="Cluster filter"] .chip').count()) === 4 && (await lk.locator('.lk-cluster').count()) > 0);
+    await lk.locator('.lk-c-head').first().click();
+    await lk.waitForSelector('.lk-members tbody tr');
+    check('linkage: a cluster expands into its members and the address holds it', (await lk.locator('.lk-members tbody tr').count()) >= 2 && new URL(lk.url()).searchParams.has('cl'), lk.url());
+    await lk.locator('.panel-clusters [aria-label="Cluster filter"] .chip').filter({ hasText: 'wrong merge' }).click();
+    await lk.waitForFunction(() => new URL(location.href).searchParams.get('cf') === 'wrong');
+    check('linkage: the "wrong merge" chip lists only clusters with more than one entity', (await lk.locator('.lk-c-head .badge', { hasText: 'wrong merge' }).count()) === (await lk.locator('.lk-cluster').count()));
+    await go(lk, BASE + '/linkage?view=review');
+    await lk.waitForSelector('.panel-review .lk-cand');
+    check('linkage: the Review tab lists 20 open pairs with a similarity badge and per-field bars', (await lk.locator('.panel-review .lk-cand').count()) === 20 && (await lk.locator('.panel-review .lk-sim').count()) >= 20 && (await lk.locator('.panel-review .lk-fields-explained li').count()) > 40);
+    check('linkage: the decide buttons are there only with DEMO_ALLOW_DECIDE=1 (DECIDE=1 tells the check the stack has it)', (await lk.locator('.panel-review [data-live-action-param=decide]').count()) === (process.env.DECIDE === '1' ? 40 : 0));
+    if (process.env.DECIDE === '1') {
+        const before = await lk.locator('.panel-review .lk-cand').first().innerText();
+        await lk.locator('.panel-review [data-live-action-param=decide]').first().click();
+        await lk.waitForFunction((b) => document.querySelector('.panel-review .lk-cand')?.innerText !== b, before);
+        check('linkage: deciding a pair removes it from the queue', true);
+    }
+    check('linkage: the legend names the rule lines', /rule:/.test(await lk.locator('.panel-review .legend').innerText()));
+    await go(lk, BASE + '/linkage?view=quality');
+    await lk.waitForSelector('.panel-quality table');
+    check('linkage: the Quality tab shows the threshold sweep with the best-F1 row and the evaluate note', (await lk.locator('.panel-quality tbody tr').count()) >= 5 && (await lk.locator('.panel-quality .badge.best').count()) === 1 && /fuzzphony:linkage:evaluate/.test(await lk.locator('.panel-quality').innerText()));
+    await go(lk, BASE + '/linkage?view=privacy');
+    await lk.waitForSelector('.panel-privacy .lk-run');
+    check('linkage: the Privacy tab has the status strip, the audit log with the chain result and the processing table', /erased keys on the block list/.test(await lk.locator('.panel-privacy').innerText()) && /Hash chain: OK/.test(await lk.locator('[data-testid=chain]').innerText()) && (await lk.locator('[aria-label="What we process"] tbody tr').count()) === 5);
+    await lk.locator('.panel-privacy .chip').filter({ hasText: 'clustered row' }).click();
+    await lk.waitForSelector('[data-testid=subject]');
+    check('linkage: a key chip renders the subject report and the key is in the address', /cluster members/.test(await lk.locator('[data-testid=subject]').innerText()) && new URL(lk.url()).searchParams.has('pk'), lk.url());
+    await lk.locator('[data-testid=dry]').click();
+    await lk.waitForSelector('[data-testid=dryrun]');
+    check('linkage: the dry run shows what would be deleted per table', /would delete \d+ pairs, \d+ review pairs, \d+ decisions/.test(await lk.locator('[data-testid=dryrun]').innerText()));
+    check('linkage: the erase button exists only with DEMO_ALLOW_FORGET=1 (FORGET=1 tells the check the stack has it)', (await lk.locator('[data-testid=erase]').count()) === (process.env.FORGET === '1' ? 1 : 0));
+    if (process.env.FORGET === '1') {
+        await lk.locator('[data-testid=erase]').click();
+        await lk.waitForSelector('[data-testid=erasure-done]');
+        check('linkage: after the erasure the subject report shows the key as erased, empty, with the chain intact', (await lk.locator('[data-testid=erased]').count()) === 1 && /0\s*scored pairs/.test(await lk.locator('[data-testid=subject]').innerText()) && /Hash chain: OK/.test(await lk.locator('[data-testid=chain]').innerText()));
+    }
+    await go(lk, BASE + '/linkage');
+    await lk.locator('.lk-examples .chip').first().waitFor();
+    const hardChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
+    check('linkage: the hard-case chips are there (second marriage, mother married form, place alias, twins, namesakes)', /second marriage/.test(hardChips) && /twins/.test(hardChips) && /namesakes/.test(hardChips), hardChips);
 
     // the company profile
     check('linkage: the Hungarian placeholders return with the switch', (await lk.getAttribute('#lk-name', 'placeholder')) === 'Kovács János');
