@@ -25,10 +25,10 @@ use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\SubjectAccess;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
-use Fuzzphony\RecordLinkage\Scoring\Model;
-use Fuzzphony\RecordLinkage\Weights\WeightsStore;
-use Fuzzphony\RecordLinkage\Store\PgArray;
 use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
+use Fuzzphony\RecordLinkage\Scoring\Model;
+use Fuzzphony\RecordLinkage\Store\PgArray;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 /**
  * @internal (experimental) The reads and writes behind clusterOf(), reviewQueue(), decide() and undo() for ONE profile and tenant, after

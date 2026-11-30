@@ -20,10 +20,10 @@ use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
-use Fuzzphony\RecordLinkage\Store\PgArray;
 use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
 use Fuzzphony\RecordLinkage\Scoring\ScoringPolicy;
 use Fuzzphony\RecordLinkage\Scoring\VerdictCode;
+use Fuzzphony\RecordLinkage\Store\PgArray;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**

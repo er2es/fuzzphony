@@ -24,8 +24,8 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
-use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Store\PgArray;
+use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**
  * @internal (experimental) The operator side of linkage data protection, as system on the admin connection (the commands and the

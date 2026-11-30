@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\RecordLinkage;
 
+use Fuzzphony\Engine\Postgres\Sql\Sql;
 use Fuzzphony\RecordLinkage\Compare\Comparison;
 use Fuzzphony\RecordLinkage\Definition\Comparator as C;
 use Fuzzphony\RecordLinkage\Definition\LinkProfile;
@@ -17,7 +18,6 @@ use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Scoring\VerdictCode;
 use Fuzzphony\RecordLinkage\Store\PgArray;
-use Fuzzphony\Engine\Postgres\Sql\Sql;
 use PHPUnit\Framework\TestCase;
 
 /** The single scoring pipeline gives exactly what Scorer + RuleSet gave, and the stored level / verdict / array codecs round-trip. */
