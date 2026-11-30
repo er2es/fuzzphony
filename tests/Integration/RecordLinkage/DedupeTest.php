@@ -133,8 +133,11 @@ final class DedupeTest extends TestCase
         return new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, self::$weights);
     }
 
-    /** @return array<int, int> member id => cluster id */
-    /** The clusters of the uninterrupted run of 'ddp': made here when no earlier test left them (a test run that skips or reorders tests). */
+    /**
+     * The clusters of the uninterrupted run of 'ddp': made here when no earlier test left them (a test run that skips or reorders tests).
+     *
+     * @return array<int, int> member id => cluster id
+     */
     private static function reference(): array
     {
         if (self::clusters('ddp') === []) {
@@ -144,6 +147,7 @@ final class DedupeTest extends TestCase
         return self::clusters('ddp');
     }
 
+    /** @return array<int, int> member id => cluster id */
     private static function clusters(string $profile, string $tenant = ''): array
     {
         $out = [];
