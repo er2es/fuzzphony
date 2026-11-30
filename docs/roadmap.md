@@ -43,6 +43,11 @@ Bug fixes, and the parts of record linkage that did not make 1.1.0 (all experime
 - Japanese and other CJK text (no spaces between words): an opt-in `analyzer: cjk` per field (NFKC normalization, kana folding, unigram and bigram tokens built in SQL,
   the same split on the query side). What works today and a recipe are in [languages](languages.md) from 1.1.0; a bigram match is noisy
   (`京都` also matches `東京都`), a real word segmenter is on the "After 1.0" list.
+- Demo: the Clusters, review (with a decide button), hard-case and quality screens of the linkage page, as far as 1.1.0 does not show them.
+- Linkage ergonomics: a profile wizard (`fuzzphony:linkage:wizard`: suggests comparators and blocking passes from a table), `fuzzphony:linkage:explain`
+  (why two given rows do or do not match), and an opt-in shared weights fallback for tenants too small to train.
+- Linkage hardening: row-level security for the worker role, a re-keying tool for the erasure pepper, an address comparator, a numeric-closeness
+  comparator, more locale packs (German, Polish, Romanian, Slovak) and a phonetic key if measurements ask for one.
 - A benchmark runner on public record-linkage data sets, more metrics, a review screen (Symfony UX), a what-if threshold simulator and a 10-million-row
   measurement with parallel scoring.
 
