@@ -186,6 +186,20 @@ index (its hits are `kind` `line`, `id` `10|2`). See
 [Tables with a composite key](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md#tables-with-a-composite-key) and
 [the write cost](https://github.com/er2es/fuzzphony/blob/main/docs/sync.md#the-write-cost-of-a-composite-key).
 
+## Record linkage (experimental)
+
+"Is this record already in the register?" Record linkage is an opt-in part of the package that scores whether two rows describe the same person or
+company, from the fields you choose (names with nicknames and married names, birth dates, places, mothers' names, tax numbers, company registers). It
+uses the same sidecar index as the search, so the candidates are found as fast as a search, and every result explains itself field by field in bits.
+You get a lookup, batch deduplication into clusters, a review queue with stored decisions and an audit log, weights trained on your own data,
+erasure and retention tools for personal data, and `fuzzphony:linkage:evaluate` to measure precision and recall on your own labelled pairs. Hungarian
+and English name rules and identifier checksums are included.
+
+**Experimental:** the record linkage types, the `fuzzphony.linkage.*` configuration and the `fuzzphony:linkage:*` commands are public and documented,
+but they carry no backward-compatibility promise until a later release declares them stable. The numbers in the
+[linkage tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth;
+check the quality on your own data with `evaluate` before relying on it. Nothing of it is built or registered unless you configure `linkage:`.
+
 ## Query syntax
 
 Search text from end users never throws. Malformed input is repaired and reported in
