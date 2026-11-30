@@ -123,6 +123,16 @@ change log forward (changes are never applied) or back (they are applied again),
 not a security record. The same role can already lose data through `DELETE` on the change log. Give the worker role only to a process you trust with the
 whole sync; it cannot change what an index watches, run DDL, or read a hidden field through a search.
 
+## Linkage, tenants and the worker role
+
+The linkage tables (the block list, clusters, pairs, decisions, the audit chain) carry a `tenant` column, but there is **no row-level
+security**: the worker role may `INSERT` into the block list and `DELETE` clusters, pairs and decisions of *any* tenant, so a compromised
+worker can erase or block another tenant's people. Treat the worker role as trusted for all tenants of the database, or separate tenants by
+database, or add your own `CREATE POLICY` rules (keyed on a session setting you control) to the linkage tables. The worker role does not
+write the meta table, which is why a `forget` under it needs the pepper check value stored by the admin first (see
+[the pepper](linkage-privacy.md#the-pepper)). Database logs can hold bound parameter values (the subject keys and the derived pepper key
+with `log_statement = 'all'`): set `log_parameter_max_length = 0` for these roles.
+
 ## The worker role must see every row
 
 The worker drains the log by asking the source tables (the watch queries and, after a `TRUNCATE`, "is the table empty?") as itself. If a watched table has

@@ -40,7 +40,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
   names only); new attribute `FUZZPHONY_LINK_ERASE` (no default voter grants it). Retention: `fuzzphony.linkage.retention` (audit 730 days,
   orphan decisions 30, review 180; guarded against an emptied index and never the last run's queue) with a daily worker job and `fuzzphony:linkage:purge`; `fuzzphony:linkage:erased --export|--import`
   (MAC-protected, for backup restores; the doctor detects a restore); `fuzzphony:linkage:audit` (verify, anchor);
-  `training.frequent_values` (`enabled`, `floor` >= 20); `fuzzphony.linkage.pepper` (default the kernel secret, never change it once keys are erased) keeps the digests unguessable from a database copy. See [Record linkage and data protection](docs/linkage-privacy.md).
+  `training.frequent_values` (`enabled`, `floor` >= 20); `fuzzphony.linkage.pepper` (default the kernel secret, never change it once keys are erased; checked on every path that reads the block list, stored as a check value by `fuzzphony:schema --apply`, a forget without a stored check that the role cannot store is refused, the key is a bound parameter and never in statement text; no rotation tool, no row-level security between tenants: documented) keeps the digests unguessable from a database copy. See [Record linkage and data protection](docs/linkage-privacy.md).
 - **Record linkage audit rows are inserted complete:** the number comes from `__audit_seq` and the hash is computed before the insert;
   the worker role lost its UPDATE grant on the hash columns (it may only redact the key columns on an erasure); every suspend, forget,
   unforget and purge is logged too. Run `fuzzphony:schema --apply` and `--dump-grants` again (unreleased branch: no migration).
