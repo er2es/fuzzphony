@@ -227,8 +227,10 @@ final class GdprTest extends TestCase
     }
 
     /**
-     * Every row of every linkage table of the profile (the run-time tables too) that names the key in a key column, or holds one of the
-     * given byte strings (fingerprints, the digest) in any bytea column: table.column => count (the block list's digest excluded).
+     * Every column of every linkage table of the profile that can name the key or hold one of the given byte strings (fingerprints, the
+     * digest): the tables the schema generator creates (DedupeSchema::objects()) and any run-time table of a run; key columns (id, a, b)
+     * by equality, bytea by value, text by equality or as the hex of a byte string, jsonb by a key-named member (last, key, id, a, b) or
+     * the hex, arrays by the hex. The block list's own digest is the one expected remnant. table.column => count.
      *
      * @param list<string> $bytes hex
      *
@@ -236,24 +238,39 @@ final class GdprTest extends TestCase
      */
     private static function remnants(string $tenantKey, string $key, array $bytes): array
     {
+        $tables = array_map(static fn(string $o): string => self::$names->linkageDedupeName('gdp', $o), DedupeSchema::objects());
+        foreach (self::$connection->fetchAll("SELECT relname FROM pg_class WHERE relkind = 'r' AND relname ~ '^fuzzphony_lk_gdp__(keys|cand|veto)_[0-9]+$'") as $runtime) {
+            $tables[] = Coerce::str($runtime['relname']);
+        }
+        $hexes = '{' . implode(',', $bytes) . '}';
         $found = [];
-        $columns = self::$connection->fetchAll("SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns WHERE table_schema = current_schema() AND table_name LIKE 'fuzzphony\\_lk\\_gdp\\_\\_%' ORDER BY 1, 2");
-        foreach ($columns as $col) {
-            $table = Coerce::str($col['t']);
-            $column = Coerce::str($col['c']);
-            $type = Coerce::str($col['d']);
-            $hasTenant = self::$connection->fetchValue("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :t AND column_name = 'tenant'", ['t' => $table]) !== null;
+        foreach ($tables as $table) {
+            $columns = self::$connection->fetchAll('SELECT column_name AS c, data_type AS d FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :t ORDER BY 1', ['t' => $table]);
+            self::assertNotSame([], $columns, $table . ' exists');
+            $hasTenant = in_array('tenant', array_column($columns, 'c'), true);
             $where = $hasTenant ? 'tenant = :tk AND ' : '';
             $params = $hasTenant ? ['tk' => $tenantKey] : [];
-            if (in_array($column, ['id', 'a', 'b'], true)) {
-                $n = self::scalar(sprintf('SELECT count(*) FROM %s WHERE %sCAST(%s AS text) = :k', $table, $where, $column), $params + ['k' => $key]);
-            } elseif ($type === 'bytea' && $bytes !== [] && !($table === 'fuzzphony_lk_gdp__erased' && $column === 'digest')) {
-                $n = self::scalar(sprintf("SELECT count(*) FROM %s WHERE %sencode(%s, 'hex') = ANY(CAST(:b AS text[]))", $table, $where, $column), $params + ['b' => '{' . implode(',', $bytes) . '}']);
-            } else {
-                continue;
-            }
-            if ($n > 0) {
-                $found[$table . '.' . $column] = $n;
+            foreach ($columns as $col) {
+                $column = Coerce::str($col['c']);
+                $type = Coerce::str($col['d']);
+                $sql = match (true) {
+                    $column === 'tenant' => null,
+                    in_array($column, ['id', 'a', 'b'], true) => 'CAST(%s AS text) = :k',
+                    $type === 'bytea' => $table === self::$names->linkageDedupeName('gdp', 'erased') && $column === 'digest' ? null : "encode(%s, 'hex') = ANY(CAST(:h AS text[]))",
+                    $type === 'text', $type === 'character' => "(%1\$s = :k OR %1\$s ~* ANY(CAST(:h AS text[])))",
+                    $type === 'jsonb' => "(CAST(%1\$s AS text) ~ :j OR CAST(%1\$s AS text) ~* ANY(CAST(:h AS text[])))",
+                    $type === 'ARRAY' => 'CAST(%s AS text) ~* ANY(CAST(:h AS text[]))',
+                    default => null, // numbers, booleans, times: no key, no value
+                };
+                if ($sql === null) {
+                    continue;
+                }
+                $bind = $params + (str_contains($sql, ':k') ? ['k' => $key] : []) + (str_contains($sql, ':h') ? ['h' => $bytes === [] ? '{}' : $hexes] : [])
+                    + (str_contains($sql, ':j') ? ['j' => '"(last|key|id|a|b)": *"?' . preg_quote($key, '/') . '"?[,} ]'] : []);
+                $n = self::scalar(sprintf('SELECT count(*) FROM %s WHERE %s%s', $table, $where, sprintf($sql, '"' . $column . '"')), $bind);
+                if ($n > 0) {
+                    $found[$table . '.' . $column] = $n;
+                }
             }
         }
 
@@ -315,6 +332,9 @@ final class GdprTest extends TestCase
         self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('string:a', 2, 3, 's', 'user:x') ON CONFLICT DO NOTHING", self::t('decisions')));
         self::dedupe('a');
         self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND id = 2", self::t('clusters'))));
+        // the doctor names the restored row of an erased key
+        $errors = array_filter((new PrivacyDoctor(self::$connection, self::$names, self::privacy()))->checks(self::profiles(self::fuzzphony())->get('gdp'), self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': erased keys'));
+        self::assertCount(1, $errors);
         self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND a = 2", self::t('decisions')));
     }
 
@@ -399,6 +419,13 @@ final class GdprTest extends TestCase
         self::dedupe('a');
         self::assertNotSame([], self::remnants('string:a', '6', []), 'resurrected by the restore');
         $doctor = static fn(): array => (new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index());
+        // a leftover run-time table is reported
+        self::$connection->execute(sprintf('CREATE TABLE %s (id bigint)', self::t('keys_999999')));
+        try {
+            self::assertCount(1, array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, ': run-time tables')));
+        } finally {
+            self::$connection->execute(sprintf('DROP TABLE %s', self::t('keys_999999')));
+        }
         $restore = array_values(array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, ': restore')));
         self::assertCount(1, $restore);
         self::assertSame(CheckStatus::Warning, $restore[0]->status);
@@ -412,11 +439,13 @@ final class GdprTest extends TestCase
             }
         }
         self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('erased'))));
+        // the restored block list itself is back with the export only: before the import, put the entries back and the doctor sees the rows
         $result = $privacy->import($profile, $file, 'system:test');
         self::assertSame($count, $result['entries']);
         self::assertSame($count, $result['listed']);
         self::assertGreaterThanOrEqual(1, $result['keys']);
         self::assertSame([], self::remnants('string:a', '6', []), 'the restored rows are erased again');
+        self::assertSame([], array_values(array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, ': erased keys'))));
         self::assertSame([], array_values(array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, ': restore'))), 'the import stores the current identity');
         self::assertSame(count($erased), self::scalar(sprintf('SELECT count(*) FROM %s', self::t('erased'))));
         // idempotent
@@ -631,7 +660,7 @@ final class GdprTest extends TestCase
             self::assertNotNull($report->cluster);
             self::assertNotSame([], $report->pairs);
             self::assertSame(['name', 'mother_name', 'birth_place', 'birth_date', 'tax_id'], array_keys($report->pairs[0]['fields']));
-            self::assertSame([['other' => 12, 'decision' => 'different', 'decided_at' => $report->decisions[0]['decided_at'], 'actor' => 'system:api', 'note' => 'checked the papers']], $report->decisions);
+            self::assertSame([['other' => 12, 'decision' => 'different', 'decided_at' => $report->decisions[0]['decided_at'], 'actor' => 'system:api', 'has_note' => true]], $report->decisions);
             self::assertSame('decide', $report->audit[count($report->audit) - 1]['action']);
             $json = json_encode($report, \JSON_THROW_ON_ERROR);
             foreach (['Kov', 'Szab', 'Budapest', '1975', '8123456786'] as $value) {

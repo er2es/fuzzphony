@@ -9,8 +9,8 @@ use Fuzzphony\RecordLinkage\Review\ClusterInfo;
 /**
  * @experimental Public, but without a BC promise until declared stable. What record linkage holds about one key (GDPR Art. 15/20,
  * spec 6.2): its block list entry, its cluster (member keys), its scored pairs of the last completed run and its review entries (the
- * other row's key, the probability and the agreement level per visible compared field, never a value), its decisions (who, when, the
- * note) and its audit rows. Values of the subject's own row come from the application, not from linkage. Review the member and pair keys
+ * other row's key, the probability and the agreement level per visible compared field, never a value), its decisions (who, when,
+ * whether there is a note: a note may be about the other person, so it is not copied; read it before you disclose it) and its audit rows. Values of the subject's own row come from the application, not from linkage. Review the member and pair keys
  * before handing it out: a wrong merge lists another person's key.
  */
 final readonly class SubjectReport implements \JsonSerializable
@@ -19,7 +19,7 @@ final readonly class SubjectReport implements \JsonSerializable
      * @param array{reason: string, at: string}|null                                                                                         $erased
      * @param list<array{other: int|string, probability: float, verdict: string, fields: array<string, string>, weights_version: int}>       $pairs
      * @param list<array{other: int|string, probability: ?float, fields: array<string, string>, guard_cut: bool, previous: ?string}>         $review
-     * @param list<array{other: int|string, decision: string, decided_at: string, actor: string, note: ?string}>                             $decisions
+     * @param list<array{other: int|string, decision: string, decided_at: string, actor: string, has_note: bool}>                             $decisions
      * @param list<array{seq: int, at: string, action: string, other: int|string|null, decision: ?string, previous: ?string, actor: string, via: string, has_note: bool}> $audit
      */
     public function __construct(

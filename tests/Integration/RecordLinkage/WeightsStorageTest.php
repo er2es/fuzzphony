@@ -284,7 +284,7 @@ final class WeightsStorageTest extends TestCase
     public function testTrainingOptionsAreBounded(): void
     {
         $this->expectException(InvalidConfiguration::class);
-        new TrainOptions(frequencyFloor: 1);
+        new TrainOptions(frequencyFloor: 19);
     }
 
     public function testTheMFloorAndTheLambdaWarningAreBounded(): void

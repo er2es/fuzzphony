@@ -72,7 +72,7 @@ final readonly class SubjectAccess
             'decision' => $r['decision'] === 's' ? 'same' : 'different',
             'decided_at' => Coerce::str($r['at']),
             'actor' => Coerce::str($r['actor']),
-            'note' => is_string($r['note']) ? $r['note'] : null,
+            'has_note' => is_string($r['note']),
         ], $this->connection->fetchAll(sprintf('SELECT %s, decision, %s AS at, actor, note FROM %s WHERE %s ORDER BY 1 LIMIT %d', $other, sprintf(AuditChain::AT, 'decided_at'), $this->t('decisions'), $either, self::MAX_ROWS), $k + $ko));
         $audit = array_map(fn(array $r): array => [
             'seq' => Coerce::int($r['seq']),

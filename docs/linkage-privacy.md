@@ -102,7 +102,8 @@ bin/console fuzzphony:linkage:subject person 42 --tenant=hu [--json]
 ```
 
 It lists the block list entry, the cluster (member keys), the pairs of the last completed run and the review entries (the other row's
-key, the probability and the agreement level per field, never a value), the decisions (who, when, the note) and the audit rows. **Review
+key, the probability and the agreement level per field, never a value), the decisions (who, when, whether there is a note: a note may be
+about the other person, so it is not copied; read it before you disclose it) and the audit rows. **Review
 the member and pair keys before you hand it out**: a wrong merge lists another person's key. The values of the subject's own row come
 from your application, not from linkage.
 
@@ -155,7 +156,9 @@ Every decide, undo, suspend (a decision a run sent back to review), forget, unfo
 `bin/console fuzzphony:linkage:audit person --tenant=hu` verifies the whole chain; the doctor checks the last 1 000 rows and warns about a
 row without a hash while the chain is on. Someone with write access to the table can still rewrite the whole chain or delete its newest
 rows: keep an anchor outside the database (`--anchor` prints `<seq>:<hash>` of the newest row; `--check-anchor=<seq>:<hash>` checks it
-later), for example daily into your log archive.
+later), for example daily into your log archive. The retention purge deletes the oldest rows, so an anchor older than `audit_days`
+stops verifying (the row is gone): check anchors within the retention, and keep the purge's own `purge` rows in mind: someone deleting
+the oldest rows by hand looks like a purge, except that no `purge` row follows.
 
 ## Backups and restore
 
@@ -171,7 +174,9 @@ A restore brings the database back as of the backup, with an older block list: p
 
 The doctor detects a restore: it compares the identity of the block list (the cluster's system identifier, its timeline and the table)
 with the one stored at its creation or last import, and warns until you import. A failover or a recreated table (schema `--drop`, then
-`--apply`) warns too; importing again is harmless (idempotent).
+`--apply`) warns too; importing again is harmless (idempotent). A **data-only** restore into the existing tables keeps the identity and
+is not detected that way: import after every restore all the same. The doctor also reports as an error every erased key that still has
+linkage rows (a restore, or rows written around the block list) and warns about run-time tables of finished or crashed runs.
 
 ## Frequent values
 
@@ -183,5 +188,5 @@ fuzzphony:
 ```
 
 Common names get their own u (a match on "Nagy" is weaker evidence than one on "Bodrogközy"): these values, shared by at least `floor`
-rows of the tenant, are the one place linkage stores names. Erasing one person does not change whether a value 50 rows share stays.
+rows of the tenant (the library refuses a floor below 20), are the one place linkage stores names. Erasing one person does not change whether a value 50 rows share stays.
 `enabled: false` stores none (precision on common names drops); the doctor prints how many are stored, never which.

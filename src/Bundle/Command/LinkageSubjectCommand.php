@@ -68,7 +68,7 @@ final class LinkageSubjectCommand extends Command
         $io->section('Review');
         $io->table(['other', 'P', 'previous', 'fields'], array_map(static fn(array $p): array => [$e($p['other']), $p['probability'] === null ? '-' : sprintf('%.4f', $p['probability']), $p['previous'] ?? '-', $fields($p['fields'])], $report->review));
         $io->section('Decisions');
-        $io->table(['other', 'decision', 'at', 'actor', 'note'], array_map(static fn(array $d): array => [$e($d['other']), $d['decision'], $d['decided_at'], $e($d['actor']), $e($d['note'] ?? '')], $report->decisions));
+        $io->table(['other', 'decision', 'at', 'actor', 'note'], array_map(static fn(array $d): array => [$e($d['other']), $d['decision'], $d['decided_at'], $e($d['actor']), $d['has_note'] ? 'yes (not shown)' : '-'], $report->decisions));
         $io->section('Audit');
         $io->table(['seq', 'at', 'action', 'other', 'decision', 'previous', 'actor', 'via'], array_map(static fn(array $a): array => [$a['seq'], $a['at'], $a['action'], $e($a['other']), $a['decision'] ?? '-', $a['previous'] ?? '-', $e($a['actor']), $a['via']], $report->audit));
 

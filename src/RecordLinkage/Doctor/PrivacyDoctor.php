@@ -66,6 +66,22 @@ final readonly class PrivacyDoctor
         }
 
         if ($this->privacy !== null) {
+            $listed = 0;
+            foreach ($this->privacy->tenants($profile) as $tenantKey) {
+                $listed += count($this->privacy->listedKeys($profile, $tenantKey));
+            }
+            if ($listed > 0) {
+                $checks[] = Check::error($label . ': erased keys', sprintf('%d erased key(s) still have linkage rows (a restore, or rows written around the block list)', $listed), sprintf('bin/console fuzzphony:linkage:erased %s --import=<your latest export> (it erases them again)', $profile->name));
+            }
+        }
+        $runtime = Coerce::int($this->connection->fetchValue(
+            sprintf("SELECT count(*) FROM pg_class c WHERE c.relkind = 'r' AND c.relname ~ :p AND c.relnamespace = to_regnamespace(:s) AND NOT EXISTS (SELECT 1 FROM %s r WHERE r.status IN ('running', 'failed') AND c.relname ~ ('_' || r.run_id || '$'))", $this->names->linkageDedupe($profile->name, 'runs')),
+            ['p' => '^' . preg_quote($this->names->linkageDedupeName($profile->name, ''), '/') . '(keys|cand|veto)_[0-9]+$', 's' => $this->schema()],
+        ));
+        if ($runtime > 0) {
+            $checks[] = Check::warning($label . ': run-time tables', sprintf('%d table(s) of finished or crashed dedupe runs still hold keys', $runtime), sprintf('the next bin/console fuzzphony:linkage:dedupe %s drops those of its last runs; or drop them by hand', $profile->name));
+        }
+        if ($this->privacy !== null) {
             $overdue = ['audit' => 0, 'orphan_decisions' => 0, 'review' => 0, 'stale_run' => 0, 'orphan_guard' => 0];
             foreach ($this->privacy->tenants($profile) as $tenantKey) {
                 foreach ($this->privacy->overdue($profile, $tenantKey) as $what => $n) {
@@ -82,6 +98,13 @@ final readonly class PrivacyDoctor
         }
 
         return $checks;
+    }
+
+    private function schema(): string
+    {
+        $qualified = $this->names->linkageMeta();
+
+        return str_contains($qualified, '.') ? trim(explode('.', $qualified, 2)[0], '"') : 'public';
     }
 
     /** Listed keys whose row is still in the sidecar (one scan of the sidecar, one hash per row). */

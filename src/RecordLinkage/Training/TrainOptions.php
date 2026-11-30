@@ -12,6 +12,9 @@ use Fuzzphony\Core\Exception\InvalidConfiguration;
  */
 final readonly class TrainOptions
 {
+    /** A frequent value is stored only when at least this many rows share it (k-anonymity, GDPR spec 5.2). */
+    public const int MIN_FREQUENCY_FLOOR = 20;
+
     public function __construct(
         /** Rows whose blocking candidates feed EM. */
         public int $sample = 20000,
@@ -51,8 +54,8 @@ final readonly class TrainOptions
         if (!($lambdaWarning > 0.0 && $lambdaWarning <= 1.0)) {
             throw new InvalidConfiguration(sprintf('Linkage training: the lambda warning must be above 0 and at most 1, got %s.', $lambdaWarning));
         }
-        if ($frequencyFloor < 2) {
-            throw new InvalidConfiguration(sprintf('Linkage training: the frequency floor must be at least 2 (one row is an individual), got %d.', $frequencyFloor));
+        if ($frequencyFloor < self::MIN_FREQUENCY_FLOOR) {
+            throw new InvalidConfiguration(sprintf('Linkage training: the frequency floor must be at least %d (a value fewer rows share points at individuals), got %d.', self::MIN_FREQUENCY_FLOOR, $frequencyFloor));
         }
     }
 }
