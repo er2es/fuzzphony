@@ -16,8 +16,8 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
-use Fuzzphony\RecordLinkage\Scoring\Score;
 use Fuzzphony\RecordLinkage\Scoring\RuleSet;
+use Fuzzphony\RecordLinkage\Scoring\Score;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
