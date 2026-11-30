@@ -61,7 +61,7 @@
                 {% endif %}
 
                 <div class="chips" role="group" aria-label="Erasure">
-                    <button type="button" class="chip" data-testid="dry" data-action="history#push live#action" data-live-action-param="dryRun">Dry run</button>
+                    <button type="button" class="chip" data-testid="dry" data-action="history#push live#action" data-live-action-param="previewErasure">Dry run</button>
                     {% if this.forgetAllowed %}<button type="button" class="chip lk-danger" data-action="live#action" data-live-action-param="erase" data-testid="erase">Erase for real</button>{% endif %}
                 </div>
                 {% if not this.forgetAllowed %}<p class="muted">The real erasure is off in this public demo (<code>DEMO_ALLOW_FORGET=1</code> shows the button; <code>docker compose down -v</code> resets the data).</p>{% endif %}
