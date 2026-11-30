@@ -243,6 +243,35 @@ to some fields. Words with a digit, prefixes, excluded words and words a synonym
 What to do: schedule `fuzzphony:reindex --vocabulary` (nightly is plenty), and set `rescue.did_you_mean: false` (with `rescue.correct_when_empty: false`)
 on an index whose visibility filters make the existence of a word a secret. See [Did you mean](searching.md#did-you-mean).
 
+### Text without spaces between words (Japanese, Chinese, Korean)
+
+Typo tolerance works on trigrams, and `pg_trgm` handles CJK characters when the database's character classification treats them as letters (it does
+with `C.UTF-8`; check yours): a two-character word is found inside a sentence by its trigram similarity. The full-text part does not segment:
+PostgreSQL's `simple` configuration leaves an unspaced run of Japanese text as one token, so a word inside it is only found through the trigram path.
+There is no word segmenter, no kana folding (`りんご` and `リンゴ`) and no full-width folding (`ＡＢＣ` and `ABC`) built in; synonym groups can carry
+variants of one word (`林檎`, `りんご`, `リンゴ`). An opt-in CJK analyzer is planned (see the [roadmap](roadmap.md)).
+
+## Record linkage (experimental)
+
+Record linkage (is this row the same person or company as that one?) is experimental: its types, configuration and commands are public and documented,
+but carry no backward-compatibility promise until a later release declares them stable. What to know before relying on it:
+
+- **Quality is shown on synthetic data only.** The numbers in the linkage tools README come from a generated data set with known ground truth; measure
+  precision and recall on your own labelled pairs with `fuzzphony:linkage:evaluate`.
+- **Names, dates, places and identifiers have rules for Hungarian and English** (name order, married names, nicknames, tax number checksums). Other
+  languages and countries need a locale pack and identifier schemes of their own.
+- **Weights are trained on your data per tenant.** A tenant with too few rows cannot be trained, and a lookup of an untrained or out-of-date profile is
+  refused rather than answered with guesses.
+- **Deduplication is a batch snapshot.** A run clusters the rows as of its start; a row that changes afterwards waits for the next run (an incremental
+  mode and a golden record are on the [roadmap](roadmap.md)).
+- **Hard cases need care:** twins, namesakes and companies with the same name look alike; a person whose name changed completely is only found by a
+  blocking pass that does not use the name, and a company renamed without an identifier is hard to find. The profile rules and the numbers per case are in
+  the tools README.
+- **Places are compared by name** (with a region level), not by distance, and without aliases or historical names.
+- **Erasure covers what linkage stores** (pairs, clusters, decisions, the review queue, its audit log); the source row and the search index of the
+  application's data are the application's to delete.
+- **Measured scale:** lookups up to 1 million rows and deduplication up to 500 thousand rows per profile; beyond that, measure first.
+
 ## Data and sync
 
 ### Attaching or detaching a partition is not followed

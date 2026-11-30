@@ -15,7 +15,7 @@ use Fuzzphony\RecordLinkage\Compare\PlaceComparator;
 use Fuzzphony\RecordLinkage\Compare\StringComparator;
 
 /**
- * @internal (experimental) A scoring rule of a profile: an explicit, bounded adjustment applied AFTER the Fellegi-Sunter sum, for the
+ * @experimental Public, but without a BC promise until declared stable. A scoring rule of a profile: an explicit, bounded adjustment applied AFTER the Fellegi-Sunter sum, for the
  * evidence the sum cannot see because it treats the fields as independent (a birth date, a mother and a place that agree together are
  * one family, not three coincidences; two different valid identifiers are two entities whatever the names say).
  *
@@ -160,6 +160,8 @@ final readonly class Rule
 
     /**
      * Whether a comparison of a comparator of this kind is one of the outcomes.
+     *
+     * @internal used by the scoring (RuleSet), not part of the API
      *
      * @param list<string> $outcomes
      */

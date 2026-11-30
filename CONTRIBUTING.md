@@ -88,7 +88,7 @@ Fuzzphony follows [Semantic Versioning](https://semver.org/) from 1.0. Before 1.
 - **Experimental**: record linkage (the `fuzzphony.linkage.*` configuration keys, the `fuzzphony:linkage:*` commands and the types below) is
   outside this promise until a minor release declares it stable; it may change in any minor. Exactly these types are public and tagged
   `@experimental` (listed under "Record linkage" in [docs/architecture.md](docs/architecture.md#public-api)): `AsLinkProfile`, `LinkProfile`,
-  `Definition\Comparator`, `ProfileDefinition`, `Linker` (with `explain()` and `activeWeights()`), `LinkQuery`, `LinkResult`, `Candidate`,
+  `Definition\Comparator`, `ProfileDefinition`, `Definition\Rule`, `Linker` (with `explain()` and `activeWeights()`), `LinkQuery`, `LinkResult`, `Candidate`,
   `FieldComparison`, `Verdict`, `Thresholds`, `LinkExplanation`, `LinkWeights`, `LinkageNotTrained`, `LinkAuthorizer`, `WeightsProvider` and the review types `ClusterInfo`, `Decision`, `DecisionOutcome`, `ReviewPage`, `ReviewPair` and the data-protection results `ErasureReport`, `SubjectReport`.
   Everything else in `Fuzzphony\RecordLinkage` (training, weights storage, dedupe, parsing, comparators) stays `@internal`.
 

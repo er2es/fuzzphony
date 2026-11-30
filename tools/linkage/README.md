@@ -596,3 +596,59 @@ what linkage holds about it; `fuzzphony:linkage:purge` applies `fuzzphony.linkag
 `fuzzphony:linkage:audit person --tenant=hu [--anchor|--check-anchor=<seq>:<hash>]` verifies the chain. Everything is in
 [docs/linkage-privacy.md](../../docs/linkage-privacy.md); `tests/Integration/RecordLinkage/GdprTest.php` is the proof (forget leaves
 nothing in any linkage table, a forget during a run, restore + import, purge, roles, concurrency).
+- Roles: the search role reads `__clusters` and `__review` only; the worker role writes `__decisions` and `__decision_log` (only the hash
+  columns updatable) and deletes the decided pair from `__review` (`fuzzphony:schema --dump-grants`).
+
+## Evaluating on your own data
+
+The generator measures the model on synthetic people; `fuzzphony:linkage:evaluate` measures it on **yours**, and answers "what happens to
+precision, recall and the size of the review queue if I move the thresholds". Give it a CSV of pairs you have labelled by hand (or from a
+trusted source), with a header:
+
+```
+key_a,key_b,label[,tenant]
+42,977,same
+42,13,different
+ACME|7,ACME|9,1
+```
+
+`label` is `same`, `different`, `1`, `0`, `true` or `false` (any case); keys are the index's keys (a composite key in its canonical encoded
+form, see [docs/configuration.md](../../docs/configuration.md#tables-with-a-composite-key)); the optional `tenant` column skips the pairs of
+another tenant than `--tenant`. A UTF-8 BOM and CRLF are fine; the file is streamed and refused above 256 MiB or 2 000 000 pairs.
+
+```
+bin/console fuzzphony:linkage:evaluate person pairs.csv --tenant=hu --errors=5
+bin/console fuzzphony:linkage:evaluate person pairs.csv --thresholds=0.9,0.99,0.999 --what-if=match:0.99,review:0.8 --json
+```
+
+Each pair is scored exactly like a lookup candidate: row `key_a` is the probe (its visible values), row `key_b` the candidate, the active
+weights of the profile (of `--tenant`), the same comparators. The command reads as the actor of `--tenant` / `--user` (like
+`fuzzphony:linkage:match`): `FUZZPHONY_LINK`, the guards and the tenant apply, and a viewer who may not see every compared field is
+refused. The report has
+
+- the counts: lines, labelled same / different, scored, and the skipped ones by reason (`malformed`, a pair of one key twice,
+  `unavailable` = a row that is missing, hidden by a guard or in another tenant, deliberately not told apart, and the `tenant` column of
+  another tenant);
+- TP / FP / FN / TN, precision, recall and F1 at the profile's **match** threshold (a pair is predicted "same" at P >= threshold) and at its
+  **review** threshold, the **review band** (pairs between the two, and how many of them are truly the same);
+- the **sweep** over the probability thresholds (default 0.5, 0.8, 0.9, 0.95, 0.99, 0.999) and the threshold with the best F1 (the highest
+  one on a tie); a measure that is undefined (no predicted or no true pairs) is `n/a` / `null`, never 0;
+- `--what-if=match:0.97,review:0.7` (either part; `0 < review <= match < 1`): the same table and band for hypothetical thresholds;
+- `--errors=N` (up to 100): the N false positives (labelled different, P >= match) with the highest score and the N false negatives (labelled
+  same, P < review) with the lowest, each with the two keys, bits, similarity and the level and bits of every visible field, no values.
+
+A malformed line is counted and named by its line number only (the first 20 are listed); the exit code is 0, or 1 for invalid input (an
+unreadable file, no header, a bad option, a profile that is not trained). The output is deterministic and the memory does not grow with the
+file (counters per threshold; rows are loaded 500 pairs at a time). A sample on 20 000 generated rows, 5 000 same and 5 000 different pairs
+(half of them sharing a birth date), with the comparators' priors as weights, 1.2 s:
+
+| threshold | TP | FP | FN | TN | precision | recall | F1 |
+|---|---|---|---|---|---|---|---|
+| 0.5 (review) | 4995 | 797 | 5 | 4203 | 0.8624 | 0.9990 | 0.9257 |
+| 0.9 | 4993 | 546 | 7 | 4454 | 0.9014 | 0.9986 | 0.9475 |
+| 0.95 (match) | 4989 | 188 | 11 | 4812 | 0.9637 | 0.9978 | 0.9804 |
+| 0.99 | 4978 | 138 | 22 | 4862 | 0.9730 | 0.9956 | 0.9842 |
+| 0.999 | 4945 | 13 | 55 | 4987 | 0.9974 | 0.9890 | 0.9932 |
+
+(615 pairs in the review band at 0.5..0.95, 6 of them truly the same.) Your own pairs are what counts: a labelled sample drawn from the
+review queue and from the matches is a better yardstick than random pairs, which are almost all easy.

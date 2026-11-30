@@ -23,6 +23,8 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
+use Fuzzphony\RecordLinkage\Evaluate\EvaluationReport;
+use Fuzzphony\RecordLinkage\Evaluate\PairScorer;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
@@ -368,6 +370,46 @@ final class Linker
     private static function hiddenRefusal(ProfileDefinition $profile): AccessDenied
     {
         return new AccessDenied(sprintf('The dedupe output of linkage profile "%s" was computed on fields this actor may not see: only asSystem() (or a viewer who sees every compared field) may read or decide it.', $profile->name));
+    }
+
+    /**
+     * @internal LinkQuery::evaluate(): one gated call that scores labelled pairs of the profile's rows (fuzzphony:linkage:evaluate). Gated
+     * as a lookup (FUZZPHONY_LINK, tenant, guards, one rate-limit token, `evaluate:<profile>` in the search log: no keys, no values); a
+     * viewer from whom any compared field is hidden is refused, as for the dedupe output.
+     *
+     * @param \Closure(PairScorer): EvaluationReport $work
+     */
+    public function evaluate(ProfileDefinition $profile, SearchQuery $query, \Closure $work): EvaluationReport
+    {
+        $index = $this->index($profile);
+        [, , $pack, $comparators] = $this->built($profile, $index);
+        $tenant = null;
+        $check = function (SearchQuery $q) use ($profile, $index, &$tenant): void {
+            if (!$q->system && $q->actor !== null) {
+                $this->authorizer?->check($profile, $q->actor);
+            }
+            if ($index->tenant !== null && $q->tenant === null) {
+                throw InvalidQuery::missingTenant($index->name);
+            }
+            if ($index->tenant === null && $q->tenant !== null) {
+                throw InvalidQuery::unexpectedTenant($index->name);
+            }
+            $normal = $index->tenant === null ? null : $index->filter($index->tenant)->type->normalize($q->tenant, $index->tenant);
+            $tenant = is_int($normal) || is_string($normal) || $normal === null ? $normal : (string) $normal;
+        };
+        $run = function (SearchQuery $q) use ($profile, $index, $pack, $comparators, $work, &$tenant): EvaluationReport {
+            $weights = $this->weights($profile, $index, $tenant);
+            $allowed = $q->allowedFields;
+            $hidden = array_filter($profile->fields(), static fn(string $f): bool => $allowed !== null && $index->field($f) !== null && !in_array($f, $allowed, true));
+            if ($hidden !== []) {
+                throw new AccessDenied(sprintf('Evaluating linkage profile "%s" reads every compared field: this actor may not see some of them, only asSystem() (or a viewer who sees every compared field) may evaluate it.', $profile->name));
+            }
+            $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
+
+            return $work(new PairScorer($this->engine, $index, $profile, $pack, $comparators, $weights, $visible, $allowed, $tenant));
+        };
+
+        return $this->gate->linked($index, $query, 'evaluate:' . $profile->name, $check, $run, static fn(EvaluationReport $r): array => [$r->scored(), $r->tookMs]);
     }
 
     private function weights(ProfileDefinition $profile, IndexDefinition $index, int|string|null $tenant): Weights

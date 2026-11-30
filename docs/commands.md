@@ -22,6 +22,7 @@ The `fuzzphony:*` commands, the doctor and the configuration wizard. Back to the
 | `fuzzphony:linkage:purge [profile] [--dry-run]` | (experimental) delete linkage rows past `fuzzphony.linkage.retention` (the worker does it daily) |
 | `fuzzphony:linkage:erased profile --export=file\|--import=file [--tenant=ID]` | (experimental) keep the erasure block list across backup restores |
 | `fuzzphony:linkage:audit profile [--tenant=ID] [--anchor\|--check-anchor=seq:hash]` | (experimental) verify the decision audit chain, print or check its anchor |
+| `fuzzphony:linkage:evaluate profile pairs.csv [--thresholds=0.5,0.9,0.99] [--what-if=match:0.97,review:0.7] [--errors=N] [--json] [--tenant=ID] [--user=name]` | (experimental, with the `linkage` key) precision, recall and F1 of a link profile on your own labelled pairs (`key_a,key_b,label[,tenant]`), a threshold sweep, the review band and what-if thresholds; scores each pair as a lookup would, as the actor of `--tenant`/`--user`; see [Evaluating on your own data](../tools/linkage/README.md#evaluating-on-your-own-data) |
 | `fuzzphony:wizard [table] [--name=x] [--id=a,b] [--language=english] [--format=yaml\|builder\|attributes] [--write=file] [--try]` | suggest, explain and export a definition |
 
 `fuzzphony:search` is an operator tool: it runs no [guard](security.md#fuzzphonysearch-and-the-guards) (rate limit,

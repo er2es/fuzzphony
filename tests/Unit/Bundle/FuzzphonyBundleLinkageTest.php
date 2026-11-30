@@ -10,6 +10,7 @@ use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
 use Fuzzphony\Bundle\Command\LinkageErasedCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
+use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
@@ -136,6 +137,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:' . LinkageDecideCommand::class,
             'service:' . LinkageDedupeCommand::class,
             'service:' . LinkageErasedCommand::class,
+            'service:' . LinkageEvaluateCommand::class,
             'service:' . LinkageForgetCommand::class,
             'service:' . LinkageMatchCommand::class,
             'service:' . LinkagePurgeCommand::class,
@@ -161,6 +163,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'tag:' . LinkageDecideCommand::class . ':console.command',
             'tag:' . LinkageDedupeCommand::class . ':console.command',
             'tag:' . LinkageErasedCommand::class . ':console.command',
+            'tag:' . LinkageEvaluateCommand::class . ':console.command',
             'tag:' . LinkageForgetCommand::class . ':console.command',
             'tag:' . LinkageMatchCommand::class . ':console.command',
             'tag:' . LinkagePurgeCommand::class . ':console.command',
