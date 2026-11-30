@@ -56,7 +56,7 @@ final readonly class Erasure
             throw new InvalidQuery(sprintf('The reason of a forget is one of %s.', implode(', ', self::REASONS)));
         }
         $key = DecisionStore::key($this->index, $key);
-        $this->tables();
+        $this->tables(true);
 
         return $this->maybeDry($dryRun, fn(Connection $c): ErasureReport => $this->erase($c, $key, $reason, $actor, $via, $dryRun));
     }
@@ -252,12 +252,17 @@ final readonly class Erasure
         }
     }
 
-    private function tables(): void
+    /** @param bool $listing a forget lists a key: the pepper check value must exist (stored here when this role can, else refused) */
+    private function tables(bool $listing = false): void
     {
         if ($this->connection->fetchValue('SELECT to_regclass(:e) IS NOT NULL AND to_regclass(:m) IS NOT NULL', ['e' => $this->t('erased'), 'm' => $this->names->linkageMeta()]) !== true) {
             throw new InvalidConfiguration(sprintf('The dedupe tables of linkage profile "%s" are missing: run bin/console fuzzphony:schema --apply.', $this->profile->name));
         }
-        $this->pepper->assert($this->connection, $this->names);
+        if ($listing) {
+            $this->pepper->ensure($this->connection, $this->names);
+        } else {
+            $this->pepper->assert($this->connection, $this->names);
+        }
     }
 
     private function lock(Connection $c): void

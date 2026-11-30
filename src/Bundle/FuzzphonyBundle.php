@@ -848,7 +848,7 @@ final class FuzzphonyBundle extends AbstractBundle
         if ($linkage) {
             // only with `linkage:` configured: the weights table in the schema and the grants, the linkage checks in the doctor
             $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
-            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([DedupeSchema::class, 'plan'])->args([$names(), service('fuzzphony.linkage.profiles'), service($admin)]);
+            $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([DedupeSchema::class, 'plan'])->args([$names(), service('fuzzphony.linkage.profiles'), service($admin), service('fuzzphony.linkage.pepper')]);
             $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names(), service('fuzzphony.linkage.privacy')]);
         }
         if ($settings->searchLogEnabled) {

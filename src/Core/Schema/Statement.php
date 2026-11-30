@@ -30,5 +30,12 @@ final readonly class Statement
          * left INVALID: dropped, so this statement builds it again). Its failures are warnings, as for `forEach`.
          */
         public ?self $repair = null,
+        /**
+         * Bound parameters of the statement, for a value that must never be part of SQL text (the linkage pepper's check value). The plan
+         * is applied with them; the printed SQL and a dumped migration leave such a statement out (a secret has no place in either).
+         *
+         * @var array<string, scalar|null>
+         */
+        public array $params = [],
     ) {}
 }

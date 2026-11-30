@@ -6,6 +6,7 @@ namespace Fuzzphony\RecordLinkage\Privacy;
 
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
+use Fuzzphony\Core\Schema\Statement;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
@@ -60,7 +61,7 @@ final readonly class Pepper
     public function problem(Connection $c, Names $names, bool $write = false): ?string
     {
         $meta = $names->linkageMeta();
-        $check = sprintf("sha256(%s || convert_to('check', 'UTF8'))", $this->salt($names));
+        $check = $this->checkSql($names);
         $params = $this->params();
         if ($write) {
             $c->execute(sprintf('INSERT INTO %s (name, value) VALUES (:n, %s) ON CONFLICT (name) DO NOTHING', $meta, $check), ['n' => self::CHECK] + $params);
@@ -69,6 +70,42 @@ final readonly class Pepper
         $same = $c->fetchValue(sprintf('SELECT CASE WHEN value = %s THEN 1 ELSE 0 END FROM %s WHERE name = :n', $check, $meta), ['n' => self::CHECK] + $params);
 
         return $same !== null && Coerce::int($same) === 0 ? 'the linkage pepper (fuzzphony.linkage.pepper) is not the one the erasure block list was made with: erased keys would no longer be recognised; restore the previous secret' : null;
+    }
+
+    /** The check value: sha256(salt || pepper || 'check'). */
+    private function checkSql(Names $names): string
+    {
+        return sprintf("sha256(%s || convert_to('check', 'UTF8'))", $this->salt($names));
+    }
+
+    /** The schema statement that stores the check value (the admin that applies the schema writes it; the secret is a bound parameter). */
+    public function checkStatement(Names $names): Statement
+    {
+        return new Statement(
+            sprintf("INSERT INTO %s (name, value) VALUES ('%s', %s) ON CONFLICT (name) DO NOTHING", $names->linkageMeta(), self::CHECK, $this->checkSql($names)),
+            'Store the check value of the linkage pepper (the secret itself is never part of SQL text)',
+            params: $this->params(),
+        );
+    }
+
+    /**
+     * Fail closed for a forget (GDPR review M3b): while no check value exists the block list could be started under any secret, and a
+     * later forget under another one would leave the earlier entries unrecognised. This stores the check value when it is missing, and
+     * refuses when the connection cannot write it (the worker role cannot: the admin stores it with `fuzzphony:schema --apply`, the
+     * first dedupe run, an import or a forget run as admin). Then it compares like assert().
+     *
+     * @throws InvalidConfiguration no check value and no way to store it, or another pepper than the block list's
+     */
+    public function ensure(Connection $c, Names $names): void
+    {
+        $meta = $names->linkageMeta();
+        if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE name = :n)', $meta), ['n' => self::CHECK]) !== true) {
+            if ($c->fetchValue('SELECT has_table_privilege(:m, :p)', ['m' => $meta, 'p' => 'INSERT']) !== true) {
+                throw new InvalidConfiguration('The erasure block list has no pepper check value yet and this database role cannot store it, so the key would be listed under a secret nothing can verify: run `bin/console fuzzphony:schema --apply` (or a dedupe run, or this forget) as the admin role once.');
+            }
+            $this->problem($c, $names, true);
+        }
+        $this->assert($c, $names);
     }
 
     /** @throws InvalidConfiguration a pepper other than the one the block list was made with */

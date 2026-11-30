@@ -1029,4 +1029,86 @@ final class GdprTest extends TestCase
             self::resetPepperCheck();
         }
     }
+
+    public function testForgetFailsClosedWithoutAPepperCheckAndTheAdminStoresIt(): void
+    {
+        $meta = self::$names->linkageMeta();
+        $check = static fn(): int => self::scalar(sprintf("SELECT count(*) FROM %s WHERE name = 'pepper_check'", $meta));
+        $started = self::$connection->fetchValue('SELECT clock_timestamp()');
+        $role = 'fz_gd_m3b';
+        $drop = static function () use ($role): void {
+            if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
+                self::$connection->execute(sprintf('DROP OWNED BY %s CASCADE', $role));
+                self::$connection->execute(sprintf('DROP ROLE %s', $role));
+            }
+        };
+        $drop();
+        $worker = null;
+        try {
+            self::$connection->execute(sprintf('CREATE ROLE %s', $role));
+            foreach ((new Grants(self::$names, false, true, ['gdp']))->for(GrantRole::Worker, [self::index()]) as $grant) {
+                if (!str_contains($grant->object, '__drain') && !str_contains($grant->object, 'drain_')) {
+                    self::$connection->execute($grant->sql($role));
+                }
+            }
+            $worker = PostgresTestCase::connect();
+            $worker->execute(sprintf('SET ROLE %s', $role));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
+            $before = self::scalar(sprintf('SELECT count(*) FROM %s', self::t('erased')));
+            // the worker cannot store the check value: the forget is refused, nothing is listed or deleted
+            try {
+                self::linker($worker, null, $worker, 'A')->profile('gdp')->asSystem()->forTenant('a')->forget(18);
+                self::fail('a forget with no pepper check and a role that cannot write it');
+            } catch (InvalidConfiguration $e) {
+                self::assertStringContainsString('cannot store it', $e->getMessage());
+            }
+            self::assertSame($before, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('erased'))));
+            self::assertSame(0, $check());
+            // the admin stores it with the first forget (and a later forget under another secret is refused: A-then-B)
+            self::linker(self::$connection, pepper: 'A')->profile('gdp')->asSystem()->forTenant('a')->forget(18);
+            self::assertSame(1, $check(), 'the first forget stores the check value');
+            try {
+                self::linker(self::$connection, pepper: 'B')->profile('gdp')->asSystem()->forTenant('a')->forget(19);
+                self::fail('a forget under another secret');
+            } catch (InvalidConfiguration $e) {
+                self::assertStringContainsString('not the one the erasure block list was made with', $e->getMessage());
+            }
+            self::assertSame($before + 1, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('erased'))));
+            // with the check stored the worker may forget (under the same secret)
+            self::linker($worker, null, $worker, 'A')->profile('gdp')->asSystem()->forTenant('a')->forget(20);
+        } finally {
+            $worker?->execute('RESET ROLE');
+            $drop();
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE listed_at >= :s', self::t('erased')), ['s' => Coerce::str($started)]);
+            self::resetPepperCheck();
+        }
+    }
+
+    public function testSchemaApplyStoresThePepperCheckWithoutPutItInSql(): void
+    {
+        $meta = self::$names->linkageMeta();
+        $secret = 'M3b schema secret';
+        $key = hash_hmac('sha256', 'fuzzphony-linkage-erasure', $secret);
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
+        try {
+            $fz = self::fuzzphony();
+            $plan = DedupeSchema::plan(self::$names, self::profiles($fz), $fz, new Pepper($secret));
+            self::assertStringNotContainsStringIgnoringCase($key, $plan->toSql());
+            $spy = new InterceptingConnection(self::$connection);
+            $plan->apply($spy);
+            foreach ($spy->log as [$sql]) {
+                self::assertStringNotContainsStringIgnoringCase($key, $sql);
+            }
+            self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE name = 'pepper_check'", $meta)));
+            (new Pepper($secret))->assert(self::$connection, self::$names);
+            try {
+                (new Pepper('another'))->assert(self::$connection, self::$names);
+                self::fail('another pepper');
+            } catch (InvalidConfiguration) {
+                // refused
+            }
+        } finally {
+            self::resetPepperCheck();
+        }
+    }
 }

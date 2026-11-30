@@ -13,6 +13,7 @@ use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 /**
@@ -35,9 +36,9 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 final class DedupeSchema
 {
     /** @return SchemaPlan the weights table, the salt and the dedupe tables of every profile that declares dedupe */
-    public static function plan(Names $names, ProfileRegistry $profiles, Fuzzphony $fuzzphony): SchemaPlan
+    public static function plan(Names $names, ProfileRegistry $profiles, Fuzzphony $fuzzphony, ?Pepper $pepper = null): SchemaPlan
     {
-        $plan = WeightsStore::schema($names)->merge(self::meta($names));
+        $plan = WeightsStore::schema($names)->merge(self::meta($names, $pepper));
         foreach ($profiles->all() as $profile) {
             if ($profile->dedupe !== null) {
                 $plan = $plan->merge(self::tables($names, $profile, $fuzzphony->definition($profile->index)));
@@ -47,7 +48,8 @@ final class DedupeSchema
         return $plan;
     }
 
-    public static function meta(Names $names): SchemaPlan
+    /** @param Pepper|null $pepper the application's pepper: its check value is stored by the admin that applies the schema (GDPR review M3b); without one the first dedupe run or forget stores it */
+    public static function meta(Names $names, ?Pepper $pepper = null): SchemaPlan
     {
         $meta = $names->linkageMeta();
 
@@ -55,6 +57,7 @@ final class DedupeSchema
             new Statement(sprintf('CREATE TABLE IF NOT EXISTS %s (name text PRIMARY KEY, value bytea NOT NULL)', $meta), 'Create the record-linkage meta table (the fingerprint salt)'),
             // 32 random bytes from the server's strong random source (two v4 UUIDs, gen_random_uuid() is core since PostgreSQL 13), never printed
             new Statement(sprintf("INSERT INTO %s (name, value) VALUES ('salt', decode(replace(CAST(gen_random_uuid() AS text) || CAST(gen_random_uuid() AS text), '-', ''), 'hex')) ON CONFLICT (name) DO NOTHING", $meta), 'Create the install-wide fingerprint salt once'),
+            ...($pepper === null ? [] : [$pepper->checkStatement($names)]),
         ]);
     }
 
