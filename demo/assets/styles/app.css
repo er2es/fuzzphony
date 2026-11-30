@@ -685,7 +685,7 @@
     .lk-h-bar b { position: absolute; left: .4rem; top: 0; line-height: 1rem; font-size: .75rem; font-variant-numeric: tabular-nums; mix-blend-mode: normal; color: var(--label); text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface); }
     .lk-clusters { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
     .lk-cluster { background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); padding: .5rem .75rem; min-width: 0; }
-    .lk-c-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; width: 100%; text-align: left; background: none; border: 0; padding: .25rem 0; font: inherit; color: inherit; cursor: pointer; }
+    .lk-c-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .25rem .6rem; width: 100%; text-align: left; background: none; border: 0; padding: .25rem 0; font: inherit; color: inherit; cursor: pointer; }
     .lk-checks { margin: .5rem 0; padding-left: 1.2rem; font-size: .8125rem; overflow-wrap: anywhere; }
     .lk-danger { background: var(--bad); color: #fff; }
     .lk-pager { display: flex; align-items: center; gap: .75rem; justify-content: center; }
