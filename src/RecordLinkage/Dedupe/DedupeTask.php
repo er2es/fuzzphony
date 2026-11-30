@@ -462,11 +462,17 @@ final class DedupeTask
             }
         };
         foreach ($pairs as [$a, $b, , $v]) {
+            if (!isset($rank[$a], $rank[$b])) {
+                continue; // an endpoint left the run's rows meanwhile (erased between the key phase and now)
+            }
             if ($v === 'm' && !isset($applied[$a . "\x1f" . $b])) {
                 $union($rank[$a], $rank[$b]);
             }
         }
         foreach ($applied as [$a, $b, $d]) {
+            if (!isset($rank[$a], $rank[$b])) {
+                continue; // an endpoint left the run's rows meanwhile (erased between the key phase and now)
+            }
             if ($d === 's') {
                 $union($rank[$a], $rank[$b]);
             }
@@ -477,6 +483,9 @@ final class DedupeTask
         }
         $edges = $vetoes = $decided = $kept = [];
         foreach ($pairs as [$a, $b, $p, $v]) {
+            if (!isset($rank[$a], $rank[$b])) {
+                continue; // an endpoint left the run's rows meanwhile (erased between the key phase and now)
+            }
             $root = $find($rank[$a]);
             if ($root !== $find($rank[$b])) {
                 continue;
@@ -516,6 +525,9 @@ final class DedupeTask
             $at = [Coerce::str($last['a']), Coerce::str($last['b'])];
         }
         foreach ($applied as [$a, $b, $d]) {
+            if (!isset($rank[$a], $rank[$b])) {
+                continue; // an endpoint left the run's rows meanwhile (erased between the key phase and now)
+            }
             $root = $find($rank[$a]);
             if ($root === $find($rank[$b])) {
                 $decided[$root][] = [$a, $b, $d];
