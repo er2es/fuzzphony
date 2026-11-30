@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal refactor of the experimental record linkage, no behaviour change:** lookup, evaluate and dedupe now score through one pipeline (`ScoringPolicy`, `ScoredPair`), and the level, verdict, array-literal and gate checks shared by the linker live in one place each. Output is byte-identical; nothing to do.
+
 ## [1.1.1] - 2026-12-01
 
 A bug-fix release for the experimental record linkage (the core is unchanged) and the linkage demo: parts that were reviewed and fixed before 1.1.0 but did not make it into the tag.

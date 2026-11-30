@@ -41,6 +41,7 @@ use Fuzzphony\RecordLinkage\Review\ReviewPage;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
+use Fuzzphony\RecordLinkage\Security\LinkGate;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
@@ -236,23 +237,16 @@ final class Linker
         $typed = sprintf('link:%s %s', $profile->name, implode(',', array_values(array_filter($profile->fields(), static fn(string $f): bool => array_key_exists($f, $input)))));
         $tenant = null;
         $check = function (SearchQuery $q) use ($profile, $index, &$tenant): void {
-            if (!$q->system && $q->actor !== null) {
-                $this->authorizer?->check($profile, $q->actor);
-            }
-            if ($index->tenant !== null && $q->tenant === null) {
-                throw InvalidQuery::missingTenant($index->name);
-            }
-            if ($index->tenant === null && $q->tenant !== null) {
-                throw InvalidQuery::unexpectedTenant($index->name);
-            }
-            $tenant = $index->tenant === null ? null : $index->filter($index->tenant)->type->normalize($q->tenant, $index->tenant);
+            LinkGate::authorize($this->authorizer, $profile, $q);
+            LinkGate::requireTenantFit($index, $q);
+            $tenant = LinkGate::tenant($index, $q);
         };
         $run = function (SearchQuery $q) use ($profile, $index, $lookup, $pack, $input, $thresholds, $limit, $nonMatches, &$tenant): LinkResult {
             $started = hrtime(true);
             // after the guards: a refused actor gets AccessDenied, never "not trained"
             $weights = $this->weights($profile, $index, is_int($tenant) || is_string($tenant) || $tenant === null ? $tenant : (string) $tenant);
             $allowed = $q->allowedFields;
-            $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
+            $visible = LinkGate::visible($profile, $index, $allowed);
             // the alsoAgainst fields the viewer may see (a birth name) are probe keys too, compared by their name comparator only
             $also = array_values(array_unique(array_filter(array_map(static fn(Definition\Comparator $c): ?string => $c->alsoAgainst, $profile->compare), static fn(?string $f): bool => $f !== null && ($allowed === null || in_array($f, $allowed, true)))));
             $probe = Probe::of($profile, $visible, $pack, $input, $also);
@@ -297,9 +291,7 @@ final class Linker
         };
         $tenant = null;
         $check = function (SearchQuery $q) use ($profile, $index, $attribute, $action, &$tenant): void {
-            if (!$q->system && $q->actor !== null) {
-                $this->authorizer?->check($profile, $q->actor, $attribute);
-            }
+            LinkGate::authorize($this->authorizer, $profile, $q, $attribute);
             if (in_array($action, ['decide', 'forget', 'subject'], true) && !$q->system && ($q->actor->user ?? '') === '') {
                 throw new AccessDenied(sprintf('%s linkage profile "%s" needs an identified actor (a user) or asSystem().', match ($action) {
                     'decide' => 'A decision on',
@@ -307,27 +299,21 @@ final class Linker
                     default => 'A subject report of',
                 }, $profile->name));
             }
-            if ($index->tenant !== null && $q->tenant === null) {
-                throw InvalidQuery::missingTenant($index->name);
-            }
-            if ($index->tenant === null && $q->tenant !== null) {
-                throw InvalidQuery::unexpectedTenant($index->name);
-            }
+            LinkGate::requireTenantFit($index, $q);
             // the hidden-field refusal before the guards charge a rate-limit token, as a refusal of the gate (search log, metrics)
-            if (!$q->system && $q->actor !== null && self::hiddenCompared($profile, $index, $this->gate->access($index, $q->actor, false)->fields) !== []) {
-                throw self::hiddenRefusal($profile);
+            if (!$q->system && $q->actor !== null && LinkGate::hiddenCompared($profile, $index, $this->gate->access($index, $q->actor, false)->fields) !== []) {
+                throw LinkGate::hiddenRefusal($profile);
             }
-            $normal = $index->tenant === null ? null : $index->filter($index->tenant)->type->normalize($q->tenant, $index->tenant);
-            $tenant = is_int($normal) || is_string($normal) || $normal === null ? $normal : (string) $normal;
+            $tenant = LinkGate::scalarTenant($index, $q);
         };
         $took = 0.0;
         $run = function (SearchQuery $q) use ($profile, $dedupe, $index, $pack, $comparators, $connection, $writer, $work, $label, &$tenant, &$took): mixed {
             $started = hrtime(true);
             $allowed = $q->allowedFields;
-            if (self::hiddenCompared($profile, $index, $allowed) !== []) {
-                throw self::hiddenRefusal($profile); // checked before the guards already; kept as a second line
+            if (LinkGate::hiddenCompared($profile, $index, $allowed) !== []) {
+                throw LinkGate::hiddenRefusal($profile); // checked before the guards already; kept as a second line
             }
-            $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
+            $visible = LinkGate::visible($profile, $index, $allowed);
             $names = $this->engine->names();
             $store = new DecisionStore($connection, $writer, $names, $profile, $dedupe, $index, $comparators, new RowFingerprints($names, $profile, $index, $pack, $tenant), Weights::tenantKey($tenant), $this->pepper);
             $actor = $q->system ? 'system:' . $label : 'user:' . ($q->actor->user ?? '');
@@ -351,32 +337,6 @@ final class Linker
     }
 
     /**
-     * @param list<string>|null $allowed
-     *
-     * @return list<string> the compared fields (also_against ones included) the viewer may not see
-     */
-    private static function hiddenCompared(ProfileDefinition $profile, IndexDefinition $index, ?array $allowed): array
-    {
-        if ($allowed === null) {
-            return [];
-        }
-        $compared = [];
-        foreach ($profile->compare as $field => $spec) {
-            $compared[] = (string) $field;
-            if ($spec->alsoAgainst !== null) {
-                $compared[] = $spec->alsoAgainst;
-            }
-        }
-
-        return array_values(array_filter($compared, static fn(string $f): bool => $index->field($f) !== null && !in_array($f, $allowed, true)));
-    }
-
-    private static function hiddenRefusal(ProfileDefinition $profile): AccessDenied
-    {
-        return new AccessDenied(sprintf('The dedupe output of linkage profile "%s" was computed on fields this actor may not see: only asSystem() (or a viewer who sees every compared field) may read or decide it.', $profile->name));
-    }
-
-    /**
      * @internal LinkQuery::evaluate(): one gated call that scores labelled pairs of the profile's rows (fuzzphony:linkage:evaluate). Gated
      * as a lookup (FUZZPHONY_LINK, tenant, guards, one rate-limit token, `evaluate:<profile>` in the search log: no keys, no values); a
      * viewer from whom any compared field is hidden is refused, as for the dedupe output.
@@ -389,17 +349,9 @@ final class Linker
         [, , $pack, $comparators] = $this->built($profile, $index);
         $tenant = null;
         $check = function (SearchQuery $q) use ($profile, $index, &$tenant): void {
-            if (!$q->system && $q->actor !== null) {
-                $this->authorizer?->check($profile, $q->actor);
-            }
-            if ($index->tenant !== null && $q->tenant === null) {
-                throw InvalidQuery::missingTenant($index->name);
-            }
-            if ($index->tenant === null && $q->tenant !== null) {
-                throw InvalidQuery::unexpectedTenant($index->name);
-            }
-            $normal = $index->tenant === null ? null : $index->filter($index->tenant)->type->normalize($q->tenant, $index->tenant);
-            $tenant = is_int($normal) || is_string($normal) || $normal === null ? $normal : (string) $normal;
+            LinkGate::authorize($this->authorizer, $profile, $q);
+            LinkGate::requireTenantFit($index, $q);
+            $tenant = LinkGate::scalarTenant($index, $q);
         };
         $run = function (SearchQuery $q) use ($profile, $index, $pack, $comparators, $work, &$tenant): EvaluationReport {
             $weights = $this->weights($profile, $index, $tenant);
@@ -408,7 +360,7 @@ final class Linker
             if ($hidden !== []) {
                 throw new AccessDenied(sprintf('Evaluating linkage profile "%s" reads every compared field: this actor may not see some of them, only asSystem() (or a viewer who sees every compared field) may evaluate it.', $profile->name));
             }
-            $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
+            $visible = LinkGate::visible($profile, $index, $allowed);
 
             return $work(new PairScorer($this->engine, $index, $profile, $pack, $comparators, $weights, $visible, $allowed, $tenant));
         };
