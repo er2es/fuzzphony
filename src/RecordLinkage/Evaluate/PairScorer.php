@@ -16,6 +16,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
+use Fuzzphony\RecordLinkage\Scoring\RuleSet;
 use Fuzzphony\RecordLinkage\Scoring\Score;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Weights\Weights;
@@ -29,6 +30,7 @@ final class PairScorer
 {
     private readonly Blocking $blocking;
     private readonly Scorer $scorer;
+    private readonly RuleSet $rules;
     /** @var array<string, string> field => result column */
     private readonly array $columns;
     /** @var array<string, string> field => result column of its alsoAgainst */
@@ -55,6 +57,7 @@ final class PairScorer
         $this->blocking = new Blocking($index, $engine->names(), $profile, $pack);
         [$this->select, $this->columns, $this->alt] = $this->blocking->select($visible, $allowed);
         $this->scorer = new Scorer($weights->model);
+        $this->rules = RuleSet::of($profile, $profile->thresholds);
     }
 
     /**
@@ -108,7 +111,7 @@ final class PairScorer
             $alt = isset($this->alt[$field]) ? self::text($b[$this->alt[$field]] ?? null) : null;
             $comparisons[$field] = $this->comparators[$field]->compare($value, self::text($b[$this->columns[$field]] ?? null), $alt);
         }
-        $score = $this->scorer->score($comparisons);
+        $score = $this->rules->apply($this->scorer->score($comparisons), $comparisons); // the profile's rules too, exactly as a lookup
 
         return [$score, $this->scorer->similarity($score, $this->scorer->score($selfComparisons))];
     }
@@ -118,7 +121,7 @@ final class PairScorer
     {
         $out = [];
         foreach ($score->fields as $field) {
-            if (in_array($field->name, $this->visible, true)) {
+            if (in_array($field->name, $this->visible, true) || str_starts_with($field->name, 'rule:')) {
                 $out[] = ['name' => $field->name, 'level' => $field->level, 'bits' => round($field->weight, 4)];
             }
         }

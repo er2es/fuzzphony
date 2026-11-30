@@ -21,6 +21,7 @@ use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
+use Fuzzphony\RecordLinkage\Scoring\RuleSet;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
@@ -100,13 +101,16 @@ final class DedupeTask
             if (Coerce::int($open['weights_version']) !== $this->model->version) {
                 throw new DedupeRefused(sprintf('The active weights of linkage profile "%s" changed since dedupe run #%d started: run again with --restart.', $this->profile->name, Coerce::int($open['run_id'])));
             }
-            $this->run = Coerce::int($open['run_id']);
             $this->cursor = self::decode(Coerce::str($open['cursor']));
+            if (($this->cursor['rules'] ?? null) !== $this->rulesHash()) {
+                throw new DedupeRefused(sprintf('The rules or thresholds of linkage profile "%s" changed since dedupe run #%d started: run again with --restart.', $this->profile->name, Coerce::int($open['run_id'])));
+            }
+            $this->run = Coerce::int($open['run_id']);
             $this->stats = self::decode(Coerce::str($open['stats']));
             $this->connection->execute(sprintf("UPDATE %s SET status = 'running' WHERE tenant = :t AND run_id = :r", $this->t('runs')), ['t' => $this->tenantKey, 'r' => $this->run]);
             $this->verify();
         } else {
-            $this->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0];
+            $this->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0, 'rules' => $this->rulesHash()];
             $this->run = Coerce::int($this->connection->fetchValue(
                 sprintf("INSERT INTO %s (tenant, kind, weights_version, watermark, cursor) VALUES (:t, 'batch', :w, now() - make_interval(secs => %d), CAST(:c AS jsonb)) RETURNING run_id", $this->t('runs'), DedupeRun::WATERMARK_OVERLAP),
                 ['t' => $this->tenantKey, 'w' => $this->model->version, 'c' => self::encode($this->cursor)],
@@ -141,13 +145,19 @@ final class DedupeTask
         return new DedupeResult($this->profile->name, $this->tenantKey, $this->run, $this->options->dryRun ? 'dry_run' : 'done', $this->stats);
     }
 
+    /** The scoring after the weights: the rules and the thresholds (a resumed run must not mix pairs scored under two rule sets). */
+    private function rulesHash(): string
+    {
+        return hash('sha256', serialize([$this->profile->rules, $this->profile->thresholds]));
+    }
+
     /** After a crash the UNLOGGED tables are empty: a phase whose input is gone (row count differs from the cursor) is redone. */
     private function verify(): void
     {
         $phase = $this->cursor['phase'];
         // (the key phase too: a crash in it empties the keys written so far, and continuing from the cursor would silently lose them)
         if (in_array($phase, ['keys', 'pairs', 'score', 'cluster', 'swap'], true) && $this->count($this->t('keys_' . $this->run)) !== Coerce::int($this->cursor['keys'] ?? 0)) {
-            $this->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0];
+            $this->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0, 'rules' => $this->rulesHash()];
         } elseif ($phase === 'score' && $this->count($this->t('cand_' . $this->run)) !== Coerce::int($this->cursor['cand'] ?? 0)) {
             $this->cursor['phase'] = 'pairs';
         } elseif (in_array($phase, ['score', 'cluster', 'swap'], true) && $this->count($this->t('veto_' . $this->run)) !== Coerce::int($this->cursor['vetoed'] ?? 0)) {
@@ -227,7 +237,7 @@ final class DedupeTask
         $this->connection->execute(sprintf('ANALYZE %s', $keys));
         $this->stats['rows'] = $this->cursor['rows'];
         $this->stats['keys'] = $this->cursor['keys'];
-        $this->cursor = ['phase' => 'pairs', 'rows' => $this->cursor['rows'], 'keys' => $this->cursor['keys']];
+        $this->cursor = ['phase' => 'pairs', 'rows' => $this->cursor['rows'], 'keys' => $this->cursor['keys'], 'rules' => $this->cursor['rules'] ?? null];
     }
 
     // --------------------------------------------------------------------------------------------------------------------- P pairs
@@ -290,6 +300,7 @@ final class DedupeTask
         $pairs = $this->t('pairs');
         $scorer = new Scorer($this->model->model);
         $thresholds = $this->profile->thresholds;
+        $rules = RuleSet::of($this->profile, $thresholds); // the same rules as a lookup: a cap / floor holds here too
         $levelIndex = array_map(static fn(Working $c): array => array_flip($c->levels()), $this->comparators);
         $fields = $this->profile->fields();
         $veto = $this->t('veto_' . $this->run);
@@ -347,7 +358,7 @@ final class DedupeTask
                 foreach ($probe->values as $field => $value) {
                     $comparisons[$field] = $this->comparators[$field]->compare($value, $values[$field] ?? null, $alt[$field] ?? null);
                 }
-                $score = $scorer->score($comparisons);
+                $score = $rules->apply($scorer->score($comparisons), $comparisons);
                 $p = $score->probability;
                 $levels = [];
                 $present = 0;
@@ -408,7 +419,7 @@ final class DedupeTask
         foreach (['scored', 'stored', 'vetoed', 'unprobed', 'thin'] as $counter) {
             $this->stats['pairs_' . $counter] = Coerce::int($this->cursor[$counter] ?? 0);
         }
-        $this->cursor = ['phase' => 'cluster', 'rows' => $this->cursor['rows'], 'keys' => $this->cursor['keys'], 'cand' => $this->cursor['cand'], 'vetoed' => Coerce::int($this->cursor['vetoed'] ?? 0)];
+        $this->cursor = ['phase' => 'cluster', 'rows' => $this->cursor['rows'], 'keys' => $this->cursor['keys'], 'cand' => $this->cursor['cand'], 'vetoed' => Coerce::int($this->cursor['vetoed'] ?? 0), 'rules' => $this->cursor['rules'] ?? null];
     }
 
     /** One side's compared columns for the scoring stream, renamed with a prefix (two sides in one row). */

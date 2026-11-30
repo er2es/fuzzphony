@@ -11,6 +11,20 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-01
+
+A bug-fix release for the experimental record linkage (the core is unchanged) and the linkage demo: parts that were reviewed and fixed before 1.1.0 but did not make it into the tag.
+
+### Fixed
+
+- **Scoring rules in dedupe and evaluate (experimental):** `fuzzphony:linkage:dedupe` and `fuzzphony:linkage:evaluate` scored pairs without the profile's rules, so a `cap` veto or a `floor` that holds in `match()` was ignored (a vetoed pair was merged or queued, the evaluation measured another scorer than the lookup). Both now apply the same rules as the lookup; a dedupe run records a hash of the rules and thresholds and `--resume` is refused after they changed (`--restart`). The weights' own guard (comparator hashes) is unchanged: rules need no retraining.
+- **Row-level queue triggers need `SELECT (index_name, doc_id)` on `fuzzphony_queue`** for the writer's role (the trigger's `ON CONFLICT`): run
+  `--dump-grants --role=search` again and apply it (see [UPGRADE.md](UPGRADE.md)).
+- **`refresh()` of a multi-source index with a malformed `<source>:<id>`** now throws `InvalidArgument` instead of `EngineFailure`, and refuses ids such
+  as `1_000` or `0x1F` for an int source.
+- **`Linker::activeWeights()`** (experimental) returns null only when the weights table is missing; other database errors are thrown. It stays ungated
+  (operator/demo use only).
+
 ## [1.1.0] - 2026-11-30
 
 Composite ids and watch keys, a performance and production-runtime round for the demo and the docs, and **record linkage as an experimental, opt-in
@@ -1496,7 +1510,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/er2es/fuzzphony/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/er2es/fuzzphony/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/er2es/fuzzphony/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/er2es/fuzzphony/compare/v1.0.0...v1.0.1

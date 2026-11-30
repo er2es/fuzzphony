@@ -92,6 +92,11 @@ final class DedupeTest extends TestCase
         self::$profiles->register(ProfileLoader::fromArray('ddp_tenant', ['index' => 'lkdd_tenants'] + self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_secret', ['index' => 'lkdd_secret'] + self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_suspend', ['dedupe' => ['max_cluster_size' => 20, 'on_change' => 'suspend']] + self::PERSON), 'test');
+        $capped = ['rules' => ['everything' => ['all' => ['name' => 'present'], 'cap' => 'non_match']]];
+        $floored = ['rules' => ['everything' => ['all' => ['name' => 'present'], 'floor' => 'match']]];
+        self::$profiles->register(ProfileLoader::fromArray('ddp_cap', $capped + self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_floor', $floored + self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_rules', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_off', array_diff_key(self::PERSON, ['dedupe' => true])), 'test');
         self::$names = new Names();
         DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony)->apply(self::$connection);
@@ -99,7 +104,7 @@ final class DedupeTest extends TestCase
         self::$weights = new InMemoryWeights();
         $definition = self::$profiles->get('ddp');
         $weights = new Weights(1, Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.2));
-        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_secret', 'ddp_suspend'] as $profile) {
+        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
             self::$weights->set($profile, null, $weights);
         }
         self::$weights->set('ddp_tenant', 'hu', $weights)->set('ddp_tenant', 'en', $weights);
@@ -108,7 +113,7 @@ final class DedupeTest extends TestCase
     public static function tearDownAfterClass(): void
     {
         $tables = ['lk_person', 'lk_company', 'lk_corruption_rates', 'lk_h'];
-        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend'] as $profile) {
+        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
             foreach (DedupeSchema::objects() as $object) {
                 $tables[] = self::$names->linkageDedupe($profile, $object);
             }
@@ -208,6 +213,40 @@ final class DedupeTest extends TestCase
             }
         }
         self::assertGreaterThan(50, $checked, 'stored pairs the lookup finds too (the set-based blocking pairs more widely: a year off by any amount, prefixes)');
+    }
+
+    public function testACapRuleVetoesAndAFloorRuleLiftsInTheDedupeLikeInALookup(): void
+    {
+        $capped = self::runner()->run('ddp_cap', null);
+        self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', self::$names->linkageDedupe('ddp_cap', 'pairs')))), 'a vetoed pair is neither stored nor queued');
+        self::assertSame(0, $capped->stats['clusters'] ?? 0, 'and merges nothing');
+        $floored = self::runner()->run('ddp_floor', null);
+        $verdicts = self::$connection->fetchAll(sprintf('SELECT verdict, count(*) AS n FROM %s GROUP BY verdict', self::$names->linkageDedupe('ddp_floor', 'pairs')));
+        self::assertSame([['verdict' => 'm']], array_map(static fn(array $r): array => ['verdict' => $r['verdict']], $verdicts), 'every pair the rule lifts is a match');
+        self::assertGreaterThan(0, $floored->stats['clusters']);
+    }
+
+    public function testARunResumesOnlyUnderTheRulesItStartedWith(): void
+    {
+        $kill = static function (string $phase): void {
+            if ($phase === 'score') {
+                throw new \RuntimeException('killed');
+            }
+        };
+        try {
+            self::runner()->run('ddp_rules', null, new DedupeOptions(batch: 1500), $kill);
+            self::fail('the run was killed');
+        } catch (\RuntimeException) {
+        }
+        $changed = new ProfileRegistry(self::$fuzzphony->registry());
+        $changed->register(ProfileLoader::fromArray('ddp_rules', ['rules' => ['x' => ['all' => ['name' => 'present'], 'cap' => 'review']]] + self::PERSON), 'test');
+        try {
+            (new DedupeRun(self::$fuzzphony, self::$connection, $changed, self::$weights))->run('ddp_rules', null, new DedupeOptions(resume: true));
+            self::fail('a changed rule set must not resume');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('rules or thresholds', $e->getMessage());
+        }
+        self::assertSame('done', self::runner()->run('ddp_rules', null, new DedupeOptions(resume: true))->status);
     }
 
     /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */

@@ -183,6 +183,15 @@ final class WeightsStorageTest extends TestCase
         return $linker->activeWeights('person');
     }
 
+    public function testAnErrorOtherThanAMissingTableSurfacesFromActiveWeights(): void
+    {
+        $linker = new \Fuzzphony\RecordLinkage\Linker($this->fuzzphony, $this->profiles);
+        $this->store->save($this->trained());
+        $this->connection->execute(sprintf('ALTER TABLE %s RENAME COLUMN profile TO profile_x', $this->names->linkageWeights()));
+        $this->expectException(\Throwable::class);
+        $linker->activeWeights('person');
+    }
+
     public function testTheLinkerShowsTheActiveWeightsAndExplainsAProbe(): void
     {
         $linker = new \Fuzzphony\RecordLinkage\Linker($this->fuzzphony, $this->profiles);
