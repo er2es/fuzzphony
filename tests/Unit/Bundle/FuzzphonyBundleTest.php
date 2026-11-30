@@ -342,7 +342,7 @@ final class FuzzphonyBundleTest extends TestCase
         self::assertSame('~^(?!legacy_)~', $container->getParameter('fuzzphony.app_schema_filter'));
 
         $extension = $container->getExtension('fuzzphony');
-        $extension->load($container->getExtensionConfig('fuzzphony'), $container);
+        $extension->load(array_values(array_filter($container->getExtensionConfig('fuzzphony'), 'is_array')), $container);
         self::assertSame(['~^(?!legacy_)~', 'fuzzphony', false], array_slice($container->getDefinition(DoctorCommand::class)->getArguments(), 1, 3));
     }
 
@@ -390,7 +390,7 @@ final class FuzzphonyBundleTest extends TestCase
 
         self::assertSame([], $container->getExtensionConfig('doctrine'));
         self::assertFalse($container->hasParameter('fuzzphony.app_schema_filter'));
-        $container->getExtension('fuzzphony')->load($container->getExtensionConfig('fuzzphony'), $container);
+        $container->getExtension('fuzzphony')->load(array_values(array_filter($container->getExtensionConfig('fuzzphony'), 'is_array')), $container);
         self::assertSame([null, 'public', false], array_slice($container->getDefinition(DoctorCommand::class)->getArguments(), 1, 3));
     }
 

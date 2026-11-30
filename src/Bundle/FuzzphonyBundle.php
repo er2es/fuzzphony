@@ -336,6 +336,9 @@ final class FuzzphonyBundle extends AbstractBundle
         $connection = 'default';
         $schema = 'public';
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
+            if (!is_array($config)) {
+                continue;
+            }
             $connection = is_string($config['connection'] ?? null) ? $config['connection'] : $connection;
             $schema = is_string($config['schema'] ?? null) ? $config['schema'] : $schema;
         }
@@ -344,6 +347,9 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         $applicationFilter = null;
         foreach ($builder->getExtensionConfig('doctrine') as $doctrine) {
+            if (!is_array($doctrine)) {
+                continue;
+            }
             $dbal = is_array($doctrine['dbal'] ?? null) ? $doctrine['dbal'] : [];
             $connections = is_array($dbal['connections'] ?? null) ? $dbal['connections'] : [];
             $named = is_array($connections[$connection] ?? null) ? $connections[$connection] : [];
@@ -369,6 +375,9 @@ final class FuzzphonyBundle extends AbstractBundle
         $per = null;
         $limiter = null;
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
+            if (!is_array($config)) {
+                continue;
+            }
             $rateLimit = is_array($config['rate_limit'] ?? null) ? $config['rate_limit'] : [];
             $per = array_key_exists('per', $rateLimit) ? $rateLimit['per'] : $per;
             $limiter = array_key_exists('limiter', $rateLimit) ? $rateLimit['limiter'] : $limiter;
@@ -378,6 +387,9 @@ final class FuzzphonyBundle extends AbstractBundle
             return;
         }
         foreach ($builder->getExtensionConfig('framework') as $framework) {
+            if (!is_array($framework)) {
+                continue;
+            }
             $limiters = is_array($framework['rate_limiter'] ?? null) ? $framework['rate_limiter'] : [];
             // the entries are keyed by name directly, and the `limiters` / `limiter` wrappers are accepted too
             foreach ([$limiters, $limiters['limiters'] ?? null, $limiters['limiter'] ?? null] as $named) {
