@@ -38,6 +38,9 @@ Bug fixes, and the parts of record linkage that did not make 1.1.0 (all experime
 - Active learning: the review queue learns from the decisions made in it.
 - A name-change graph in the clustering, a blocking advisor (`fuzzphony:linkage:tune`), a place gazetteer (aliases, historical names, districts) and
   company rename and relocation handling without identifiers.
+- Japanese and other CJK text (no spaces between words): an opt-in `analyzer: cjk` per field (NFKC normalization, kana folding, unigram and bigram tokens built in SQL,
+  the same split on the query side). What works today and a recipe are in [languages](languages.md) from 1.1.0; a bigram match is noisy
+  (`京都` also matches `東京都`), a real word segmenter is on the "After 1.0" list.
 - A benchmark runner on public record-linkage data sets, more metrics, a review screen (Symfony UX), a what-if threshold simulator and a 10-million-row
   measurement with parallel scoring.
 
@@ -51,6 +54,8 @@ Ideas for the library, none decided:
 - A text search configuration per field (stemming in more than one language in one index).
 - A value boundary in a `many` field's vector, so a phrase cannot match across two values (it changes ranking and the index: needs a differential proof; `manyMatch('single')` covers it today).
 - Hybrid (lexical and semantic) search with pgvector.
+- A word segmenter for Japanese (TinySegmenter, MeCab or Sudachi) through a precomputed column, and a `ja` locale pack for record linkage (family name first,
+  readings, honorifics).
 
 Planned as separate packages, each with its own repository (not part of this one):
 
