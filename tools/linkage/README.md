@@ -486,6 +486,18 @@ Findings and tuning:
 
 Decision: the per-field trigram index is the default for a linkage profile with a text pass (`trigram_index: true` unless set to
 `false`). It is still scoped: built only when `linkage` is configured and only on an index such a profile links against.
+## Similarity and the order of candidates
+
+`Candidate::$similarity` (0..1, shown as a percentage) is one number for "how much does this record match the probe": the evidence in bits of
+the fields that are present on **both** sides, divided by the evidence of the perfect candidate for this probe over the same fields, that is the
+probe scored against itself (the exact level of every field, with the same frequent-value adjustments, so an identical record is exactly 100 %
+whether its name is common or rare). A field missing on the probe or on the candidate counts on neither side: missing data is no disagreement.
+Negative evidence is 0, nothing comparable is 0.
+
+Because that can flatter a candidate compared on one field only, the candidate carries the coverage: `comparedFields` of `probedFields` fields
+were compared (the demo shows "4/5 fields"; the CLI and `--json` carry both). Candidates are ordered by the total evidence in bits, then probability, kind
+and id (visible, already scored values only: the order does not depend on hidden fields or other tenants). Bits, not similarity: the probability is
+monotone in the bits but saturates at 1, and a 100 % similarity over one field must not outrank 98 % over four. Probability, bits and verdict are unchanged and still decide the verdict.
 ## Dedupe bench (`dedupe-bench.php`)
 
 ```bash
@@ -549,3 +561,38 @@ only pairs below review are vetoes), `max_cluster_size` 50 (no cluster reaches i
 (a smaller cap buys company precision with recall: speed and storage are not the constraint here). No giant cluster in any variant.
 Company precision stays the lowest for the reason of the training section (small word pools: many companies share name and city).
 The doctor's guard-cut warning sits at 10 % of the match edges (the spec's 1 % would always fire with this veto: ~5 % here by design).
+
+## Review queue and decisions (phase 7)
+
+After a dedupe run, `bin/console fuzzphony:linkage:review person --tenant=hu` lists the open pairs (review band, guard-cut edges, suspended
+decisions), the most uncertain first (closest to the match threshold), with the per-field explanation rebuilt from the stored levels and the
+pair's own weights version; `--after=<cursor>` pages. `bin/console fuzzphony:linkage:decide person 42 977 same --note="same tax id"` stores
+a decision (`--undo` removes it); the next dedupe run applies it. From PHP: `$linker->profile('person')->asActor($actor)->reviewQueue()`,
+`->decide(42, 977, Decision::Same)`, `->clusterOf(42)`.
+
+- Who: the gate's actor (`user:<id>`), `system:api` for `asSystem()`, `system:fuzzphony:linkage:decide` for the command; a decision needs
+  an identified actor and `FUZZPHONY_LINK_DECIDE` (the queue `FUZZPHONY_LINK_REVIEW`, clusterOf `FUZZPHONY_LINK`).
+- Stored: the decision, the note (at most 500 characters, `notes: false` forbids it), what the reviewer saw (probability, levels, weights
+  version) and fp_v1 of both rows at decide time; the open pair leaves the queue at once. The same decision on unchanged rows is a no-op.
+- Audit: one `__decision_log` row per decide/undo (action, decision, previous, actor, via, has_note, subject digest), hash-chained per tenant
+  under the mutation lock (`audit_chain: false` turns the chain off); the doctor verifies the last 1 000 rows.
+- After a row changed: `on_change: keep` (default) applies the decision and the doctor warns; `suspend` sends the pair back to review with its
+  previous decision until someone decides again (with the current fingerprints).
+- Conflicts: "different" wins over a chain of "same"; decide() lists the opposing decisions and says so, the run counts the "same" it leaves out.
+- Roles: the search role reads `__clusters` and `__review` only; the worker role writes `__decisions` and inserts complete
+  `__decision_log` rows (number from `__audit_seq`, hash computed before the insert; it never updates a hash) and deletes the decided pair
+  from `__review` (`fuzzphony:schema --dump-grants`).
+- Notes: **no personal data in notes** (free text, at most 500 characters, erased with the decision, never copied to the audit log).
+- Accountability of the commands: `fuzzphony:linkage:decide` and `:forget` run as the system (`system:fuzzphony:linkage:decide`, via
+  `command`): who ran them is in your shell history and access logs, not in the audit log. Decide through the API with `asActor()` when
+  the reviewer must be named.
+
+## Data protection (GDPR)
+
+`bin/console fuzzphony:linkage:forget person 42 --tenant=hu` erases a key (block list, rows deleted, audit redacted, cluster re-clustered;
+`--reason=objection`, `--dry-run`, `--undo`, `--all` offboards the tenant); `fuzzphony:linkage:subject person 42 --tenant=hu --json` reports
+what linkage holds about it; `fuzzphony:linkage:purge` applies `fuzzphony.linkage.retention` now (the worker does it daily);
+`fuzzphony:linkage:erased person --export=file` / `--import=file` keep the block list across backup restores;
+`fuzzphony:linkage:audit person --tenant=hu [--anchor|--check-anchor=<seq>:<hash>]` verifies the chain. Everything is in
+[docs/linkage-privacy.md](../../docs/linkage-privacy.md); `tests/Integration/RecordLinkage/GdprTest.php` is the proof (forget leaves
+nothing in any linkage table, a forget during a run, restore + import, purge, roles, concurrency).

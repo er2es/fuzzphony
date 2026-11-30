@@ -22,6 +22,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
 use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Weights\Weights;
@@ -61,6 +62,8 @@ final class DedupeRun
         private readonly Connection $connection,
         private readonly ProfileRegistry $profiles,
         private readonly WeightsProvider $weights,
+        /** the application secret of the erasure digest (GDPR review M3) */
+        private readonly Pepper $pepper = new Pepper(),
     ) {
         $engine = $fuzzphony->engine();
         if (!$engine instanceof PostgresEngine) {
@@ -113,6 +116,7 @@ final class DedupeRun
         if ($this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL AND to_regclass(:m) IS NOT NULL', ['t' => $this->names->linkageDedupe($profile->name, 'runs'), 'm' => $this->names->linkageMeta()]) !== true) {
             throw new DedupeRefused(sprintf('The dedupe tables of linkage profile "%s" are missing: run bin/console fuzzphony:schema --apply.', $profile->name));
         }
+        $this->pepper->assert($this->connection, $this->names, true);
         $lock = 'fuzzphony:linkage-dedupe:' . $profile->name . "\x1f" . $tenantKey;
         if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:key))', ['key' => $lock]) !== true) {
             throw new DedupeRefused(sprintf('A dedupe run of linkage profile "%s"%s is already running.', $profile->name, $tenantKey === '' ? '' : ' for this tenant'));
@@ -122,7 +126,7 @@ final class DedupeRun
             $comparators = ComparatorFactory::build($profile, $pack);
             $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
 
-            return (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress))->execute();
+            return (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $this->pepper))->execute();
         } finally {
             $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:key))', ['key' => $lock]);
         }

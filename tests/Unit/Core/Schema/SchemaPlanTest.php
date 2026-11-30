@@ -307,4 +307,48 @@ final class SchemaPlanTest extends TestCase
         }
         self::assertSame(['BUILD'], $plain->log);
     }
+
+    public function testAStatementWithBoundParametersRunsWithThemAndIsLeftOutOfThePrintedSql(): void
+    {
+        $connection = new class implements Connection {
+            /** @var list<array{string, array<string, scalar|null>}> */
+            public array $executed = [];
+
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            public function fetchAll(string $sql, array $params = []): array
+            {
+                return [];
+            }
+
+            public function fetchValue(string $sql, array $params = []): mixed
+            {
+                return null;
+            }
+
+            public function execute(string $sql, array $params = []): int
+            {
+                $this->executed[] = [$sql, $params];
+
+                return 0;
+            }
+
+            public function transactional(callable $callback): mixed
+            {
+                return $callback($this);
+            }
+        };
+        $plan = new SchemaPlan([new Statement('SELECT 1', 'first'), new Statement('SELECT :secret', 'with a secret', params: ['secret' => 'S3CR3T'])]);
+        $plan->apply($connection);
+
+        self::assertSame([['SELECT 1', []], ['SELECT :secret', ['secret' => 'S3CR3T']]], $connection->executed);
+        $sql = $plan->toSql();
+        self::assertStringContainsString('SELECT 1', $sql);
+        self::assertStringContainsString('with a secret', $sql);
+        self::assertStringNotContainsString('SELECT :secret', $sql);
+        self::assertStringNotContainsString('S3CR3T', $sql);
+    }
 }

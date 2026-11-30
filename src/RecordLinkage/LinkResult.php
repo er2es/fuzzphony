@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage;
 
 /**
- * @internal (experimental) The answer of one lookup: the candidates (match and review, plus non-matches when asked; best first, then by
+ * @experimental Public, but without a BC promise until declared stable. The answer of one lookup: the candidates (match and review, plus non-matches when asked; best first, then by
  * id), the time, how many records were scored, how many of them reached review, the weights version, the probe keys that were set aside
  * (key => 'empty' | 'unparsable', never the value) and the blocking passes that hit their candidate limit (the top candidates by the
  * pass's own similarity were kept).

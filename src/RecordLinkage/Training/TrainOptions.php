@@ -12,6 +12,9 @@ use Fuzzphony\Core\Exception\InvalidConfiguration;
  */
 final readonly class TrainOptions
 {
+    /** A frequent value is stored only when at least this many rows share it (k-anonymity, GDPR spec 5.2). */
+    public const int MIN_FREQUENCY_FLOOR = 20;
+
     public function __construct(
         /** Rows whose blocking candidates feed EM. */
         public int $sample = 20000,
@@ -34,6 +37,11 @@ final readonly class TrainOptions
          * candidates usually means EM took look-alikes (same name and city, other identifiers) for matches, not that the data has them.
          */
         public float $lambdaWarning = 0.3,
+        /**
+         * Store frequent values (normalised names shared by at least frequencyFloor rows) with a u multiplier: the one place linkage
+         * keeps values (GDPR spec 5.2); false = none stored, the lookup uses the level's average u (`training.frequent_values`).
+         */
+        public bool $frequentValues = true,
     ) {
         foreach (['sample' => $sample, 'random pairs' => $randomPairs, 'max iterations' => $maxIterations, 'min rows' => $minRows, 'frequency sample' => $frequencySample, 'frequency top' => $frequencyTop] as $name => $value) {
             if ($value < 1) {
@@ -46,8 +54,8 @@ final readonly class TrainOptions
         if (!($lambdaWarning > 0.0 && $lambdaWarning <= 1.0)) {
             throw new InvalidConfiguration(sprintf('Linkage training: the lambda warning must be above 0 and at most 1, got %s.', $lambdaWarning));
         }
-        if ($frequencyFloor < 2) {
-            throw new InvalidConfiguration(sprintf('Linkage training: the frequency floor must be at least 2 (one row is an individual), got %d.', $frequencyFloor));
+        if ($frequencyFloor < self::MIN_FREQUENCY_FLOOR) {
+            throw new InvalidConfiguration(sprintf('Linkage training: the frequency floor must be at least %d (a value fewer rows share points at individuals), got %d.', self::MIN_FREQUENCY_FLOOR, $frequencyFloor));
         }
     }
 }

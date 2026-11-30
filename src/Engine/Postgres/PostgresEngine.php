@@ -128,6 +128,12 @@ final readonly class PostgresEngine implements Engine
         return $this->schema->drop($index);
     }
 
+    /** @internal the connection the engine runs on (record linkage reads its weights table and plans its statements with it) */
+    public function connection(): Connection
+    {
+        return $this->connection;
+    }
+
     /** @internal the names of Fuzzphony's objects (record linkage builds its statements with them) */
     public function names(): Names
     {

@@ -608,11 +608,11 @@
         },
         {
             "name": "fuzzphony/fuzzphony",
-            "version": "dev-main",
+            "version": "dev-v12-demo",
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "7fbc1482b627a6b19948e25287462fe31fd2cdba"
+                "reference": "6a9a982cd48641e56a4e0e8051162cf04f80010e"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -669,7 +669,8 @@
                     "Fuzzphony\\Core\\": "src/Core/",
                     "Fuzzphony\\Engine\\Postgres\\": "src/Engine/Postgres/",
                     "Fuzzphony\\Bridge\\Doctrine\\": "src/Bridge/Doctrine/",
-                    "Fuzzphony\\Bundle\\": "src/Bundle/"
+                    "Fuzzphony\\Bundle\\": "src/Bundle/",
+                    "Fuzzphony\\RecordLinkage\\": "src/RecordLinkage/"
                 }
             },
             "autoload-dev": {

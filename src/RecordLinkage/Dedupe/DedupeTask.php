@@ -19,6 +19,8 @@ use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
+use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
@@ -30,7 +32,6 @@ final class DedupeTask
 {
     /** The minimum of compared fields present on both sides for a pair to be an edge (a row of empty fields never links two entities). */
     public const int MIN_PRESENT = 2;
-    private const string SALT = "(SELECT value FROM %s WHERE name = 'salt')";
 
     private int $run = 0;
     /** @var array<string, mixed> */
@@ -43,7 +44,11 @@ final class DedupeTask
     private readonly array $columns;
     /** @var array<string, string> */
     private readonly array $alt;
-    private readonly string $salt;
+    /** salt and pepper of the erasure digest */
+    private readonly string $erasureSalt;
+    /** @var array<string, string> the bound pepper of the erasure salt */
+    private readonly array $erasureParams;
+    private readonly RowFingerprints $fingerprints;
     private ?Weights $model = null;
 
     /**
@@ -64,14 +69,21 @@ final class DedupeTask
         private readonly \Closure $weights,
         private readonly DedupeOptions $options,
         private readonly ?\Closure $progress,
+        Pepper $pepper = new Pepper(),
     ) {
         $this->type = Types::id($index->idType);
         [$this->select, $this->columns, $this->alt] = (new Blocking($index, $names, $profile, $pack))->select($profile->fields());
-        $this->salt = sprintf(self::SALT, $names->linkageMeta());
+        $this->erasureSalt = $pepper->salt($names);
+        $this->erasureParams = $pepper->params();
+        $this->fingerprints = new RowFingerprints($names, $profile, $index, $pack, $tenant);
     }
 
     public function execute(): DedupeResult
     {
+        // a crash after a swap committed, before its run-time tables were dropped, leaves them: the next run drops them
+        foreach ($this->connection->fetchAll(sprintf("SELECT run_id FROM %s WHERE tenant = :t AND status NOT IN ('running', 'failed') ORDER BY run_id DESC LIMIT 3", $this->t('runs')), ['t' => $this->tenantKey]) as $done) {
+            $this->dropRuntime(Coerce::int($done['run_id']));
+        }
         $open = $this->connection->fetchAll(
             sprintf("SELECT run_id, status, weights_version, CAST(cursor AS text) AS cursor, CAST(stats AS text) AS stats FROM %s WHERE tenant = :t AND status IN ('running', 'failed') ORDER BY run_id DESC LIMIT 1", $this->t('runs')),
             ['t' => $this->tenantKey],
@@ -133,7 +145,8 @@ final class DedupeTask
     private function verify(): void
     {
         $phase = $this->cursor['phase'];
-        if (in_array($phase, ['pairs', 'score', 'cluster', 'swap'], true) && $this->count($this->t('keys_' . $this->run)) !== Coerce::int($this->cursor['keys'] ?? 0)) {
+        // (the key phase too: a crash in it empties the keys written so far, and continuing from the cursor would silently lose them)
+        if (in_array($phase, ['keys', 'pairs', 'score', 'cluster', 'swap'], true) && $this->count($this->t('keys_' . $this->run)) !== Coerce::int($this->cursor['keys'] ?? 0)) {
             $this->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0];
         } elseif ($phase === 'score' && $this->count($this->t('cand_' . $this->run)) !== Coerce::int($this->cursor['cand'] ?? 0)) {
             $this->cursor['phase'] = 'pairs';
@@ -167,7 +180,7 @@ final class DedupeTask
         }
         $blockKeys = new BlockKeys($this->profile, $this->pack);
         while (true) {
-            $params = ['e' => $this->tenantKey] + $this->tenantParams('t');
+            $params = ['e' => $this->tenantKey] + $this->erasureParams + $this->tenantParams('t');
             $after = '';
             if ($this->cursor['last'] !== null) {
                 $after = sprintf(' AND s.id > CAST(:last AS %s)', $this->type);
@@ -180,7 +193,7 @@ final class DedupeTask
                 $this->tenantWhere('s.', 't'),
                 $after,
                 $this->t('erased'),
-                Fingerprint::digestSql($this->salt, 'CAST(:e AS text)', 'CAST(s.id AS text)'),
+                Fingerprint::digestSql($this->erasureSalt, 'CAST(:e AS text)', 'CAST(s.id AS text)'),
                 $this->options->batch,
             ), $params);
             if ($rows === []) {
@@ -472,7 +485,9 @@ final class DedupeTask
                 $edges[$root][] = [$a, $b, $p];
             }
         }
-        // the vetoes are most of the scored pairs (6.6 of 6.9 million at 500k rows): streamed by key, only those inside a component kept
+        // the vetoes are most of the scored pairs (6.6 of 6.9 million at 500k rows): streamed by key, only those inside a component kept;
+        // the keyset pages walk a btree (without it every page sorted the whole table: quadratic)
+        $this->connection->execute(sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (a, b)', $this->names->linkageDedupeName($this->profile->name, 'veto_' . $this->run . '_ab'), $this->t('veto_' . $this->run)));
         $at = null;
         $vetoCount = 0;
         while (true) {
@@ -595,7 +610,8 @@ final class DedupeTask
     }
 
     /**
-     * The tenant's decisions between rows that still exist: applied ones and, under on_change: suspend, the ones whose row changed since
+     * The tenant's decisions between rows that still exist and are on no erasure block list (an erased key never comes back through a
+     * decision, whenever it was erased or imported): applied ones and, under on_change: suspend, the ones whose row changed since
      * the decision (their fingerprint differs), which return to the review queue with the previous decision.
      *
      * @return array{array<string, array{string, string, 's'|'d'}>, array<string, array{string, string, 's'|'d'}>, array<string, int>}
@@ -603,11 +619,14 @@ final class DedupeTask
     private function decisions(): array
     {
         $rows = $this->connection->fetchAll(sprintf(
-            'SELECT CAST(d.a AS text) AS a, CAST(d.b AS text) AS b, d.decision, fa.fp IS NULL OR fb.fp IS NULL AS orphan, (d.fp_a IS NOT DISTINCT FROM fa.fp AND d.fp_b IS NOT DISTINCT FROM fb.fp) AS unchanged, encode(fa.fp, \'hex\') AS dbg1, encode(d.fp_a, \'hex\') AS dbg2 FROM %s d LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true WHERE d.tenant = :t ORDER BY d.a, d.b',
+            'SELECT CAST(d.a AS text) AS a, CAST(d.b AS text) AS b, d.decision, fa.fp IS NULL OR fb.fp IS NULL AS orphan, (d.fp_a IS NOT DISTINCT FROM fa.fp AND d.fp_b IS NOT DISTINCT FROM fb.fp) AS unchanged FROM %s d LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true WHERE d.tenant = :t AND NOT EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest IN (%s, %s)) ORDER BY d.a, d.b',
             $this->t('decisions'),
             $this->fingerprintOf('d.a', 'fa'),
             $this->fingerprintOf('d.b', 'fb'),
-        ), ['t' => $this->tenantKey] + $this->fingerprintParams('fa') + $this->fingerprintParams('fb'));
+            $this->t('erased'),
+            Fingerprint::digestSql($this->erasureSalt, 'CAST(:ea AS text)', 'CAST(d.a AS text)'),
+            Fingerprint::digestSql($this->erasureSalt, 'CAST(:eb AS text)', 'CAST(d.b AS text)'),
+        ), ['t' => $this->tenantKey, 'e' => $this->tenantKey, 'ea' => $this->tenantKey, 'eb' => $this->tenantKey] + $this->erasureParams + $this->fingerprintParams('fa') + $this->fingerprintParams('fb'));
         $applied = $suspended = [];
         $stats = ['decisions' => 0, 'decisions_orphan' => 0, 'decisions_changed' => 0, 'decisions_suspended' => 0];
         foreach ($rows as $row) {
@@ -636,28 +655,13 @@ final class DedupeTask
     /** The current fingerprint of one row (fp_v1 over Blocking::select()'s columns), as a LATERAL subquery; no row = NULL. */
     public function fingerprintOf(string $id, string $prefix): string
     {
-        $values = [];
-        foreach ($this->profile->fields() as $field) {
-            $values[] = 'q.' . $this->columns[$field];
-            if (isset($this->alt[$field])) {
-                $values[] = 'q.' . $this->alt[$field];
-            }
-        }
-
-        return sprintf(
-            'SELECT %s AS fp FROM (SELECT %s FROM %s s WHERE s.id = %s AND %s) q',
-            Fingerprint::sql($this->salt, sprintf('CAST(:%s_fk AS text)', $prefix), 'q.k', $values),
-            $this->select,
-            $this->names->sidecar($this->index),
-            $id,
-            $this->tenantWhere('s.', $prefix),
-        );
+        return $this->fingerprints->sql($id, $prefix);
     }
 
     /** @return array<string, scalar|null> */
     public function fingerprintParams(string $prefix): array
     {
-        return [$prefix . '_fk' => $this->tenantKey] + $this->tenantParams($prefix);
+        return $this->fingerprints->params($prefix, $this->tenantKey);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------- R swap
@@ -679,18 +683,26 @@ final class DedupeTask
         $this->connection->transactional(function (Connection $c) use ($next, $live): void {
             $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($this->profile->name, $this->tenantKey)]);
             $c->execute('SET LOCAL statement_timeout = 0');
-            // keys forgotten while the run ran are not taken in (the block list survives every rebuild)
-            $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->salt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
-            $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey];
-            // (only an erasure made since the run started can name a key the run took in: the key phase skipped the older ones)
-            if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND at >= (SELECT started_at FROM %s WHERE tenant = :u AND run_id = :r))', $this->t('erased'), $this->t('runs')), ['t' => $this->tenantKey, 'u' => $this->tenantKey, 'r' => $this->run]) === true) {
-                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-                $c->execute(sprintf('DELETE FROM %1$s n WHERE n.tenant = :t AND n.run_id = :r AND n.local IN (SELECT local FROM %1$s WHERE tenant = :u AND run_id = :s GROUP BY local HAVING count(*) < 2)', $next), ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run]);
+            // keys on the block list are never taken in, whenever they were listed (an erasure committed after the key phase read the list,
+            // a long transaction, an import): ONE anti-join of the run's output against the current list, no time gate (GDPR review H1)
+            $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->erasureSalt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
+            $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey] + $this->erasureParams;
+            $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+            $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+            $gone = $c->fetchAll(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s RETURNING n.local', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+            if ($gone !== []) {
+                // the clusters that held an erased key are merged again without it (a link through the erased person must not survive: H2)
+                $this->recluster($c, array_values(array_unique(array_map(static fn(array $r): int => Coerce::int($r['local']), $gone))));
             }
 
             $this->carryOverIds($c);
+            // a pair decided after this run read the decisions is not open any more (a suspended pair stays, unless decided again since)
+            $c->execute(
+                sprintf('DELETE FROM %1$s n USING %2$s d WHERE n.tenant = :t AND n.run_id = :r AND d.tenant = n.tenant AND d.a = n.a AND d.b = n.b AND (n.previous IS NULL OR d.decided_at >= (SELECT started_at FROM %3$s WHERE tenant = :u AND run_id = :s))', $this->t('review_next'), $this->t('decisions'), $this->t('runs')),
+                ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run],
+            );
+            $this->auditSuspended($c);
+            $this->refreshStats($c, $next);
 
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $live), ['t' => $this->tenantKey]);
             $c->execute(
@@ -771,9 +783,122 @@ final class DedupeTask
                 ['i' => self::literal($retired), 's' => self::literal(array_map(static fn(int $id): ?int => $successor[$id] ?? null, $retired)), 't' => $this->tenantKey],
             );
         }
+        // a kept id whose members changed (rows joined or left): the id is stable, its content is not
+        $size = static function (array $rows): array {
+            $out = [];
+            foreach ($rows as $r) {
+                \assert(is_array($r));
+                $out[Coerce::int($r['k'])] = Coerce::int($r['n']);
+            }
+
+            return $out;
+        };
+        $oldSize = $size($c->fetchAll(sprintf('SELECT cluster_id AS k, count(*) AS n FROM %s WHERE tenant = :t GROUP BY cluster_id', $this->t('clusters')), ['t' => $this->tenantKey]));
+        $newSize = $size($c->fetchAll(sprintf('SELECT local AS k, count(*) AS n FROM %s WHERE tenant = :t AND run_id = :r GROUP BY local', $next), ['t' => $this->tenantKey, 'r' => $this->run]));
+        $shared = [];
+        foreach ($overlap as $r) {
+            $shared[Coerce::int($r['cluster_id']) . ':' . Coerce::int($r['local'])] = Coerce::int($r['n']);
+        }
+        $changed = 0;
+        foreach ($taken as $old => $local) {
+            $n = $shared[$old . ':' . $local] ?? 0;
+            $changed += ($oldSize[$old] ?? 0) !== $n || ($newSize[$local] ?? 0) !== $n ? 1 : 0;
+        }
         $this->stats['ids_kept'] = count($taken);
+        $this->stats['ids_changed'] = $changed;
         $this->stats['ids_new'] = count($new);
         $this->stats['ids_retired'] = count($retired);
+    }
+
+    /**
+     * The run's numbers again from what the swap puts live: the erasure filter and the re-clustering at the swap (and a pair decided since)
+     * changed clusters, edges and the open queue after the cluster phase counted them (GDPR review LOW).
+     */
+    private function refreshStats(Connection $c, string $next): void
+    {
+        $t = ['t' => $this->tenantKey, 'r' => $this->run];
+        $histogram = [];
+        $rows = 0;
+        foreach ($c->fetchAll(sprintf('SELECT size, count(*) AS n FROM (SELECT count(*) AS size FROM %s WHERE tenant = :t AND run_id = :r GROUP BY local) q GROUP BY size ORDER BY size', $next), $t) as $row) {
+            $size = Coerce::int($row['size']);
+            $histogram[(string) $size] = Coerce::int($row['n']);
+            $rows += $size * Coerce::int($row['n']);
+        }
+        $this->stats['clusters'] = array_sum($histogram);
+        $this->stats['clustered_rows'] = $rows;
+        $this->stats['largest_cluster'] = $histogram === [] ? 0 : max(array_map(intval(...), array_keys($histogram)));
+        $this->stats['histogram'] = $histogram;
+        $this->stats['edges'] = Coerce::int($c->fetchValue(sprintf("SELECT count(*) FROM %s WHERE tenant = :t AND run_id = :r AND verdict = 'm'", $this->t('pairs')), $t));
+        $this->stats['review'] = Coerce::int($c->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND run_id = :r', $this->t('review_next')), $t));
+    }
+
+    /**
+     * The given clusters of the run's output once more through ConstrainedMerge, over their members left after the erasure filter, the
+     * run's stored edges and vetoes between them and the decisions that apply: the largest part keeps the local number, the other parts
+     * get new ones, a row left alone leaves (as Erasure::recluster() does for a forget outside a run).
+     *
+     * @param list<int> $locals
+     */
+    private function recluster(Connection $c, array $locals): void
+    {
+        $next = $this->t('clusters_next');
+        $t = ['t' => $this->tenantKey, 'r' => $this->run];
+        $fresh = Coerce::int($c->fetchValue(sprintf('SELECT coalesce(max(local), 0) + 1 FROM %s WHERE tenant = :t AND run_id = :r', $next), $t));
+        [$applied] = $this->decisions();
+        foreach ($locals as $local) {
+            $members = array_map(static fn(array $r): string => Coerce::str($r['k']), $c->fetchAll(sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND run_id = :r AND local = :l ORDER BY id', $next), $t + ['l' => $local]));
+            $in = array_flip($members);
+            $edges = $vetoes = [];
+            foreach ($c->fetchAll(sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, verdict AS v FROM %s WHERE tenant = :t AND run_id = :r AND verdict IN ('m', 'v') AND a = ANY(CAST(:ma AS %s[])) AND b = ANY(CAST(:mb AS %s[])) ORDER BY a, b", $this->t('pairs'), $this->type, $this->type), $t + ['ma' => self::literal($members), 'mb' => self::literal($members)]) as $row) {
+                $pair = [Coerce::str($row['a']), Coerce::str($row['b']), Coerce::float($row['p'])];
+                if ($row['v'] === 'm') {
+                    $edges[] = $pair;
+                } else {
+                    $vetoes[] = $pair;
+                }
+            }
+            $decided = array_values(array_filter($applied, static fn(array $d): bool => isset($in[$d[0]], $in[$d[1]])));
+            $result = ConstrainedMerge::run($members, $edges, $vetoes, $decided, $this->dedupe->maxClusterSize);
+            $parts = $result->clusters;
+            usort($parts, static fn(array $x, array $y): int => count($y) <=> count($x));
+            $placed = $parts === [] ? [] : array_merge(...$parts);
+            $alone = array_values(array_diff($members, $placed));
+            if ($alone !== []) {
+                $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:g AS %s[]))', $next, $this->type), $t + ['g' => self::literal($alone)]);
+            }
+            foreach (array_slice($parts, 1) as $part) {
+                $c->execute(sprintf('UPDATE %s SET local = :n WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['n' => $fresh++, 'p' => self::literal($part)]);
+            }
+            $cut = [];
+            foreach ($result->rejected as [$a, $b]) {
+                $cut[$a] = $cut[$b] = true;
+            }
+            if ($cut !== []) {
+                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['p' => self::literal(array_map(strval(...), array_keys($cut)))]);
+            }
+        }
+    }
+
+    /**
+     * One `suspend` audit row per decision this run sends back to review (on_change: suspend) that the live queue does not hold as
+     * suspended yet: a decision suspended run after run is logged once. Actor `system:dedupe`, via `command`; inside the swap transaction.
+     */
+    private function auditSuspended(Connection $c): void
+    {
+        $rows = $c->fetchAll(
+            sprintf(
+                'SELECT CAST(n.a AS text) AS a, CAST(n.b AS text) AS b, n.previous, d.decision_id FROM %1$s n LEFT JOIN %2$s d ON d.tenant = n.tenant AND d.a = n.a AND d.b = n.b
+                 WHERE n.tenant = :t AND n.run_id = :r AND n.previous IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %3$s l WHERE l.tenant = n.tenant AND l.a = n.a AND l.b = n.b AND l.previous IS NOT NULL) ORDER BY n.a, n.b',
+                $this->t('review_next'),
+                $this->t('decisions'),
+                $this->t('review'),
+            ),
+            ['t' => $this->tenantKey, 'r' => $this->run],
+        );
+        foreach ($rows as $row) {
+            AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'suspend', Coerce::str($row['a']), Coerce::str($row['b']), $this->type, null, Coerce::str($row['previous']), $row['decision_id'] === null ? null : Coerce::int($row['decision_id']), 'system:dedupe', 'command', false);
+        }
+        $this->stats['decisions_suspended_new'] = count($rows);
     }
 
     // -------------------------------------------------------------------------------------------------------------------- helpers

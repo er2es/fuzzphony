@@ -13,7 +13,10 @@ use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
+use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
+use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
@@ -21,7 +24,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
  * @internal (experimental) The record-linkage checks of fuzzphony:doctor, per profile on an index: the profile fits the index; the weights
  * table exists; trained weights are there (per tenant on a tenant-scoped index), fit the profile's comparators (else lookups are refused:
  * retrain), were trained on about as many rows as there are now (25 %), converged and kept no comparator at its priors; with dedupe, the
- * DedupeDoctor checks.
+ * DedupeDoctor, DecisionDoctor and PrivacyDoctor checks.
  */
 final readonly class LinkageDoctor
 {
@@ -30,6 +33,8 @@ final readonly class LinkageDoctor
         private ProfileRegistry $profiles,
         private Connection $connection,
         private Names $names,
+        /** the retention check (null: only the block list and restore checks) */
+        private ?LinkagePrivacy $privacy = null,
     ) {}
 
     /** @return list<Check> */
@@ -60,6 +65,10 @@ final readonly class LinkageDoctor
                 }
             }
             array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
+            if ($profile->dedupe !== null) {
+                array_push($checks, ...(new DecisionDoctor($this->connection, $this->names, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths())));
+                array_push($checks, ...(new PrivacyDoctor($this->connection, $this->names, $this->privacy, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index));
+            }
         }
 
         return $checks;
@@ -97,7 +106,13 @@ final readonly class LinkageDoctor
             return Check::warning($name, sprintf('the training was not clean%s: %s', $scope($unhealthy), $unhealthy[0]), 'look at fuzzphony:linkage:weights ' . $profile->name . ' --version=<n>, then train again (more --sample, --max-iterations)');
         }
 
-        return Check::ok($name, count($active) === 1 ? sprintf('version %d active', $active[0]['version']) : sprintf('%d tenants trained', count($active)));
+        $terms = 0;
+        foreach ($active as $v) {
+            $counts = $v['stats']['frequent_values'] ?? [];
+            $terms += is_array($counts) ? array_sum(array_map(static fn(mixed $n): int => is_int($n) ? $n : 0, $counts)) : 0;
+        }
+
+        return Check::ok($name, sprintf('%s; %d frequent value(s) stored (training.frequent_values)', count($active) === 1 ? sprintf('version %d active', $active[0]['version']) : sprintf('%d tenants trained', count($active)), $terms));
     }
 
     /** The worker's last retraining of the profile (any tenant), when there was one. */

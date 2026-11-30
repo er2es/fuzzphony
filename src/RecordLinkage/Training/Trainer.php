@@ -201,7 +201,7 @@ final class Trainer
                 $trained[$field][$level] = [$m[$k][$l], $uList[$k][$l]];
             }
         }
-        $freq = $this->frequencies($comparators, $blocking, $sidecar, $where, $params, $options);
+        $freq = $options->frequentValues ? $this->frequencies($comparators, $blocking, $sidecar, $where, $params, $options) : [];
         $model = new Model($lambda['lambda'], $trained, $freq);
 
         return new TrainingResult($profile->name, $index->name, Weights::tenantKey($tenant), $model, Weights::hashes($profile, $comparators), $rows, $options->seed, [

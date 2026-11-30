@@ -177,6 +177,38 @@ final class WeightsStorageTest extends TestCase
         $this->connection->execute(sprintf("UPDATE %s SET active = true WHERE profile = 'person' AND version = 7", $this->names->linkageWeights()));
     }
 
+    /** @phpstan-impure the database answers, not the arguments */
+    private function weightsOf(\Fuzzphony\RecordLinkage\Linker $linker): ?\Fuzzphony\RecordLinkage\LinkWeights
+    {
+        return $linker->activeWeights('person');
+    }
+
+    public function testTheLinkerShowsTheActiveWeightsAndExplainsAProbe(): void
+    {
+        $linker = new \Fuzzphony\RecordLinkage\Linker($this->fuzzphony, $this->profiles);
+        self::assertNull($linker->activeWeights('person'));
+        $this->store->save($this->trained());
+        $weights = $this->weightsOf($linker);
+        self::assertNotNull($weights);
+        self::assertSame(1, $weights->version);
+        self::assertSame(0.1, $weights->lambda);
+        self::assertTrue($weights->converged);
+        self::assertArrayHasKey('name', $weights->levels);
+        $level = array_values($weights->levels['name'])[0];
+        self::assertEqualsWithDelta(log($level['m'] / $level['u'], 2), $level['weight'], 1e-9);
+        self::assertNull($linker->activeWeights('person', 'a'), 'another tenant key has none');
+
+        $explanation = $linker->explain('person', ['name' => 'Kovács János', 'birth_date' => '1975-03-12']);
+        self::assertNotNull($explanation);
+        self::assertStringContainsString('SELECT', $explanation->sql);
+        self::assertNotSame([], $explanation->passes);
+        self::assertGreaterThan(0.0, $explanation->statementMs);
+        self::assertStringContainsString('Scan', implode("\n", $explanation->plan));
+        self::assertNotSame($explanation->plan, $linker->explain('person', ['name' => 'Kovács János'], analyze: true)?->plan);
+        self::assertNull($linker->explain('person', ['name' => '']), 'no pass can run for an empty probe');
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
+        $linker->explain('tenants', ['name' => 'Kovács János']);
+    }
     public function testThePostgresProviderSeesActivationsAndParsesAVersionOnce(): void
     {
         $provider = new PostgresWeights($this->connection, $this->names);
@@ -252,7 +284,7 @@ final class WeightsStorageTest extends TestCase
     public function testTrainingOptionsAreBounded(): void
     {
         $this->expectException(InvalidConfiguration::class);
-        new TrainOptions(frequencyFloor: 1);
+        new TrainOptions(frequencyFloor: 19);
     }
 
     public function testTheMFloorAndTheLambdaWarningAreBounded(): void
@@ -404,7 +436,7 @@ final class WeightsStorageTest extends TestCase
         self::assertSame([CheckStatus::Ok, 'fits the index'], $this->checks()['Linkage "person" profile']);
 
         $this->store->save($this->trained());
-        self::assertSame([CheckStatus::Ok, 'version 1 active'], $this->checks()['Linkage "person" weights']);
+        self::assertMatchesRegularExpression('/^version 1 active; [0-9]+ frequent value\(s\) stored \(training\.frequent_values\)$/', $this->checks()['Linkage "person" weights'][1]);
 
         $this->connection->execute(sprintf("UPDATE %s SET rows_at_train = 600 WHERE profile = 'person'", $this->names->linkageWeights()));
         self::assertSame([CheckStatus::Warning, 'the row count drifted more than 25 % since the training: 600 rows at training, 1200 now'], $this->checks()['Linkage "person" weights']);
@@ -434,7 +466,7 @@ final class WeightsStorageTest extends TestCase
         $this->connection->execute(sprintf("UPDATE %s SET rows_at_train = 1100 WHERE profile = 'tenants'", $this->names->linkageWeights()));
         self::assertSame([CheckStatus::Warning, 'the row count drifted more than 25 % since the training (1 of 2 tenants): 1100 rows at training, 100 now'], $this->checks('lkw_tenants')['Linkage "tenants" weights']);
         $this->connection->execute(sprintf("UPDATE %s SET rows_at_train = CASE WHEN tenant = 'string:a' THEN 1100 ELSE 100 END WHERE profile = 'tenants'", $this->names->linkageWeights()));
-        self::assertSame([CheckStatus::Ok, '2 tenants trained'], $this->checks('lkw_tenants')['Linkage "tenants" weights']);
+        self::assertSame([CheckStatus::Ok, '2 tenants trained; 0 frequent value(s) stored (training.frequent_values)'], $this->checks('lkw_tenants')['Linkage "tenants" weights']);
 
         // an index definition the profile no longer fits (its tax_id filter gone)
         $changed = IndexDefinition::builder('lkw_people')->fromQuery('SELECT id, name, birth_date FROM fz_lkw_person')->field('name', 'A', fuzzy: true)->filter('birth_date', 'date')->language('simple')->sync('manual')->build();

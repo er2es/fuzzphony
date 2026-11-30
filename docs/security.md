@@ -293,6 +293,16 @@ Security token, so an authorization guard could only deny it). The bundle gives 
 are counted in the metrics but not written to the [search log](analytics.md) unless you pass `--log` (then with the `--user` you gave). See
 [Console commands](commands.md).
 
+### Record linkage (experimental)
+
+A linkage profile needs, on top of searching its index, `FUZZPHONY_LINK` for a lookup and `clusterOf()`, `FUZZPHONY_LINK_REVIEW` for the
+review queue, `FUZZPHONY_LINK_DECIDE` for `decide()` / `undo()` and `FUZZPHONY_LINK_ERASE` for `forget()` and
+`subjectReport()` (linkage builds dossiers: a voter can allow search but not linkage). The bundle's `LinkAuthorization` asks them with
+`authorization.enabled`; no voter of the bundle grants any of them. Decisions and erasures need an identified actor (a user) or
+`asSystem()`; a viewer from whom a compared field is hidden is refused the dedupe output before a rate-limit token is spent. Outside the
+bundle, a `LinkAuthorizer` is asked only for a query made `asActor()`: a query without an actor and `asSystem()` skip it, like a search
+without an actor skips the guards. The console commands run as the system and name `system:<command>` in the audit log, not a person.
+
 ## Database roles
 
 The guards above decide who may search; the database user decides what the code can do at all. [Database roles and grants](roles.md) has the

@@ -295,7 +295,7 @@ final class LinkerTest extends TestCase
             $this->limited = false;
         }
         $deny = new class implements LinkAuthorizer {
-            public function check(ProfileDefinition $profile, Actor $actor): void
+            public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 throw new AccessDenied('no');
             }
@@ -560,9 +560,26 @@ final class LinkerTest extends TestCase
         $previous = null;
         foreach ($wide->candidates as $candidate) {
             if ($previous !== null) {
-                self::assertTrue($previous->probability > $candidate->probability || ($previous->probability === $candidate->probability && $previous->id < $candidate->id));
+                self::assertTrue([$candidate->weight, $candidate->probability] <= [$previous->weight, $previous->probability]);
             }
             $previous = $candidate;
+        }
+    }
+
+    public function testTheBestCandidateIsOnTopByBitsAndEverySimilarityIsAShareWithItsCoverage(): void
+    {
+        $result = $this->linker()->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->limit(100)->match(['name' => 'Kovács János', 'birth_place' => 'Budapest', 'birth_date' => '1975-03-12', 'tax_id' => '8123456786']);
+        self::assertNotSame([], $result->candidates);
+        $weights = array_map(static fn($c): float => $c->weight, $result->candidates);
+        $sorted = $weights;
+        rsort($sorted);
+        self::assertSame($sorted, $weights, 'descending by bits');
+        foreach ($result->candidates as $c) {
+            self::assertGreaterThanOrEqual(0.0, $c->similarity);
+            self::assertLessThanOrEqual(1.0, $c->similarity);
+            self::assertSame(4, $c->probedFields);
+            self::assertLessThanOrEqual($c->probedFields, $c->comparedFields);
+            self::assertSame(['similarity' => $c->similarity, 'comparedFields' => $c->comparedFields, 'probedFields' => 4], array_intersect_key($c->toArray(), ['similarity' => 1, 'comparedFields' => 1, 'probedFields' => 1]));
         }
     }
 
@@ -602,7 +619,7 @@ final class LinkerTest extends TestCase
         $deny = new class implements LinkAuthorizer {
             public ?string $asked = null;
 
-            public function check(ProfileDefinition $profile, Actor $actor): void
+            public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 $this->asked = $profile->name . ':' . $actor->user;
 
@@ -678,7 +695,7 @@ final class LinkerTest extends TestCase
         $tester = new CommandTester(new LinkageMatchCommand($this->linker($this->gate(false))));
         self::assertSame(0, $tester->execute(['profile' => 'person', '-s' => ['name=Kovács János', 'birth_date=1975-03-12', 'birth_place='], '--tenant' => 'a', '--user' => 'ops', '-l' => '2', '--match' => '0.9', '--review' => '0.2']));
         $out = $tester->getDisplay();
-        self::assertStringContainsString('#1 lkt_people 1  P=', $out);
+        self::assertMatchesRegularExpression('/#1 lkt_people 1  \d+ % \(\d\/\d fields\)  P=/', $out);
         self::assertStringContainsString('(passes: birth_date+name, name)', $out);
         self::assertStringContainsString('Not used: birth_place (empty)', $out);
         self::assertMatchesRegularExpression('/name\s+exact\s+\+\d/', $out);

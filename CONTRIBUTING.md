@@ -85,8 +85,12 @@ Fuzzphony follows [Semantic Versioning](https://semver.org/) from 1.0. Before 1.
   Symfony Config `setDeprecated()`; a command option: a warning in its output) naming the replacement, a **Deprecated** CHANGELOG entry and an
   UPGRADE.md step. It is removed only in the next major release.
 - A new class is `@internal` unless it is added to that list (and to `tests/Unit/PublicApiTest.php`).
-- **Experimental**: record linkage (`Fuzzphony\RecordLinkage`, the `fuzzphony.linkage.*` configuration keys and the
-  `fuzzphony:linkage:*` commands) is outside this promise until a minor release declares it stable; it may change in any minor.
+- **Experimental**: record linkage (the `fuzzphony.linkage.*` configuration keys, the `fuzzphony:linkage:*` commands and the types below) is
+  outside this promise until a minor release declares it stable; it may change in any minor. Exactly these types are public and tagged
+  `@experimental` (listed under "Record linkage" in [docs/architecture.md](docs/architecture.md#public-api)): `AsLinkProfile`, `LinkProfile`,
+  `Definition\Comparator`, `ProfileDefinition`, `Linker` (with `explain()` and `activeWeights()`), `LinkQuery`, `LinkResult`, `Candidate`,
+  `FieldComparison`, `Verdict`, `Thresholds`, `LinkExplanation`, `LinkWeights`, `LinkageNotTrained`, `LinkAuthorizer`, `WeightsProvider` and the review types `ClusterInfo`, `Decision`, `DecisionOutcome`, `ReviewPage`, `ReviewPair` and the data-protection results `ErasureReport`, `SubjectReport`.
+  Everything else in `Fuzzphony\RecordLinkage` (training, weights storage, dedupe, parsing, comparators) stays `@internal`.
 
 ## Releasing
 

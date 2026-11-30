@@ -13,6 +13,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
+- **Record linkage, public experimental API:** `Linker`, `LinkQuery`, `LinkResult`, `Candidate`, `FieldComparison`, `Verdict`, `Thresholds`, `AsLinkProfile`, `LinkProfile`, `Definition\Comparator`, `ProfileDefinition`, `LinkageNotTrained`, `LinkAuthorizer` and `WeightsProvider` are public, tagged `@experimental` (no BC promise until declared stable, see CONTRIBUTING); the rest stays `@internal`. New `Linker::explain()` (the blocking statement of a probe with its time and plan, `LinkExplanation`) and `Linker::activeWeights()` (`LinkWeights`) replace the demo's reach into internal classes.
+- **Linkage similarity (experimental):** each lookup candidate has a `similarity` (0..1: the evidence of the fields present on both sides as a share of the probe scored against itself, so an identical record is 100 %) and `comparedFields` / `probedFields` (the coverage); JSON and the `fuzzphony:linkage:match` output carry them. Candidates are now ordered by bits, then probability, kind, id: the probability saturates at 1 for strong matches and hid the order. Probability, bits and verdict are unchanged. The demo shows the percentage as a banded badge with "4/5 fields" and a best-match chip.
+- **Demo, Linkage page (experimental):** `/linkage` with a Person / Company switch, example chips from the seeded corrupted rows, per-field evidence bars, timing, a Ground truth badge and "true duplicates found k of n", an SQL / EXPLAIN tab and the trained weights; `docker/init.sh` generates `tools/linkage/generate.sql` (`DEMO_LINKAGE`, `DEMO_LINKAGE_ROWS`, default 100 000, dev 20 000), indexes it and trains both profiles.
 - **Record linkage (experimental, in progress):** profiles, comparators and the opt-in `fuzzphony.linkage` key (absent = nothing is built); not part of the BC promise yet, see [CONTRIBUTING](CONTRIBUTING.md#backward-compatibility).
   Lookup: `Linker::profile('person')->asActor($actor)->match([...])` (blocking passes in one statement, scored candidates with verdicts and per-field explanations, gated like a search: tenant, guards, one rate-limit token, `FUZZPHONY_LINK`, a search-log row with the keys only) and `fuzzphony:linkage:match`; an untrained profile is refused (`LinkageNotTrained`).
   Training: `fuzzphony:linkage:train <profile> [--tenant=|--all-tenants]` learns Fellegi-Sunter weights from the index itself, no labels (u from seeded random pairs, m and lambda by EM per blocking pass with the comparators' priors as start values and Dirichlet pseudo-counts, identifiers as anchors against households, every trained m floored at 1e-3, a sanity fallback and monotonic Bayes factors (a weaker level's m is lowered, levels with negligible evidence never cap the others), lambda over the candidates without the comparators the blocking selected on (a warning above 0.3), frequent names term-frequency adjusted with a 50-row floor; bounded seeded samples: the same data and seed give the same weights); versions per profile and tenant in `fuzzphony_linkage_weights` (activated in one transaction, last 5 kept, a run that did not converge is stored but activated only with `--force`; `fuzzphony:linkage:weights` shows them and rolls back, refusing without `--force` a version trained for other comparators or not converged); lookups read the active version (`PostgresWeights`, the bundle default) and refuse weights trained for another comparator; `fuzzphony:doctor` checks the profiles and their weights (missing, untrained tenants, changed comparators, row drift, unclean training incl. a high lambda, an unreadable stored row); `fuzzphony:schema` and `--dump-grants` include the weights table only when `linkage` is configured.
@@ -22,6 +25,28 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **Record linkage scoring rules (experimental):** a profile's `rules:` (bonus / penalty in bits, `floor` = hard evidence, `cap` = veto) on comparator outcomes,
   applied after the Fellegi-Sunter sum, each one an explained `rule:<name>` line; a probe may carry the `also_against` field (a birth name), counted once; a field
   used twice (`also_against` and a comparator of its own) is now a profile error. Twins / namesakes no longer match: [numbers](tools/linkage/README.md#hard-cases-after-the-scoring-rules---variantrules).
+- **Record linkage review queue and decisions (experimental):** `Linker::profile()->reviewQueue($limit, $after)` (the open pairs of the last
+  dedupe run, the most uncertain first, paged by cursor, each with its explanation rebuilt from the stored levels), `->clusterOf($key)`
+  (`ClusterInfo`: stable cluster id, member keys), `->decide($a, $b, Decision::Same|Different, $note)` and `->undo($a, $b)`; the commands
+  `fuzzphony:linkage:review` and `fuzzphony:linkage:decide` (`--undo`, `--note`). Gated like a lookup (tenant, guards, search log with the
+  action only) with `FUZZPHONY_LINK` (clusterOf), `FUZZPHONY_LINK_REVIEW` (queue) and `FUZZPHONY_LINK_DECIDE` (decisions); a viewer from
+  whom a compared field is hidden is refused (the stored output embodies every compared field). Who decided comes from the gate (`user:<id>`,
+  `system:<label>`), never from a parameter; a decision stores what the reviewer saw and salted fingerprints of both rows, and appends a row
+  to a hash-chained decision audit log (who, when, via, previous state; the note is never copied; `dedupe: {notes: false, audit_chain: false}`).
+  Decisions apply at the next dedupe run; `on_change: keep` (default) or `suspend` (a decision on a changed row returns to review with its
+  previous decision); conflicts are explained at decide time ("different" wins). `--dump-grants`: the search role reads `__clusters` and
+  `__review`, the worker role writes the decisions. Doctor: decisions pending, changed, orphan, and the audit chain.
+- **Record linkage data protection (experimental, GDPR):** `LinkQuery::forget($key, 'erasure'|'objection', dryRun)` and
+  `fuzzphony:linkage:forget` erase a key from linkage in one transaction (block list of salted digests that every dedupe run, a run that
+  was running and decisions honour; pairs, review, decisions and membership deleted; audit rows redacted with the chain kept valid; the
+  rest of the cluster re-clustered), `--all --tenant --yes` offboards a tenant (a dry run without `--yes`); the dedupe swap always filters and re-clusters against the current block list; `subjectReport()` / `fuzzphony:linkage:subject` (keys and level
+  names only); new attribute `FUZZPHONY_LINK_ERASE` (no default voter grants it). Retention: `fuzzphony.linkage.retention` (audit 730 days,
+  orphan decisions 30, review 180; guarded against an emptied index and never the last run's queue) with a daily worker job and `fuzzphony:linkage:purge`; `fuzzphony:linkage:erased --export|--import`
+  (MAC-protected, for backup restores; the doctor detects a restore); `fuzzphony:linkage:audit` (verify, anchor);
+  `training.frequent_values` (`enabled`, `floor` >= 20); `fuzzphony.linkage.pepper` (default the kernel secret, never change it once keys are erased) keeps the digests unguessable from a database copy. See [Record linkage and data protection](docs/linkage-privacy.md).
+- **Record linkage audit rows are inserted complete:** the number comes from `__audit_seq` and the hash is computed before the insert;
+  the worker role lost its UPDATE grant on the hash columns (it may only redact the key columns on an erasure); every suspend, forget,
+  unforget and purge is logged too. Run `fuzzphony:schema --apply` and `--dump-grants` again (unreleased branch: no migration).
 - **Record linkage retrains itself (experimental):** the worker retrains a profile (per tenant) when the doctor would ask for it (no weights, changed profile, rows 25 % off); `fuzzphony.linkage.retrain` (`interval`, `max_per_day`, `window`, `false` = off), and `fuzzphony:linkage:train <profile> --if-stale` for deploy steps and cron; see [docs/linkage-freshness.md](docs/linkage-freshness.md).
 - **Composite ids and watch keys (one block, additive):** an index can be identified by up to 8 columns (`id: [order_id, line_no]`,
   `idType([...])`, `#[Searchable(id: [...])]`, also a Doctrine composite identifier) and a watch can key on several columns (`SELECT :order_id, :line_no`);
@@ -38,6 +63,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **`fuzzphony:schema`, `reindex` and `doctor` with no index configured** print "No search index is configured: nothing to do." and exit with code 0.
 
 ### Fixed
+
+- **Record linkage review (experimental):** a pair decided while a dedupe run ran no longer stays in the review queue; keys with a
+  trailing newline and review cursors with an out-of-range number are refused as `InvalidQuery`; the refusal of a viewer from whom a
+  compared field is hidden comes before the rate-limit token and is in the search log; fingerprint values are length-prefixed.
 
 - **`refresh()` of a multi-source index refuses an id its single-column source cannot take** (`order:abc` for an int id) with an
   `InvalidArgument` that does not echo it, instead of failing the whole batch in PostgreSQL with a misleading "run fuzzphony:schema" hint.

@@ -88,6 +88,7 @@ final class DedupeTest extends TestCase
         self::$profiles = new ProfileRegistry(self::$fuzzphony->registry());
         self::$profiles->register(ProfileLoader::fromArray('ddp', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_resume', self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_keys', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_tenant', ['index' => 'lkdd_tenants'] + self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_secret', ['index' => 'lkdd_secret'] + self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_suspend', ['dedupe' => ['max_cluster_size' => 20, 'on_change' => 'suspend']] + self::PERSON), 'test');
@@ -98,7 +99,7 @@ final class DedupeTest extends TestCase
         self::$weights = new InMemoryWeights();
         $definition = self::$profiles->get('ddp');
         $weights = new Weights(1, Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.2));
-        foreach (['ddp', 'ddp_resume', 'ddp_secret', 'ddp_suspend'] as $profile) {
+        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_secret', 'ddp_suspend'] as $profile) {
             self::$weights->set($profile, null, $weights);
         }
         self::$weights->set('ddp_tenant', 'hu', $weights)->set('ddp_tenant', 'en', $weights);
@@ -107,7 +108,7 @@ final class DedupeTest extends TestCase
     public static function tearDownAfterClass(): void
     {
         $tables = ['lk_person', 'lk_company', 'lk_corruption_rates', 'lk_h'];
-        foreach (['ddp', 'ddp_resume', 'ddp_tenant', 'ddp_secret', 'ddp_suspend'] as $profile) {
+        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend'] as $profile) {
             foreach (DedupeSchema::objects() as $object) {
                 $tables[] = self::$names->linkageDedupe($profile, $object);
             }
@@ -253,6 +254,55 @@ final class DedupeTest extends TestCase
         self::assertSame($pairs('ddp'), $pairs('ddp_resume'));
     }
 
+    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
+    public function testACrashInTheKeyPhaseRedoesThePhaseOnResume(): void
+    {
+        $calls = 0;
+        $kill = static function (string $phase) use (&$calls): void {
+            if ($phase === 'keys' && ++$calls === 2) {
+                throw new \RuntimeException('killed');
+            }
+        };
+        try {
+            self::runner()->run('ddp_keys', null, new DedupeOptions(batch: 1500), $kill);
+            self::fail('the run was killed');
+        } catch (\RuntimeException) {
+        }
+        $runs = self::$names->linkageDedupe('ddp_keys', 'runs');
+        $run = Coerce::int(self::$connection->fetchValue(sprintf('SELECT run_id FROM %s', $runs)));
+        self::$connection->execute(sprintf('TRUNCATE %s', self::$names->linkageDedupe('ddp_keys', 'keys_' . $run))); // a crash empties UNLOGGED tables
+
+        $result = self::runner()->run('ddp_keys', null, new DedupeOptions(batch: 1500, resume: true));
+        self::assertSame('done', $result->status);
+        self::assertSame(6000, $result->stats['rows'], 'every row keyed again, not only those after the cursor');
+        self::assertSame(self::clusters('ddp'), self::clusters('ddp_keys'));
+        $veto = self::$connection->fetchValue("SELECT count(*) FROM pg_tables WHERE tablename LIKE 'fuzzphony_lk_ddp_keys\_\_veto\_%'");
+        self::assertSame(0, Coerce::int($veto), 'the run-time tables (and their indexes) are gone');
+    }
+
+    /** @depends testACrashInTheKeyPhaseRedoesThePhaseOnResume */
+    public function testAnErasedKeyNeverReentersThroughADecisionAndStaleRuntimeTablesAreDropped(): void
+    {
+        $t = static fn(string $o): string => self::$names->linkageDedupe('ddp_keys', $o);
+        // a "same" decision between two rows, then key 2 erased before the run (or restored from a backup and imported later)
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('', 1, 2, 's', 'test')", $t('decisions')));
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, digest, actor, reason, at) VALUES ('', %s, 'test', 'test', now() - interval '1 day')", $t('erased'), Fingerprint::digestSql(sprintf("(SELECT value FROM %s WHERE name = 'salt')", self::$names->linkageMeta()), "''", "'2'")));
+        // a crash after the last swap's commit left its run-time tables
+        $last = Coerce::int(self::$connection->fetchValue(sprintf("SELECT max(run_id) FROM %s WHERE status = 'done'", $t('runs'))));
+        self::$connection->execute(sprintf('CREATE UNLOGGED TABLE %s (x int)', $t('cand_' . $last)));
+        try {
+            $result = self::runner()->run('ddp_keys', null);
+            $in = array_column(self::$connection->fetchAll(sprintf("SELECT CAST(id AS text) AS id FROM %s WHERE tenant = '' AND id IN (1, 2)", $t('clusters'))), 'id');
+            self::assertNotContains('2', $in, 'the erased key is in no cluster');
+            self::assertSame(0, $result->stats['decisions'], 'a decision naming an erased key is not even read');
+            self::assertSame(0, Coerce::int(self::$connection->fetchValue('SELECT count(*) FROM pg_tables WHERE tablename = :t', ['t' => 'fuzzphony_lk_ddp_keys__cand_' . $last])), 'the stale run-time table is dropped');
+            self::assertSame(0, $result->stats['ids_changed'], 'no kept cluster id changed its members');
+        } finally {
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE actor = 'test'", $t('erased')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE actor = 'test'", $t('decisions')));
+        }
+    }
+
     public function testNoClusterCrossesTenantsAndEachTenantIsItsOwnRun(): void
     {
         $runner = self::runner();
@@ -318,6 +368,7 @@ final class DedupeTest extends TestCase
         self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s r JOIN %s d USING (tenant, a, b)', self::$names->linkageDedupe('ddp', 'review'), $decisions))), 'a decided pair is not in the review queue');
         self::assertGreaterThanOrEqual(1, Coerce::int(self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'merged' AND successor = :s", self::$names->linkageDedupe('ddp', 'cluster_ids')), ['s' => $after[$j1[0]]])), 'the joined cluster\'s other id is merged into the survivor');
         self::assertGreaterThanOrEqual(1, $result->stats['ids_retired']);
+        self::assertGreaterThanOrEqual(1, $result->stats['ids_changed'], 'the cluster that keeps its id lost members');
         // the cluster that kept most of its members kept its id
         self::assertContains($after[$j1[0]], [$clusters[$j1[0]], $clusters[$j2[0]]]);
         self::assertSame(5, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');

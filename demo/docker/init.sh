@@ -12,6 +12,8 @@ cd /app/demo
 : "${DEMO_ROWS:=500000}"
 : "${DEMO_REINDEX:=auto}"   # auto | always | never
 : "${DEMO_ERP:=1}"            # 1 seeds the ERP data set (about 520 000 rows), 0 creates its tables empty (a fast stack)
+: "${DEMO_LINKAGE:=1}"        # 1 seeds the record-linkage data set (DEMO_LINKAGE_ROWS persons + companies) and trains it, 0 creates its tables empty
+: "${DEMO_LINKAGE_ROWS:=100000}"
 log() { printf '[init] %s\n' "$*"; }
 APP_ROLE=fuzzphony_app
 APP_STATEMENT_TIMEOUT=5s
@@ -112,6 +114,21 @@ if [ "$(psql -tAc "SELECT to_regclass('public.erp_address') IS NOT NULL AND NOT 
     erp_seeded=1
 fi
 
+# The record-linkage data set of the /linkage page (tools/linkage/generate.sql: persons and companies, 3:1, hu + en, with known duplicates
+# and the truth column entity_id), fixed seed. DEMO_LINKAGE=0 creates the tables with no rows (the generator needs a few to build the
+# shape; they are truncated), so the indexes stay valid.
+lk_seeded=0
+if [ "$(psql -tAc "SELECT to_regclass('public.lk_person') IS NOT NULL")" = t ]; then
+    log "linkage data set present, not seeding"
+else
+    rows=$DEMO_LINKAGE_ROWS
+    [ "$DEMO_LINKAGE" = 0 ] && rows=8
+    log "seeding the linkage data set ($rows rows, tools/linkage/generate.sql)"
+    (cd /app && PGOPTIONS='-c client_min_messages=warning' psql -q -v ON_ERROR_STOP=1 -v rows="$rows" -v seed=42 -f tools/linkage/generate.sql >/dev/null)
+    [ "$DEMO_LINKAGE" = 0 ] && psql -q -v ON_ERROR_STOP=1 -c 'TRUNCATE lk_person, lk_company'
+    lk_seeded=1
+fi
+
 log "applying the schema"
 php bin/console fuzzphony:schema --apply --no-interaction
 
@@ -124,8 +141,8 @@ needs_reindex() { # <index> <its source was just seeded: 0|1>
     case "$DEMO_REINDEX" in always) return 0 ;; never) return 1 ;; esac
     [ "$2" = 1 ] || [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_$1)")" != t ]
 }
-for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site; do
-    case "$index" in catalog) fresh=$seeded ;; intranet) fresh=$note_seeded ;; people|people_whole|companies|orders|site) fresh=$erp_seeded ;; *) fresh=$lang_seeded ;; esac
+for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies; do
+    case "$index" in catalog) fresh=$seeded ;; lk_people|lk_companies) fresh=$lk_seeded ;; intranet) fresh=$note_seeded ;; people|people_whole|companies|orders|site) fresh=$erp_seeded ;; *) fresh=$lang_seeded ;; esac
     if needs_reindex "$index" "$fresh"; then
         log "reindexing $index"
         php bin/console fuzzphony:reindex "$index" --batch=20000 --no-interaction
@@ -136,12 +153,22 @@ done
 
 # A full reindex fills the vocabulary ("did you mean"); an index that already existed (an upgraded demo volume) has an
 # empty one, because the table is new: fill just that.
-for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site; do
+for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies; do
     if [ "$(psql -tAc "SELECT NOT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_${index}__vocab)")" = t ]; then
         log "building the vocabulary of $index"
         php bin/console fuzzphony:reindex "$index" --vocabulary --no-interaction
     fi
 done
+
+# The trained weights of the two link profiles (Fellegi-Sunter, learned from the index itself, no labels). `--if-stale` trains only when
+# there are no weights yet, the profile changed or the row count is 25 % off, so a restart costs nothing; the worker keeps them fresh.
+# An empty data set (DEMO_LINKAGE=0) has nothing to learn from: the page then says so.
+if [ "$DEMO_LINKAGE" != 0 ]; then
+    for profile in person company; do
+        log "training the linkage profile $profile"
+        php bin/console fuzzphony:linkage:train "$profile" --if-stale --no-interaction
+    done
+fi
 
 # Read access to the catalogue (and to edit the synonym lists), and to Fuzzphony's own schema what the search, the sync triggers and the worker need
 # (the index tables, the sync queue and watch log, the version table); no DDL anywhere. This is the search + worker role of docs/roles.md

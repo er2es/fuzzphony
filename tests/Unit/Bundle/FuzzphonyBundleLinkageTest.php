@@ -5,8 +5,15 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Unit\Bundle;
 
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\LinkageAuditCommand;
+use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
+use Fuzzphony\Bundle\Command\LinkageErasedCommand;
+use Fuzzphony\Bundle\Command\LinkageForgetCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
+use Fuzzphony\Bundle\Command\LinkageReviewCommand;
+use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
 use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
@@ -125,24 +132,43 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'alias:' . ProfileRegistry::class,
             'alias:' . Linker::class,
             'alias:' . WeightsProvider::class,
+            'service:' . LinkageAuditCommand::class,
+            'service:' . LinkageDecideCommand::class,
             'service:' . LinkageDedupeCommand::class,
+            'service:' . LinkageErasedCommand::class,
+            'service:' . LinkageForgetCommand::class,
             'service:' . LinkageMatchCommand::class,
+            'service:' . LinkagePurgeCommand::class,
+            'service:' . LinkageReviewCommand::class,
+            'service:' . LinkageSubjectCommand::class,
             'service:' . LinkageTrainCommand::class,
             'service:' . LinkageWeightsCommand::class,
             'service:fuzzphony.linkage.dedupe',
             'service:fuzzphony.linkage.freshness',
             'service:fuzzphony.linkage.index_requirements',
             'service:fuzzphony.linkage.linker',
+            'service:fuzzphony.linkage.linker.admin',
             'service:fuzzphony.linkage.linker.operator',
+            'service:fuzzphony.linkage.pepper',
+            'service:fuzzphony.linkage.privacy',
             'service:fuzzphony.linkage.profiles',
+            'service:fuzzphony.linkage.purge',
             'service:fuzzphony.linkage.retrain',
             'service:fuzzphony.linkage.store',
             'service:fuzzphony.linkage.trainer',
             'service:fuzzphony.linkage.weights',
+            'tag:' . LinkageAuditCommand::class . ':console.command',
+            'tag:' . LinkageDecideCommand::class . ':console.command',
             'tag:' . LinkageDedupeCommand::class . ':console.command',
+            'tag:' . LinkageErasedCommand::class . ':console.command',
+            'tag:' . LinkageForgetCommand::class . ':console.command',
             'tag:' . LinkageMatchCommand::class . ':console.command',
+            'tag:' . LinkagePurgeCommand::class . ':console.command',
+            'tag:' . LinkageReviewCommand::class . ':console.command',
+            'tag:' . LinkageSubjectCommand::class . ':console.command',
             'tag:' . LinkageTrainCommand::class . ':console.command',
             'tag:' . LinkageWeightsCommand::class . ':console.command',
+            'tag:fuzzphony.linkage.purge:monolog.logger',
             'tag:fuzzphony.linkage.retrain:monolog.logger',
             'tag:fuzzphony.linkage.weights:kernel.reset',
         ], $added);
@@ -185,9 +211,19 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         $custom = $this->buildContainer(['linkage' => ['retrain' => ['interval' => 600, 'max_per_day' => 2, 'window' => '02:00-05:00']]]);
         self::assertSame([600, 2, '02:00-05:00'], self::inline($custom->getDefinition('fuzzphony.linkage.retrain')->getArgument(5))->getArguments());
 
+        self::assertSame('fuzzphony.linkage.purge', self::ref($jobs[1]), 'the retention purge, default on');
+        $purge = self::inline($with->getDefinition('fuzzphony.linkage.purge')->getArgument(1));
+        self::assertSame([3600, 1, null, 'fuzzphony.linkage.retention'], $purge->getArguments());
+
         $off = $this->buildContainer(['linkage' => ['retrain' => false]]);
         self::assertFalse($off->has('fuzzphony.linkage.retrain'));
-        self::assertCount(4, $off->getDefinition(WorkerCommand::class)->getArguments());
+        $jobs = $off->getDefinition(WorkerCommand::class)->getArgument(4);
+        self::assertIsArray($jobs);
+        self::assertSame(['fuzzphony.linkage.purge'], array_map(self::ref(...), $jobs));
+        $none = $this->buildContainer(['linkage' => ['retrain' => false, 'retention' => false]]);
+        self::assertFalse($none->has('fuzzphony.linkage.purge'));
+        self::assertTrue($none->has('fuzzphony.linkage.privacy'), 'fuzzphony:linkage:purge stays');
+        self::assertCount(4, $none->getDefinition(WorkerCommand::class)->getArguments());
         self::assertTrue($off->has('fuzzphony.linkage.freshness'), 'train --if-stale stays');
     }
 

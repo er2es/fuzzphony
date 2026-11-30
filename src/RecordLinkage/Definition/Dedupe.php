@@ -9,7 +9,8 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
 /**
  * @internal (experimental) Opt-in batch deduplication of a profile: the chaining guard (cluster size cap, veto probability), the largest
  * block the pair phase expands, and what a stored decision does after one of its rows changed (`keep`: applied anyway, the doctor lists it;
- * `suspend`: not applied while a fingerprint differs, the pair returns to the review queue with its previous decision).
+ * `suspend`: not applied while a fingerprint differs, the pair returns to the review queue with its previous decision), whether a decision
+ * may carry a note (`notes`) and whether the decision audit log is hash-chained (`audit_chain`, tamper evidence).
  */
 final readonly class Dedupe
 {
@@ -18,13 +19,15 @@ final readonly class Dedupe
     public const float VETO = 0.5;
     public const string KEEP = 'keep';
     public const string SUSPEND = 'suspend';
-    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change'];
+    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain'];
 
     public function __construct(
         public int $maxClusterSize = 50,
         public float $veto = self::VETO,
         public int $blockCap = 500,
         public string $onChange = self::KEEP,
+        public bool $notes = true,
+        public bool $auditChain = true,
     ) {
         $problems = [];
         if ($maxClusterSize < 2) {

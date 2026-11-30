@@ -23,6 +23,8 @@ final readonly class Grants
         private bool $searchLog,
         /** Record linkage is configured: its weights table is read by lookups and owned by the admin role. */
         private bool $linkage = false,
+        /** @var iterable<string> the linkage profiles with dedupe: their clusters and review queue (read by the application), decisions (written by the worker) */
+        private iterable $dedupe = [],
     ) {}
 
     /**
@@ -46,6 +48,9 @@ final readonly class Grants
         }];
         if ($this->linkage && $role === GrantRole::Search) {
             $grants[] = new Grant(Grant::TABLE, $this->names->linkageWeights(), ['SELECT'], 'record-linkage lookups read the active trained weights');
+        }
+        foreach ($this->linkage ? $this->dedupe : [] as $profile) {
+            array_push($grants, ...$this->dedupeGrants($role, $profile));
         }
 
         return $grants;
@@ -76,9 +81,55 @@ final readonly class Grants
         }
         if ($this->linkage) {
             $tables[] = $this->names->linkageWeights(); // fuzzphony:linkage:train writes and activates versions
+            foreach ($this->dedupe as $profile) { // fuzzphony:linkage:dedupe swaps them
+                $tables[] = $this->names->linkageMeta();
+                foreach (['runs', 'pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'decision_log', 'erased'] as $object) {
+                    $tables[] = $this->names->linkageDedupe($profile, $object);
+                }
+            }
         }
 
         return array_values(array_unique($tables));
+    }
+
+    /**
+     * The dedupe tables of one profile: the application reads the clusters and the review queue only (Linker::clusterOf(), reviewQueue());
+     * the worker writes the decisions (decide(), undo()): the decision and its audit row, the open pair taken out of the queue, reading
+     * what the reviewer saw and the fingerprint salt; forget() and `forget --undo` (the block list, the key's rows, the re-clustered members).
+     * An audit row is inserted complete (number, time and hash computed before the insert): the worker never updates one, except the key
+     * columns of a row an erasure redacts. The admin owns every table (the batch run).
+     *
+     * @return list<Grant>
+     */
+    private function dedupeGrants(GrantRole $role, string $profile): array
+    {
+        $t = fn(string $object): string => $this->names->linkageDedupe($profile, $object);
+        $why = static fn(string $what): string => sprintf('linkage "%s": %s', $profile, $what);
+
+        return match ($role) {
+            GrantRole::Search => [
+                new Grant(Grant::TABLE, $t('clusters'), ['SELECT'], $why('clusterOf() reads the clusters')),
+                new Grant(Grant::TABLE, $t('review'), ['SELECT'], $why('reviewQueue() reads the open pairs')),
+            ],
+            GrantRole::Worker => [
+                new Grant(Grant::TABLE, $this->names->linkageMeta(), ['SELECT'], $why('decide() fingerprints both rows with the salt of the install')),
+                new Grant(Grant::TABLE, $this->names->linkageWeights(), ['SELECT'], $why('the explanation of a pair')),
+                new Grant(Grant::TABLE, $t('decisions'), ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], $why('decide() and undo()')),
+                new Grant(Grant::TABLE, $t('decision_log'), ['SELECT', 'INSERT'], $why('the decision audit log')),
+                new Grant(Grant::TABLE, $t('audit_seq'), ['UPDATE'], $why('the number of an audit row, taken before the insert (nextval)')),
+                new Grant(Grant::TABLE, $t('decision_log'), ['UPDATE'], $why('forget() redacts the keys of an audit row, nothing else'), false, ['a', 'b', 'nonce', 'decision_id']),
+                new Grant(Grant::TABLE, $t('review'), ['SELECT', 'DELETE'], $why('a decided or forgotten pair leaves the review queue')),
+                new Grant(Grant::TABLE, $t('pairs'), ['SELECT', 'DELETE'], $why('what the reviewer saw (a pair outside the queue); forget() deletes the pairs of a key')),
+                new Grant(Grant::TABLE, $t('runs'), ['SELECT'], $why('the last completed run')),
+                new Grant(Grant::TABLE, $t('clusters'), ['SELECT', 'DELETE'], $why('forget() takes a key out of its cluster')),
+                new Grant(Grant::TABLE, $t('clusters'), ['UPDATE'], $why('forget() re-clusters the rest: the cluster id and the guard flag only'), false, ['cluster_id', 'guard_cut']),
+                new Grant(Grant::TABLE, $t('cluster_ids'), ['SELECT', 'INSERT'], $why('forget(): the ids of a split cluster')),
+                new Grant(Grant::TABLE, $t('cluster_ids'), ['UPDATE'], $why('forget(): a dissolved cluster id is marked gone'), false, ['status', 'successor', 'changed_at']),
+                new Grant(Grant::TABLE, $t('cluster_seq'), ['UPDATE'], $why('forget(): a new id for a split part (nextval)')),
+                new Grant(Grant::TABLE, $t('erased'), ['SELECT', 'INSERT'], $why('forget() lists a key on the block list (taking one off is the admin\'s: fuzzphony:linkage:forget --undo)')),
+            ],
+            GrantRole::Admin => [],
+        };
     }
 
     /**

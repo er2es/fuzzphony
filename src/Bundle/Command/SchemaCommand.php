@@ -273,7 +273,7 @@ final class SchemaCommand extends Command
         $up = implode("\n", array_map(
             static fn(Statement $s): string => sprintf("        // %s\n        \$this->addSql(%s);", $s->description, var_export($s->sql, true)),
             // a statement that needs the database's answer to know what to run (dropping stale indexes) is for --apply, the doctor reports what is left
-            array_filter($plan->statements, static fn(Statement $s): bool => $s->forEach === null),
+            array_filter($plan->statements, static fn(Statement $s): bool => $s->forEach === null && $s->params === []),
         ));
         $code = <<<PHP
             <?php
