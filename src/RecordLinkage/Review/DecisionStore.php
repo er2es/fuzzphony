@@ -42,7 +42,7 @@ final readonly class DecisionStore
     public const int MAX_KEY_BYTES = 1024;
     /** Conflicting decisions listed at most (the doctor and the run stats count all). */
     public const int MAX_CONFLICTS = 20;
-    private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
+    private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/';
 
     /** @param array<string, Working> $comparators field => working comparator, in profile order */
     public function __construct(
@@ -78,7 +78,7 @@ final readonly class DecisionStore
         }
         $text = is_int($key) ? (string) $key : (is_string($key) ? $key : null);
         $valid = $text !== null && match ($index->idType) {
-            IdType::Int => preg_match('/^-?[0-9]{1,19}$/', $text) === 1 && filter_var($text, \FILTER_VALIDATE_INT) !== false,
+            IdType::Int => preg_match('/^-?[0-9]{1,19}\z/', $text) === 1 && filter_var($text, \FILTER_VALIDATE_INT) !== false,
             IdType::Uuid => preg_match(self::UUID, strtolower($text)) === 1,
             IdType::String => $text !== '' && strlen($text) <= self::MAX_KEY_BYTES && mb_check_encoding($text, 'UTF-8') && !str_contains($text, "\0"),
         };
@@ -367,7 +367,7 @@ final readonly class DecisionStore
     {
         $json = base64_decode(strtr($after, '-_', '+/'), true);
         $value = $json === false ? null : json_decode($json, true);
-        if (!is_array($value) || count($value) !== 3 || !is_string($value[0] ?? null) || !is_numeric($value[0]) || !is_string($value[1] ?? null) || !is_string($value[2] ?? null)) {
+        if (!is_array($value) || count($value) !== 3 || !is_string($value[0] ?? null) || preg_match('/^[0-9]{1,3}(\.[0-9]{1,20})?(e[-+]?[0-9]{1,2})?\z/i', $value[0]) !== 1 || !is_string($value[1] ?? null) || !is_string($value[2] ?? null)) {
             throw new InvalidQuery('The review queue cursor is not one this queue gave.');
         }
 

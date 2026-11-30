@@ -45,6 +45,10 @@ final class ReviewTest extends TestCase
         yield 'int float' => ['int', false, 1.5, null];
         yield 'uuid' => ['uuid', false, 'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'];
         yield 'uuid bad' => ['uuid', false, 'a0eebc99', null];
+        yield 'uuid newline' => ['uuid', false, "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11
+", null];
+        yield 'int newline' => ['int', false, "42
+", null];
         yield 'string' => ['string', false, "O'Brien; --", "O'Brien; --"];
         yield 'string int' => ['string', false, 12, '12'];
         yield 'string empty' => ['string', false, '', null];
