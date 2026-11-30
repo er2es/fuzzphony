@@ -119,14 +119,15 @@ fi
 # and the truth column entity_id), fixed seed. DEMO_LINKAGE=0 creates the tables with no rows (the generator needs a few to build the
 # shape; they are truncated), so the indexes stay valid.
 lk_seeded=0
+# search_path=public: on a volume that already has the schema `fuzzphony` (the owner role is called so) an unqualified CREATE TABLE would land there, out of the sources' sight (42P01 on the lk_people reindex)
 if [ "$(psql -tAc "SELECT to_regclass('public.lk_person') IS NOT NULL")" = t ]; then
     log "linkage data set present, not seeding"
 else
     rows=$DEMO_LINKAGE_ROWS
     [ "$DEMO_LINKAGE" = 0 ] && rows=8
     log "seeding the linkage data set ($rows rows, tools/linkage/generate.sql)"
-    (cd /app && PGOPTIONS='-c client_min_messages=warning' psql -q -v ON_ERROR_STOP=1 -v rows="$rows" -v seed=42 -f tools/linkage/generate.sql >/dev/null)
-    [ "$DEMO_LINKAGE" = 0 ] && psql -q -v ON_ERROR_STOP=1 -c 'TRUNCATE lk_person, lk_company'
+    (cd /app && PGOPTIONS='-c client_min_messages=warning -c search_path=public' psql -q -v ON_ERROR_STOP=1 -v rows="$rows" -v seed=42 -f tools/linkage/generate.sql >/dev/null)
+    [ "$DEMO_LINKAGE" = 0 ] && psql -q -v ON_ERROR_STOP=1 -c 'TRUNCATE public.lk_person, public.lk_company'
     lk_seeded=1
 fi
 

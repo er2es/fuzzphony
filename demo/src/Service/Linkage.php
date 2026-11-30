@@ -175,7 +175,7 @@ final readonly class Linkage
      */
     public function lookup(string $profile, array $probe, ?array $truth, bool $analyze = false): array
     {
-        $result = $this->linker->profile($profile)->asSystem()->unlogged()->limit(self::LIMIT)->includeNonMatches()->match($probe);
+        $result = $this->linker->profile($profile)->asSystem()->limit(self::LIMIT)->includeNonMatches()->match($probe);
         $ids = array_map(static fn(Candidate $c): int => (int) $c->id, $result->candidates);
         $rows = $this->records($profile, $ids);
         $found = $foundAsMatch = 0;
