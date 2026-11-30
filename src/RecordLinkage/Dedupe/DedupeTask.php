@@ -678,17 +678,16 @@ final class DedupeTask
         $this->connection->transactional(function (Connection $c) use ($next, $live): void {
             $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($this->profile->name, $this->tenantKey)]);
             $c->execute('SET LOCAL statement_timeout = 0');
-            // keys forgotten while the run ran are not taken in (the block list survives every rebuild)
+            // keys on the block list are never taken in, whenever they were listed (an erasure committed after the key phase read the list,
+            // a long transaction, an import): ONE anti-join of the run's output against the current list, no time gate (GDPR review H1)
             $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->salt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
             $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey];
-            // (only an entry listed since about when the run started can name a key the run took in: the key phase skipped the older ones;
-            // listed_at, not at: an entry imported from an erasure-log export keeps its original `at`; the overlap covers a forget whose
-            // transaction began before the run but committed after the key phase read the block list)
-            if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND listed_at >= (SELECT started_at - make_interval(secs => %d) FROM %s WHERE tenant = :u AND run_id = :r))', $this->t('erased'), DedupeRun::WATERMARK_OVERLAP, $this->t('runs')), ['t' => $this->tenantKey, 'u' => $this->tenantKey, 'r' => $this->run]) === true) {
-                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
-                $c->execute(sprintf('DELETE FROM %1$s n WHERE n.tenant = :t AND n.run_id = :r AND n.local IN (SELECT local FROM %1$s WHERE tenant = :u AND run_id = :s GROUP BY local HAVING count(*) < 2)', $next), ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run]);
+            $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+            $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+            $gone = $c->fetchAll(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s RETURNING n.local', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
+            if ($gone !== []) {
+                // the clusters that held an erased key are merged again without it (a link through the erased person must not survive: H2)
+                $this->recluster($c, array_values(array_unique(array_map(static fn(array $r): int => Coerce::int($r['local']), $gone))));
             }
 
             $this->carryOverIds($c);
@@ -803,6 +802,53 @@ final class DedupeTask
         $this->stats['ids_changed'] = $changed;
         $this->stats['ids_new'] = count($new);
         $this->stats['ids_retired'] = count($retired);
+    }
+
+    /**
+     * The given clusters of the run's output once more through ConstrainedMerge, over their members left after the erasure filter, the
+     * run's stored edges and vetoes between them and the decisions that apply: the largest part keeps the local number, the other parts
+     * get new ones, a row left alone leaves (as Erasure::recluster() does for a forget outside a run).
+     *
+     * @param list<int> $locals
+     */
+    private function recluster(Connection $c, array $locals): void
+    {
+        $next = $this->t('clusters_next');
+        $t = ['t' => $this->tenantKey, 'r' => $this->run];
+        $fresh = Coerce::int($c->fetchValue(sprintf('SELECT coalesce(max(local), 0) + 1 FROM %s WHERE tenant = :t AND run_id = :r', $next), $t));
+        [$applied] = $this->decisions();
+        foreach ($locals as $local) {
+            $members = array_map(static fn(array $r): string => Coerce::str($r['k']), $c->fetchAll(sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND run_id = :r AND local = :l ORDER BY id', $next), $t + ['l' => $local]));
+            $in = array_flip($members);
+            $edges = $vetoes = [];
+            foreach ($c->fetchAll(sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, verdict AS v FROM %s WHERE tenant = :t AND run_id = :r AND verdict IN ('m', 'v') AND a = ANY(CAST(:ma AS %s[])) AND b = ANY(CAST(:mb AS %s[])) ORDER BY a, b", $this->t('pairs'), $this->type, $this->type), $t + ['ma' => self::literal($members), 'mb' => self::literal($members)]) as $row) {
+                $pair = [Coerce::str($row['a']), Coerce::str($row['b']), Coerce::float($row['p'])];
+                if ($row['v'] === 'm') {
+                    $edges[] = $pair;
+                } else {
+                    $vetoes[] = $pair;
+                }
+            }
+            $decided = array_values(array_filter($applied, static fn(array $d): bool => isset($in[$d[0]], $in[$d[1]])));
+            $result = ConstrainedMerge::run($members, $edges, $vetoes, $decided, $this->dedupe->maxClusterSize);
+            $parts = $result->clusters;
+            usort($parts, static fn(array $x, array $y): int => count($y) <=> count($x));
+            $placed = $parts === [] ? [] : array_merge(...$parts);
+            $alone = array_values(array_diff($members, $placed));
+            if ($alone !== []) {
+                $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:g AS %s[]))', $next, $this->type), $t + ['g' => self::literal($alone)]);
+            }
+            foreach (array_slice($parts, 1) as $part) {
+                $c->execute(sprintf('UPDATE %s SET local = :n WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['n' => $fresh++, 'p' => self::literal($part)]);
+            }
+            $cut = [];
+            foreach ($result->rejected as [$a, $b]) {
+                $cut[$a] = $cut[$b] = true;
+            }
+            if ($cut !== []) {
+                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['p' => self::literal(array_map(strval(...), array_keys($cut)))]);
+            }
+        }
     }
 
     /**

@@ -180,6 +180,13 @@ final class GdprTest extends TestCase
         return $profiles;
     }
 
+    /** A child process's own connection (gdpr_bridge_child.php). */
+    public static function useConnection(Connection $connection): void
+    {
+        self::$connection = $connection;
+        self::$names = new Names();
+    }
+
     public static function linker(Connection $connection, ?LinkAuthorizer $authorizer = null, ?Connection $writer = null): Linker
     {
         $fz = self::fuzzphony();
@@ -772,5 +779,60 @@ final class GdprTest extends TestCase
         self::assertSame(1, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--check-anchor' => explode(':', $anchor)[0] . ':' . str_repeat('0', 64)]));
         self::assertSame(2, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--check-anchor' => 'x']));
         self::assertSame(1, $audit->execute(['profile' => 'gdp']), 'the tenant is needed');
+    }
+
+    public function testAnErasureListedLongBeforeTheRunCommitsIsHonouredAtTheSwap(): void
+    {
+        // the state of an erasure whose transaction began an hour before the run (listed_at = now() of that transaction) and committed
+        // after the run's key phase had read the block list: no time window lets it through (GDPR review H1)
+        $key = self::scalar(sprintf("SELECT min(id) FROM %s WHERE tenant = 'string:a'", self::t('clusters')));
+        $done = false;
+        try {
+            self::dedupe('a', static function (string $phase) use ($key, &$done): void {
+                if ($phase !== 'score' || $done) {
+                    return;
+                }
+                $done = true;
+                $other = PostgresTestCase::connect();
+                $other->execute(sprintf("INSERT INTO %s (tenant, digest, actor, reason, at, listed_at) VALUES ('string:a', decode(:d, 'hex'), 'system:x', 'erasure', now() - interval '1 hour', now() - interval '1 hour')", self::t('erased')), ['d' => self::digest('string:a', (string) $key)]);
+            });
+            self::assertTrue($done);
+            foreach (['clusters' => 'id = :k', 'pairs' => '(a = :k OR b = :k2)', 'review' => '(a = :k OR b = :k2)'] as $table => $where) {
+                self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND %s", self::t($table), $where), ['k' => $key] + (str_contains($where, ':k2') ? ['k2' => $key] : [])), $table . ': not resurrected by the swap');
+            }
+        } finally {
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', (string) $key)]);
+            self::dedupe('a');
+        }
+    }
+
+    public function testABridgeForgottenDuringARunLeavesItsNeighboursUnlinked(): void
+    {
+        // 111 ~ 112 ~ 113 linked only through 112; 112 is forgotten after the run built its clusters, before its swap (GDPR review H2)
+        $dsn = getenv('FUZZPHONY_TEST_DSN');
+        self::assertIsString($dsn);
+        $child = null;
+        $pipes = [];
+        self::dedupe('a', static function (string $phase) use (&$child, &$pipes, $dsn): void {
+            if ($phase !== 'score' || $child !== null) {
+                return;
+            }
+            $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a'", self::t('runs')));
+            foreach ([[111, 112], [112, 113]] as [$x, $y]) {
+                self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
+            }
+            $child = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            self::assertIsResource($child);
+            self::assertSame("locked\n", fgets($pipes[1]));
+        });
+        self::assertIsResource($child);
+        $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+        self::assertSame(0, proc_close($child), $out);
+        self::assertStringContainsString('forgot', $out);
+        $cluster = static fn(int $id): ?int => ($v = self::$connection->fetchValue(sprintf("SELECT cluster_id FROM %s WHERE tenant = 'string:a' AND id = :i", self::t('clusters')), ['i' => $id])) === null ? null : Coerce::int($v);
+        self::assertNull($cluster(112));
+        self::assertTrue($cluster(111) === null || $cluster(111) !== $cluster(113), 'no link through the erased person survives');
+        self::assertSame([], self::remnants('string:a', '112', []));
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', '112')]);
     }
 }
