@@ -15,6 +15,7 @@ use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 
 /**
  * @internal (experimental) The data-protection checks of fuzzphony:doctor for a profile with `dedupe:` (counts only, never a key):
@@ -28,6 +29,7 @@ final readonly class PrivacyDoctor
         private Connection $connection,
         private Names $names,
         private ?LinkagePrivacy $privacy = null,
+        private Pepper $pepper = new Pepper(),
     ) {}
 
     /** @return list<Check> nothing when the tables are missing (DedupeDoctor reports them) */
@@ -39,6 +41,13 @@ final readonly class PrivacyDoctor
         }
         $label = sprintf('Linkage "%s" data protection', $profile->name);
         $checks = [];
+        $problem = $this->pepper->problem($this->connection, $this->names);
+        if ($problem !== null) {
+            return [Check::error($label . ': pepper', $problem, 'set fuzzphony.linkage.pepper back to the secret the block list was made with')];
+        }
+        if (!$this->pepper->isSet()) {
+            $checks[] = Check::warning($label . ': pepper', 'no application secret in the erasure digests: with a copy of the database, integer keys can be guessed back from the block list', 'pass a secret kept outside the database (the bundle uses fuzzphony.linkage.pepper, by default the kernel secret)');
+        }
         $counts = $this->connection->fetchAll(sprintf("SELECT count(*) FILTER (WHERE reason = 'erasure') AS erasure, count(*) FILTER (WHERE reason = 'objection') AS objection FROM %s", $erased))[0];
         $indexed = $this->stillIndexed($profile, $index, $erased);
         $summary = sprintf('erasure block list: %d erased, %d objected; %d listed key(s) still in the index', Coerce::int($counts['erasure']), Coerce::int($counts['objection']), $indexed);
@@ -90,7 +99,7 @@ final readonly class PrivacyDoctor
             $this->names->sidecar($index),
             $erased,
             $tenant,
-            Fingerprint::digestSql(RowFingerprints::salt($this->names), $tenant, 'CAST(s.id AS text)'),
+            Fingerprint::digestSql($this->pepper->salt($this->names), $tenant, 'CAST(s.id AS text)'),
         )));
     }
 }

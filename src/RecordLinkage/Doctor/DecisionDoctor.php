@@ -14,6 +14,7 @@ use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 
 /**
@@ -29,6 +30,7 @@ final readonly class DecisionDoctor
     public function __construct(
         private Connection $connection,
         private Names $names,
+        private Pepper $pepper = new Pepper(),
     ) {}
 
     /** @return list<Check> nothing when the tables are missing (DedupeDoctor reports them) */
@@ -52,8 +54,8 @@ final readonly class DecisionDoctor
                  FROM %s d LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true WHERE d.tenant = :t",
                 $t('runs'),
                 $t('erased'),
-                Fingerprint::digestSql(RowFingerprints::salt($this->names), 'CAST(:ea AS text)', 'CAST(d.a AS text)'),
-                Fingerprint::digestSql(RowFingerprints::salt($this->names), 'CAST(:eb AS text)', 'CAST(d.b AS text)'),
+                Fingerprint::digestSql($this->pepper->salt($this->names), 'CAST(:ea AS text)', 'CAST(d.a AS text)'),
+                Fingerprint::digestSql($this->pepper->salt($this->names), 'CAST(:eb AS text)', 'CAST(d.b AS text)'),
                 $t('decisions'),
                 $fp->sql('d.a', 'fa'),
                 $fp->sql('d.b', 'fb'),

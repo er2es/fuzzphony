@@ -144,7 +144,7 @@ final class PublicApiTest extends TestCase
 
         self::assertSame([], $wrong);
         self::assertCount(106, self::PUBLIC);
-        self::assertCount(348, self::classes());
+        self::assertCount(349, self::classes());
     }
 
     public function testThePublicApiExposesNoInternalType(): void

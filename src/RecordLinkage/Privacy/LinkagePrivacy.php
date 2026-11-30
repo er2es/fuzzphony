@@ -49,6 +49,7 @@ final readonly class LinkagePrivacy
         private Connection $connection,
         private ProfileRegistry $profiles,
         private Retention $retention = new Retention(),
+        private Pepper $pepper = new Pepper(),
     ) {
         $engine = $fuzzphony->engine();
         if (!$engine instanceof PostgresEngine) {
@@ -60,6 +61,11 @@ final readonly class LinkagePrivacy
     public function retention(): Retention
     {
         return $this->retention;
+    }
+
+    public function pepper(): Pepper
+    {
+        return $this->pepper;
     }
 
     /** @return list<ProfileDefinition> the profiles with dedupe (and their tables) */
@@ -104,7 +110,7 @@ final readonly class LinkagePrivacy
         $index = $this->index($profile);
         $fingerprints = new RowFingerprints($this->names, $profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths()), DecisionDoctor::tenant($tenantKey));
 
-        return new Erasure($this->connection, $this->names, $profile, $dedupe, $index, $fingerprints, $tenantKey);
+        return new Erasure($this->connection, $this->names, $profile, $dedupe, $index, $fingerprints, $tenantKey, $this->pepper);
     }
 
     /** @return list<string> the tenant keys with linkage rows of the profile (decisions, audit, review, members or the block list) */
@@ -275,6 +281,7 @@ final readonly class LinkagePrivacy
     public function import(ProfileDefinition $profile, string $contents, string $actor): array
     {
         $profile = $this->dedupeProfiles($profile->name)[0];
+        $this->pepper->assert($this->connection, $this->names, true);
         $entries = $this->parse($profile, $contents);
         $t = fn(string $o): string => $this->names->linkageDedupe($profile->name, $o);
         $listed = 0;
@@ -308,7 +315,7 @@ final readonly class LinkagePrivacy
     public function listedKeys(ProfileDefinition $profile, string $tenantKey): array
     {
         $t = fn(string $o): string => $this->names->linkageDedupe($profile->name, $o);
-        $salt = RowFingerprints::salt($this->names);
+        $salt = $this->pepper->salt($this->names);
         $union = [];
         foreach ([['clusters', 'id'], ['pairs', 'a'], ['pairs', 'b'], ['review', 'a'], ['review', 'b'], ['decisions', 'a'], ['decisions', 'b'], ['decision_log', 'a'], ['decision_log', 'b']] as $i => [$table, $column]) {
             $union[] = sprintf('SELECT CAST(%s AS text) AS k FROM %s WHERE tenant = :t%d AND %1$s IS NOT NULL', $column, $t($table), $i);

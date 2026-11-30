@@ -19,6 +19,7 @@ use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Weights\Weights;
@@ -31,7 +32,6 @@ final class DedupeTask
 {
     /** The minimum of compared fields present on both sides for a pair to be an edge (a row of empty fields never links two entities). */
     public const int MIN_PRESENT = 2;
-    private const string SALT = "(SELECT value FROM %s WHERE name = 'salt')";
 
     private int $run = 0;
     /** @var array<string, mixed> */
@@ -44,7 +44,8 @@ final class DedupeTask
     private readonly array $columns;
     /** @var array<string, string> */
     private readonly array $alt;
-    private readonly string $salt;
+    /** salt and pepper of the erasure digest */
+    private readonly string $erasureSalt;
     private readonly RowFingerprints $fingerprints;
     private ?Weights $model = null;
 
@@ -66,10 +67,11 @@ final class DedupeTask
         private readonly \Closure $weights,
         private readonly DedupeOptions $options,
         private readonly ?\Closure $progress,
+        Pepper $pepper = new Pepper(),
     ) {
         $this->type = Types::id($index->idType);
         [$this->select, $this->columns, $this->alt] = (new Blocking($index, $names, $profile, $pack))->select($profile->fields());
-        $this->salt = sprintf(self::SALT, $names->linkageMeta());
+        $this->erasureSalt = $pepper->salt($names);
         $this->fingerprints = new RowFingerprints($names, $profile, $index, $pack, $tenant);
     }
 
@@ -188,7 +190,7 @@ final class DedupeTask
                 $this->tenantWhere('s.', 't'),
                 $after,
                 $this->t('erased'),
-                Fingerprint::digestSql($this->salt, 'CAST(:e AS text)', 'CAST(s.id AS text)'),
+                Fingerprint::digestSql($this->erasureSalt, 'CAST(:e AS text)', 'CAST(s.id AS text)'),
                 $this->options->batch,
             ), $params);
             if ($rows === []) {
@@ -619,8 +621,8 @@ final class DedupeTask
             $this->fingerprintOf('d.a', 'fa'),
             $this->fingerprintOf('d.b', 'fb'),
             $this->t('erased'),
-            Fingerprint::digestSql($this->salt, 'CAST(:ea AS text)', 'CAST(d.a AS text)'),
-            Fingerprint::digestSql($this->salt, 'CAST(:eb AS text)', 'CAST(d.b AS text)'),
+            Fingerprint::digestSql($this->erasureSalt, 'CAST(:ea AS text)', 'CAST(d.a AS text)'),
+            Fingerprint::digestSql($this->erasureSalt, 'CAST(:eb AS text)', 'CAST(d.b AS text)'),
         ), ['t' => $this->tenantKey, 'e' => $this->tenantKey, 'ea' => $this->tenantKey, 'eb' => $this->tenantKey] + $this->fingerprintParams('fa') + $this->fingerprintParams('fb'));
         $applied = $suspended = [];
         $stats = ['decisions' => 0, 'decisions_orphan' => 0, 'decisions_changed' => 0, 'decisions_suspended' => 0];
@@ -680,7 +682,7 @@ final class DedupeTask
             $c->execute('SET LOCAL statement_timeout = 0');
             // keys on the block list are never taken in, whenever they were listed (an erasure committed after the key phase read the list,
             // a long transaction, an import): ONE anti-join of the run's output against the current list, no time gate (GDPR review H1)
-            $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->salt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
+            $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->erasureSalt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
             $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey];
             $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
             $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);

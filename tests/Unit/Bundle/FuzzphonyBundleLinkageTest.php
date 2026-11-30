@@ -149,6 +149,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:fuzzphony.linkage.linker',
             'service:fuzzphony.linkage.linker.admin',
             'service:fuzzphony.linkage.linker.operator',
+            'service:fuzzphony.linkage.pepper',
             'service:fuzzphony.linkage.privacy',
             'service:fuzzphony.linkage.profiles',
             'service:fuzzphony.linkage.purge',

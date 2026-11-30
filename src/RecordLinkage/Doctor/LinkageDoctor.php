@@ -16,6 +16,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
@@ -65,8 +66,8 @@ final readonly class LinkageDoctor
             }
             array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
             if ($profile->dedupe !== null) {
-                array_push($checks, ...(new DecisionDoctor($this->connection, $this->names))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths())));
-                array_push($checks, ...(new PrivacyDoctor($this->connection, $this->names, $this->privacy))->checks($profile, $index));
+                array_push($checks, ...(new DecisionDoctor($this->connection, $this->names, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths())));
+                array_push($checks, ...(new PrivacyDoctor($this->connection, $this->names, $this->privacy, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index));
             }
         }
 

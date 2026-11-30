@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Privacy;
+
+use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Exception\InvalidConfiguration;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
+
+/**
+ * @internal (experimental) The application secret mixed into the erasure digest (GDPR review M3): sha256(salt || pepper || tenant ||
+ * 0x1f || key). The salt lives in the database; the pepper does not (bundle: `fuzzphony.linkage.pepper`, default the kernel secret),
+ * so a copy of the database alone cannot brute-force small integer keys from the block list. The database keeps a check value
+ * (meta row `pepper_check`, written by the admin side on first use): a changed pepper would silently stop matching the block list and
+ * bring erased people back, so it is refused instead. Without a pepper (plain PHP that passes none) the digest is the salted one and
+ * the doctor warns.
+ */
+final readonly class Pepper
+{
+    public const string CHECK = 'pepper_check';
+
+    private string $key;
+
+    public function __construct(string $secret = '')
+    {
+        $this->key = $secret === '' ? '' : hash_hmac('sha256', 'fuzzphony-linkage-erasure', $secret);
+    }
+
+    public function isSet(): bool
+    {
+        return $this->key !== '';
+    }
+
+    /** The salt-and-pepper bytea expression for Fingerprint::digestSql(). */
+    public function salt(Names $names): string
+    {
+        return $this->key === '' ? RowFingerprints::salt($names) : sprintf("(%s || '\\x%s'::bytea)", RowFingerprints::salt($names), $this->key);
+    }
+
+    /**
+     * Stores the check value on first use ($write) and compares it: null when the pepper is the one the block list was made with.
+     */
+    public function problem(Connection $c, Names $names, bool $write = false): ?string
+    {
+        $meta = $names->linkageMeta();
+        $check = sprintf("sha256(%s || convert_to('check', 'UTF8'))", $this->salt($names));
+        if ($write) {
+            $c->execute(sprintf('INSERT INTO %s (name, value) VALUES (:n, %s) ON CONFLICT (name) DO NOTHING', $meta, $check), ['n' => self::CHECK]);
+        }
+        // an int, not a boolean: a false column value reads as "no row"
+        $same = $c->fetchValue(sprintf('SELECT CASE WHEN value = %s THEN 1 ELSE 0 END FROM %s WHERE name = :n', $check, $meta), ['n' => self::CHECK]);
+
+        return $same !== null && (int) $same === 0 ? 'the linkage pepper (fuzzphony.linkage.pepper) is not the one the erasure block list was made with: erased keys would no longer be recognised; restore the previous secret' : null;
+    }
+
+    /** @throws InvalidConfiguration a pepper other than the one the block list was made with */
+    public function assert(Connection $c, Names $names, bool $write = false): void
+    {
+        $problem = $this->problem($c, $names, $write);
+        if ($problem !== null) {
+            throw new InvalidConfiguration(ucfirst($problem) . '.');
+        }
+    }
+}

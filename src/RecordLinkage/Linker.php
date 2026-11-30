@@ -30,6 +30,7 @@ use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Lookup;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
 use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
@@ -74,6 +75,7 @@ final class Linker
         private readonly ?LinkAuthorizer $authorizer = null,
         private readonly ?Connection $connection = null,
         private readonly ?Connection $writer = null,
+        private readonly Pepper $pepper = new Pepper(),
     ) {
         $engine = $fuzzphony->engine();
         if (!$engine instanceof PostgresEngine) {
@@ -92,8 +94,10 @@ final class Linker
      *                                                                                    #[AsLinkProfile], or name => the YAML keys as an array
      * @param list<string> $localePaths extra/overriding locale pack directories
      * @param Connection|null $connection the connection of the dedupe reads and decisions (clusterOf(), reviewQueue(), decide())
+     * @param string          $pepper     an application secret kept outside the database, mixed into the erasure digests (forget());
+     *                                    never change it once keys are erased (the doctor warns without one)
      */
-    public static function postgres(Fuzzphony $fuzzphony, array $profiles, ?WeightsProvider $weights = null, array $localePaths = [], ?MetricsCollector $metrics = null, ?LinkAuthorizer $authorizer = null, ?Connection $connection = null): self
+    public static function postgres(Fuzzphony $fuzzphony, array $profiles, ?WeightsProvider $weights = null, array $localePaths = [], ?MetricsCollector $metrics = null, ?LinkAuthorizer $authorizer = null, ?Connection $connection = null, string $pepper = ''): self
     {
         $registry = new ProfileRegistry($fuzzphony->registry(), $localePaths);
         foreach ($profiles as $name => $profile) {
@@ -104,7 +108,7 @@ final class Linker
             };
         }
 
-        return new self($fuzzphony, $registry, $weights ?? new InMemoryWeights(), $metrics ?? new NullMetricsCollector(), $authorizer, $connection);
+        return new self($fuzzphony, $registry, $weights ?? new InMemoryWeights(), $metrics ?? new NullMetricsCollector(), $authorizer, $connection, null, new Pepper($pepper));
     }
 
     public function profile(string $name): LinkQuery
@@ -317,7 +321,7 @@ final class Linker
             }
             $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
             $names = $this->engine->names();
-            $store = new DecisionStore($connection, $writer, $names, $profile, $dedupe, $index, $comparators, new RowFingerprints($names, $profile, $index, $pack, $tenant), Weights::tenantKey($tenant));
+            $store = new DecisionStore($connection, $writer, $names, $profile, $dedupe, $index, $comparators, new RowFingerprints($names, $profile, $index, $pack, $tenant), Weights::tenantKey($tenant), $this->pepper);
             $actor = $q->system ? 'system:' . $label : 'user:' . ($q->actor->user ?? '');
             $result = $work($store, $visible, $actor);
             $took = (hrtime(true) - $started) / 1e6;

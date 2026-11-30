@@ -44,6 +44,7 @@ final readonly class Erasure
         private IndexDefinition $index,
         private RowFingerprints $fingerprints,
         private string $tenantKey,
+        private Pepper $pepper = new Pepper(),
     ) {}
 
     /**
@@ -254,6 +255,7 @@ final readonly class Erasure
         if ($this->connection->fetchValue('SELECT to_regclass(:e) IS NOT NULL AND to_regclass(:m) IS NOT NULL', ['e' => $this->t('erased'), 'm' => $this->names->linkageMeta()]) !== true) {
             throw new InvalidConfiguration(sprintf('The dedupe tables of linkage profile "%s" are missing: run bin/console fuzzphony:schema --apply.', $this->profile->name));
         }
+        $this->pepper->assert($this->connection, $this->names);
     }
 
     private function lock(Connection $c): void
@@ -264,7 +266,7 @@ final readonly class Erasure
     /** The erasure digest of the bound key (:dk) for the bound tenant (:dt), as the batch run computes it over CAST(id AS text). */
     private function digest(): string
     {
-        return Fingerprint::digestSql(RowFingerprints::salt($this->names), 'CAST(:dt AS text)', sprintf('CAST(%s AS text)', $this->keyExpr('dk')));
+        return Fingerprint::digestSql($this->pepper->salt($this->names), 'CAST(:dt AS text)', sprintf('CAST(%s AS text)', $this->keyExpr('dk')));
     }
 
     /** @return array{dt: string, dk: string} */

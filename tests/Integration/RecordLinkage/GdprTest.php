@@ -14,6 +14,7 @@ use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\AccessDenied;
+use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
@@ -42,6 +43,7 @@ use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Maintenance\PurgeJob;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainSchedule;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\Retention;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\Decision;
@@ -857,5 +859,40 @@ final class GdprTest extends TestCase
         self::assertTrue($cluster(111) === null || $cluster(111) !== $cluster(113), 'no link through the erased person survives');
         self::assertSame([], self::remnants('string:a', '112', []));
         self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', '112')]);
+    }
+
+    public function testThePepperKeepsDigestsUnguessableAndCannotChange(): void
+    {
+        $meta = self::$names->linkageMeta();
+        $check = static fn() => self::$connection->fetchValue(sprintf("SELECT encode(value, 'hex') FROM %s WHERE name = 'pepper_check'", $meta));
+        $before = $check();
+        $profile = self::profiles(self::fuzzphony())->get('gdp');
+        $fz = self::fuzzphony();
+        $peppered = new Linker($fz, self::profiles($fz), new PostgresWeights(self::$connection, self::$names), new NullMetricsCollector(), null, self::$connection, null, new Pepper('app secret'));
+        if ($before !== null) {
+            // the block list was made without a pepper: a pepper now would no longer recognise the erased keys: refused
+            try {
+                $peppered->profile('gdp')->asSystem()->forTenant('a')->forget(18);
+                self::fail('a changed pepper is refused');
+            } catch (InvalidConfiguration $e) {
+                self::assertStringContainsString('not the one the erasure block list was made with', $e->getMessage());
+            }
+            $doctor = (new PrivacyDoctor(self::$connection, self::$names, null, new Pepper('app secret')))->checks($profile, self::index());
+            self::assertSame(CheckStatus::Error, $doctor[0]->status);
+        }
+        $plain = (new PrivacyDoctor(self::$connection, self::$names))->checks($profile, self::index());
+        self::assertSame(CheckStatus::Warning, array_values(array_filter($plain, static fn(Check $c): bool => str_ends_with($c->name, ': pepper')))[0]->status ?? null);
+        // with a pepper from the start: the digest is not the salted one, so a copy of the database cannot guess the key back
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
+        try {
+            (new Pepper('app secret'))->assert(self::$connection, self::$names, true);
+            $peppered->profile('gdp')->asSystem()->forTenant('a')->forget(18);
+            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', '18')]), 'not the salt-only digest');
+            self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'"))));
+            self::assertSame([], array_values(array_filter((new PrivacyDoctor(self::$connection, self::$names, null, new Pepper('app secret')))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': pepper'))));
+        } finally {
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'")));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
+        }
     }
 }

@@ -20,7 +20,7 @@ Nothing on this page exists unless `fuzzphony.linkage` is configured; the dedupe
 | `__review` | open pairs: keys, probability, levels | pseudonymous | `forget`; retention `review_days` |
 | `__decisions` | keys, same/different, who (an actor id), when, the note, what the reviewer saw, fingerprints | yes (the note is free text) | `forget`; retention for orphan decisions |
 | `__decision_log` (audit) | who, when, via what, the action and the decision; an unlinkable digest of the subject | an employee id; the subject only until erased | `forget` redacts the keys; retention `audit_days` |
-| `__erased` (block list) | tenant, salted digest of the key, when, who, why | a digest that cannot be reversed without the salt and the key | never purged: it is the erasure itself |
+| `__erased` (block list) | tenant, digest of the key (salt in the database, pepper outside it), when, who, why | a digest that cannot be reversed without the salt, the pepper and the key | never purged: it is the erasure itself |
 | explanations | rebuilt from the stored levels and the weights when read | no values stored | - |
 | search log | `link:<profile> <field names>`, `forget:<profile>`, counts, the operator's user id and IP | no subject values | `fuzzphony:search-log:purge` |
 | logs, metrics | class, SQLSTATE, profile, outcome, counts | no | - |
@@ -69,7 +69,7 @@ bin/console fuzzphony:linkage:forget person --all --tenant=hu [--dry-run]       
 
 One forget, under the same per-(profile, tenant) lock as the dedupe swap:
 
-1. lists `sha256(salt || tenant || 0x1f || key)` on the block list (idempotent);
+1. lists `sha256(salt || pepper || tenant || 0x1f || key)` on the block list (idempotent; see [the pepper](#the-pepper));
 2. deletes the key's pairs, review entries, decisions (as a or b) and cluster membership, one indexed delete per table;
 3. redacts its audit rows: the keys, the nonce and the decision id become NULL; who, when and what stay, and the hash chain still verifies
    (the chain hashes the subject digest, not the keys; without the nonce the digest links to nobody);
@@ -81,6 +81,15 @@ The report (`ErasureReport`) has counts only, never the key. The key does not ne
 already). The source row is not touched: if it still exists, the doctor counts "listed keys still in the index". A decision naming an
 erased key is refused like a key that is no row. `--all` deletes every linkage row of the tenant (pairs, clusters, review, decisions,
 runs, the tenant's weights), redacts its audit rows and keeps its block list; it is refused while a dedupe run of the tenant runs.
+
+## The pepper
+
+The salt of the digests is in the database, so with the salt alone a copy of the database would let anyone hash every small integer
+key and find who was erased (200 000 ids take a fraction of a second). The digests therefore also take a secret that is **not** in the
+database: `fuzzphony.linkage.pepper` (by default the kernel secret; plain PHP: `Linker::postgres(..., pepper: $secret)`, the same for
+`LinkagePrivacy` and `DedupeRun`). **Never change it once keys are erased**: the block list would no longer match and erased people would
+come back, so linkage refuses a pepper other than the one it was first used with (a check value in the meta table) and the doctor reports
+it as an error; without a pepper the doctor warns. Set your own secret if you ever rotate the kernel secret.
 
 ## Subject access: `subjectReport`
 

@@ -21,6 +21,7 @@ use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Privacy\Erasure;
+use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\SubjectAccess;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
@@ -58,6 +59,7 @@ final readonly class DecisionStore
         private array $comparators,
         private RowFingerprints $fingerprints,
         private string $tenantKey,
+        private Pepper $pepper = new Pepper(),
     ) {}
 
     /**
@@ -281,7 +283,7 @@ final readonly class DecisionStore
     /** Erasure of this profile and tenant on the writer's connection (forget, unforget, the block list entry of a key). */
     public function erasure(): Erasure
     {
-        return new Erasure($this->write, $this->names, $this->profile, $this->dedupe, $this->index, $this->fingerprints, $this->tenantKey);
+        return new Erasure($this->write, $this->names, $this->profile, $this->dedupe, $this->index, $this->fingerprints, $this->tenantKey, $this->pepper);
     }
 
     /**
