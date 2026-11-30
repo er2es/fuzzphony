@@ -52,6 +52,6 @@ final class ReindexCompositeCommandTest extends TestCase
         $tester = new CommandTester(new ReindexCommand($this->fuzzphony));
 
         self::assertSame(Command::FAILURE, $tester->execute(['index' => 'cli_lines', '--from' => 'a|b|2'], ['interactive' => false]));
-        self::assertStringContainsString('Composite key refused: wrong number of parts (expected 2).', $tester->getDisplay(true));
+        self::assertStringContainsString('Composite key refused: wrong number of parts (expected 2).', preg_replace('/\s+/', ' ', $tester->getDisplay(true)));
     }
 }
