@@ -11,6 +11,13 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
+Composite ids and watch keys, a performance and production-runtime round for the demo and the docs, and **record linkage as an experimental, opt-in
+part of the package** (see [docs/linkage.md](docs/linkage.md)): a lookup, training on your own data (retrained by the worker), batch deduplication,
+a review queue with decisions and a hash-chained audit log, erasure, subject access and retention tools, scoring rules for hard cases and
+`fuzzphony:linkage:evaluate`. The linkage types, configuration and commands carry no backward-compatibility promise yet.
+
 ### Added
 
 - **Demo: the Linkage page completed** with Clusters (dedupe run, truth metrics, histograms), Review, Quality (`evaluate()` sweep) and Privacy (subject report, dry run, erasure, audit chain) tabs, hard-case chips and `rule:` lines; `DEMO_LINKAGE_DEDUPE`, `DEMO_ALLOW_DECIDE`, `DEMO_ALLOW_FORGET` (off by default).
@@ -1489,7 +1496,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/er2es/fuzzphony/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/er2es/fuzzphony/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/er2es/fuzzphony/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/er2es/fuzzphony/compare/v0.12.9...v1.0.0

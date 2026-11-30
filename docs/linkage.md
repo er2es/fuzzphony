@@ -1,0 +1,65 @@
+# Record linkage (experimental)
+
+> **Experimental.** Record linkage is public and documented, but it carries no backward-compatibility promise until a later release declares it
+> stable: its types, the `fuzzphony.linkage.*` configuration and the `fuzzphony:linkage:*` commands may change in a minor release. Nothing of it
+> is built or registered unless you configure `linkage:`. Back to the [documentation index](README.md).
+
+Record linkage answers "is this row the same person or company as that one?" for data that is messy: nicknames and married names, typos, swapped
+day and month, missing fields, a company renamed or re-formed. It scores a pair of rows with a Fellegi-Sunter model, field by field, in bits, so
+every result explains itself. It uses the sidecar index of your search index to find candidates, so a lookup costs about as much as a search.
+
+## A profile
+
+A profile names an index, the fields to compare (with a comparator for each), and how to find candidates (`block`):
+
+```yaml
+fuzzphony:
+  linkage:
+    profiles:
+      person:
+        index: people            # an index with these fields
+        locales: [hu, en]        # name rules and identifier checksums (Hungarian and English are included)
+        compare:
+          name: { comparator: person_name, also_against: birth_name }
+          mother_name: person_name
+          birth_date: date
+          birth_place: place
+          tax_id: { comparator: identifier, scheme: hu.tax_id }
+        block: [tax_id, { key: birth_date, swapped: true, with: name }, { key: birth_date, swapped: true, with: mother_name }, name]
+        dedupe: true
+        rules:                   # bounded, explained adjustments after the sum (bonus, penalty, floor, cap)
+          id_and_date: { all: { tax_id: exact_valid, birth_date: exact }, floor: match }
+```
+
+A field is evidence once: a field read by `also_against` is not also a comparator of its own (the validator and the doctor say so). A field
+with `granted` access cannot be compared. The demo's profiles and the rule sets of the benchmarks are in
+[demo/config/packages/fuzzphony.yaml](https://github.com/er2es/fuzzphony/blob/main/demo/config/packages/fuzzphony.yaml) and
+[tools/linkage](https://github.com/er2es/fuzzphony/tree/main/tools/linkage).
+
+## From a first lookup to a reviewed register
+
+```bash
+bin/console fuzzphony:schema --apply                   # the linkage tables (only when `linkage:` is configured)
+bin/console fuzzphony:linkage:train person             # learn the weights from your data (per tenant with --tenant / --all-tenants)
+bin/console fuzzphony:linkage:match person -s name='Kovács Jánosné' -s birth_date=1975-03-12
+bin/console fuzzphony:linkage:dedupe person            # cluster the whole index (a batch snapshot)
+bin/console fuzzphony:linkage:review person            # the open pairs, most uncertain first
+bin/console fuzzphony:linkage:decide person 12 40 same --note='checked'
+bin/console fuzzphony:linkage:evaluate person pairs.csv   # precision, recall and F1 on YOUR labelled pairs, with a threshold sweep
+```
+
+From PHP: `$linker->profile('person')->asActor($actor)->match([...])` returns candidates with a verdict (match, review, non-match), a probability, a
+similarity in percent, and the evidence of every field; `reviewQueue()`, `clusterOf()` and `decide()` are on the same object. A lookup goes through
+the same gate as a search: authorization (`FUZZPHONY_LINK`, `FUZZPHONY_LINK_REVIEW`, `FUZZPHONY_LINK_DECIDE`, `FUZZPHONY_LINK_ERASE`), tenant
+isolation, guards and one rate-limit token; a viewer from whom a compared field is hidden is refused.
+
+## Operating it
+
+- **Training and freshness:** the weights are learned from your rows and retrained by the worker when they are out of date
+  ([keeping it fresh](linkage-freshness.md)). A profile that is not trained, or whose comparators changed, refuses lookups.
+- **Review and audit:** decisions are stored with salted fingerprints of the rows and a hash-chained audit log.
+- **Personal data:** erasure, subject access, retention and backup restores are covered in [linkage-privacy.md](linkage-privacy.md); roles and
+  grants in [roles.md](roles.md).
+- **Quality:** measure on your own data with `fuzzphony:linkage:evaluate`. The numbers in the
+  [tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth.
+- **Limits:** [known limitations](limitations.md#record-linkage-experimental).
