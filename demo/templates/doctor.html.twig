@@ -22,6 +22,32 @@
         {% endfor %}
     </ul>
 
+    <section aria-labelledby="linkage-checks">
+        <h2 id="linkage-checks" class="list-title">Linkage <span class="badge">opt-in</span></h2>
+        {% if linkage.lines %}
+            <p class="muted">The checks of the record linkage (weights, retention, erasure block list, pepper, audit chain), from <code>fuzzphony:doctor</code>. They stay out of the <code>{{ report.index }}</code> checks above: linkage is a separate, opt-in feature.</p>
+            <ul class="list">
+                {% for line in linkage.lines %}
+                    {% set glyph = line|trim|slice(0, 1) %}
+                    {% set state = glyph == '✔' ? 'ok' : (glyph == '✘' ? 'error' : 'warning') %}
+                    <li class="row no-lead">
+                        <span class="status-dot is-{{ state }}" role="img" aria-label="{{ state }}"><svg class="icon" aria-hidden="true"><use href="#{{ icons[state] }}"/></svg></span>
+                        <div class="row-body"><div class="row-title">{{ line|trim|slice(1)|trim }}</div></div>
+                    </li>
+                {% endfor %}
+                {% for profile, a in linkage.audits %}
+                    {% set state = a.ok ? 'ok' : 'error' %}
+                    <li class="row no-lead">
+                        <span class="status-dot is-{{ state }}" role="img" aria-label="{{ state }}"><svg class="icon" aria-hidden="true"><use href="#{{ icons[state] }}"/></svg></span>
+                        <div class="row-body"><div class="row-title">Audit hash chain · {{ profile }}</div><div class="row-sub">{{ a.verdict }}</div></div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No linkage checks: the linkage tables are missing or empty (<code>DEMO_LINKAGE=0</code>, or a volume from before 1.1: <code>docker compose down -v</code>, then <code>up --build</code>).</p>
+        {% endif %}
+    </section>
+
     <div class="list">
         <div class="row no-lead">
             <div class="row-body">

@@ -334,7 +334,7 @@ final readonly class LinkageInsight
         if (preg_match('/BROKEN at seq (\d+)/', $text, $m) === 1) {
             $verdict = 'broken at seq ' . $m[1];
         } elseif (preg_match('/(\d+) audit row\(s\) verified/', $text, $m) === 1) {
-            $verdict = 'OK: ' . $m[1] . ' audit rows verified';
+            $verdict = $m[1] === '0' ? 'OK (no rows yet)' : 'OK: ' . $m[1] . ' audit rows verified';
         } else {
             $verdict = 'not verified: ' . mb_substr($text, 0, 160);
         }
@@ -358,12 +358,51 @@ final readonly class LinkageInsight
         $log = $this->table($profile, 'decision_log');
         $blocked = $erased === null ? 0 : (int) $this->dbal->fetchOne(sprintf("SELECT count(*) FROM %s WHERE tenant = ''", $erased));
         $purge = $log === null ? false : $this->dbal->fetchOne(sprintf("SELECT to_char(max(at) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') FROM %s WHERE tenant = '' AND action = 'purge'", $log));
-        $item = $this->cache->getItem('privacy_doctor');
+        $checks = [];
+        foreach ($this->doctorLines() as $line) {
+            if (preg_match('/(pepper|erasure|erased keys|retention|run-time tables|block list)/i', $line) === 1) {
+                $checks[] = $line;
+            }
+        }
+
+        return ['blocked' => $blocked, 'retention' => $this->retention, 'last_purge' => is_string($purge) ? $purge : null, 'checks' => $checks];
+    }
+
+    /**
+     * The "Linkage" section of the Doctor and Observability pages: the doctor lines plus the audit chain verdict of each profile.
+     * Empty where the linkage tables are missing (an old volume, DEMO_LINKAGE=0 before the first init): the pages then say so.
+     *
+     * @return array{lines: list<string>, audits: array<string, array{verdict: string, ok: bool}>}
+     */
+    public function doctorSection(): array
+    {
+        try {
+            $audits = [];
+            foreach (array_keys(Linkage::PROFILES) as $profile) {
+                $a = $this->audit($profile);
+                $audits[$profile] = ['verdict' => $a['verdict'], 'ok' => $a['ok']];
+            }
+
+            return ['lines' => $this->doctorLines(), 'audits' => $audits];
+        } catch (\Throwable) {
+            return ['lines' => [], 'audits' => []];
+        }
+    }
+
+    /**
+     * The Linkage lines of `fuzzphony:doctor` (weights, retention, erasure block list, pepper, run-time tables...), as printed, once per 30 s.
+     * The Doctor page and the Privacy tab both read them: one source for the opt-in linkage checks.
+     *
+     * @return list<string>
+     */
+    public function doctorLines(): array
+    {
+        $item = $this->cache->getItem('linkage_doctor');
         if (!$item->isHit()) {
             [, $text] = $this->console(['command' => 'fuzzphony:doctor']);
             $lines = [];
             foreach (preg_split('/\R/', $text) ?: [] as $line) {
-                if (str_contains($line, 'Linkage') && preg_match('/(pepper|erasure|erased keys|retention|run-time tables|block list)/i', $line) === 1 && preg_match('/^\s*(✔|✘|!|⚠)/u', $line) === 1) {
+                if (str_contains($line, 'Linkage') && preg_match('/^\s*(✔|✘|!|⚠)/u', $line) === 1) {
                     $lines[] = trim((string) preg_replace('/\s{2,}/', '  ', $line));
                 }
             }
@@ -371,10 +410,10 @@ final readonly class LinkageInsight
             $item->expiresAfter(30);
             $this->cache->save($item);
         }
-        /** @var list<string> $checks */
-        $checks = $item->get();
+        /** @var list<string> $lines */
+        $lines = $item->get();
 
-        return ['blocked' => $blocked, 'retention' => $this->retention, 'last_purge' => is_string($purge) ? $purge : null, 'checks' => $checks];
+        return $lines;
     }
 
     /**
