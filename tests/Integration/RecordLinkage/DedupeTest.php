@@ -134,6 +134,16 @@ final class DedupeTest extends TestCase
     }
 
     /** @return array<int, int> member id => cluster id */
+    /** The clusters of the uninterrupted run of 'ddp': made here when no earlier test left them (a test run that skips or reorders tests). */
+    private static function reference(): array
+    {
+        if (self::clusters('ddp') === []) {
+            self::runner()->run('ddp', null);
+        }
+
+        return self::clusters('ddp');
+    }
+
     private static function clusters(string $profile, string $tenant = ''): array
     {
         $out = [];
@@ -249,7 +259,7 @@ final class DedupeTest extends TestCase
         $result = self::runner()->run('ddp_resume', null, new DedupeOptions(batch: 1500, resume: true));
         self::assertSame($run, $result->runId);
         self::assertSame('done', $result->status);
-        self::assertSame(self::clusters('ddp'), self::clusters('ddp_resume'), 'byte-identical clusters (ids from a fresh sequence in the same order)');
+        self::assertSame(self::reference(), self::clusters('ddp_resume'), 'byte-identical clusters (ids from a fresh sequence in the same order)');
         $pairs = static fn(string $p): array => self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability, verdict, CAST(levels AS text) AS l FROM %s ORDER BY a, b', self::$names->linkageDedupe($p, 'pairs')));
         self::assertSame($pairs('ddp'), $pairs('ddp_resume'));
     }
@@ -275,7 +285,7 @@ final class DedupeTest extends TestCase
         $result = self::runner()->run('ddp_keys', null, new DedupeOptions(batch: 1500, resume: true));
         self::assertSame('done', $result->status);
         self::assertSame(6000, $result->stats['rows'], 'every row keyed again, not only those after the cursor');
-        self::assertSame(self::clusters('ddp'), self::clusters('ddp_keys'));
+        self::assertSame(self::reference(), self::clusters('ddp_keys'));
         $veto = self::$connection->fetchValue("SELECT count(*) FROM pg_tables WHERE tablename LIKE 'fuzzphony_lk_ddp_keys\_\_veto\_%'");
         self::assertSame(0, Coerce::int($veto), 'the run-time tables (and their indexes) are gone');
     }

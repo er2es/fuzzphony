@@ -800,8 +800,8 @@ final readonly class PostgresInspector
     /**
      * The watch queries of a composite-keyed index return one column per id part: the triggers read them as `a(fz_p1, ..., fz_pN)`, so a
      * query with fewer columns fails every write of the watched table, and one with more names a document by its first columns only.
-     * Counted without reading a row and without parsing SQL: the query (the changed row's key in place of its placeholders) is prepared
-     * and PostgreSQL says how many columns it returns (pg_prepared_statements.result_types). A query that does not prepare (a table
+     * Counted without reading a row and without parsing SQL: the query (the changed row's key in place of its placeholders) is made a temporary view
+     * and PostgreSQL says how many columns it returns (a temporary view's attributes). A query that does not prepare (a table
      * that is not there yet) is left to the other checks.
      *
      * @return list<Check>
@@ -831,15 +831,18 @@ final readonly class PostgresInspector
             $statement = 'fuzzphony_probe_' . bin2hex(random_bytes(4));
             try {
                 $columns = Coerce::int($this->connection->transactional(static function (Connection $c) use ($statement, $watch): mixed {
-                    $c->execute(sprintf('PREPARE %s AS SELECT q.* FROM %s AS k CROSS JOIN LATERAL (%s) AS q', Sql::ident($statement), Sql::ident($watch->table), WatchSql::affected($watch, 'k')));
+                    // a temporary view and its columns in the catalogue: pg_prepared_statements.result_types exists only from PostgreSQL 16
+                    $c->execute(sprintf('CREATE TEMPORARY VIEW %s AS SELECT q.* FROM %s AS k CROSS JOIN LATERAL (%s) AS q', Sql::ident($statement), Sql::ident($watch->table), WatchSql::affected($watch, 'k')));
+                    $count = $c->fetchValue('SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass(:n) AND attnum > 0 AND NOT attisdropped', ['n' => 'pg_temp.' . Sql::ident($statement)]);
+                    $c->execute(sprintf('DROP VIEW %s', Sql::ident($statement)));
 
-                    return $c->fetchValue('SELECT cardinality(result_types) FROM pg_prepared_statements WHERE name = :n', ['n' => $statement]);
+                    return $count;
                 }));
             } catch (\Throwable) {
                 continue;
             } finally {
                 try {
-                    $this->connection->execute(sprintf('DEALLOCATE %s', Sql::ident($statement)));
+                    $this->connection->execute(sprintf('DROP VIEW IF EXISTS %s', Sql::ident($statement)));
                 } catch (\Throwable) {
                 }
             }
