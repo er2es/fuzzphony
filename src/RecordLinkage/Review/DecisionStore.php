@@ -20,6 +20,9 @@ use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Privacy\Erasure;
+use Fuzzphony\RecordLinkage\Privacy\SubjectAccess;
+use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
@@ -271,6 +274,25 @@ final readonly class DecisionStore
 
             return new DecisionOutcome($this->typed($a), $this->typed($b), null, Decision::from($existing['decision']), true, $existing['id']);
         });
+    }
+
+    /** Erasure of this profile and tenant on the writer's connection (forget, unforget, the block list entry of a key). */
+    public function erasure(): Erasure
+    {
+        return new Erasure($this->write, $this->names, $this->profile, $this->dedupe, $this->index, $this->fingerprints, $this->tenantKey);
+    }
+
+    /**
+     * What linkage holds about one key (subject access), on the writer's connection (the audit log); level names of visible fields only.
+     *
+     * @param list<string> $visible
+     */
+    public function subject(mixed $key, array $visible): SubjectReport
+    {
+        $canonical = self::key($this->index, $key);
+        $erasure = $this->erasure();
+
+        return (new SubjectAccess($this->write, $this->names, $this->profile, $this->index, $this->comparators, $this->tenantKey))->report($canonical, $this->clusterOf($canonical), $erasure->listed($canonical), $visible);
     }
 
     /**

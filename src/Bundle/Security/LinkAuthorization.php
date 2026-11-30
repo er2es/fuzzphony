@@ -14,7 +14,8 @@ use Symfony\Component\Security\Core\Exception\AuthenticationCredentialsNotFoundE
 
 /**
  * @internal (experimental) With `fuzzphony.authorization.enabled`, a lookup (and clusterOf()) also needs FUZZPHONY_LINK on the profile name, the review queue
- * FUZZPHONY_LINK_REVIEW, decide()/undo() FUZZPHONY_LINK_DECIDE (a voter can
+ * FUZZPHONY_LINK_REVIEW, decide()/undo() FUZZPHONY_LINK_DECIDE, forget()/unforget()/subjectReport()
+ * FUZZPHONY_LINK_ERASE (no voter of the bundle grants it: the application's voter must; a voter can
  * allow search but not linkage: linkage builds dossiers) and the profile's own `granted` attribute when it has one. Outside a firewall
  * (no token) it fails closed, as the search's AuthorizationGuard does.
  */
@@ -32,6 +33,7 @@ final readonly class LinkAuthorization implements LinkAuthorizer
         $denied = new AccessDenied(sprintf('%s profile "%s" is not granted to this actor.', match ($attribute) {
             LinkAuthorizer::REVIEW => 'Reviewing the pairs of linkage',
             LinkAuthorizer::DECIDE => 'Deciding pairs of linkage',
+            LinkAuthorizer::ERASE => 'Erasing keys from (or reporting on a key of) linkage',
             default => 'Linking with',
         }, $profile->name));
         if ($this->tokens->getToken() === null) {

@@ -15,6 +15,8 @@ use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
+use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
+use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Review\Decision;
 use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
@@ -185,6 +187,56 @@ final class LinkQuery
         $via = $this->via();
 
         return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor): DecisionOutcome => $s->undo($a, $b, $actor, $via));
+    }
+
+    /**
+     * Erases a key from the profile's linkage (GDPR Art. 17, or an objection, Art. 21): puts its digest on the block list (no batch run
+     * or decision ever takes it in again, also a run that is running), deletes its pairs, review entries, decisions and cluster
+     * membership, redacts its audit rows (the hash chain stays valid) and re-clusters the remaining members of its cluster. The source
+     * row is the application's to delete. Idempotent; a dry run reports the counts and changes nothing. Needs FUZZPHONY_LINK_ERASE and an
+     * identified actor (logged as a `forget` audit row without a subject).
+     *
+     * @param int|string|array<array-key, mixed> $key
+     * @param 'erasure'|'objection'              $reason
+     *
+     * @throws InvalidQuery a key that is not one of the index's type, another reason, a missing or unexpected tenant
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function forget(int|string|array $key, string $reason = 'erasure', bool $dryRun = false): ErasureReport
+    {
+        $via = $this->via();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'forget', $this->label, static fn(DecisionStore $s, array $visible, string $actor): ErasureReport => $s->erasure()->forget($key, $reason, $actor, $via, $dryRun));
+    }
+
+    /**
+     * Takes a key off the block list (a mistaken objection only; logged as `unforget`); what forget() deleted does not come back, the
+     * next dedupe run takes the row in again. Needs FUZZPHONY_LINK_ERASE and an identified actor.
+     *
+     * @param int|string|array<array-key, mixed> $key
+     *
+     * @return bool whether the key was listed
+     *
+     * @throws InvalidQuery|AccessDenied|ActorRequired|RateLimited
+     */
+    public function unforget(int|string|array $key): bool
+    {
+        $via = $this->via();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'forget', $this->label, static fn(DecisionStore $s, array $visible, string $actor): bool => $s->erasure()->unforget($key, $actor, $via));
+    }
+
+    /**
+     * What linkage holds about a key (GDPR Art. 15/20): block list entry, cluster, pairs, review entries, decisions and audit rows, keys
+     * and level names only. Needs FUZZPHONY_LINK_ERASE and an identified actor; a viewer from whom a compared field is hidden is refused.
+     *
+     * @param int|string|array<array-key, mixed> $key
+     *
+     * @throws InvalidQuery|AccessDenied|ActorRequired|RateLimited
+     */
+    public function subjectReport(int|string|array $key): SubjectReport
+    {
+        return $this->linker->dedupe($this->profile, $this->query, 'subject', $this->label, static fn(DecisionStore $s, array $visible): SubjectReport => $s->subject($key, $visible));
     }
 
     /**

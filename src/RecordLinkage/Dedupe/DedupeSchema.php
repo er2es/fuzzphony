@@ -10,6 +10,7 @@ use Fuzzphony\Core\Schema\SchemaPlan;
 use Fuzzphony\Core\Schema\Statement;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\Types;
+use Fuzzphony\Engine\Postgres\Sql\Sql;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
@@ -24,8 +25,9 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
  *   __cluster_ids   every cluster id ever issued: status (active, gone, merged) and successor
  *   __review        the open review pairs of the last completed run (review band, guard-cut edges, suspended decisions)
  *   __decisions     the human decisions (never touched by a run), with what the reviewer saw and both fingerprints
- *   __decision_log  the append-only audit of decisions (shape only in 1.1.0's first phase: written by the decision commands)
- *   __erased        the erasure block list (digest of tenant and key): a run never takes a listed key in
+ *   __decision_log  the append-only, hash-chained audit of decide, undo, suspend, forget, unforget and purge (keys redacted on erasure)
+ *   __erased        the erasure block list (digest of tenant and key; listed_at = when this database got the entry): a run never takes a
+ *                   listed key in; the meta row erased_identity:<profile> keeps the identity of the database it lives in (restore check)
  *   __clusters_next, __review_next  UNLOGGED: what a run builds before the swap
  *
  * `tenant` (Weights::tenantKey(), '' without tenant scoping) leads every primary key and index; member keys are typed like the sidecar's id.
@@ -119,7 +121,7 @@ final class DedupeSchema
                   tenant text NOT NULL DEFAULT '', a {$key} NOT NULL, b {$key} NOT NULL, decision char(1) NOT NULL CHECK (decision IN ('s', 'd')),
                   decision_id bigint GENERATED ALWAYS AS IDENTITY, actor text NOT NULL, decided_at timestamptz NOT NULL DEFAULT now(),
                   note text CHECK (char_length(note) <= 500), levels smallint[], probability real, weights_version int,
-                  fp_a bytea, fp_b bytea, fp_version smallint NOT NULL DEFAULT 1, PRIMARY KEY (tenant, a, b), CHECK (a < b)
+                  fp_a bytea, fp_b bytea, fp_version smallint NOT NULL DEFAULT 1, orphan_since timestamptz, PRIMARY KEY (tenant, a, b), CHECK (a < b)
                 )
                 SQL, 'decisions'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('decisions_b'), $t('decisions')), 'decisions by b'],
@@ -139,12 +141,30 @@ final class DedupeSchema
             [<<<SQL
                 CREATE TABLE IF NOT EXISTS {$t('erased')} (
                   tenant text NOT NULL DEFAULT '', digest bytea NOT NULL, at timestamptz NOT NULL DEFAULT now(), actor text NOT NULL,
-                  reason text NOT NULL, PRIMARY KEY (tenant, digest)
+                  reason text NOT NULL, listed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (tenant, digest)
                 )
                 SQL, 'erasure block list'],
+            // the identity of the database the block list lives in (restore detection: the doctor compares it with the current one)
+            [sprintf("INSERT INTO %s (name, value) VALUES (%s, convert_to(%s, 'UTF8')) ON CONFLICT (name) DO NOTHING", $names->linkageMeta(), Sql::string(self::identityName($profile->name)), self::identitySql($t('erased'))), 'the identity of the erasure block list (restore detection)'],
         ];
 
         return new SchemaPlan(array_map(static fn(array $s): Statement => new Statement($s[0], sprintf('Linkage "%s" dedupe: %s', $profile->name, $s[1])), $sql));
+    }
+
+    /** The meta row holding the identity of a profile's block list. */
+    public static function identityName(string $profile): string
+    {
+        return 'erased_identity:' . $profile;
+    }
+
+    /**
+     * The identity of the block list table as text: the cluster's system identifier, its timeline and the table's oid. A logical restore
+     * (pg_restore into a new database), a recreated table (schema --drop, then --apply) and a point-in-time or failover recovery (a new
+     * timeline) change it; `fuzzphony:linkage:erased --import` stores the current one again.
+     */
+    public static function identitySql(string $erasedTable): string
+    {
+        return sprintf("(SELECT CAST(system_identifier AS text) FROM pg_control_system()) || ':' || (SELECT CAST(timeline_id AS text) FROM pg_control_checkpoint()) || ':' || CAST(CAST(to_regclass(%s) AS oid) AS text)", Sql::string($erasedTable));
     }
 
     /** @return list<string> the tables of a profile's dedupe (the doctor checks them; the cluster sequence comes with them) */

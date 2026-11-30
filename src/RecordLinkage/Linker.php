@@ -29,6 +29,8 @@ use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Lookup;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
+use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
+use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
 use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
@@ -50,7 +52,8 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
  * read, compared, scored or explained, and their keys are refused like unknown ones.
  *
  * The dedupe output (clusterOf(), the review queue, decisions) passes the same gate, as `cluster:`, `review:` and `decide:` of the
- * profile in the search log (keys never), with FUZZPHONY_LINK, FUZZPHONY_LINK_REVIEW and FUZZPHONY_LINK_DECIDE. It was computed as system
+ * profile in the search log (keys never), with FUZZPHONY_LINK, FUZZPHONY_LINK_REVIEW and FUZZPHONY_LINK_DECIDE; erasure and subject access
+ * (forget(), unforget(), subjectReport()) as `forget:` and `subject:` with FUZZPHONY_LINK_ERASE and an identified actor. It was computed as system
  * over every compared field, so a viewer from whom any compared field is hidden is refused all three (hidden-field independence: what such
  * a viewer gets cannot depend on a hidden field); explanations are built from the visible fields only all the same. Reads use the
  * application's connection, decisions the writer's (the worker or admin role: the search role only reads __clusters and __review).
@@ -257,11 +260,12 @@ final class Linker
     }
 
     /**
-     * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(): one gated call on the profile's dedupe output
+     * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(), forget(), unforget(), subjectReport(): one gated call on the
+     * profile's dedupe output
      *
-     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|null
+     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|ErasureReport|SubjectReport|bool|null
      *
-     * @param 'cluster'|'review'|'decide'                       $action
+     * @param 'cluster'|'review'|'decide'|'forget'|'subject'    $action
      * @param \Closure(DecisionStore, list<string>, string): T  $work   the store, the visible compared fields, the actor's audit id
      *
      * @return T
@@ -277,14 +281,19 @@ final class Linker
             'cluster' => LinkAuthorizer::LINK,
             'review' => LinkAuthorizer::REVIEW,
             'decide' => LinkAuthorizer::DECIDE,
+            'forget', 'subject' => LinkAuthorizer::ERASE,
         };
         $tenant = null;
         $check = function (SearchQuery $q) use ($profile, $index, $attribute, $action, &$tenant): void {
             if (!$q->system && $q->actor !== null) {
                 $this->authorizer?->check($profile, $q->actor, $attribute);
             }
-            if ($action === 'decide' && !$q->system && ($q->actor->user ?? '') === '') {
-                throw new AccessDenied(sprintf('A decision on linkage profile "%s" needs an identified actor (a user) or asSystem().', $profile->name));
+            if (in_array($action, ['decide', 'forget', 'subject'], true) && !$q->system && ($q->actor->user ?? '') === '') {
+                throw new AccessDenied(sprintf('%s linkage profile "%s" needs an identified actor (a user) or asSystem().', match ($action) {
+                    'decide' => 'A decision on',
+                    'forget' => 'An erasure in',
+                    default => 'A subject report of',
+                }, $profile->name));
             }
             if ($index->tenant !== null && $q->tenant === null) {
                 throw InvalidQuery::missingTenant($index->name);
@@ -320,7 +329,8 @@ final class Linker
             $hits = match (true) {
                 $r instanceof ReviewPage => count($r->pairs),
                 $r instanceof ClusterInfo => $r->size(),
-                $r instanceof DecisionOutcome => $r->changed ? 1 : 0,
+                $r instanceof DecisionOutcome, $r instanceof ErasureReport => $r->changed ? 1 : 0,
+                $r instanceof SubjectReport, $r === true => 1,
                 default => 0,
             };
 

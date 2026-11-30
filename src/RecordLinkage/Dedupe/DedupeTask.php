@@ -19,6 +19,7 @@ use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
+use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
@@ -680,8 +681,9 @@ final class DedupeTask
             // keys forgotten while the run ran are not taken in (the block list survives every rebuild)
             $erased = fn(string $column): string => sprintf('EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->t('erased'), Fingerprint::digestSql($this->salt, 'CAST(:f AS text)', 'CAST(' . $column . ' AS text)'));
             $ek = ['e' => $this->tenantKey, 'f' => $this->tenantKey];
-            // (only an erasure made since the run started can name a key the run took in: the key phase skipped the older ones)
-            if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND at >= (SELECT started_at FROM %s WHERE tenant = :u AND run_id = :r))', $this->t('erased'), $this->t('runs')), ['t' => $this->tenantKey, 'u' => $this->tenantKey, 'r' => $this->run]) === true) {
+            // (only an entry listed since the run started can name a key the run took in: the key phase skipped the older ones; listed_at,
+            // not at: an entry imported from an erasure-log export keeps its original `at`)
+            if ($c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND listed_at >= (SELECT started_at FROM %s WHERE tenant = :u AND run_id = :r))', $this->t('erased'), $this->t('runs')), ['t' => $this->tenantKey, 'u' => $this->tenantKey, 'r' => $this->run]) === true) {
                 $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s', $next, $erased('n.id')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
                 $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
                 $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->tenantKey, 'r' => $this->run] + $ek);
@@ -694,6 +696,7 @@ final class DedupeTask
                 sprintf('DELETE FROM %1$s n USING %2$s d WHERE n.tenant = :t AND n.run_id = :r AND d.tenant = n.tenant AND d.a = n.a AND d.b = n.b AND (n.previous IS NULL OR d.decided_at >= (SELECT started_at FROM %3$s WHERE tenant = :u AND run_id = :s))', $this->t('review_next'), $this->t('decisions'), $this->t('runs')),
                 ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run],
             );
+            $this->auditSuspended($c);
 
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $live), ['t' => $this->tenantKey]);
             $c->execute(
@@ -799,6 +802,28 @@ final class DedupeTask
         $this->stats['ids_changed'] = $changed;
         $this->stats['ids_new'] = count($new);
         $this->stats['ids_retired'] = count($retired);
+    }
+
+    /**
+     * One `suspend` audit row per decision this run sends back to review (on_change: suspend) that the live queue does not hold as
+     * suspended yet: a decision suspended run after run is logged once. Actor `system:dedupe`, via `command`; inside the swap transaction.
+     */
+    private function auditSuspended(Connection $c): void
+    {
+        $rows = $c->fetchAll(
+            sprintf(
+                'SELECT CAST(n.a AS text) AS a, CAST(n.b AS text) AS b, n.previous, d.decision_id FROM %1$s n LEFT JOIN %2$s d ON d.tenant = n.tenant AND d.a = n.a AND d.b = n.b
+                 WHERE n.tenant = :t AND n.run_id = :r AND n.previous IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %3$s l WHERE l.tenant = n.tenant AND l.a = n.a AND l.b = n.b AND l.previous IS NOT NULL) ORDER BY n.a, n.b',
+                $this->t('review_next'),
+                $this->t('decisions'),
+                $this->t('review'),
+            ),
+            ['t' => $this->tenantKey, 'r' => $this->run],
+        );
+        foreach ($rows as $row) {
+            AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'suspend', Coerce::str($row['a']), Coerce::str($row['b']), $this->type, null, Coerce::str($row['previous']), $row['decision_id'] === null ? null : Coerce::int($row['decision_id']), 'system:dedupe', 'command', false);
+        }
+        $this->stats['decisions_suspended_new'] = count($rows);
     }
 
     // -------------------------------------------------------------------------------------------------------------------- helpers

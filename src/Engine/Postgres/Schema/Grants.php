@@ -95,8 +95,9 @@ final readonly class Grants
     /**
      * The dedupe tables of one profile: the application reads the clusters and the review queue only (Linker::clusterOf(), reviewQueue());
      * the worker writes the decisions (decide(), undo()): the decision and its audit row, the open pair taken out of the queue, reading
-     * what the reviewer saw and the fingerprint salt. An audit row is inserted complete (number, time and hash computed before the insert):
-     * the worker never updates one. The admin owns every table (the batch run).
+     * what the reviewer saw and the fingerprint salt; forget() and unforget() (the block list, the key's rows, the re-clustered members).
+     * An audit row is inserted complete (number, time and hash computed before the insert): the worker never updates one, except the key
+     * columns of a row an erasure redacts. The admin owns every table (the batch run).
      *
      * @return list<Grant>
      */
@@ -116,9 +117,14 @@ final readonly class Grants
                 new Grant(Grant::TABLE, $t('decisions'), ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], $why('decide() and undo()')),
                 new Grant(Grant::TABLE, $t('decision_log'), ['SELECT', 'INSERT'], $why('the decision audit log')),
                 new Grant(Grant::TABLE, $t('audit_seq'), ['UPDATE'], $why('the number of an audit row, taken before the insert (nextval)')),
-                new Grant(Grant::TABLE, $t('review'), ['SELECT', 'DELETE'], $why('a decided pair leaves the review queue')),
-                new Grant(Grant::TABLE, $t('pairs'), ['SELECT'], $why('what the reviewer saw (a pair outside the queue)')),
+                new Grant(Grant::TABLE, $t('decision_log'), ['UPDATE'], $why('forget() redacts the keys of an audit row, nothing else'), false, ['a', 'b', 'nonce', 'decision_id']),
+                new Grant(Grant::TABLE, $t('review'), ['SELECT', 'DELETE'], $why('a decided or forgotten pair leaves the review queue')),
+                new Grant(Grant::TABLE, $t('pairs'), ['SELECT', 'DELETE'], $why('what the reviewer saw (a pair outside the queue); forget() deletes the pairs of a key')),
                 new Grant(Grant::TABLE, $t('runs'), ['SELECT'], $why('the last completed run')),
+                new Grant(Grant::TABLE, $t('clusters'), ['SELECT', 'UPDATE', 'DELETE'], $why('forget() takes a key out of its cluster and re-clusters the rest')),
+                new Grant(Grant::TABLE, $t('cluster_ids'), ['SELECT', 'INSERT', 'UPDATE'], $why('forget(): the ids of a split or dissolved cluster')),
+                new Grant(Grant::TABLE, $t('cluster_seq'), ['UPDATE'], $why('forget(): a new id for a split part (nextval)')),
+                new Grant(Grant::TABLE, $t('erased'), ['SELECT', 'INSERT', 'DELETE'], $why('forget() and unforget(): the erasure block list')),
             ],
             GrantRole::Admin => [],
         };
