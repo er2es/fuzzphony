@@ -194,9 +194,11 @@ final class EvaluateMetricsTest extends TestCase
         try {
             $this->expectException(InvalidQuery::class);
             $this->expectExceptionMessage('more than');
+            $read = 0;
             foreach ((new PairsFile())->read($path) as $pair) {
-                $pair['line'] > 0 ?: throw new ogicexception();
+                $read += $pair['line'] > 0 ? 1 : 0;
             }
+            self::fail('refused after ' . $read);
         } finally {
             unlink($path);
         }
