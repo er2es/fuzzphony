@@ -351,7 +351,7 @@ final class WeightsStorageTest extends TestCase
 
         self::assertSame(1, $tester->execute(['profile' => 'tenants', '--all-tenants' => true, '--sample' => '300', '--random-pairs' => '1000', '--min-rows' => '500']));
         self::assertStringContainsString('Tenant a', $tester->getDisplay());
-        self::assertStringContainsString('has 100 rows for this tenant, fewer than the 500', $tester->getDisplay(), 'tenant b is reported, a is stored');
+        self::assertStringContainsString('has 100 rows for this tenant, fewer than the 500', self::flat($tester->getDisplay()), 'tenant b is reported, a is stored');
         self::assertCount(1, $this->store->versions('tenants'));
 
         self::assertSame(1, $tester->execute(['profile' => 'tenants', '--tenant' => 'b', '--sample' => '100', '--random-pairs' => '1000', '--min-rows' => '50']));
