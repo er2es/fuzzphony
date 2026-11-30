@@ -163,15 +163,19 @@ final class Linker
         return new LinkExplanation($statement['sql'], $statement['params'], $statement['passes'], $ms, $lines);
     }
 
-    /** The active trained weights of the profile (of a tenant on a tenant-scoped index), or null when it has none. */
+    /**
+     * The active trained weights of the profile (of a tenant on a tenant-scoped index), or null when it has none (or the weights table
+     * does not exist yet). Ungated, operator/demo use only (like explain()): it takes any tenant and checks no actor. A database error
+     * (a missing grant, a broken table) is thrown, not hidden.
+     */
     public function activeWeights(string $profile, int|string|null $tenant = null): ?LinkWeights
     {
         $this->profiles->get($profile);
-        try {
-            $versions = (new WeightsStore($this->engine->connection(), $this->engine->names()))->versions($profile, Weights::tenantKey($tenant));
-        } catch (\Throwable) {
+        $store = new WeightsStore($this->engine->connection(), $this->engine->names());
+        if (!$store->exists()) {
             return null;
         }
+        $versions = $store->versions($profile, Weights::tenantKey($tenant));
         foreach ($versions as $v) {
             if (!$v['active']) {
                 continue;
