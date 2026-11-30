@@ -42,6 +42,11 @@ final readonly class DecisionDoctor
             return [];
         }
         $tenants = array_map(static fn(array $r): string => Coerce::str($r['tenant']), $this->connection->fetchAll(sprintf('SELECT tenant FROM %s UNION SELECT tenant FROM %s ORDER BY 1', $t('decisions'), $t('decision_log'))));
+        $problem = $this->pepper->problem($this->connection, $this->names);
+        if ($problem !== null) {
+            // the erased-key comparison below would be wrong under another pepper: no numbers rather than false ones
+            return [Check::error(sprintf('Linkage "%s" decisions: pepper', $profile->name), $problem, 'set fuzzphony.linkage.pepper back to the secret the block list was made with')];
+        }
         $checks = [];
         foreach ($tenants as $tenantKey) {
             $label = sprintf('Linkage "%s" decisions%s', $profile->name, $tenantKey === '' ? '' : ' (' . $tenantKey . ')');

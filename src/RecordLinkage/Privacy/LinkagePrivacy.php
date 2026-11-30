@@ -276,6 +276,7 @@ final readonly class LinkagePrivacy
      */
     public function export(ProfileDefinition $profile, ?string $tenantKey, $out): int
     {
+        $this->pepper->assert($this->connection, $this->names);
         $t = $this->names->linkageDedupe($this->dedupeProfiles($profile->name)[0]->name, 'erased');
         $rows = $this->connection->fetchAll(
             sprintf("SELECT tenant, encode(digest, 'hex') AS digest, %s AS at, reason FROM %s%s ORDER BY tenant, at, digest", sprintf(AuditChain::AT, 'at'), $t, $tenantKey === null ? '' : ' WHERE tenant = :t'),
@@ -341,6 +342,7 @@ final readonly class LinkagePrivacy
      */
     public function listedKeys(ProfileDefinition $profile, string $tenantKey): array
     {
+        $this->pepper->assert($this->connection, $this->names);
         $t = fn(string $o): string => $this->names->linkageDedupe($profile->name, $o);
         $salt = $this->pepper->salt($this->names);
         $union = [];

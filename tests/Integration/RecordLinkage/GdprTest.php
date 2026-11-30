@@ -37,6 +37,7 @@ use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
 use Fuzzphony\RecordLinkage\Doctor\PrivacyDoctor;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
@@ -189,18 +190,18 @@ final class GdprTest extends TestCase
         self::$names = new Names();
     }
 
-    public static function linker(Connection $connection, ?LinkAuthorizer $authorizer = null, ?Connection $writer = null): Linker
+    public static function linker(Connection $connection, ?LinkAuthorizer $authorizer = null, ?Connection $writer = null, string $pepper = ''): Linker
     {
         $fz = self::fuzzphony();
 
-        return new Linker($fz, self::profiles($fz), new PostgresWeights($connection, self::$names ?? new Names()), new NullMetricsCollector(), $authorizer, $connection, $writer);
+        return new Linker($fz, self::profiles($fz), new PostgresWeights($connection, self::$names ?? new Names()), new NullMetricsCollector(), $authorizer, $connection, $writer, new Pepper($pepper));
     }
 
-    private static function privacy(Retention $retention = new Retention()): LinkagePrivacy
+    private static function privacy(Retention $retention = new Retention(), string $pepper = ''): LinkagePrivacy
     {
         $fz = self::fuzzphony();
 
-        return new LinkagePrivacy($fz, self::$connection, self::profiles($fz), $retention);
+        return new LinkagePrivacy($fz, self::$connection, self::profiles($fz), $retention, new Pepper($pepper));
     }
 
     private static function dedupe(string $tenant, ?\Closure $progress = null): void
@@ -941,6 +942,52 @@ final class GdprTest extends TestCase
         } finally {
             self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'")));
             self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
+        }
+    }
+
+    /** @return resource */
+    private static function memory()
+    {
+        $stream = fopen('php://memory', 'w+');
+        if ($stream === false) {
+            throw new \LogicException('php://memory is not available');
+        }
+
+        return $stream;
+    }
+
+    private static function resetPepperCheck(string $pepper = ''): void
+    {
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", self::$names->linkageMeta()));
+        (new Pepper($pepper))->assert(self::$connection, self::$names, true);
+    }
+
+    public function testAnotherPepperIsRefusedOnEveryPathThatReadsTheBlockList(): void
+    {
+        $started = self::$connection->fetchValue('SELECT clock_timestamp()');
+        self::resetPepperCheck('B');
+        try {
+            self::linker(self::$connection, pepper: 'B')->profile('gdp')->asSystem()->forTenant('a')->forget(19);
+            $gdp = self::profiles(self::fuzzphony())->get('gdp');
+            $refused = static function (string $what, \Closure $call): void {
+                try {
+                    $call();
+                    self::fail($what . ' accepted another pepper');
+                } catch (InvalidConfiguration $e) {
+                    self::assertStringContainsString('not the one the erasure block list was made with', $e->getMessage(), $what);
+                }
+            };
+            $refused('decide', static fn() => self::linker(self::$connection, pepper: 'A')->profile('gdp')->asSystem()->forTenant('a')->decide(19, 24, Decision::Same));
+            $refused('listed', static fn() => self::privacy(pepper: 'A')->erasure($gdp, 'string:a')->listed(19));
+            $refused('export', static fn() => self::privacy(pepper: 'A')->export($gdp, null, self::memory()));
+            $refused('listedKeys', static fn() => self::privacy(pepper: 'A')->listedKeys($gdp, 'string:a'));
+            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND (a = 19 OR b = 19)", self::t('decisions'))), 'nothing re-entered the decisions');
+            $doctor = (new DecisionDoctor(self::$connection, self::$names, new Pepper('A')))->checks($gdp, self::index(), PackLoader::load(['hu', 'en']));
+            self::assertSame(CheckStatus::Error, $doctor[0]->status);
+            self::assertNotNull(self::privacy(pepper: 'B')->erasure($gdp, 'string:a')->listed(19), 'the right pepper still reads it');
+        } finally {
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE listed_at >= :s', self::t('erased')), ['s' => Coerce::str($started)]);
+            self::resetPepperCheck();
         }
     }
 }
