@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle\Command;
 
-use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use InvalidArgumentException;

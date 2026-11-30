@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle\Command;
 
-use Fuzzphony\Core\Exception\InvalidConfiguration;
-use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Exception\SearchRefused;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Linker;

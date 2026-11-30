@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle\Command;
 
-use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;

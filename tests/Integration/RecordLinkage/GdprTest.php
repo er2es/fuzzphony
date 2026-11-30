@@ -477,7 +477,7 @@ final class GdprTest extends TestCase
         self::assertNull($job->run(), 'once a day');
         $now += 86_400 + 3600 * 20; // 1 am the next day: outside the window
         self::assertNull($job->run());
-        $broken = new PurgeJob(new LinkagePrivacy(self::fuzzphony(), new class(self::$connection) implements Connection {
+        $broken = new PurgeJob(new LinkagePrivacy(self::fuzzphony(), new class (self::$connection) implements Connection {
             public function __construct(private Connection $inner) {}
 
             public function fetchAll(string $sql, array $params = []): array
