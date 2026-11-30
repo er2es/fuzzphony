@@ -16,7 +16,8 @@ use Fuzzphony\Core\Support\Coerce;
  *
  * (fields joined by 0x1f, NULL as an empty field, `at` as UTC ISO-8601 with microseconds), prev_hash being the row_hash of the tenant's
  * previous row (NULL when that row has none). Rows are appended under the per-(profile, tenant) mutation lock, so the chain is a line.
- * verify() finds the first row an edit outside this code path broke (a DBA who rewrites the whole chain is caught only by an anchor kept
+ * verify() finds the first row an edit outside this code path broke (a row without a hash while the chain is on counts as
+ * unchained: the doctor warns; the worker role cannot update an audit row at all) (a DBA who rewrites the whole chain is caught only by an anchor kept
  * elsewhere: a later workstream).
  */
 final class AuditChain
@@ -34,7 +35,7 @@ final class AuditChain
     }
 
     /**
-     * Appends one row (inside the caller's transaction, which holds the mutation lock).
+     * Appends one row (inside the caller's transaction, which holds the mutation lock), complete with its hash.
      *
      * @return int the row's seq
      */
@@ -42,20 +43,20 @@ final class AuditChain
     {
         $nonce = random_bytes(16);
         $digest = self::subjectDigest($nonce, $tenantKey, $a ?? '', $b ?? '');
-        $row = $c->fetchAll(
-            sprintf("INSERT INTO %s (tenant, action, a, b, decision, previous, decision_id, actor, via, has_note, nonce, subject_digest) VALUES (:t, :action, CAST(:a AS %s), CAST(:b AS %s), :d, :p, :id, :actor, :via, :note, decode(:nonce, 'hex'), decode(:digest, 'hex')) RETURNING seq, %s AS at", $table, $keyType, $keyType, sprintf(self::AT, 'at')),
-            ['t' => $tenantKey, 'action' => $action, 'a' => $a, 'b' => $b, 'd' => $decision, 'p' => $previous, 'id' => $decisionId, 'actor' => $actor, 'via' => $via, 'note' => $hasNote, 'nonce' => bin2hex($nonce), 'digest' => bin2hex($digest)],
-        )[0];
+        // the number and the time first, so the row is inserted complete with its hash (nobody needs to UPDATE an audit row)
+        $row = $c->fetchAll(sprintf("SELECT nextval(pg_get_serial_sequence(:tbl, 'seq')) AS seq, %s AS at", sprintf(self::AT, 'now()')), ['tbl' => $table])[0];
         $seq = Coerce::int($row['seq']);
+        $at = Coerce::str($row['at']);
+        $prev = $hash = null;
         if ($chain) {
-            $prev = $c->fetchValue(sprintf("SELECT encode(row_hash, 'hex') FROM %s WHERE tenant = :t AND seq < :s ORDER BY seq DESC LIMIT 1", $table), ['t' => $tenantKey, 's' => $seq]);
-            $prevRaw = is_string($prev) ? (string) hex2bin($prev) : null;
-            $hash = self::rowHash($prevRaw, $tenantKey, $seq, Coerce::str($row['at']), $action, $decision, $previous, $actor, $via, $hasNote, $digest);
-            $c->execute(
-                sprintf("UPDATE %s SET prev_hash = decode(:p, 'hex'), row_hash = decode(:h, 'hex') WHERE tenant = :t AND seq = :s", $table),
-                ['p' => is_string($prev) ? $prev : null, 'h' => bin2hex($hash), 't' => $tenantKey, 's' => $seq],
-            );
+            $last = $c->fetchValue(sprintf("SELECT encode(row_hash, 'hex') FROM %s WHERE tenant = :t ORDER BY seq DESC LIMIT 1", $table), ['t' => $tenantKey]);
+            $prev = is_string($last) ? $last : null;
+            $hash = bin2hex(self::rowHash($prev === null ? null : (string) hex2bin($prev), $tenantKey, $seq, $at, $action, $decision, $previous, $actor, $via, $hasNote, $digest));
         }
+        $c->execute(
+            sprintf("INSERT INTO %s (tenant, seq, at, action, a, b, decision, previous, decision_id, actor, via, has_note, nonce, subject_digest, prev_hash, row_hash) VALUES (:t, :seq, CAST(:at AS timestamptz), :action, CAST(:a AS %s), CAST(:b AS %s), :d, :p, :id, :actor, :via, :note, decode(:nonce, 'hex'), decode(:digest, 'hex'), decode(:prev, 'hex'), decode(:hash, 'hex'))", $table, $keyType, $keyType),
+            ['t' => $tenantKey, 'seq' => $seq, 'at' => $at, 'action' => $action, 'a' => $a, 'b' => $b, 'd' => $decision, 'p' => $previous, 'id' => $decisionId, 'actor' => $actor, 'via' => $via, 'note' => $hasNote, 'nonce' => bin2hex($nonce), 'digest' => bin2hex($digest), 'prev' => $prev, 'hash' => $hash],
+        );
 
         return $seq;
     }

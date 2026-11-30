@@ -95,8 +95,8 @@ final readonly class Grants
     /**
      * The dedupe tables of one profile: the application reads the clusters and the review queue only (Linker::clusterOf(), reviewQueue());
      * the worker writes the decisions (decide(), undo()): the decision and its audit row, the open pair taken out of the queue, reading
-     * what the reviewer saw and the fingerprint salt. Only the hash columns of an audit row are updated (the chain is closed after the
-     * insert gave the row its seq). The admin owns every table (the batch run).
+     * what the reviewer saw and the fingerprint salt. An audit row is inserted complete (number, time and hash computed before the insert):
+     * the worker never updates one. The admin owns every table (the batch run).
      *
      * @return list<Grant>
      */
@@ -115,7 +115,7 @@ final readonly class Grants
                 new Grant(Grant::TABLE, $this->names->linkageWeights(), ['SELECT'], $why('the explanation of a pair')),
                 new Grant(Grant::TABLE, $t('decisions'), ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], $why('decide() and undo()')),
                 new Grant(Grant::TABLE, $t('decision_log'), ['SELECT', 'INSERT'], $why('the decision audit log')),
-                new Grant(Grant::TABLE, $t('decision_log'), ['UPDATE'], $why('the hash chain of an audit row, nothing else'), false, ['prev_hash', 'row_hash']),
+                new Grant(Grant::TABLE, $t('audit_seq'), ['UPDATE'], $why('the number of an audit row, taken before the insert (nextval)')),
                 new Grant(Grant::TABLE, $t('review'), ['SELECT', 'DELETE'], $why('a decided pair leaves the review queue')),
                 new Grant(Grant::TABLE, $t('pairs'), ['SELECT'], $why('what the reviewer saw (a pair outside the queue)')),
                 new Grant(Grant::TABLE, $t('runs'), ['SELECT'], $why('the last completed run')),

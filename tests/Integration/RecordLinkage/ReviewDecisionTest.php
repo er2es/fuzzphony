@@ -463,6 +463,15 @@ final class ReviewDecisionTest extends TestCase
         self::assertStringContainsString('BROKEN at seq ' . $seq, $mine[0]->message);
         self::$connection->execute(sprintf("UPDATE %s SET actor = 'system:api' WHERE seq = :s", $log), ['s' => $seq]);
         self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
+        // the newest row's hash blanked (a blanked row inside the chain breaks its successor's link: an error): unchained while the
+        // chain is on is a warning, not OK
+        $newest = $seq + 1;
+        $hash = self::$connection->fetchValue(sprintf("SELECT encode(row_hash, 'hex') FROM %s WHERE seq = :s", $log), ['s' => $newest]);
+        self::$connection->execute(sprintf('UPDATE %s SET row_hash = NULL WHERE seq = :s', $log), ['s' => $newest]);
+        $mine = array_values(array_filter((new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
+        self::assertSame(CheckStatus::Warning, $mine[0]->status);
+        self::assertStringContainsString('1 without a hash (blanked', $mine[0]->message);
+        self::$connection->execute(sprintf("UPDATE %s SET row_hash = decode(:h, 'hex') WHERE seq = :s", $log), ['h' => Coerce::str($hash), 's' => $newest]);
         // a removed row breaks the link of its successor
         self::$connection->execute(sprintf('DELETE FROM %s WHERE seq = :s', $log), ['s' => $seq]);
         self::assertSame($seq + 1, AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
@@ -623,7 +632,7 @@ final class ReviewDecisionTest extends TestCase
                 }
             }
             try {
-                $sessions['worker']->execute(sprintf("UPDATE %s SET actor = 'x'", self::t('rvp', 'decision_log')));
+                $sessions['worker']->execute(sprintf('UPDATE %s SET row_hash = NULL', self::t('rvp', 'decision_log')));
                 self::fail('the worker may not rewrite an audit row');
             } catch (\Throwable $e) {
                 self::assertStringContainsString('42501', $e->getMessage() . ($e->getPrevious()?->getMessage() ?? ''));
@@ -645,7 +654,7 @@ final class ReviewDecisionTest extends TestCase
         $a->decide($pair->a, $pair->b, Decision::Different);
         try {
             // a run that read the decisions before this decide swapped its queue in: the pair is back; the same decision again takes it out
-            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, levels, weights_version) VALUES ('string:a', :a, :b, :r, :p, CAST(:l AS smallint[]), :w)", $review), ['a' => $pair->a, 'b' => $pair->b, 'r' => $row['run_id'], 'p' => $row['probability'], 'l' => $row['l'], 'w' => $row['weights_version']]);
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, levels, weights_version) VALUES ('string:a', :a, :b, :r, :p, CAST(:l AS smallint[]), :w)", $review), ['a' => $pair->a, 'b' => $pair->b, 'r' => Coerce::int($row['run_id']), 'p' => Coerce::float($row['probability']), 'l' => Coerce::str($row['l']), 'w' => Coerce::int($row['weights_version'])]);
             self::assertFalse($a->decide($pair->a, $pair->b, Decision::Different)->changed);
             self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND a = :a AND b = :b", $review), ['a' => $pair->a, 'b' => $pair->b]));
             // the swap drops a pair decided since the run started (the run below reads the decision: it never queues the pair)

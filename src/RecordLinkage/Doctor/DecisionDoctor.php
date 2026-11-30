@@ -67,10 +67,11 @@ final readonly class DecisionDoctor
                 $changed,
                 $dedupe->onChange === Dedupe::SUSPEND ? 'suspended: back in review' : 'kept: on_change keep',
                 Coerce::int($row['orphan']),
-                $chain['broken'] !== null ? sprintf('BROKEN at seq %d', $chain['broken']) : sprintf('%d row(s) verified%s', $chain['checked'], $chain['unchained'] > 0 ? sprintf(', %d without a hash (audit_chain was off)', $chain['unchained']) : ''),
+                $chain['broken'] !== null ? sprintf('BROKEN at seq %d', $chain['broken']) : sprintf('%d row(s) verified%s', $chain['checked'], $chain['unchained'] > 0 ? sprintf(', %d without a hash (%s)', $chain['unchained'], $dedupe->auditChain ? 'blanked, or written while audit_chain was off' : 'audit_chain is off') : ''),
             );
             $checks[] = match (true) {
                 $chain['broken'] !== null => Check::error($label, $summary, 'an audit row was edited outside Fuzzphony: compare with your backups and the anchor you keep'),
+                $chain['unchained'] > 0 && $dedupe->auditChain => Check::warning($label, $summary, 'rows without a hash while audit_chain is on: they were written with the chain off or their hash was removed outside Fuzzphony; compare with your backups and the anchor you keep (fuzzphony:linkage:audit --anchor)'),
                 $changed > 0 && $dedupe->onChange === Dedupe::KEEP => Check::warning($label, $summary, sprintf('review the changed pairs: bin/console fuzzphony:linkage:decide %s <a> <b> same|different (or on_change: suspend)', $profile->name)),
                 default => Check::ok($label, $summary),
             };

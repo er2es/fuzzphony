@@ -123,14 +123,16 @@ final class DedupeSchema
                 )
                 SQL, 'decisions'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('decisions_b'), $t('decisions')), 'decisions by b'],
+            [sprintf('CREATE SEQUENCE IF NOT EXISTS %s AS bigint', $t('audit_seq')), 'audit row numbers (taken before the insert: the row hash covers the number)'],
             [<<<SQL
                 CREATE TABLE IF NOT EXISTS {$t('decision_log')} (
-                  tenant text NOT NULL DEFAULT '', seq bigint GENERATED ALWAYS AS IDENTITY, at timestamptz NOT NULL DEFAULT now(),
+                  tenant text NOT NULL DEFAULT '', seq bigint NOT NULL, at timestamptz NOT NULL DEFAULT now(),
                   action text NOT NULL, a {$key}, b {$key}, decision char(1), previous char(1), decision_id bigint, actor text NOT NULL,
                   via text NOT NULL, has_note boolean NOT NULL, nonce bytea, subject_digest bytea NOT NULL, prev_hash bytea, row_hash bytea,
                   PRIMARY KEY (tenant, seq)
                 )
                 SQL, 'decision audit log'],
+            [sprintf('ALTER SEQUENCE %s OWNED BY %s.seq', $t('audit_seq'), $t('decision_log')), 'the audit row numbers go with the audit log'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, a)', $i('decision_log_a'), $t('decision_log')), 'audit by a'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, b)', $i('decision_log_b'), $t('decision_log')), 'audit by b'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, at)', $i('decision_log_at'), $t('decision_log')), 'audit by time'],
