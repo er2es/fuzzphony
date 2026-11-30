@@ -236,6 +236,7 @@ fuzzphony:
 
   # The two link profiles of the /linkage page; the worker retrains them by itself (linkage.retrain, on by default).
   linkage:
+    retention: '%app.linkage.retention%'
     profiles:
       person:
         index: lk_people

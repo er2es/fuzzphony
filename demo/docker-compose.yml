@@ -45,6 +45,8 @@ x-app-env: &app-env
   DEMO_ALLOW_EXACT: ${DEMO_ALLOW_EXACT:-0}
   # The Review tab of /linkage shows a same / different button only with 1 (it writes decisions to the dedupe tables): off on a public demo.
   DEMO_ALLOW_DECIDE: ${DEMO_ALLOW_DECIDE:-0}
+  # The Privacy tab's "Erase for real" button (LinkQuery::forget) exists only with 1; docker compose down -v resets the data.
+  DEMO_ALLOW_FORGET: ${DEMO_ALLOW_FORGET:-0}
 
 x-libpq-env: &libpq-env
   PGHOST: db

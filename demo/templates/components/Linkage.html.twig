@@ -43,8 +43,8 @@
     <div class="lk-pane">
         <fieldset class="segmented" data-live-ignore>
             <legend class="sr-only">View</legend>
-            {% for key, label in {results: 'Results', sql: 'SQL / EXPLAIN', weights: 'Trained weights', clusters: 'Clusters', review: 'Review', quality: 'Quality'} %}
-                <input type="radio" name="view" id="view-{{ key }}" value="{{ key }}" data-model="{{ key in ['clusters', 'review', 'quality'] ? 'view' : 'norender|view' }}" data-action="change->history#param"{{ (view == key or (key == 'results' and view not in ['sql', 'weights', 'clusters', 'review', 'quality'])) ? ' checked' }}>
+            {% for key, label in {results: 'Results', sql: 'SQL / EXPLAIN', weights: 'Trained weights', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy'} %}
+                <input type="radio" name="view" id="view-{{ key }}" value="{{ key }}" data-model="{{ key in ['clusters', 'review', 'quality', 'privacy'] ? 'view' : 'norender|view' }}" data-action="change->history#param"{{ (view == key or (key == 'results' and view not in ['sql', 'weights', 'clusters', 'review', 'quality', 'privacy'])) ? ' checked' }}>
                 <label for="view-{{ key }}">{{ label }}</label>
             {% endfor %}
         </fieldset>

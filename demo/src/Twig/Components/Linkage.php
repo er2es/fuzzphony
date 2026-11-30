@@ -39,8 +39,13 @@ final class Linkage
     #[LiveProp(writable: true, url: new UrlMapping(as: 'reg_number'))] public string $regNumber = '';
     #[LiveProp(writable: true, url: true)] public string $city = '';
     #[LiveProp(writable: true, url: true)] public bool $analyze = false;
-    /** results | sql | weights | clusters | review | quality (the radios switch it in the browser, see history_controller.js) */
+    /** results | sql | weights | clusters | review | quality | privacy (the radios switch it in the browser, see history_controller.js) */
     #[LiveProp(writable: true, url: true)] public string $view = 'results';
+    /** The Privacy tab: the key looked at (a row id), what it shows ('' the subject report | dry | done) and the last real erasure of this request. */
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'pk'))] public string $privacyKey = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'pa'))] public string $privacyShow = '';
+    /** @var array<string, mixed>|null */
+    #[LiveProp] public ?array $erasure = null;
     /** The Clusters tab: the chip (largest | guard | wrong | split), the page and the cluster whose members are open. */
     #[LiveProp(writable: true, url: new UrlMapping(as: 'cf'))] public string $clusterFilter = 'largest';
     #[LiveProp(writable: true, url: new UrlMapping(as: 'cp'))] public int $clusterPage = 1;
@@ -302,6 +307,97 @@ final class Linkage
             $this->error = $e->getMessage();
 
             return null;
+        }
+    }
+
+    public function isForgetAllowed(): bool
+    {
+        return $this->insight->forgetAllowed();
+    }
+
+    public function getPrivacyKeyInt(): ?int
+    {
+        return ctype_digit(trim($this->privacyKey)) && strlen(trim($this->privacyKey)) < 18 ? (int) trim($this->privacyKey) : null;
+    }
+
+    /** @return array<string, int> */
+    public function getPrivacyChips(): array
+    {
+        return $this->view === 'privacy' ? $this->insight->privacyChips($this->getActiveProfile()) : [];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getSubject(): ?array
+    {
+        $key = $this->getPrivacyKeyInt();
+        if ($this->view !== 'privacy' || $key === null) {
+            return null;
+        }
+        try {
+            return $this->insight->subject($this->getActiveProfile(), $key);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+
+            return null;
+        }
+    }
+
+    /** @return array<string, mixed>|null the dry run of the shown key */
+    public function getDryRun(): ?array
+    {
+        $key = $this->getPrivacyKeyInt();
+        if ($this->view !== 'privacy' || $key === null || $this->privacyShow !== 'dry') {
+            return null;
+        }
+        try {
+            return $this->insight->forget($this->getActiveProfile(), $key, true);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+
+            return null;
+        }
+    }
+
+    /** @return array{rows: list<array<string, mixed>>, verdict: string, ok: bool} */
+    public function getAudit(): array
+    {
+        return $this->view === 'privacy' ? $this->insight->audit($this->getActiveProfile()) : ['rows' => [], 'verdict' => '', 'ok' => true];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getPrivacyStatus(): ?array
+    {
+        return $this->view === 'privacy' ? $this->insight->privacyStatus($this->getActiveProfile()) : null;
+    }
+
+    #[LiveAction]
+    public function privacyKeyTo(#[LiveArg] string $key): void
+    {
+        $this->privacyKey = $key;
+        $this->privacyShow = '';
+        $this->erasure = null;
+    }
+
+    #[LiveAction]
+    public function dryRun(): void
+    {
+        $this->privacyShow = 'dry';
+        $this->erasure = null;
+    }
+
+    /** The real erasure of the shown key: only with DEMO_ALLOW_FORGET=1; the page then shows the subject report again, empty. */
+    #[LiveAction]
+    public function erase(): void
+    {
+        $key = $this->getPrivacyKeyInt();
+        if ($key === null || !$this->insight->forgetAllowed()) {
+            return;
+        }
+        try {
+            $this->erasure = $this->insight->forget($this->getActiveProfile(), $key, false);
+            $this->privacyShow = 'done';
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
         }
     }
 

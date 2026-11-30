@@ -5,6 +5,10 @@ parameters:
     env(DEMO_DB_PERSISTENT): '0'
     env(DEMO_ALLOW_ANALYZE): '0'
     env(DEMO_ALLOW_DECIDE): '0'
+    # The Privacy tab of /linkage: the real erasure (forget) is off unless the stack is started with DEMO_ALLOW_FORGET=1 (docker compose down -v resets the data).
+    env(DEMO_ALLOW_FORGET): '0'
+    # The linkage retention (config/packages/fuzzphony.yaml uses it; the Privacy tab shows it).
+    app.linkage.retention: { audit_days: 730, orphan_decisions_days: 30, review_days: 180 }
     env(DEMO_ALLOW_DEEP_DOCTOR): '0'
     # Exact counts (a total and facets over every match, not only the candidates) read everything a query matches: opt-in too.
     env(DEMO_ALLOW_EXACT): '0'

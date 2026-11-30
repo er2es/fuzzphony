@@ -8,7 +8,11 @@ use Doctrine\DBAL\Connection as Dbal;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Review\Decision;
 use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
  * What the Clusters, Review and Quality tabs of /linkage show: the last batch dedupe run of a profile (its stats, read from the run table),
@@ -31,6 +35,10 @@ final readonly class LinkageInsight
         private Dbal $dbal,
         #[Autowire(service: 'app.linkage_cache')] private CacheItemPoolInterface $cache,
         #[Autowire('%env(bool:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
+        #[Autowire('%env(bool:DEMO_ALLOW_FORGET)%')] private bool $forgetAllowed = false,
+        /** @var array<string, mixed> */
+        #[Autowire('%app.linkage.retention%')] private array $retention = [],
+        private ?KernelInterface $kernel = null,
     ) {}
 
     public function decideAllowed(): bool
@@ -254,6 +262,127 @@ final readonly class LinkageInsight
         $this->cache->save($item);
 
         return $result;
+    }
+
+    public function forgetAllowed(): bool
+    {
+        return $this->forgetAllowed;
+    }
+
+    /**
+     * The subject access report of a key (`LinkQuery::subjectReport()`): cluster, pairs, review pairs, decisions, audit rows and the block
+     * list status. Keys and levels only.
+     *
+     * @return array<string, mixed>
+     */
+    public function subject(string $profile, int $key): array
+    {
+        return $this->linker->profile($profile)->asSystem()->unlogged()->subjectReport($key)->toArray();
+    }
+
+    /** @return array<string, mixed> what forget() deleted (or, as a dry run, would delete) per table; the real one only with DEMO_ALLOW_FORGET=1 */
+    public function forget(string $profile, int $key, bool $dryRun): array
+    {
+        if (!$dryRun && !$this->forgetAllowed) {
+            throw new \LogicException('Erasing is off in this demo (DEMO_ALLOW_FORGET=1 enables it).');
+        }
+
+        return $this->linker->profile($profile)->asSystem()->unlogged()->forget($key, 'erasure', $dryRun)->toArray();
+    }
+
+    /**
+     * Real rows to try the privacy tab with: a clustered row, a row in an open review pair, a row with a decision.
+     *
+     * @return array<string, int>
+     */
+    public function privacyChips(string $profile): array
+    {
+        $out = [];
+        $queries = [
+            'clustered row' => ['clusters', "SELECT id FROM %1\$s WHERE tenant = '' AND cluster_id = (SELECT cluster_id FROM %1\$s WHERE tenant = '' GROUP BY cluster_id HAVING count(*) = 3 ORDER BY cluster_id LIMIT 1) ORDER BY id LIMIT 1"],
+            'row in a review pair' => ['review', "SELECT a FROM %1\$s WHERE tenant = '' ORDER BY run_id, a, b LIMIT 1"],
+            'row with a decision' => ['decisions', "SELECT a FROM %1\$s WHERE tenant = '' ORDER BY decided_at DESC LIMIT 1"],
+        ];
+        foreach ($queries as $label => [$object, $sql]) {
+            $table = $this->table($profile, $object);
+            $id = $table === null ? false : $this->dbal->fetchOne(sprintf($sql, $table));
+            if ($id !== false && $id !== null) {
+                $out[$label] = (int) $id;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The last audit rows (decisions, forgets, purges; the keys are empty after an erasure) and the library's own chain verification
+     * (`fuzzphony:linkage:audit`, run in this process).
+     *
+     * @return array{rows: list<array<string, mixed>>, verdict: string, ok: bool}
+     */
+    public function audit(string $profile): array
+    {
+        $table = $this->table($profile, 'decision_log');
+        $rows = $table === null ? [] : $this->dbal->fetchAllAssociative(sprintf("SELECT seq, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS at, action, a, b, decision, actor, via FROM %s WHERE tenant = '' ORDER BY seq DESC LIMIT 10", $table));
+        [$code, $text] = $this->console(['command' => 'fuzzphony:linkage:audit', 'profile' => $profile]);
+        $text = trim((string) preg_replace('/\s+/', ' ', $text));
+        if (preg_match('/BROKEN at seq (\d+)/', $text, $m) === 1) {
+            $verdict = 'broken at seq ' . $m[1];
+        } elseif (preg_match('/(\d+) audit row\(s\) verified/', $text, $m) === 1) {
+            $verdict = 'OK: ' . $m[1] . ' audit rows verified';
+        } else {
+            $verdict = 'not verified: ' . mb_substr($text, 0, 160);
+        }
+
+        return ['rows' => $rows, 'verdict' => $verdict, 'ok' => $code === 0];
+    }
+
+    /**
+     * The status strip: block list size, retention settings, the last purge and the privacy lines of `fuzzphony:doctor`.
+     *
+     * @return array{blocked: int, retention: array<string, mixed>, last_purge: string|null, checks: list<string>}
+     */
+    public function privacyStatus(string $profile): array
+    {
+        $erased = $this->table($profile, 'erased');
+        $log = $this->table($profile, 'decision_log');
+        $blocked = $erased === null ? 0 : (int) $this->dbal->fetchOne(sprintf("SELECT count(*) FROM %s WHERE tenant = ''", $erased));
+        $purge = $log === null ? false : $this->dbal->fetchOne(sprintf("SELECT to_char(max(at) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') FROM %s WHERE tenant = '' AND action = 'purge'", $log));
+        $item = $this->cache->getItem('privacy_doctor');
+        if (!$item->isHit()) {
+            [, $text] = $this->console(['command' => 'fuzzphony:doctor']);
+            $lines = [];
+            foreach (preg_split('/\R/', $text) ?: [] as $line) {
+                if (str_contains($line, 'Linkage') && preg_match('/(pepper|erasure|erased keys|retention|run-time tables|block list)/i', $line) === 1 && preg_match('/^\s*(✔|✘|!|⚠)/u', $line) === 1) {
+                    $lines[] = trim((string) preg_replace('/\s{2,}/', '  ', $line));
+                }
+            }
+            $item->set(array_values(array_unique($lines)));
+            $item->expiresAfter(30);
+            $this->cache->save($item);
+        }
+        /** @var list<string> $checks */
+        $checks = $item->get();
+
+        return ['blocked' => $blocked, 'retention' => $this->retention, 'last_purge' => is_string($purge) ? $purge : null, 'checks' => $checks];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     *
+     * @return array{0: int, 1: string} the exit code and the output of a console command run in this process
+     */
+    private function console(array $input): array
+    {
+        if ($this->kernel === null) {
+            return [1, 'no kernel'];
+        }
+        $app = new Application($this->kernel);
+        $app->setAutoExit(false);
+        $out = new BufferedOutput();
+        $code = $app->run(new ArrayInput($input + ['--no-interaction' => true]), $out);
+
+        return [$code, $out->fetch()];
     }
 
     private function rows(string $profile): int
