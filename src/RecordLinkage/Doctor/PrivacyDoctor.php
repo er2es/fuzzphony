@@ -12,7 +12,6 @@ use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
 use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
-use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;

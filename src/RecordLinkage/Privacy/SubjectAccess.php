@@ -50,7 +50,7 @@ final readonly class SubjectAccess
             'other' => $this->typed(Coerce::str($r['other'])),
             'probability' => Coerce::float($r['probability']),
             'verdict' => match ($r['verdict']) {
-                'm' => 'match', 'r' => 'review', default => 'veto'
+                'm' => 'match', 'r' => 'review', default => 'veto',
             },
             'fields' => $this->levels(Coerce::str($r['l']), $visible),
             'weights_version' => Coerce::int($r['weights_version']),
@@ -64,7 +64,7 @@ final readonly class SubjectAccess
             'fields' => is_string($r['l']) ? $this->levels($r['l'], $visible) : [],
             'guard_cut' => $r['guard_cut'] === true,
             'previous' => match ($r['previous']) {
-                's' => 'same', 'd' => 'different', default => null
+                's' => 'same', 'd' => 'different', default => null,
             },
         ], $this->connection->fetchAll(sprintf('SELECT %s, probability, CAST(levels AS text) AS l, guard_cut, previous FROM %s WHERE %s ORDER BY 1 LIMIT %d', $other, $this->t('review'), $either, self::MAX_ROWS), $k + $ko));
         $decisions = array_map(fn(array $r): array => [
@@ -80,10 +80,10 @@ final readonly class SubjectAccess
             'action' => Coerce::str($r['action']),
             'other' => is_string($r['other']) ? $this->typed($r['other']) : null,
             'decision' => match ($r['decision']) {
-                's' => 'same', 'd' => 'different', default => null
+                's' => 'same', 'd' => 'different', default => null,
             },
             'previous' => match ($r['previous']) {
-                's' => 'same', 'd' => 'different', default => null
+                's' => 'same', 'd' => 'different', default => null,
             },
             'actor' => Coerce::str($r['actor']),
             'via' => Coerce::str($r['via']),
