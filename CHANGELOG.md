@@ -74,6 +74,7 @@ a review queue with decisions and a hash-chained audit log, erasure, subject acc
 
 ### Fixed
 
+- **Scoring rules in dedupe and evaluate (experimental):** `fuzzphony:linkage:dedupe` and `fuzzphony:linkage:evaluate` scored pairs without the profile's rules, so a `cap` veto or a `floor` that holds in `match()` was ignored (a vetoed pair was merged or queued, the evaluation measured another scorer than the lookup). Both now apply the same rules as the lookup; a dedupe run records a hash of the rules and thresholds and `--resume` is refused after they changed (`--restart`). The weights' own guard (comparator hashes) is unchanged: rules need no retraining.
 - **Record linkage review (experimental):** a pair decided while a dedupe run ran no longer stays in the review queue; keys with a
   trailing newline and review cursors with an out-of-range number are refused as `InvalidQuery`; the refusal of a viewer from whom a
   compared field is hidden comes before the rate-limit token and is in the search log; fingerprint values are length-prefixed.
@@ -88,6 +89,12 @@ a review queue with decisions and a hash-chained audit log, erasure, subject acc
 
 ### Changed
 
+- **Row-level queue triggers need `SELECT (index_name, doc_id)` on `fuzzphony_queue`** for the writer's role (the trigger's `ON CONFLICT`): run
+  `--dump-grants --role=search` again and apply it (see [UPGRADE.md](UPGRADE.md)).
+- **`refresh()` of a multi-source index with a malformed `<source>:<id>`** now throws `InvalidArgument` instead of `EngineFailure`, and refuses ids such
+  as `1_000` or `0x1F` for an int source.
+- **`Linker::activeWeights()`** (experimental) returns null only when the weights table is missing; other database errors are thrown. It stays ungated
+  (operator/demo use only).
 - **Demo, header:** between 768 and 960 px the brand sits on its own line above the centred links (the search button next to the brand had pushed the links 27 px
   off centre at 900 px); the Ctrl K hint now hides below 1056 px.
 - **Demo, runtime:** PostgreSQL `jit=off`, a persistent PDO connection for PHP-FPM, `opcache.jit=disable`, and pages that never search (doctor, observability,

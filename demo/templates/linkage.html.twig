@@ -11,7 +11,7 @@
             <div class="lk-switches">
                 <div class="segmented" role="group" aria-label="Profile">
                     {% for key, label in {person: 'Person', company: 'Company'} %}
-                        <a href="{{ path('linkage', key == 'person' ? {} : {p: key}) }}"{% if app.request.query.get('p', 'person') == key %} aria-current="page"{% endif %} data-loading-message="Opening {{ label|lower }}…">{{ label }}</a>
+                        <a href="{{ path('linkage', key == 'person' ? {} : {p: key}) }}"{% if p == key %} aria-current="page"{% endif %} data-loading-message="Opening {{ label|lower }}…">{{ label }}</a>
                     {% endfor %}
                 </div>
                 <div class="segmented lang-switch" role="group" aria-label="Language of the examples">
