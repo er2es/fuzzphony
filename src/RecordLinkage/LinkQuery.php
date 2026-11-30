@@ -13,6 +13,10 @@ use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Search\Actor;
 use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Evaluate\EvaluationReport;
+use Fuzzphony\RecordLinkage\Evaluate\Evaluator;
+use Fuzzphony\RecordLinkage\Evaluate\PairScorer;
+use Fuzzphony\RecordLinkage\Evaluate\PairsFile;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
 use Fuzzphony\RecordLinkage\Review\Decision;
@@ -185,6 +189,25 @@ final class LinkQuery
         $via = $this->via();
 
         return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor): DecisionOutcome => $s->undo($a, $b, $actor, $via));
+    }
+
+    /**
+     * @internal fuzzphony:linkage:evaluate: the labelled pairs of the file scored like lookup candidates, gated like a lookup
+     *
+     * @param list<float>                            $thresholds the sweep's probability thresholds
+     * @param array{match?: float, review?: float}|null $whatIf     hypothetical verdict thresholds (the profile's for the one left out)
+     *
+     * @throws InvalidQuery|LinkageNotTrained|AccessDenied|ActorRequired|RateLimited
+     */
+    public function evaluate(string $pairsFile, array $thresholds = Evaluator::DEFAULT_THRESHOLDS, ?array $whatIf = null, int $errors = 0): EvaluationReport
+    {
+        $hypothetical = null;
+        if ($whatIf !== null) {
+            $hypothetical = $this->thresholds($whatIf['match'] ?? null, $whatIf['review'] ?? null)->thresholds;
+        }
+        $file = new PairsFile();
+
+        return $this->linker->evaluate($this->profile, $this->query, static fn(PairScorer $scorer): EvaluationReport => (new Evaluator())->evaluate($scorer, $file, $pairsFile, $thresholds, $hypothetical, $errors));
     }
 
     /**

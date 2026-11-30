@@ -16,6 +16,7 @@ use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
+use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
@@ -524,6 +525,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set('fuzzphony.linkage.linker.operator', Linker::class)
             ->args([service('fuzzphony.operator'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), null]);
         $services->set(LinkageMatchCommand::class)->args([service('fuzzphony.linkage.linker.operator')])->tag('console.command');
+        $services->set(LinkageEvaluateCommand::class)->args([service('fuzzphony.linkage.linker.operator')])->tag('console.command');
         // training and the versions run as system with the admin connection (DDL-owning role, like fuzzphony:reindex)
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
