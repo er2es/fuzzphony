@@ -46,7 +46,9 @@ with the decision and never copied to the audit log.
 one transaction, keeps the other clusters consistent, and the key never enters linkage again (the block list is honoured by every batch
 run, by a run that was running during the forget, and by decisions); the audit trail names the actor the gate resolved (never a
 parameter) and is hash-chained; a daily retention purge; a subject report; logs, metrics and the search log carry no subject values;
-every table and every erasure is tenant-scoped.
+every table and every erasure is tenant-scoped (in the queries the library makes: the database itself does not enforce it, see [no row-level
+security](#no-row-level-security-between-tenants)); the "nothing left" check covers the dedupe tables of the profile, its run-time tables
+(`keys_`, `cand_`, `veto_`) and the shared weights and meta tables (no key is stored in the last two).
 
 **Your duties:** the legal basis, the DPIA and the purpose; deleting the source row (and so the sidecar row) on an erasure request; your
 backups: their retention, the erasure-log export and its import after every restore; access control (voters for the four attributes
@@ -90,6 +92,37 @@ database: `fuzzphony.linkage.pepper` (by default the kernel secret; plain PHP: `
 `LinkagePrivacy` and `DedupeRun`). **Never change it once keys are erased**: the block list would no longer match and erased people would
 come back, so linkage refuses a pepper other than the one it was first used with (a check value in the meta table) and the doctor reports
 it as an error; without a pepper the doctor warns. Set your own secret if you ever rotate the kernel secret.
+
+**The check value fails closed.** It is stored by `fuzzphony:schema --apply` (the admin role), by the first dedupe run or import, or by the
+first `forget` run as the admin. A `forget` while no check value exists and its role cannot store one (the worker role cannot write the
+meta table) is **refused** with a message that says so: otherwise two secrets could each list keys and the earlier entries would stop
+matching without a sign. Every path that reads the block list or compares erased digests (`decide`, the dedupe run, `forget`, `forget
+--undo`, the subject report, the export, the import, the doctors) checks the pepper first and refuses another one, so an erased key is never
+accepted again under a changed secret. Plain PHP without a pepper stores the salt-only check (and the doctor warns); pass a secret.
+
+**The derived key is never in statement text.** It is a bound parameter of every statement that uses it, so it is not in `log_statement`
+text, the slow-query log, `pg_stat_activity.query` or `pg_stat_statements`. Two risks remain that no library can close, and the same holds
+for the subject keys the statements bind: with `log_statement = 'all'` (or `log_min_duration_statement`) PostgreSQL logs the *values* of
+bound parameters in a `DETAIL: parameters:` line (`log_parameter_max_length`, and `log_parameter_max_length_on_error` for failed
+statements), and `auto_explain` may print a custom plan with the constants it folded in (its own `log_parameter_max_length` too). Set the
+parameter-length settings to `0` for the linkage roles (`ALTER ROLE ... SET log_parameter_max_length = 0`), keep `log_statement` off and
+`auto_explain` away from them, and treat database logs as personal data.
+
+**Rotation has no tool.** The block list holds one-way digests, so there is nothing to re-key: a new secret cannot be applied to the
+existing entries. The honest procedure, from your own erasure register of keys: pause the dedupe runs and the worker's purge, delete the
+`pepper_check` meta row and the block list's entries (export them first), set the new secret, and `forget` every key of the register
+again as the admin (the first one stores the new check value); then run the doctor. Until the last key is listed again a run could take an
+erased key in, so do it in a maintenance window. Exports and backups made under the old secret keep the old digests and cannot be imported
+under the new one. A leaked pepper is as harmful as a missing one: rotate by the same procedure.
+
+## No row-level security between tenants
+
+The tenant column leads every key and every library statement filters by it, but PostgreSQL does not enforce it: the **worker role**
+(which runs `forget`, `decide`, the purge) holds table privileges, not per-tenant ones. A compromised or misused worker can therefore put
+another tenant's keys on the block list (a denial: that person is never linked again) and delete that tenant's clusters, pairs and
+decisions. The audit chain would show the deletion only as a missing or redacted row. If tenants are mutually untrusted, give each its own
+database (or schema and roles), or write row-level security policies of your own for the worker role; the library neither adds nor
+needs them. See [roles](roles.md#linkage-tenants-and-the-worker-role).
 
 ## Subject access: `subjectReport`
 
