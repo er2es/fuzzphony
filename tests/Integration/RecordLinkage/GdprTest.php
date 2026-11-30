@@ -240,7 +240,8 @@ final class GdprTest extends TestCase
      */
     private static function remnants(string $tenantKey, string $key, array $bytes): array
     {
-        $tables = array_map(static fn(string $o): string => self::$names->linkageDedupeName('gdp', $o), DedupeSchema::objects());
+        // the exact list: the dedupe tables of the profile, the run-time tables, and the shared weights and meta tables (which must hold no key either)
+        $tables = ['fuzzphony_linkage_meta', 'fuzzphony_linkage_weights', ...array_map(static fn(string $o): string => self::$names->linkageDedupeName('gdp', $o), DedupeSchema::objects())];
         foreach (self::$connection->fetchAll("SELECT relname FROM pg_class WHERE relkind = 'r' AND relname ~ '^fuzzphony_lk_gdp__(keys|cand|veto)_[0-9]+$'") as $runtime) {
             $tables[] = Coerce::str($runtime['relname']);
         }
@@ -1109,6 +1110,61 @@ final class GdprTest extends TestCase
             }
         } finally {
             self::resetPepperCheck();
+        }
+    }
+
+    public function testTheRunStatsFollowTheSwapAfterAnErasureDuringTheRun(): void
+    {
+        $key = self::scalar(sprintf("SELECT min(id) FROM %s WHERE tenant = 'string:a' AND cluster_id = (SELECT cluster_id FROM %s WHERE tenant = 'string:a' GROUP BY cluster_id ORDER BY count(*) DESC, cluster_id LIMIT 1)", self::t('clusters'), self::t('clusters')));
+        $other = PostgresTestCase::connect();
+        $fz = self::fuzzphony();
+        $started = self::$connection->fetchValue('SELECT clock_timestamp()');
+        try {
+            $forgot = false;
+            // the erasure commits after the cluster phase counted, just before the swap takes its lock
+            $spy = new InterceptingConnection(self::$connection, fetchValue: static function (string $sql) use ($other, $key, &$forgot): mixed {
+                if (!$forgot && str_starts_with($sql, 'SELECT pg_advisory_xact_lock')) {
+                    $forgot = true;
+                    self::linker($other)->profile('gdp')->asSystem()->forTenant('a')->forget($key);
+                }
+
+                return null;
+            });
+            $result = (new DedupeRun($fz, $spy, self::profiles($fz), new PostgresWeights($spy, self::$names)))->run('gdp', 'a');
+            self::assertTrue($forgot);
+            self::assertSame('done', $result->status);
+            $sizes = self::$connection->fetchAll(sprintf("SELECT count(*) AS size FROM %s WHERE tenant = 'string:a' GROUP BY cluster_id", self::t('clusters')));
+            $stats = self::$connection->fetchValue(sprintf("SELECT CAST(stats AS text) FROM %s WHERE tenant = 'string:a' AND run_id = :r", self::t('runs')), ['r' => $result->runId]);
+            self::assertIsString($stats);
+            $stats = json_decode($stats, true, 512, \JSON_THROW_ON_ERROR);
+            self::assertIsArray($stats);
+            self::assertSame(count($sizes), $stats['clusters'], 'clusters');
+            self::assertSame(array_sum(array_map(static fn(array $r): int => Coerce::int($r['size']), $sizes)), $stats['clustered_rows'], 'clustered rows');
+            self::assertSame(max([0, ...array_map(static fn(array $r): int => Coerce::int($r['size']), $sizes)]), $stats['largest_cluster']);
+            $histogram = [];
+            foreach ($sizes as $row) {
+                $histogram[Coerce::int($row['size'])] = ($histogram[Coerce::int($row['size'])] ?? 0) + 1;
+            }
+            ksort($histogram);
+            self::assertSame($histogram, $stats['histogram']);
+            self::assertSame(self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('review'))), $stats['review']);
+        } finally {
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE listed_at >= :s', self::t('erased')), ['s' => Coerce::str($started)]);
+            self::dedupe('a');
+        }
+    }
+
+    public function testTheNothingLeftScanCoversTheWeightsAndTheMetaTables(): void
+    {
+        self::assertSame([], self::remnants('string:a', '777777', []));
+        self::$connection->execute(sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('gdp', 'string:a', 98, false, 'lkgd_people', 1, 1, '{}', CAST(:s AS jsonb))", self::$names->linkageWeights()), ['s' => '{"key": "777777"}']);
+        self::$connection->execute(sprintf("INSERT INTO %s (name, value) VALUES ('planted', convert_to('x', 'UTF8'))", self::$names->linkageMeta()));
+        try {
+            self::assertSame(['fuzzphony_linkage_weights.stats' => 1], self::remnants('string:a', '777777', []));
+            self::assertArrayHasKey('fuzzphony_linkage_meta.value', self::remnants('string:a', 'zzz', [bin2hex('x')]));
+        } finally {
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE version = 98', self::$names->linkageWeights()));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'planted'", self::$names->linkageMeta()));
         }
     }
 }

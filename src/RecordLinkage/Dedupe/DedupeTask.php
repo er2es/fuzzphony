@@ -702,6 +702,7 @@ final class DedupeTask
                 ['t' => $this->tenantKey, 'r' => $this->run, 'u' => $this->tenantKey, 's' => $this->run],
             );
             $this->auditSuspended($c);
+            $this->refreshStats($c, $next);
 
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $live), ['t' => $this->tenantKey]);
             $c->execute(
@@ -807,6 +808,28 @@ final class DedupeTask
         $this->stats['ids_changed'] = $changed;
         $this->stats['ids_new'] = count($new);
         $this->stats['ids_retired'] = count($retired);
+    }
+
+    /**
+     * The run's numbers again from what the swap puts live: the erasure filter and the re-clustering at the swap (and a pair decided since)
+     * changed clusters, edges and the open queue after the cluster phase counted them (GDPR review LOW).
+     */
+    private function refreshStats(Connection $c, string $next): void
+    {
+        $t = ['t' => $this->tenantKey, 'r' => $this->run];
+        $histogram = [];
+        $rows = 0;
+        foreach ($c->fetchAll(sprintf('SELECT size, count(*) AS n FROM (SELECT count(*) AS size FROM %s WHERE tenant = :t AND run_id = :r GROUP BY local) q GROUP BY size ORDER BY size', $next), $t) as $row) {
+            $size = Coerce::int($row['size']);
+            $histogram[(string) $size] = Coerce::int($row['n']);
+            $rows += $size * Coerce::int($row['n']);
+        }
+        $this->stats['clusters'] = array_sum($histogram);
+        $this->stats['clustered_rows'] = $rows;
+        $this->stats['largest_cluster'] = $histogram === [] ? 0 : max(array_map(intval(...), array_keys($histogram)));
+        $this->stats['histogram'] = $histogram;
+        $this->stats['edges'] = Coerce::int($c->fetchValue(sprintf("SELECT count(*) FROM %s WHERE tenant = :t AND run_id = :r AND verdict = 'm'", $this->t('pairs')), $t));
+        $this->stats['review'] = Coerce::int($c->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND run_id = :r', $this->t('review_next')), $t));
     }
 
     /**

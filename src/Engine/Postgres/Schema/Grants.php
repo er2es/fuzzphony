@@ -95,7 +95,7 @@ final readonly class Grants
     /**
      * The dedupe tables of one profile: the application reads the clusters and the review queue only (Linker::clusterOf(), reviewQueue());
      * the worker writes the decisions (decide(), undo()): the decision and its audit row, the open pair taken out of the queue, reading
-     * what the reviewer saw and the fingerprint salt; forget() and unforget() (the block list, the key's rows, the re-clustered members).
+     * what the reviewer saw and the fingerprint salt; forget() and `forget --undo` (the block list, the key's rows, the re-clustered members).
      * An audit row is inserted complete (number, time and hash computed before the insert): the worker never updates one, except the key
      * columns of a row an erasure redacts. The admin owns every table (the batch run).
      *
