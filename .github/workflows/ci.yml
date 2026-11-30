@@ -220,6 +220,7 @@ jobs:
           psql -h 127.0.0.1 -U fuzzphony fuzzphony -q -v ON_ERROR_STOP=1 -f demo/sql/lang_product.sql
           psql -h 127.0.0.1 -U fuzzphony fuzzphony -q -v ON_ERROR_STOP=1 -f demo/sql/demo_note.sql
           psql -h 127.0.0.1 -U fuzzphony fuzzphony -q -1 -v ON_ERROR_STOP=1 -v customers=200 -f demo/sql/erp.sql
+          PGOPTIONS='-c client_min_messages=warning' psql -h 127.0.0.1 -U fuzzphony fuzzphony -q -v ON_ERROR_STOP=1 -v rows=2000 -v seed=42 -f tools/linkage/generate.sql >/dev/null
       - name: Lint container
         working-directory: demo
         run: php bin/console lint:container
