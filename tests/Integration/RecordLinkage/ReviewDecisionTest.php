@@ -263,7 +263,7 @@ final class ReviewDecisionTest extends TestCase
     public function testForgedKeysAndCursorsAreRefusedWithoutSql(): void
     {
         $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
-        foreach (["1 OR 1=1", '1; DROP TABLE fz_lkrv_person', '', '1.5', '99999999999999999999', "1\0"] as $forged) {
+        foreach (["1 OR 1=1", '1; DROP TABLE fz_lkrv_person', '', '1.5', '99999999999999999999', "1\0", "12\n"] as $forged) {
             try {
                 $a->clusterOf($forged);
                 self::fail('refused: ' . $forged);
@@ -271,7 +271,7 @@ final class ReviewDecisionTest extends TestCase
                 self::assertSame('A key of index "lkrv_people" must be an integer.', $e->getMessage());
             }
         }
-        foreach (['not-a-cursor', base64_encode('["0.1","1 OR 1=1","2"]'), base64_encode('[1,2]'), base64_encode('{"a":1}')] as $cursor) {
+        foreach (['not-a-cursor', base64_encode('["0.1","1 OR 1=1","2"]'), base64_encode('[1,2]'), base64_encode('{"a":1}'), base64_encode('["1e999","1","2"]'), base64_encode('["NaN","1","2"]'), base64_encode('["0.1","1\n","2"]')] as $cursor) {
             try {
                 $a->reviewQueue(10, $cursor);
                 self::fail('refused');
@@ -380,6 +380,8 @@ final class ReviewDecisionTest extends TestCase
                 self::assertStringContainsString('computed on fields this actor may not see', $e->getMessage());
             }
         }
+        // refused by the gate: each refusal has its row in the search log
+        self::assertCount(3, array_filter(self::$records, static fn(SearchRecord $r): bool => $r->status->value !== 'ok'));
         self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND a = 3 AND b = 4", self::t('rvp', 'decisions'))));
     }
 

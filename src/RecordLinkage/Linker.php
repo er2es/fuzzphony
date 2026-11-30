@@ -292,6 +292,10 @@ final class Linker
             if ($index->tenant === null && $q->tenant !== null) {
                 throw InvalidQuery::unexpectedTenant($index->name);
             }
+            // the hidden-field refusal before the guards charge a rate-limit token, as a refusal of the gate (search log, metrics)
+            if (!$q->system && $q->actor !== null && self::hiddenCompared($profile, $index, $this->gate->access($index, $q->actor, false)->fields) !== []) {
+                throw self::hiddenRefusal($profile);
+            }
             $normal = $index->tenant === null ? null : $index->filter($index->tenant)->type->normalize($q->tenant, $index->tenant);
             $tenant = is_int($normal) || is_string($normal) || $normal === null ? $normal : (string) $normal;
         };
@@ -299,16 +303,8 @@ final class Linker
         $run = function (SearchQuery $q) use ($profile, $dedupe, $index, $pack, $comparators, $connection, $writer, $work, $label, &$tenant, &$took): mixed {
             $started = hrtime(true);
             $allowed = $q->allowedFields;
-            $compared = [];
-            foreach ($profile->compare as $field => $spec) {
-                $compared[] = (string) $field;
-                if ($spec->alsoAgainst !== null) {
-                    $compared[] = $spec->alsoAgainst;
-                }
-            }
-            $hidden = $allowed === null ? [] : array_filter($compared, static fn(string $f): bool => $index->field($f) !== null && !in_array($f, $allowed, true));
-            if ($hidden !== []) {
-                throw new AccessDenied(sprintf('The dedupe output of linkage profile "%s" was computed on fields this actor may not see: only asSystem() (or a viewer who sees every compared field) may read or decide it.', $profile->name));
+            if (self::hiddenCompared($profile, $index, $allowed) !== []) {
+                throw self::hiddenRefusal($profile); // checked before the guards already; kept as a second line
             }
             $visible = array_values(array_filter($profile->fields(), static fn(string $f): bool => $allowed === null || $index->field($f) === null || in_array($f, $allowed, true)));
             $names = $this->engine->names();
@@ -330,6 +326,32 @@ final class Linker
 
             return [$hits, $took];
         });
+    }
+
+    /**
+     * @param list<string>|null $allowed
+     *
+     * @return list<string> the compared fields (also_against ones included) the viewer may not see
+     */
+    private static function hiddenCompared(ProfileDefinition $profile, IndexDefinition $index, ?array $allowed): array
+    {
+        if ($allowed === null) {
+            return [];
+        }
+        $compared = [];
+        foreach ($profile->compare as $field => $spec) {
+            $compared[] = (string) $field;
+            if ($spec->alsoAgainst !== null) {
+                $compared[] = $spec->alsoAgainst;
+            }
+        }
+
+        return array_values(array_filter($compared, static fn(string $f): bool => $index->field($f) !== null && !in_array($f, $allowed, true)));
+    }
+
+    private static function hiddenRefusal(ProfileDefinition $profile): AccessDenied
+    {
+        return new AccessDenied(sprintf('The dedupe output of linkage profile "%s" was computed on fields this actor may not see: only asSystem() (or a viewer who sees every compared field) may read or decide it.', $profile->name));
     }
 
     private function weights(ProfileDefinition $profile, IndexDefinition $index, int|string|null $tenant): Weights
