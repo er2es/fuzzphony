@@ -466,7 +466,7 @@ final class WeightsStorageTest extends TestCase
         $this->connection->execute(sprintf("UPDATE %s SET rows_at_train = 1100 WHERE profile = 'tenants'", $this->names->linkageWeights()));
         self::assertSame([CheckStatus::Warning, 'the row count drifted more than 25 % since the training (1 of 2 tenants): 1100 rows at training, 100 now'], $this->checks('lkw_tenants')['Linkage "tenants" weights']);
         $this->connection->execute(sprintf("UPDATE %s SET rows_at_train = CASE WHEN tenant = 'string:a' THEN 1100 ELSE 100 END WHERE profile = 'tenants'", $this->names->linkageWeights()));
-        self::assertSame([CheckStatus::Ok, '2 tenants trained'], $this->checks('lkw_tenants')['Linkage "tenants" weights']);
+        self::assertSame([CheckStatus::Ok, '2 tenants trained; 0 frequent value(s) stored (training.frequent_values)'], $this->checks('lkw_tenants')['Linkage "tenants" weights']);
 
         // an index definition the profile no longer fits (its tax_id filter gone)
         $changed = IndexDefinition::builder('lkw_people')->fromQuery('SELECT id, name, birth_date FROM fz_lkw_person')->field('name', 'A', fuzzy: true)->filter('birth_date', 'date')->language('simple')->sync('manual')->build();
