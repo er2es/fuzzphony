@@ -199,6 +199,10 @@
         border: .5px solid var(--hairline); border-radius: var(--r-group); box-shadow: var(--shadow-2); display: grid;
     }
     .menu-panel a { display: flex; align-items: center; min-height: 2.5rem; padding: .55rem .8rem; border-radius: .55rem; color: var(--label); font-size: .9375rem; }
+    /* the divider between the plain search pages and the opt-in Linkage dropdown */
+    .nav-sep { align-self: stretch; width: 1px; margin: .35rem .5rem; background: var(--hairline); }
+    .lk-global-title { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0; }
+    .lk-global[hidden], .lk-form[hidden], .lk-pane > fieldset[hidden] { display: none; }
 
     /* One loading language everywhere. Waiting on the server always shows the same three things after a short delay (so a fast answer
        does not flicker): the hairline bar runs along the top, the region that is being replaced dims, and the search field shows a spinner
@@ -365,6 +369,7 @@
         .nav > a, .nav > .menu > summary { flex-direction: column; gap: .15rem; min-width: 3rem; min-height: 2.75rem; padding: .2rem .35rem; background: none !important; font-size: .6875rem; font-weight: 500; }
         .nav > a[aria-current=page], .nav .menu:has(a[aria-current=page]) > summary { color: var(--accent); }
         .menu-panel a { min-height: 2.75rem; }
+        .nav-sep { margin: .6rem .1rem; }
         .nav .nav-icon { display: block; width: 1.5rem; height: 1.5rem; }
         .menu summary .icon.chev, .nav .long { display: none; }
         .nav .short { display: inline; }
