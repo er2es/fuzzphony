@@ -27,6 +27,8 @@ use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Fuzzphony\RecordLinkage\Store\PgArray;
+use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
 
 /**
  * @internal (experimental) The reads and writes behind clusterOf(), reviewQueue(), decide() and undo() for ONE profile and tenant, after
@@ -350,7 +352,7 @@ final readonly class DecisionStore
         }
         $rows = $c->fetchAll(
             sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b FROM %s WHERE tenant = :t AND decision = :d AND CAST(a AS text) = ANY(CAST(:c AS text[])) AND CAST(b AS text) = ANY(CAST(:e AS text[])) ORDER BY a, b LIMIT %d', $this->t('decisions'), self::MAX_CONFLICTS),
-            ['t' => $this->tenantKey, 'd' => $decision === Decision::Same ? 'd' : 's', 'c' => self::literal($component), 'e' => self::literal($component)],
+            ['t' => $this->tenantKey, 'd' => $decision === Decision::Same ? 'd' : 's', 'c' => PgArray::of($component), 'e' => PgArray::of($component)],
         );
         if ($rows === []) {
             return [[], null];
@@ -380,7 +382,7 @@ final readonly class DecisionStore
         $models = [];
         foreach ($this->read->fetchAll(
             sprintf('SELECT version, CAST(params AS text) AS params FROM %s WHERE profile = :p AND tenant = :t AND version = ANY(CAST(:v AS int[]))', $this->names->linkageWeights()),
-            ['p' => $this->profile->name, 't' => $this->tenantKey, 'v' => self::literal($versions)],
+            ['p' => $this->profile->name, 't' => $this->tenantKey, 'v' => PgArray::of($versions)],
         ) as $row) {
             $models[Coerce::int($row['version'])] = WeightsStore::decode(Coerce::int($row['version']), Coerce::str($row['params']))->model;
         }
@@ -403,9 +405,7 @@ final readonly class DecisionStore
     /** @return list<int> */
     private static function levels(string $literal): array
     {
-        $inner = trim($literal, '{}');
-
-        return $inner === '' ? [] : array_map(intval(...), explode(',', $inner));
+        return LevelCodec::decode($literal);
     }
 
     /** The key as the caller gets it: an int key as int, any other as its canonical string. */
@@ -430,9 +430,4 @@ final readonly class DecisionStore
         return $this->names->linkageDedupe($this->profile->name, $object);
     }
 
-    /** @param list<int|string> $values a PostgreSQL array literal (bound as one parameter) */
-    private static function literal(array $values): string
-    {
-        return '{' . implode(',', array_map(static fn(int|string $v): string => is_int($v) ? (string) $v : '"' . addcslashes($v, '"\\') . '"', $values)) . '}';
-    }
 }

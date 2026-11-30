@@ -12,7 +12,6 @@ use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
 use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
-use Fuzzphony\RecordLinkage\Compare\Comparison;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
@@ -21,8 +20,10 @@ use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
-use Fuzzphony\RecordLinkage\Scoring\RuleSet;
-use Fuzzphony\RecordLinkage\Scoring\Scorer;
+use Fuzzphony\RecordLinkage\Store\PgArray;
+use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
+use Fuzzphony\RecordLinkage\Scoring\ScoringPolicy;
+use Fuzzphony\RecordLinkage\Scoring\VerdictCode;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**
@@ -226,7 +227,7 @@ final class DedupeTask
                 if ($ids !== []) {
                     $c->execute(
                         sprintf('INSERT INTO %s (tenant, kind, key, sub, id) SELECT :t, x.k, x.y, x.s, CAST(x.i AS %s) FROM unnest(CAST(:k AS smallint[]), CAST(:y AS text[]), CAST(:s AS text[]), CAST(:i AS text[])) AS x(k, y, s, i)', $keys, $this->type),
-                        ['t' => $this->tenantKey, 'k' => self::literal($kinds), 'y' => self::literal($texts), 's' => self::literal($subs), 'i' => self::literal($ids)],
+                        ['t' => $this->tenantKey, 'k' => PgArray::of($kinds), 'y' => PgArray::of($texts), 's' => PgArray::of($subs), 'i' => PgArray::of($ids)],
                     );
                 }
                 $this->saveCursor($c);
@@ -298,10 +299,9 @@ final class DedupeTask
         \assert($this->model !== null);
         $cand = $this->t('cand_' . $this->run);
         $pairs = $this->t('pairs');
-        $scorer = new Scorer($this->model->model);
         $thresholds = $this->profile->thresholds;
-        $rules = RuleSet::of($this->profile, $thresholds); // the same rules as a lookup: a cap / floor holds here too
-        $levelIndex = array_map(static fn(Working $c): array => array_flip($c->levels()), $this->comparators);
+        $policy = new ScoringPolicy($this->profile, $this->model->model, $thresholds); // the same rules as a lookup: a cap / floor holds here too
+        $codec = LevelCodec::of($this->comparators);
         $fields = $this->profile->fields();
         $veto = $this->t('veto_' . $this->run);
         // the vetoes (P < veto) are most of the scored pairs and only the few inside a component matter: an UNLOGGED table until clustering
@@ -358,24 +358,10 @@ final class DedupeTask
                 foreach ($probe->values as $field => $value) {
                     $comparisons[$field] = $this->comparators[$field]->compare($value, $values[$field] ?? null, $alt[$field] ?? null);
                 }
-                $score = $rules->apply($scorer->score($comparisons), $comparisons);
-                $p = $score->probability;
-                $levels = [];
-                $present = 0;
-                $byField = [];
-                foreach ($score->fields as $f) {
-                    $byField[$f->name] = $f->level;
-                }
-                foreach ($fields as $field) {
-                    $level = $byField[$field] ?? Comparison::MISSING;
-                    $levels[] = $levelIndex[$field][$level];
-                    $present += $level === Comparison::MISSING ? 0 : 1;
-                }
-                $verdict = match (true) {
-                    $p >= $thresholds->match => 'm',
-                    $p >= $thresholds->review => 'r',
-                    default => 'v',
-                };
+                $pair = $policy->pair(null, $comparisons);
+                $p = $pair->score->probability;
+                [$levels, $present] = $pair->levels($codec, $fields);
+                $verdict = VerdictCode::of($pair->verdict($thresholds))->value;
                 if ($verdict !== 'v' && $present < self::MIN_PRESENT) {
                     $this->cursor['thin'] = Coerce::int($this->cursor['thin']) + 1;
                     continue;
@@ -385,7 +371,7 @@ final class DedupeTask
                         $vetoes['a'][] = $ka;
                         $vetoes['b'][] = Coerce::str($row['kb']);
                         $vetoes['p'][] = $p;
-                        $vetoes['l'][] = '{' . implode(',', $levels) . '}';
+                        $vetoes['l'][] = LevelCodec::literal($levels);
                     }
                     continue;
                 }
@@ -393,7 +379,7 @@ final class DedupeTask
                 $out['b'][] = Coerce::str($row['kb']);
                 $out['p'][] = $p;
                 $out['v'][] = $verdict;
-                $out['l'][] = '{' . implode(',', $levels) . '}';
+                $out['l'][] = LevelCodec::literal($levels);
             }
             $last = $rows[count($rows) - 1];
             $this->cursor['at'] = [Coerce::str($last['ka']), Coerce::str($last['kb'])];
@@ -403,13 +389,13 @@ final class DedupeTask
                 if ($vetoes['a'] !== []) {
                     $c->execute(
                         sprintf('INSERT INTO %1$s (tenant, a, b, probability, levels) SELECT :t, CAST(x.a AS %2$s), CAST(x.b AS %2$s), x.p, CAST(x.l AS smallint[]) FROM unnest(CAST(:a AS text[]), CAST(:b AS text[]), CAST(:p AS float8[]), CAST(:l AS text[])) AS x(a, b, p, l)', $veto, $this->type),
-                        ['t' => $this->tenantKey, 'a' => self::literal($vetoes['a']), 'b' => self::literal($vetoes['b']), 'p' => self::literal($vetoes['p']), 'l' => self::literal($vetoes['l'])],
+                        ['t' => $this->tenantKey, 'a' => PgArray::of($vetoes['a']), 'b' => PgArray::of($vetoes['b']), 'p' => PgArray::of($vetoes['p']), 'l' => PgArray::of($vetoes['l'])],
                     );
                 }
                 if ($out['a'] !== []) {
                     $c->execute(
                         sprintf('INSERT INTO %1$s (tenant, a, b, run_id, probability, verdict, levels, weights_version, origin) SELECT :t, CAST(x.a AS %2$s), CAST(x.b AS %2$s), :r, x.p, x.v, CAST(x.l AS smallint[]), :w, \'b\' FROM unnest(CAST(:a AS text[]), CAST(:b AS text[]), CAST(:p AS float8[]), CAST(:v AS text[]), CAST(:l AS text[])) AS x(a, b, p, v, l)', $pairs, $this->type),
-                        ['t' => $this->tenantKey, 'r' => $this->run, 'w' => $this->model?->version, 'a' => self::literal($out['a']), 'b' => self::literal($out['b']), 'p' => self::literal($out['p']), 'v' => self::literal($out['v']), 'l' => self::literal($out['l'])],
+                        ['t' => $this->tenantKey, 'r' => $this->run, 'w' => $this->model?->version, 'a' => PgArray::of($out['a']), 'b' => PgArray::of($out['b']), 'p' => PgArray::of($out['p']), 'v' => PgArray::of($out['v']), 'l' => PgArray::of($out['l'])],
                     );
                 }
                 $this->saveCursor($c);
@@ -591,7 +577,7 @@ final class DedupeTask
             foreach (array_chunk($kept, 20000) as $chunk) {
                 $c->execute(
                     sprintf("INSERT INTO %1\$s (tenant, a, b, run_id, probability, verdict, levels, weights_version, origin) SELECT :t, CAST(x.a AS %2\$s), CAST(x.b AS %2\$s), :r, x.p, 'v', CAST(x.l AS smallint[]), :w, 'b' FROM unnest(CAST(:a AS text[]), CAST(:b AS text[]), CAST(:p AS float8[]), CAST(:l AS text[])) AS x(a, b, p, l)", $this->t('pairs'), $this->type),
-                    ['t' => $this->tenantKey, 'r' => $this->run, 'w' => $this->model?->version, 'a' => self::literal(array_column($chunk, 0)), 'b' => self::literal(array_column($chunk, 1)), 'p' => self::literal(array_column($chunk, 2)), 'l' => self::literal(array_column($chunk, 4))],
+                    ['t' => $this->tenantKey, 'r' => $this->run, 'w' => $this->model?->version, 'a' => PgArray::of(array_column($chunk, 0)), 'b' => PgArray::of(array_column($chunk, 1)), 'p' => PgArray::of(array_column($chunk, 2)), 'l' => PgArray::of(array_column($chunk, 4))],
                 );
             }
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $this->t('clusters_next')), ['t' => $this->tenantKey, 'r' => $this->run]);
@@ -599,7 +585,7 @@ final class DedupeTask
             foreach (array_chunk($members, 20000) as $chunk) {
                 $c->execute(
                     sprintf('INSERT INTO %s (tenant, run_id, id, local, guard_cut) SELECT :t, :r, CAST(x.i AS %s), x.l, x.g FROM unnest(CAST(:i AS text[]), CAST(:l AS int[]), CAST(:g AS boolean[])) AS x(i, l, g)', $this->t('clusters_next'), $this->type),
-                    ['t' => $this->tenantKey, 'r' => $this->run, 'i' => self::literal(array_column($chunk, 0)), 'l' => self::literal(array_column($chunk, 1)), 'g' => self::literal(array_column($chunk, 2))],
+                    ['t' => $this->tenantKey, 'r' => $this->run, 'i' => PgArray::of(array_column($chunk, 0)), 'l' => PgArray::of(array_column($chunk, 1)), 'g' => PgArray::of(array_column($chunk, 2))],
                 );
             }
             foreach (array_chunk($review, 20000, true) as $chunk) {
@@ -614,7 +600,7 @@ final class DedupeTask
                 }
                 $c->execute(
                     sprintf('INSERT INTO %1$s (tenant, run_id, a, b, probability, levels, weights_version, guard_cut, previous) SELECT :t, :r, CAST(x.a AS %2$s), CAST(x.b AS %2$s), x.p, CAST(x.l AS smallint[]), CASE WHEN x.p IS NULL THEN NULL ELSE CAST(:w AS int) END, x.g, x.v FROM unnest(CAST(:a AS text[]), CAST(:b AS text[]), CAST(:p AS float8[]), CAST(:l AS text[]), CAST(:g AS boolean[]), CAST(:v AS text[])) AS x(a, b, p, l, g, v)', $this->t('review_next'), $this->type),
-                    ['t' => $this->tenantKey, 'r' => $this->run, 'w' => $this->model?->version, 'a' => self::literal($a), 'b' => self::literal($b), 'p' => self::literal($p), 'l' => self::literal($l), 'g' => self::literal($g), 'v' => self::literal($prev)],
+                    ['t' => $this->tenantKey, 'r' => $this->run, 'w' => $this->model?->version, 'a' => PgArray::of($a), 'b' => PgArray::of($b), 'p' => PgArray::of($p), 'l' => PgArray::of($l), 'g' => PgArray::of($g), 'v' => PgArray::of($prev)],
                 );
             }
         });
@@ -784,7 +770,7 @@ final class DedupeTask
         foreach (array_chunk($assigned, 20000, true) as $chunk) {
             $c->execute(
                 sprintf('UPDATE %s n SET cluster_id = m.id FROM unnest(CAST(:l AS int[]), CAST(:i AS bigint[])) AS m(l, id) WHERE n.tenant = :t AND n.run_id = :r AND n.local = m.l', $next),
-                ['l' => self::literal(array_keys($chunk)), 'i' => self::literal(array_values($chunk)), 't' => $this->tenantKey, 'r' => $this->run],
+                ['l' => PgArray::of(array_keys($chunk)), 'i' => PgArray::of(array_values($chunk)), 't' => $this->tenantKey, 'r' => $this->run],
             );
         }
         // the old ids that were not carried over: merged into the cluster holding most of their members, else gone
@@ -798,12 +784,12 @@ final class DedupeTask
         $retired = array_values(array_filter($old, static fn(int $id): bool => !isset($taken[$id])));
         $ids = $this->t('cluster_ids');
         if ($new !== []) {
-            $c->execute(sprintf("INSERT INTO %s (tenant, cluster_id, status) SELECT :t, x, 'active' FROM unnest(CAST(:i AS bigint[])) AS x ON CONFLICT (tenant, cluster_id) DO NOTHING", $ids), ['t' => $this->tenantKey, 'i' => self::literal($new)]);
+            $c->execute(sprintf("INSERT INTO %s (tenant, cluster_id, status) SELECT :t, x, 'active' FROM unnest(CAST(:i AS bigint[])) AS x ON CONFLICT (tenant, cluster_id) DO NOTHING", $ids), ['t' => $this->tenantKey, 'i' => PgArray::of($new)]);
         }
         if ($retired !== []) {
             $c->execute(
                 sprintf("UPDATE %s c SET status = CASE WHEN m.s IS NULL THEN 'gone' ELSE 'merged' END, successor = m.s, changed_at = now() FROM unnest(CAST(:i AS bigint[]), CAST(:s AS bigint[])) AS m(i, s) WHERE c.tenant = :t AND c.cluster_id = m.i", $ids),
-                ['i' => self::literal($retired), 's' => self::literal(array_map(static fn(int $id): ?int => $successor[$id] ?? null, $retired)), 't' => $this->tenantKey],
+                ['i' => PgArray::of($retired), 's' => PgArray::of(array_map(static fn(int $id): ?int => $successor[$id] ?? null, $retired)), 't' => $this->tenantKey],
             );
         }
         // a kept id whose members changed (rows joined or left): the id is stable, its content is not
@@ -872,7 +858,7 @@ final class DedupeTask
             $members = array_map(static fn(array $r): string => Coerce::str($r['k']), $c->fetchAll(sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND run_id = :r AND local = :l ORDER BY id', $next), $t + ['l' => $local]));
             $in = array_flip($members);
             $edges = $vetoes = [];
-            foreach ($c->fetchAll(sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, verdict AS v FROM %s WHERE tenant = :t AND run_id = :r AND verdict IN ('m', 'v') AND a = ANY(CAST(:ma AS %s[])) AND b = ANY(CAST(:mb AS %s[])) ORDER BY a, b", $this->t('pairs'), $this->type, $this->type), $t + ['ma' => self::literal($members), 'mb' => self::literal($members)]) as $row) {
+            foreach ($c->fetchAll(sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, verdict AS v FROM %s WHERE tenant = :t AND run_id = :r AND verdict IN ('m', 'v') AND a = ANY(CAST(:ma AS %s[])) AND b = ANY(CAST(:mb AS %s[])) ORDER BY a, b", $this->t('pairs'), $this->type, $this->type), $t + ['ma' => PgArray::of($members), 'mb' => PgArray::of($members)]) as $row) {
                 $pair = [Coerce::str($row['a']), Coerce::str($row['b']), Coerce::float($row['p'])];
                 if ($row['v'] === 'm') {
                     $edges[] = $pair;
@@ -887,17 +873,17 @@ final class DedupeTask
             $placed = $parts === [] ? [] : array_merge(...$parts);
             $alone = array_values(array_diff($members, $placed));
             if ($alone !== []) {
-                $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:g AS %s[]))', $next, $this->type), $t + ['g' => self::literal($alone)]);
+                $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:g AS %s[]))', $next, $this->type), $t + ['g' => PgArray::of($alone)]);
             }
             foreach (array_slice($parts, 1) as $part) {
-                $c->execute(sprintf('UPDATE %s SET local = :n WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['n' => $fresh++, 'p' => self::literal($part)]);
+                $c->execute(sprintf('UPDATE %s SET local = :n WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['n' => $fresh++, 'p' => PgArray::of($part)]);
             }
             $cut = [];
             foreach ($result->rejected as [$a, $b]) {
                 $cut[$a] = $cut[$b] = true;
             }
             if ($cut !== []) {
-                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['p' => self::literal(array_map(strval(...), array_keys($cut)))]);
+                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->type), $t + ['p' => PgArray::of(array_map(strval(...), array_keys($cut)))]);
             }
         }
     }
@@ -1019,22 +1005,6 @@ final class DedupeTask
         $value = json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
 
         return is_array($value) ? array_filter($value, static fn(int|string $k): bool => is_string($k), \ARRAY_FILTER_USE_KEY) : [];
-    }
-
-    /**
-     * A PostgreSQL array literal of scalars and NULLs (bound as one parameter, cast in the statement).
-     *
-     * @param array<array-key, mixed> $values
-     */
-    private static function literal(array $values): string
-    {
-        return '{' . implode(',', array_map(static fn(mixed $v): string => match (true) {
-            $v === null => 'NULL',
-            is_bool($v) => $v ? 't' : 'f',
-            is_int($v) => (string) $v,
-            is_float($v) => sprintf('%.17g', $v),
-            default => '"' . addcslashes(Coerce::str($v), '"\\') . '"',
-        }, array_values($values))) . '}';
     }
 
     private static function quote(string $qualified): string

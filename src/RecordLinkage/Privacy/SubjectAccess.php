@@ -14,6 +14,7 @@ use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
+use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
 
 /**
  * @internal (experimental) The reads behind LinkQuery::subjectReport() for ONE profile and tenant, after the gate, on the writer's
@@ -103,8 +104,7 @@ final readonly class SubjectAccess
      */
     private function levels(string $literal, array $visible): array
     {
-        $inner = trim($literal, '{}');
-        $levels = $inner === '' ? [] : array_map(intval(...), explode(',', $inner));
+        $levels = LevelCodec::decode($literal);
         $out = [];
         $i = 0;
         foreach ($this->comparators as $field => $comparator) {

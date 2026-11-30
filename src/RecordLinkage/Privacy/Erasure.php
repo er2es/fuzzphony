@@ -19,6 +19,7 @@ use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
+use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /**
  * @internal (experimental) Erasure (GDPR spec 3) of ONE profile and tenant, on the writer's connection, after the gate: forget() lists
@@ -169,7 +170,7 @@ final readonly class Erasure
             return [0, true];
         }
         $in = sprintf('= ANY(CAST(:%%s AS %s[]))', $this->keyType());
-        $list = self::literal($members);
+        $list = PgArray::of($members);
         $edges = $vetoes = [];
         foreach ($c->fetchAll(
             sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, verdict AS v FROM %s WHERE tenant = :t AND run_id = (SELECT max(run_id) FROM %s WHERE tenant = :u AND status = 'done') AND a %s AND b %s AND verdict IN ('m', 'v') ORDER BY a, b", $this->t('pairs'), $this->t('runs'), sprintf($in, 'ma'), sprintf($in, 'mb')),
@@ -206,7 +207,7 @@ final readonly class Erasure
         $placed = array_merge(...($parts === [] ? [[]] : $parts));
         $gone = array_values(array_diff($members, $placed));
         if ($gone !== []) {
-            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = ANY(CAST(:g AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['g' => self::literal($gone)]);
+            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = ANY(CAST(:g AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['g' => PgArray::of($gone)]);
         }
         if ($parts === []) {
             $c->execute(sprintf("UPDATE %s SET status = 'gone', successor = NULL, changed_at = now() WHERE tenant = :t AND cluster_id = :c", $this->t('cluster_ids')), $t + ['c' => $cluster]);
@@ -217,14 +218,14 @@ final readonly class Erasure
         foreach (array_slice($parts, 1) as $part) {
             $id = Coerce::int($c->fetchValue(sprintf('SELECT nextval(CAST(%s AS regclass))', self::quote($this->t('cluster_seq')))));
             $c->execute(sprintf("INSERT INTO %s (tenant, cluster_id, status) VALUES (:t, :c, 'active') ON CONFLICT (tenant, cluster_id) DO NOTHING", $this->t('cluster_ids')), $t + ['c' => $id]);
-            $c->execute(sprintf('UPDATE %s SET cluster_id = :c WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['c' => $id, 'p' => self::literal($part)]);
+            $c->execute(sprintf('UPDATE %s SET cluster_id = :c WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['c' => $id, 'p' => PgArray::of($part)]);
         }
         $cut = [];
         foreach ($result->rejected as [$a, $b]) {
             $cut[$a] = $cut[$b] = true;
         }
         if ($cut !== []) {
-            $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['p' => self::literal(array_map(strval(...), array_keys($cut)))]);
+            $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['p' => PgArray::of(array_map(strval(...), array_keys($cut)))]);
         }
 
         return [count($parts) - 1, false];
@@ -297,11 +298,6 @@ final readonly class Erasure
         return $this->names->linkageDedupe($this->profile->name, $object);
     }
 
-    /** @param list<string> $values a PostgreSQL array literal */
-    private static function literal(array $values): string
-    {
-        return '{' . implode(',', array_map(static fn(string $v): string => '"' . addcslashes($v, '"\\') . '"', $values)) . '}';
-    }
 
     private static function quote(string $qualified): string
     {
