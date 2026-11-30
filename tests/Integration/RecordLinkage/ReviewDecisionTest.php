@@ -6,7 +6,6 @@ namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
 use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
-use Fuzzphony\Core\Analytics\SearchLog;
 use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -16,13 +15,8 @@ use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
-use Fuzzphony\Core\Registry\IndexRegistry;
-use Fuzzphony\Core\Search\Access;
 use Fuzzphony\Core\Search\Actor;
-use Fuzzphony\Core\Search\SearchGate;
-use Fuzzphony\Core\Search\SearchGuard;
 use Fuzzphony\Core\Support\Coerce;
-use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Grant;
 use Fuzzphony\Engine\Postgres\Schema\GrantRole;
 use Fuzzphony\Engine\Postgres\Schema\Grants;
@@ -54,6 +48,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 final class ReviewDecisionTest extends TestCase
 {
+    use LinkageFixture;
     private const array PROFILE = [
         'index' => 'lkrv_people', 'locales' => ['hu', 'en'],
         'compare' => [
@@ -71,10 +66,7 @@ final class ReviewDecisionTest extends TestCase
 
     private static Connection $connection;
     private static Names $names;
-    /** @var list<string>|null what the guard lets the viewer see (null = everything) */
-    public static ?array $access = null;
-    /** @var list<SearchRecord> */
-    public static array $records = [];
+
 
     public static function setUpBeforeClass(): void
     {
@@ -154,22 +146,9 @@ final class ReviewDecisionTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
-    private static function fuzzphony(): Fuzzphony
+    private static function db(): Connection
     {
-        $guard = new class implements SearchGuard {
-            public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
-            {
-                return ReviewDecisionTest::$access === null ? Access::all() : Access::only(ReviewDecisionTest::$access);
-            }
-        };
-        $log = new class implements SearchLog {
-            public function record(SearchRecord $record): void
-            {
-                ReviewDecisionTest::$records[] = $record;
-            }
-        };
-
-        return new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry([self::index()]), new SearchGate(new NullMetricsCollector(), null, $log, guards: [$guard]));
+        return self::$connection;
     }
 
     private static function profiles(Fuzzphony $fz): ProfileRegistry
