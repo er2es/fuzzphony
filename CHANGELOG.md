@@ -33,6 +33,17 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
   Decisions apply at the next dedupe run; `on_change: keep` (default) or `suspend` (a decision on a changed row returns to review with its
   previous decision); conflicts are explained at decide time ("different" wins). `--dump-grants`: the search role reads `__clusters` and
   `__review`, the worker role writes the decisions. Doctor: decisions pending, changed, orphan, and the audit chain.
+- **Record linkage data protection (experimental, GDPR):** `LinkQuery::forget($key, 'erasure'|'objection', dryRun)` and
+  `fuzzphony:linkage:forget` erase a key from linkage in one transaction (block list of salted digests that every dedupe run, a run that
+  was running and decisions honour; pairs, review, decisions and membership deleted; audit rows redacted with the chain kept valid; the
+  rest of the cluster re-clustered), `--all --tenant` offboards a tenant; `subjectReport()` / `fuzzphony:linkage:subject` (keys and level
+  names only); new attribute `FUZZPHONY_LINK_ERASE` (no default voter grants it). Retention: `fuzzphony.linkage.retention` (audit 730 days,
+  orphan decisions 30, review 180) with a daily worker job and `fuzzphony:linkage:purge`; `fuzzphony:linkage:erased --export|--import`
+  (MAC-protected, for backup restores; the doctor detects a restore); `fuzzphony:linkage:audit` (verify, anchor);
+  `training.frequent_values` (`enabled`, `floor` >= 20). See [Record linkage and data protection](docs/linkage-privacy.md).
+- **Record linkage audit rows are inserted complete:** the number comes from `__audit_seq` and the hash is computed before the insert;
+  the worker role lost its UPDATE grant on the hash columns (it may only redact the key columns on an erasure); every suspend, forget,
+  unforget and purge is logged too. Run `fuzzphony:schema --apply` and `--dump-grants` again (unreleased branch: no migration).
 - **Record linkage retrains itself (experimental):** the worker retrains a profile (per tenant) when the doctor would ask for it (no weights, changed profile, rows 25 % off); `fuzzphony.linkage.retrain` (`interval`, `max_per_day`, `window`, `false` = off), and `fuzzphony:linkage:train <profile> --if-stale` for deploy steps and cron; see [docs/linkage-freshness.md](docs/linkage-freshness.md).
 - **Composite ids and watch keys (one block, additive):** an index can be identified by up to 8 columns (`id: [order_id, line_no]`,
   `idType([...])`, `#[Searchable(id: [...])]`, also a Doctrine composite identifier) and a watch can key on several columns (`SELECT :order_id, :line_no`);
@@ -49,6 +60,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **`fuzzphony:schema`, `reindex` and `doctor` with no index configured** print "No search index is configured: nothing to do." and exit with code 0.
 
 ### Fixed
+
+- **Record linkage review (experimental):** a pair decided while a dedupe run ran no longer stays in the review queue; keys with a
+  trailing newline and review cursors with an out-of-range number are refused as `InvalidQuery`; the refusal of a viewer from whom a
+  compared field is hidden comes before the rate-limit token and is in the search log; fingerprint values are length-prefixed.
 
 - **`refresh()` of a multi-source index refuses an id its single-column source cannot take** (`order:abc` for an int id) with an
   `InvalidArgument` that does not echo it, instead of failing the whole batch in PostgreSQL with a misleading "run fuzzphony:schema" hint.

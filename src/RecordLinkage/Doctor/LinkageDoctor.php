@@ -105,7 +105,13 @@ final readonly class LinkageDoctor
             return Check::warning($name, sprintf('the training was not clean%s: %s', $scope($unhealthy), $unhealthy[0]), 'look at fuzzphony:linkage:weights ' . $profile->name . ' --version=<n>, then train again (more --sample, --max-iterations)');
         }
 
-        return Check::ok($name, count($active) === 1 ? sprintf('version %d active', $active[0]['version']) : sprintf('%d tenants trained', count($active)));
+        $terms = 0;
+        foreach ($active as $v) {
+            $counts = $v['stats']['frequent_values'] ?? [];
+            $terms += is_array($counts) ? array_sum(array_map(static fn(mixed $n): int => is_int($n) ? $n : 0, $counts)) : 0;
+        }
+
+        return Check::ok($name, sprintf('%s; %d frequent value(s) stored (training.frequent_values)', count($active) === 1 ? sprintf('version %d active', $active[0]['version']) : sprintf('%d tenants trained', count($active)), $terms));
     }
 
     /** The worker's last retraining of the profile (any tenant), when there was one. */

@@ -84,6 +84,7 @@ use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainSchedule;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use Fuzzphony\RecordLinkage\Privacy\Retention;
+use Fuzzphony\RecordLinkage\Training\TrainOptions;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
@@ -273,6 +274,18 @@ final class FuzzphonyBundle extends AbstractBundle
                                 ->integerNode('interval')->defaultValue(3600)->min(1)->info('Seconds between two checks')->end()
                                 ->integerNode('max_per_day')->defaultValue(1)->min(1)->max(5)->info('Automatic trainings per profile and tenant in 24 hours')->end()
                                 ->scalarNode('window')->defaultNull()->info('Only retrain in this daily window, server time, "HH:MM-HH:MM" (e.g. "02:00-05:00"); null = any time')->end()
+                            ->end()
+                        ->end()
+                        ->arrayNode('training')
+                            ->addDefaultsIfNotSet()
+                            ->children()
+                                ->arrayNode('frequent_values')
+                                    ->info('Frequent names (shared by at least `floor` rows of the tenant) get their own u: the one place linkage stores values; `enabled: false` for a DPIA that allows none (precision on common names drops)')
+                                    ->canBeDisabled()
+                                    ->children()
+                                        ->integerNode('floor')->defaultValue(50)->min(20)->info('Rows that must share a value before it is stored (k-anonymity)')->end()
+                                    ->end()
+                                ->end()
                             ->end()
                         ->end()
                         ->arrayNode('retention')
@@ -560,7 +573,9 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
         $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
         $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
-        $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.freshness')])->tag('console.command');
+        $frequent = is_array($linkage['training'] ?? null) && is_array($linkage['training']['frequent_values'] ?? null) ? $linkage['training']['frequent_values'] : [];
+        $trainOptions = static fn() => inline_service(TrainOptions::class)->args(['$frequencyFloor' => Coerce::int($frequent['floor'] ?? 50), '$frequentValues' => ($frequent['enabled'] ?? true) !== false]);
+        $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.freshness'), $trainOptions()])->tag('console.command');
         $services->set(LinkageWeightsCommand::class)->args([service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
         // batch dedupe (profiles with dedupe:), as system with the admin connection; it reads the active weights there too
         $services->set('fuzzphony.linkage.dedupe', DedupeRun::class)
@@ -596,6 +611,7 @@ final class FuzzphonyBundle extends AbstractBundle
                     service('fuzzphony.linkage.freshness'),
                     service('fuzzphony.linkage.profiles'),
                     inline_service(RetrainSchedule::class)->args([$schedule->interval, $schedule->maxPerDay, $window]),
+                    $trainOptions(),
                     service('logger')->nullOnInvalid(),
                 ])
                 ->tag('monolog.logger', ['channel' => 'fuzzphony']);

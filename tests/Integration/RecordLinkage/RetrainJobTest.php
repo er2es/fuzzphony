@@ -106,9 +106,9 @@ final class RetrainJobTest extends TestCase
             new Freshness($this->fuzzphony, $this->profiles, $this->connection, $this->names),
             $this->profiles,
             $schedule ?? new RetrainSchedule(),
+            new TrainOptions(sample: 600, randomPairs: 3000, maxIterations: $iterations, minRows: 500),
             $logger,
             fn(): float => $clockAt ?? $this->now,
-            new TrainOptions(sample: 600, randomPairs: 3000, maxIterations: $iterations, minRows: 500),
         );
     }
 

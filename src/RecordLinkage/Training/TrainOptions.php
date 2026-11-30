@@ -34,6 +34,11 @@ final readonly class TrainOptions
          * candidates usually means EM took look-alikes (same name and city, other identifiers) for matches, not that the data has them.
          */
         public float $lambdaWarning = 0.3,
+        /**
+         * Store frequent values (normalised names shared by at least frequencyFloor rows) with a u multiplier: the one place linkage
+         * keeps values (GDPR spec 5.2); false = none stored, the lookup uses the level's average u (`training.frequent_values`).
+         */
+        public bool $frequentValues = true,
     ) {
         foreach (['sample' => $sample, 'random pairs' => $randomPairs, 'max iterations' => $maxIterations, 'min rows' => $minRows, 'frequency sample' => $frequencySample, 'frequency top' => $frequencyTop] as $name => $value) {
             if ($value < 1) {

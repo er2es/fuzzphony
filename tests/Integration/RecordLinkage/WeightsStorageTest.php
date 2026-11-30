@@ -436,7 +436,7 @@ final class WeightsStorageTest extends TestCase
         self::assertSame([CheckStatus::Ok, 'fits the index'], $this->checks()['Linkage "person" profile']);
 
         $this->store->save($this->trained());
-        self::assertSame([CheckStatus::Ok, 'version 1 active'], $this->checks()['Linkage "person" weights']);
+        self::assertMatchesRegularExpression('/^version 1 active; [0-9]+ frequent value\(s\) stored \(training\.frequent_values\)$/', $this->checks()['Linkage "person" weights'][1]);
 
         $this->connection->execute(sprintf("UPDATE %s SET rows_at_train = 600 WHERE profile = 'person'", $this->names->linkageWeights()));
         self::assertSame([CheckStatus::Warning, 'the row count drifted more than 25 % since the training: 600 rows at training, 1200 now'], $this->checks()['Linkage "person" weights']);

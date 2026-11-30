@@ -35,6 +35,8 @@ final class LinkageTrainCommand extends Command
         private readonly WeightsStore $store,
         private readonly ProfileRegistry $profiles,
         private readonly ?Freshness $freshness = null,
+        /** the configured base options (`fuzzphony.linkage.training`): frequent values on/off and their floor */
+        private readonly TrainOptions $base = new TrainOptions(),
     ) {
         parent::__construct();
     }
@@ -81,6 +83,8 @@ final class LinkageTrainCommand extends Command
                 maxIterations: self::number($input, 'max-iterations'),
                 seed: self::number($input, 'seed'),
                 minRows: self::number($input, 'min-rows'),
+                frequencyFloor: $this->base->frequencyFloor,
+                frequentValues: $this->base->frequentValues,
             );
             $tenants = $all ? $this->trainer->tenants($profile) : [is_string($tenant) ? $tenant : null];
             if ($tenants === []) {

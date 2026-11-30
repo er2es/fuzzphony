@@ -260,5 +260,20 @@ a decision (`--undo` removes it); the next dedupe run applies it. From PHP: `$li
 - After a row changed: `on_change: keep` (default) applies the decision and the doctor warns; `suspend` sends the pair back to review with its
   previous decision until someone decides again (with the current fingerprints).
 - Conflicts: "different" wins over a chain of "same"; decide() lists the opposing decisions and says so, the run counts the "same" it leaves out.
-- Roles: the search role reads `__clusters` and `__review` only; the worker role writes `__decisions` and `__decision_log` (only the hash
-  columns updatable) and deletes the decided pair from `__review` (`fuzzphony:schema --dump-grants`).
+- Roles: the search role reads `__clusters` and `__review` only; the worker role writes `__decisions` and inserts complete
+  `__decision_log` rows (number from `__audit_seq`, hash computed before the insert; it never updates a hash) and deletes the decided pair
+  from `__review` (`fuzzphony:schema --dump-grants`).
+- Notes: **no personal data in notes** (free text, at most 500 characters, erased with the decision, never copied to the audit log).
+- Accountability of the commands: `fuzzphony:linkage:decide` and `:forget` run as the system (`system:fuzzphony:linkage:decide`, via
+  `command`): who ran them is in your shell history and access logs, not in the audit log. Decide through the API with `asActor()` when
+  the reviewer must be named.
+
+## Data protection (GDPR)
+
+`bin/console fuzzphony:linkage:forget person 42 --tenant=hu` erases a key (block list, rows deleted, audit redacted, cluster re-clustered;
+`--reason=objection`, `--dry-run`, `--undo`, `--all` offboards the tenant); `fuzzphony:linkage:subject person 42 --tenant=hu --json` reports
+what linkage holds about it; `fuzzphony:linkage:purge` applies `fuzzphony.linkage.retention` now (the worker does it daily);
+`fuzzphony:linkage:erased person --export=file` / `--import=file` keep the block list across backup restores;
+`fuzzphony:linkage:audit person --tenant=hu [--anchor|--check-anchor=<seq>:<hash>]` verifies the chain. Everything is in
+[docs/linkage-privacy.md](../../docs/linkage-privacy.md); `tests/Integration/RecordLinkage/GdprTest.php` is the proof (forget leaves
+nothing in any linkage table, a forget during a run, restore + import, purge, roles, concurrency).

@@ -44,9 +44,9 @@ final class RetrainJob implements MaintenanceJob
         private readonly Freshness $freshness,
         private readonly ProfileRegistry $profiles,
         private readonly RetrainSchedule $schedule = new RetrainSchedule(),
+        private readonly TrainOptions $options = new TrainOptions(),
         ?LoggerInterface $logger = null,
         ?\Closure $clock = null,
-        private readonly TrainOptions $options = new TrainOptions(),
     ) {
         $this->logger = $logger ?? new NullLogger();
         $this->clock = $clock ?? static fn(): float => microtime(true);
