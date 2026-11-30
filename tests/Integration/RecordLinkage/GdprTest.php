@@ -331,8 +331,9 @@ final class GdprTest extends TestCase
         self::assertSame('objection', self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->subjectReport(3)->erased['reason'] ?? null);
         self::assertNull(self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(1), '1 alone is no cluster');
         // unforget (a mistaken objection): logged; the next run takes the row in again
-        self::assertTrue(self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->unforget(3));
-        self::assertFalse(self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->unforget(3));
+        $erasure = self::privacy()->erasure(self::profiles(self::fuzzphony())->get('gdp'), 'string:a');
+        self::assertTrue($erasure->unforget(3, 'system:test', 'command'));
+        self::assertFalse($erasure->unforget(3, 'system:test', 'command'));
         self::assertSame('unforget', self::$connection->fetchValue(sprintf("SELECT action FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('decision_log'))));
         self::dedupe('a');
         self::assertSame([1, 3], self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(3)->members ?? []);
@@ -529,7 +530,7 @@ final class GdprTest extends TestCase
             }
         };
         $q = self::linker(self::$connection, $authorizer)->profile('gdp')->asActor(new Actor('a', 'clerk'));
-        foreach ([static fn() => $q->forget(8), static fn() => $q->unforget(8), static fn() => $q->subjectReport(8)] as $call) {
+        foreach ([static fn() => $q->forget(8), static fn() => $q->subjectReport(8)] as $call) {
             try {
                 $call();
                 self::fail('DECIDE is not ERASE');
@@ -564,7 +565,7 @@ final class GdprTest extends TestCase
         $a->forget(1001);
         self::assertEquals($before, $b->clusterOf(1001));
         foreach (['1 OR 1=1', "1'; DROP TABLE fz_lkgd_person; --", '', '1.5', "12\n", "1\0", '99999999999999999999'] as $forged) {
-            foreach ([static fn() => $a->forget($forged), static fn() => $a->subjectReport($forged), static fn() => $a->unforget($forged)] as $call) {
+            foreach ([static fn() => $a->forget($forged), static fn() => $a->subjectReport($forged)] as $call) {
                 try {
                     $call();
                     self::fail('refused');
@@ -655,7 +656,19 @@ final class GdprTest extends TestCase
             self::assertSame(13, $q->subjectReport(13)->key);
             $report = $q->forget(13);
             self::assertTrue($report->listed);
-            self::assertTrue($q->unforget(13));
+            self::assertTrue(self::privacy()->erasure(self::profiles(self::fuzzphony())->get('gdp'), 'string:a')->unforget(13, 'system:test', 'command'), 'unforget is the admin\'s');
+            foreach ([
+                sprintf('DELETE FROM %s', self::t('erased')),
+                sprintf("UPDATE %s SET tenant = 'x'", self::t('clusters')),
+                sprintf("UPDATE %s SET tenant = 'x'", self::t('cluster_ids')),
+            ] as $sql) {
+                try {
+                    $sessions['worker']->execute($sql);
+                    self::fail('the worker may not: ' . $sql);
+                } catch (\Throwable $e) {
+                    self::assertStringContainsString('42501', $e->getMessage() . ($e->getPrevious()?->getMessage() ?? ''));
+                }
+            }
             self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
             foreach ([
                 sprintf("INSERT INTO %s (tenant, digest, actor, reason) VALUES ('x', '\\x00', 'm', 'erasure')", self::t('erased')),

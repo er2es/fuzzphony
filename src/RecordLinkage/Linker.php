@@ -53,7 +53,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
  *
  * The dedupe output (clusterOf(), the review queue, decisions) passes the same gate, as `cluster:`, `review:` and `decide:` of the
  * profile in the search log (keys never), with FUZZPHONY_LINK, FUZZPHONY_LINK_REVIEW and FUZZPHONY_LINK_DECIDE; erasure and subject access
- * (forget(), unforget(), subjectReport()) as `forget:` and `subject:` with FUZZPHONY_LINK_ERASE and an identified actor. It was computed as system
+ * (forget(), subjectReport()) as `forget:` and `subject:` with FUZZPHONY_LINK_ERASE and an identified actor. It was computed as system
  * over every compared field, so a viewer from whom any compared field is hidden is refused all three (hidden-field independence: what such
  * a viewer gets cannot depend on a hidden field); explanations are built from the visible fields only all the same. Reads use the
  * application's connection, decisions the writer's (the worker or admin role: the search role only reads __clusters and __review).
@@ -260,7 +260,7 @@ final class Linker
     }
 
     /**
-     * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(), forget(), unforget(), subjectReport(): one gated call on the
+     * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(), forget(), subjectReport(): one gated call on the
      * profile's dedupe output
      *
      * @template T of ClusterInfo|ReviewPage|DecisionOutcome|ErasureReport|SubjectReport|bool|null

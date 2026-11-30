@@ -296,7 +296,7 @@ are counted in the metrics but not written to the [search log](analytics.md) unl
 ### Record linkage (experimental)
 
 A linkage profile needs, on top of searching its index, `FUZZPHONY_LINK` for a lookup and `clusterOf()`, `FUZZPHONY_LINK_REVIEW` for the
-review queue, `FUZZPHONY_LINK_DECIDE` for `decide()` / `undo()` and `FUZZPHONY_LINK_ERASE` for `forget()`, `unforget()` and
+review queue, `FUZZPHONY_LINK_DECIDE` for `decide()` / `undo()` and `FUZZPHONY_LINK_ERASE` for `forget()` and
 `subjectReport()` (linkage builds dossiers: a voter can allow search but not linkage). The bundle's `LinkAuthorization` asks them with
 `authorization.enabled`; no voter of the bundle grants any of them. Decisions and erasures need an identified actor (a user) or
 `asSystem()`; a viewer from whom a compared field is hidden is refused the dedupe output before a rate-limit token is spent. Outside the

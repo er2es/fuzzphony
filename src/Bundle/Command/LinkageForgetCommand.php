@@ -72,8 +72,10 @@ final class LinkageForgetCommand extends Command
             } else {
                 $query = $this->linker->profile($name)->asSystem()->unlogged()->viaCommand(self::NAME);
                 $query = $tenant === null ? $query : $query->forTenant($tenant);
+                // --undo is an operator action on the admin connection (the worker role may not delete block list entries)
+                $erasure = $undo ? $this->privacy->erasure($profile = $this->privacy->dedupeProfiles($name)[0], $this->privacy->tenantKey($profile, $tenant)) : null;
                 foreach ($keys as $key) {
-                    $results[] = $undo ? ['unlisted' => $query->unforget($key)] : $query->forget($key, $reason === 'objection' ? 'objection' : 'erasure', $dry)->toArray();
+                    $results[] = $erasure !== null ? ['unlisted' => $erasure->unforget($key, 'system:' . self::NAME, 'command')] : $query->forget($key, $reason === 'objection' ? 'objection' : 'erasure', $dry)->toArray();
                 }
             }
         } catch (InvalidArgumentException|SearchRefused $e) {

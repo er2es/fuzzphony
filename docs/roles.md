@@ -71,8 +71,8 @@ Notes that follow from the code:
 With `fuzzphony.linkage` configured and a profile with `dedupe:`, the grants add, per profile: the **search** role reads `__clusters`
 (`clusterOf()`) and `__review` (the queue), nothing else; the **worker** role (the Linker's writer: decide, undo, forget) reads the salt and
 the weights, writes `__decisions`, inserts `__decision_log` rows (with `UPDATE` on `__audit_seq` for their number, and `UPDATE` only on
-the key columns `a, b, nonce, decision_id` to redact them on an erasure: never on a hash), deletes from `__review` and `__pairs`, updates
-and deletes `__clusters`, writes `__cluster_ids` and `__erased` and takes ids from `__cluster_seq` (a split cluster); the **admin** role
+the key columns `a, b, nonce, decision_id` to redact them on an erasure: never on a hash), deletes from `__review` and `__pairs`, deletes
+`__clusters` rows and updates their cluster id and guard flag only, writes `__cluster_ids`, adds `__erased` entries (never deletes one) and takes ids from `__cluster_seq` (a split cluster); the **admin** role
 owns every linkage table (training, dedupe, purge, the erasure-log import). See [data protection](linkage-privacy.md#who-may-the-attributes).
 
 ## `fuzzphony:schema --dump-grants`

@@ -210,23 +210,6 @@ final class LinkQuery
     }
 
     /**
-     * Takes a key off the block list (a mistaken objection only; logged as `unforget`); what forget() deleted does not come back, the
-     * next dedupe run takes the row in again. Needs FUZZPHONY_LINK_ERASE and an identified actor.
-     *
-     * @param int|string|array<array-key, mixed> $key
-     *
-     * @return bool whether the key was listed
-     *
-     * @throws InvalidQuery|AccessDenied|ActorRequired|RateLimited
-     */
-    public function unforget(int|string|array $key): bool
-    {
-        $via = $this->via();
-
-        return $this->linker->dedupe($this->profile, $this->query, 'forget', $this->label, static fn(DecisionStore $s, array $visible, string $actor): bool => $s->erasure()->unforget($key, $actor, $via));
-    }
-
-    /**
      * What linkage holds about a key (GDPR Art. 15/20): block list entry, cluster, pairs, review entries, decisions and audit rows, keys
      * and level names only. Needs FUZZPHONY_LINK_ERASE and an identified actor; a viewer from whom a compared field is hidden is refused.
      *

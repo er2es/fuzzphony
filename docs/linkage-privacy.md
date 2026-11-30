@@ -59,7 +59,6 @@ below); no personal data in notes; database security and encryption at rest; you
 $report = $linker->profile('person')->asActor($dpo)->forget(42);                  // erasure (GDPR Art. 17)
 $linker->profile('person')->asActor($dpo)->forget(42, reason: 'objection');      // the person objects to linkage (Art. 21); the source row stays
 $linker->profile('person')->asActor($dpo)->forget(42, dryRun: true);             // counts only, nothing changes
-$linker->profile('person')->asActor($dpo)->unforget(42);                          // a mistaken objection only: off the block list
 ```
 
 ```bash
@@ -100,14 +99,17 @@ from your application, not from linkage.
 
 ## Who may: the attributes
 
-`forget()`, `unforget()` and `subjectReport()` need `FUZZPHONY_LINK_ERASE`, a fourth attribute next to `FUZZPHONY_LINK` (lookup,
+`forget()` and `subjectReport()` need `FUZZPHONY_LINK_ERASE`, a fourth attribute next to `FUZZPHONY_LINK` (lookup,
 clusterOf), `FUZZPHONY_LINK_REVIEW` (the queue) and `FUZZPHONY_LINK_DECIDE` (decisions); no voter of the bundle grants it (a voter that
 does not know it abstains, and abstaining denies). They also need an identified actor (a user) or `asSystem()`; a viewer from whom a
 compared field is hidden is refused, before a rate-limit token is spent, and the refusal is in the search log. The commands run as the
 system: their audit rows name `system:fuzzphony:linkage:forget` (or `:decide`) with `via = command` and no person: who ran the command
 is in your shell history and access logs, not in Fuzzphony's audit log.
 
-The worker role (the API's writer connection) may delete the key's rows, write the block list, take cluster ids from the sequence and
+Taking a key off the block list (`forget --undo`, a mistaken objection only, logged as `unforget`) is an operator action on the admin
+connection: the worker role may add block list entries but never delete one. The worker role (the API's writer connection) may delete the
+key's rows (table grants are not per tenant: a role with them can delete any tenant's rows, so keep the worker's credentials as safe as the
+admin's), add block list entries, update only the cluster id and guard flag of a member, take cluster ids from the sequence and
 update the key columns of an audit row (redaction): it cannot change a hash, and a subject that does not match the row's digest and nonce
 (other keys, or keys without a nonce) breaks the chain at that row; blanking a subject is indistinguishable from a redaction. The search role reads `__clusters` and `__review` only.
 See `fuzzphony:schema --dump-grants`.
