@@ -9,6 +9,7 @@ use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Exception\SearchRefused;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Linker;
+use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -49,7 +50,7 @@ final class LinkageSubjectCommand extends Command
             $query = $this->linker->profile(Coerce::str($input->getArgument('profile')))->asSystem()->unlogged()->viaCommand(self::NAME);
             $query = is_string($tenant) ? $query->forTenant($tenant) : $query;
             $report = $query->subjectReport(Coerce::str($input->getArgument('key')));
-        } catch (InvalidQuery|InvalidConfiguration|SearchRefused $e) {
+        } catch (InvalidArgumentException|SearchRefused $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

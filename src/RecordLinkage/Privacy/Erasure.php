@@ -77,6 +77,12 @@ final readonly class Erasure
         });
     }
 
+    /** Whether the canonical key is on the block list (inside the caller's transaction: decide() under the mutation lock). */
+    public function listedIn(Connection $c, string $key): bool
+    {
+        return $c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND digest = %s)', $this->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key)) === true;
+    }
+
     /** @return array{reason: string, at: string}|null the block list entry of the key */
     public function listed(mixed $key): ?array
     {

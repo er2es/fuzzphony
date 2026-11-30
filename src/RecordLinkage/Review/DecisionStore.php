@@ -220,7 +220,9 @@ final readonly class DecisionStore
                 sprintf("SELECT encode(fa.fp, 'hex') AS fa, encode(fb.fp, 'hex') AS fb FROM (SELECT 1) x LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true", $this->fingerprints->sql($this->keyExpr('ka'), 'fa'), $this->fingerprints->sql($this->keyExpr('kb'), 'fb')),
                 ['ka' => $a, 'kb' => $b] + $this->fingerprints->params('fa', $this->tenantKey) + $this->fingerprints->params('fb', $this->tenantKey),
             )[0];
-            if (!is_string($fp['fa']) || !is_string($fp['fb'])) {
+            // an erased key is no row for linkage (whether the source row still exists or not): the same refusal, nothing to learn from it
+            $erasure = $this->erasure();
+            if (!is_string($fp['fa']) || !is_string($fp['fb']) || $erasure->listedIn($c, $a) || $erasure->listedIn($c, $b)) {
                 throw new InvalidQuery(sprintf('A decision names two rows of index "%s"%s: a key given is not one of them.', $this->index->name, $this->tenantKey === '' ? '' : ' (of this tenant)'));
             }
             $existing = $this->existing($c, $a, $b);

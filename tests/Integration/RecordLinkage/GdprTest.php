@@ -1,0 +1,776 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\Tests\Integration\RecordLinkage;
+
+use Fuzzphony\Bundle\Command\LinkageAuditCommand;
+use Fuzzphony\Bundle\Command\LinkageErasedCommand;
+use Fuzzphony\Bundle\Command\LinkageForgetCommand;
+use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
+use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
+use Fuzzphony\Core\Analytics\SearchLog;
+use Fuzzphony\Core\Analytics\SearchRecord;
+use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\AccessDenied;
+use Fuzzphony\Core\Exception\InvalidQuery;
+use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Inspection\Check;
+use Fuzzphony\Core\Inspection\CheckStatus;
+use Fuzzphony\Core\Observability\NullMetricsCollector;
+use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Search\Access;
+use Fuzzphony\Core\Search\Actor;
+use Fuzzphony\Core\Search\SearchGate;
+use Fuzzphony\Core\Search\SearchGuard;
+use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\Engine\Postgres\Schema\GrantRole;
+use Fuzzphony\Engine\Postgres\Schema\Grants;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
+use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
+use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
+use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Doctor\PrivacyDoctor;
+use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Maintenance\PurgeJob;
+use Fuzzphony\RecordLinkage\Maintenance\RetrainSchedule;
+use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use Fuzzphony\RecordLinkage\Privacy\Retention;
+use Fuzzphony\RecordLinkage\Review\AuditChain;
+use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Scoring\Model;
+use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
+use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Fuzzphony\Tests\Integration\PostgresTestCase;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandTester;
+
+/**
+ * GDPR / data protection of record linkage end to end (spec-linkage-gdpr.md section 10): forget leaves nothing in any linkage table (key
+ * and fingerprint), the block list survives reruns, decisions, a forget during a run and a restore with the erasure-log import; the
+ * remaining cluster is re-clustered; audit redaction keeps the chain valid; the subject report; retention purge and its job; the
+ * FUZZPHONY_LINK_ERASE attribute, real roles, tenant isolation and offboarding, idempotence, concurrency, forged keys and injection.
+ */
+final class GdprTest extends TestCase
+{
+    private const array PROFILE = [
+        'index' => 'lkgd_people', 'locales' => ['hu', 'en'],
+        'compare' => [
+            'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'], 'mother_name' => 'person_name',
+            'birth_place' => 'place', 'birth_date' => 'date', 'tax_id' => ['comparator' => 'identifier', 'scheme' => 'hu.tax_id'],
+        ],
+        'block' => ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name'],
+        'thresholds' => ['match' => 0.9, 'review' => 0.3],
+        'dedupe' => true,
+    ];
+    private const array FAMILIES = ['Kovács', 'Nagy', 'Szabó', 'Tóth', 'Horváth', 'Varga', 'Kiss', 'Molnár', 'Németh', 'Farkas'];
+    private const array GIVENS = ['János', 'István', 'Éva', 'Mária', 'Péter', 'Anna', 'László', 'Katalin', 'Zoltán', 'Ilona'];
+    private const array PLACES = ['Budapest', 'Debrecen', 'Szeged', 'Pécs', 'Győr'];
+
+    private static Connection $connection;
+    private static Names $names;
+    /** @var list<string>|null */
+    public static ?array $access = null;
+    /** @var list<SearchRecord> */
+    public static array $records = [];
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$connection = PostgresTestCase::connect();
+        self::$names = new Names();
+        self::dropAll();
+        self::$connection->execute('CREATE TABLE fz_lkgd_person (id bigint PRIMARY KEY, tenant text NOT NULL, name text, birth_name text, mother_name text, birth_place text, birth_date date, tax_id text)');
+        $rows = [
+            [1, 'a', 'Kovács János', '', 'Szabó Mária', 'Budapest', '1975-03-12', '8123456786'],
+            [2, 'a', 'Kovacs Janos', '', 'Szabo Maria', 'Budapest', '1975-03-12', '8123456786'],
+            [3, 'a', 'Kovács János', '', 'Szabó Mária', 'Budapest', '1975-03-12', ''],
+            [5, 'a', 'Szabó István', '', 'Tóth Anna', 'Szeged', '1990-01-01', ''],
+            [6, 'a', 'Szabo Pista', '', '', 'Szeged', '1990-01-01', ''],
+            [1001, 'b', 'Kovács János', '', 'Szabó Mária', 'Budapest', '1975-03-12', '8123456786'],
+            [1002, 'b', 'Kovacs Janos', '', 'Szabo Maria', 'Budapest', '1975-03-12', '8123456786'],
+        ];
+        mt_srand(20261130);
+        for ($id = 8; $id < 120; ++$id) {
+            $rows[] = [$id, 'a', self::FAMILIES[mt_rand(0, 9)] . ' ' . self::GIVENS[mt_rand(0, 9)], '', self::FAMILIES[mt_rand(0, 9)] . ' ' . self::GIVENS[mt_rand(0, 9)], self::PLACES[mt_rand(0, 4)], sprintf('19%02d-%02d-%02d', mt_rand(40, 99), mt_rand(1, 12), mt_rand(1, 28)), ''];
+        }
+        foreach ($rows as $row) {
+            self::$connection->execute('INSERT INTO fz_lkgd_person VALUES (:a, :b, :c, :d, :e, :f, CAST(:g AS date), :h)', ['a' => $row[0], 'b' => $row[1], 'c' => $row[2], 'd' => $row[3], 'e' => $row[4], 'f' => $row[5], 'g' => $row[6], 'h' => $row[7]]);
+        }
+        $fz = self::fuzzphony();
+        $fz->schema()->apply(self::$connection);
+        $fz->reindex('lkgd_people');
+        $profiles = self::profiles($fz);
+        DedupeSchema::plan(self::$names, $profiles, $fz)->apply(self::$connection);
+        $definition = $profiles->get('gdp');
+        $model = Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.1);
+        foreach (['string:a', 'string:b'] as $tenant) {
+            self::$connection->execute(
+                sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('gdp', :t, 3, true, 'lkgd_people', 120, 1, CAST(:j AS jsonb), '{}')", self::$names->linkageWeights()),
+                ['t' => $tenant, 'j' => json_encode(WeightsStore::encode($model, []), \JSON_THROW_ON_ERROR)],
+            );
+        }
+        self::dedupe('a');
+        self::dedupe('b');
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::dropAll();
+    }
+
+    protected function setUp(): void
+    {
+        self::$access = null;
+        self::$records = [];
+    }
+
+    private static function dropAll(): void
+    {
+        $tables = ['fz_lkgd_person', self::$names->linkageWeights(), self::$names->linkageMeta()];
+        foreach (DedupeSchema::objects() as $object) {
+            $tables[] = self::t($object);
+        }
+        foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE tablename LIKE 'fuzzphony\\_lk\\_gdp\\_\\_%'") as $runtime) {
+            $tables[] = Coerce::str($runtime['tablename']);
+        }
+        self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::t('cluster_seq')));
+        self::$connection->execute('DROP TABLE IF EXISTS ' . implode(', ', array_unique($tables)) . ' CASCADE');
+        self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkgd_people, fuzzphony_lkgd_people__vocab, fuzzphony_lkgd_people__next, fuzzphony_lkgd_people__changes CASCADE');
+    }
+
+    private static function index(): IndexDefinition
+    {
+        return IndexDefinition::builder('lkgd_people')->fromTable('fz_lkgd_person')
+            ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother_name', 'C', fuzzy: true)
+            ->field('birth_place', 'C', fuzzy: true)->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('tenant', 'string')->tenant('tenant')
+            ->language('hungarian')->sync('manual')->build();
+    }
+
+    private static function fuzzphony(): Fuzzphony
+    {
+        $guard = new class implements SearchGuard {
+            public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
+            {
+                return GdprTest::$access === null ? Access::all() : Access::only(GdprTest::$access);
+            }
+        };
+        $log = new class implements SearchLog {
+            public function record(SearchRecord $record): void
+            {
+                GdprTest::$records[] = $record;
+            }
+        };
+
+        return new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry([self::index()]), new SearchGate(new NullMetricsCollector(), null, $log, guards: [$guard]));
+    }
+
+    private static function profiles(Fuzzphony $fz): ProfileRegistry
+    {
+        $profiles = new ProfileRegistry($fz->registry());
+        $profiles->register(ProfileLoader::fromArray('gdp', self::PROFILE), 'test');
+
+        return $profiles;
+    }
+
+    public static function linker(Connection $connection, ?LinkAuthorizer $authorizer = null, ?Connection $writer = null): Linker
+    {
+        $fz = self::fuzzphony();
+
+        return new Linker($fz, self::profiles($fz), new PostgresWeights($connection, self::$names ?? new Names()), new NullMetricsCollector(), $authorizer, $connection, $writer);
+    }
+
+    private static function privacy(Retention $retention = new Retention()): LinkagePrivacy
+    {
+        $fz = self::fuzzphony();
+
+        return new LinkagePrivacy($fz, self::$connection, self::profiles($fz), $retention);
+    }
+
+    private static function dedupe(string $tenant, ?\Closure $progress = null): void
+    {
+        $fz = self::fuzzphony();
+        $result = (new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names)))->run('gdp', $tenant, progress: $progress);
+        self::assertSame('done', $result->status);
+    }
+
+    private static function t(string $object): string
+    {
+        return self::$names->linkageDedupe('gdp', $object);
+    }
+
+    /** @param array<string, scalar|null> $params */
+    private static function scalar(string $sql, array $params = []): int
+    {
+        return Coerce::int(self::$connection->fetchValue($sql, $params));
+    }
+
+    private static function digest(string $tenantKey, string $key): string
+    {
+        return Coerce::str(self::$connection->fetchValue(sprintf("SELECT encode(%s, 'hex')", Fingerprint::digestSql(sprintf("(SELECT value FROM %s WHERE name = 'salt')", self::$names->linkageMeta()), 'CAST(:t AS text)', 'CAST(:k AS text)')), ['t' => $tenantKey, 'k' => $key]));
+    }
+
+    /**
+     * Every row of every linkage table of the profile (the run-time tables too) that names the key in a key column, or holds one of the
+     * given byte strings (fingerprints, the digest) in any bytea column: table.column => count (the block list's digest excluded).
+     *
+     * @param list<string> $bytes hex
+     *
+     * @return array<string, int>
+     */
+    private static function remnants(string $tenantKey, string $key, array $bytes): array
+    {
+        $found = [];
+        $columns = self::$connection->fetchAll("SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns WHERE table_schema = current_schema() AND table_name LIKE 'fuzzphony\\_lk\\_gdp\\_\\_%' ORDER BY 1, 2");
+        foreach ($columns as $col) {
+            $table = Coerce::str($col['t']);
+            $column = Coerce::str($col['c']);
+            $type = Coerce::str($col['d']);
+            $hasTenant = self::$connection->fetchValue("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :t AND column_name = 'tenant'", ['t' => $table]) !== null;
+            $where = $hasTenant ? 'tenant = :tk AND ' : '';
+            $params = $hasTenant ? ['tk' => $tenantKey] : [];
+            if (in_array($column, ['id', 'a', 'b'], true)) {
+                $n = self::scalar(sprintf('SELECT count(*) FROM %s WHERE %sCAST(%s AS text) = :k', $table, $where, $column), $params + ['k' => $key]);
+            } elseif ($type === 'bytea' && $bytes !== [] && !($table === 'fuzzphony_lk_gdp__erased' && $column === 'digest')) {
+                $n = self::scalar(sprintf("SELECT count(*) FROM %s WHERE %sencode(%s, 'hex') = ANY(CAST(:b AS text[]))", $table, $where, $column), $params + ['b' => '{' . implode(',', $bytes) . '}']);
+            } else {
+                continue;
+            }
+            if ($n > 0) {
+                $found[$table . '.' . $column] = $n;
+            }
+        }
+
+        return $found;
+    }
+
+    public function testForgetLeavesNothingInAnyLinkageTableAndKeepsTheChainValid(): void
+    {
+        $a = self::linker(self::$connection)->profile('gdp')->asActor(new Actor('a', 'dpo'));
+        self::assertNotNull($a->clusterOf(2), 'rows 1, 2 and 3 are one person');
+        $a->decide(2, 5, Decision::Different, 'not the same');
+        $a->decide(1, 2, Decision::Same);
+        $fps = array_map(static fn(array $r): string => Coerce::str($r['f']), self::$connection->fetchAll(sprintf("SELECT encode(fp, 'hex') AS f FROM %s WHERE tenant = 'string:a' AND id = 2 UNION SELECT encode(fp_a, 'hex') FROM %s WHERE tenant = 'string:a' AND a = 2 UNION SELECT encode(fp_b, 'hex') FROM %s WHERE tenant = 'string:a' AND b = 2", self::t('clusters'), self::t('decisions'), self::t('decisions'))));
+        self::assertNotSame([], $fps);
+        $digest = self::digest('string:a', '2');
+        self::assertNotSame([], self::remnants('string:a', '2', $fps));
+
+        $dry = $a->forget(2, dryRun: true);
+        self::assertTrue($dry->dryRun);
+        self::assertSame(2, $dry->decisions);
+        self::assertNotSame([], self::remnants('string:a', '2', $fps), 'a dry run changes nothing');
+        $report = $a->forget(2);
+        self::assertEquals(['reason' => 'erasure', 'listed' => true, 'changed' => true, 'decisions' => 2, 'members' => 1, 'dry_run' => false] + $report->toArray(), $report->toArray());
+        self::assertGreaterThan(0, $report->pairs);
+        self::assertGreaterThanOrEqual(2, $report->auditRedacted, 'the two decide rows');
+        self::assertSame([], self::remnants('string:a', '2', [...$fps, $digest]), 'nothing names the key or holds its fingerprint (the digest only in the block list)');
+        self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => $digest]));
+        self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken'], 'redaction keeps the chain valid');
+        $forget = self::$connection->fetchAll(sprintf("SELECT a, b, nonce, actor, via FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('decision_log')))[0];
+        self::assertSame(['a' => null, 'b' => null, 'nonce' => null, 'actor' => 'user:dpo', 'via' => 'api'], $forget, 'the forget row names nobody');
+        // the rest of the cluster stays (1 and 3 are still the same person)
+        self::assertSame([1, 3], $a->clusterOf(1)->members ?? []);
+        // idempotent: a second forget changes and logs nothing
+        $rows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('decision_log')));
+        $again = $a->forget('2');
+        self::assertFalse($again->changed);
+        self::assertFalse($again->listed);
+        self::assertSame($rows, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('decision_log'))));
+        // a decision on an erased key is refused like a key that is no row
+        try {
+            $a->decide(1, 2, Decision::Same);
+            self::fail('refused');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('a key given is not one of them', $e->getMessage());
+        }
+        // the block list survives a rerun: the key never comes back
+        self::dedupe('a');
+        self::assertSame([], self::remnants('string:a', '2', [...$fps, $digest]));
+        self::assertNull($a->clusterOf(2));
+        // the search log has the action, never a key
+        self::assertSame([], array_values(array_filter(array_map(static fn(SearchRecord $r): string => $r->query, self::$records), static fn(string $q): bool => !in_array($q, ['forget:gdp', 'cluster:gdp', 'decide:gdp'], true))));
+    }
+
+    public function testADecisionRestoredWithAnErasedKeyNeverBringsItBack(): void
+    {
+        // a backup restored the decision (with the key) after the forget: the run ignores it and the key stays out
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('string:a', 2, 3, 's', 'user:x') ON CONFLICT DO NOTHING", self::t('decisions')));
+        self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->forget(2);
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('string:a', 2, 3, 's', 'user:x') ON CONFLICT DO NOTHING", self::t('decisions')));
+        self::dedupe('a');
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND id = 2", self::t('clusters'))));
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND a = 2", self::t('decisions')));
+    }
+
+    public function testAForgetDuringARunIsHonouredAtTheSwap(): void
+    {
+        $other = PostgresTestCase::connect();
+        $done = false;
+        self::dedupe('a', static function (string $phase) use ($other, &$done): void {
+            if ($phase === 'score' && !$done) {
+                $done = true;
+                self::linker($other)->profile('gdp')->asSystem()->forTenant('a')->forget(3, 'objection');
+            }
+        });
+        self::assertTrue($done);
+        self::assertSame([], self::remnants('string:a', '3', []), 'the run that took 3 in before the forget does not resurrect it');
+        self::assertSame('objection', self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->subjectReport(3)->erased['reason'] ?? null);
+        self::assertNull(self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(1), '1 alone is no cluster');
+        // unforget (a mistaken objection): logged; the next run takes the row in again
+        self::assertTrue(self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->unforget(3));
+        self::assertFalse(self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->unforget(3));
+        self::assertSame('unforget', self::$connection->fetchValue(sprintf("SELECT action FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('decision_log'))));
+        self::dedupe('a');
+        self::assertSame([1, 3], self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(3)->members ?? []);
+    }
+
+    public function testTheRemainingMembersAreReclusteredLocally(): void
+    {
+        // a chain 401-402-403-404-405 of match edges in the last run's cluster 9001: forgetting 403 splits it in two
+        $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a' AND status = 'done'", self::t('runs')));
+        foreach ([401, 402, 403, 404, 405] as $id) {
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, id, cluster_id, run_id) VALUES ('string:a', :i, 9001, :r)", self::t('clusters')), ['i' => $id, 'r' => $run]);
+        }
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, cluster_id) VALUES ('string:a', 9001)", self::t('cluster_ids')));
+        foreach ([[401, 402], [402, 403], [403, 404], [404, 405]] as [$x, $y]) {
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
+        }
+        $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        $report = $q->forget(403);
+        self::assertSame(1, $report->clustersSplit);
+        self::assertFalse($report->clusterDissolved);
+        self::assertSame(2, $report->pairs);
+        $left = $q->clusterOf(401);
+        $right = $q->clusterOf(404);
+        self::assertNotNull($left);
+        self::assertNotNull($right);
+        self::assertSame([401, 402], $left->members);
+        self::assertSame([404, 405], $right->members);
+        self::assertNotSame($left->clusterId, $right->clusterId);
+        self::assertContains(9001, [$left->clusterId, $right->clusterId], 'one part keeps the id');
+        self::assertNotContains(403, [$left->clusterId, $right->clusterId], 'no id derives from the erased key');
+        // a part of one row is dissolved
+        $report = $q->forget(402);
+        self::assertSame(0, $report->clustersSplit);
+        self::assertTrue($report->clusterDissolved);
+        self::assertNull($q->clusterOf(401));
+        foreach ([401, 404, 405] as $id) {
+            $q->forget($id);
+        }
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND id BETWEEN 401 AND 405", self::t('clusters'))));
+    }
+
+    public function testRestoreDetectionAndTheErasureLogImport(): void
+    {
+        $privacy = self::privacy();
+        $profile = self::profiles(self::fuzzphony())->get('gdp');
+        $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        $q->forget(6);
+        $out = fopen('php://memory', 'w+b');
+        self::assertIsResource($out);
+        $count = $privacy->export($profile, null, $out);
+        rewind($out);
+        $file = (string) stream_get_contents($out);
+        self::assertSame($count + 2, substr_count($file, "\n"));
+        self::assertStringNotContainsString('"6"', $file, 'digests only, never a key');
+        self::assertStringNotContainsString('actor', $file);
+        // the restore: an older block list (6 not on it), the row back in the clusters after a run, the database identity changed
+        $erased = self::$connection->fetchAll(sprintf("SELECT tenant, encode(digest, 'hex') AS d, at, actor, reason FROM %s", self::t('erased')));
+        self::$connection->execute(sprintf('DELETE FROM %s', self::t('erased')));
+        self::$connection->execute(sprintf("UPDATE %s SET value = convert_to('other:1:1', 'UTF8') WHERE name = :n", self::$names->linkageMeta()), ['n' => DedupeSchema::identityName('gdp')]);
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('string:a', 5, 6, 's', 'user:x')", self::t('decisions')));
+        self::dedupe('a');
+        self::assertNotSame([], self::remnants('string:a', '6', []), 'resurrected by the restore');
+        $doctor = static fn(): array => (new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index());
+        $restore = array_values(array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, ': restore')));
+        self::assertCount(1, $restore);
+        self::assertSame(CheckStatus::Warning, $restore[0]->status);
+        // a tampered or foreign file is refused before any write
+        foreach ([str_replace('"erasure"', '"objection"', $file), preg_replace('/"profile":"gdp"/', '"profile":"other"', $file), "{}\n{\"mac\":\"00\"}\n", ''] as $bad) {
+            try {
+                $privacy->import($profile, (string) $bad, 'system:test');
+                self::fail('refused');
+            } catch (InvalidQuery $e) {
+                self::assertStringStartsWith('Not a valid erasure-log export', $e->getMessage());
+            }
+        }
+        self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('erased'))));
+        $result = $privacy->import($profile, $file, 'system:test');
+        self::assertSame($count, $result['entries']);
+        self::assertSame($count, $result['listed']);
+        self::assertGreaterThanOrEqual(1, $result['keys']);
+        self::assertSame([], self::remnants('string:a', '6', []), 'the restored rows are erased again');
+        self::assertSame([], array_values(array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, ': restore'))), 'the import stores the current identity');
+        self::assertSame(count($erased), self::scalar(sprintf('SELECT count(*) FROM %s', self::t('erased'))));
+        // idempotent
+        self::assertSame(0, $privacy->import($profile, $file, 'system:test')['listed']);
+        self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
+    }
+
+    public function testRetentionPurgesAPrefixOfTheChainOrphansAndOldReview(): void
+    {
+        $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        $q->decide(8, 9, Decision::Different);
+        $q->decide(10, 11, Decision::Different);
+        $log = self::t('decision_log');
+        // the oldest three rows are past the 730 days (their hash is invalid now, but they are the ones that go)
+        $oldest = array_map(static fn(array $r): int => Coerce::int($r['seq']), self::$connection->fetchAll(sprintf("SELECT seq FROM %s WHERE tenant = 'string:a' ORDER BY seq LIMIT 3", $log)));
+        self::$connection->execute(sprintf("UPDATE %s SET at = now() - interval '800 days' WHERE tenant = 'string:a' AND seq = ANY(CAST(:s AS bigint[]))", $log), ['s' => '{' . implode(',', $oldest) . '}']);
+        // row 11 is deleted at the source: its decision becomes an orphan
+        self::$connection->execute('DELETE FROM fz_lkgd_person WHERE id = 11');
+        self::fuzzphony()->reindex('lkgd_people');
+        $privacy = self::privacy();
+        $profile = self::profiles(self::fuzzphony())->get('gdp');
+        $retention = array_values(array_filter((new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': retention')));
+        self::assertSame(CheckStatus::Warning, $retention[0]->status);
+        self::assertStringContainsString('3 audit row(s)', $retention[0]->message);
+
+        $dry = $privacy->purge('gdp', true);
+        self::assertSame(3, $dry[0]['counts']['audit'] ?? null);
+        self::assertSame(3, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND at < now() - interval '700 days'", $log)), 'a dry run deletes nothing');
+        $capped = self::privacy(new Retention(maxRows: 1))->purge('gdp')[0]['counts'];
+        self::assertSame(1, $capped['audit'], 'max_rows caps a purge');
+        self::assertSame(1, $capped['orphans_marked'], 'the orphan is marked, deleted only 30 days later');
+        self::assertSame(0, $capped['orphan_decisions']);
+        $purged = $privacy->purge('gdp');
+        self::assertSame(2, $purged[0]['counts']['audit']);
+        self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken'], 'the rest of the chain verifies from its first row');
+        self::assertSame('purge', self::$connection->fetchValue(sprintf("SELECT action FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", $log)));
+        self::$connection->execute(sprintf("UPDATE %s SET orphan_since = now() - interval '31 days' WHERE tenant = 'string:a' AND b = 11", self::t('decisions')));
+        $purged = $privacy->purge('gdp');
+        self::assertSame(1, $purged[0]['counts']['orphan_decisions']);
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND b = 11", self::t('decisions'))));
+        self::assertSame(['purge', 'system:retention'], array_values(self::$connection->fetchAll(sprintf("SELECT action, actor FROM %s WHERE tenant = 'string:a' AND b = 11 ORDER BY seq DESC LIMIT 1", $log))[0]));
+        // review entries of a run that finished 181 days ago
+        $runs = self::t('runs');
+        $finished = self::$connection->fetchValue(sprintf("SELECT finished_at FROM %s WHERE tenant = 'string:a' AND status = 'done' ORDER BY run_id DESC LIMIT 1", $runs));
+        $review = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('review')));
+        self::$connection->execute(sprintf("UPDATE %s SET finished_at = now() - interval '181 days' WHERE tenant = 'string:a' AND status = 'done'", $runs));
+        try {
+            $purged = $privacy->purge('gdp');
+            self::assertSame($review, $purged[0]['counts']['review'] ?? 0);
+            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('review'))));
+        } finally {
+            self::$connection->execute(sprintf("UPDATE %s SET finished_at = CAST(:f AS timestamptz) WHERE tenant = 'string:a' AND status = 'done'", $runs), ['f' => Coerce::str($finished)]);
+            $q->undo(8, 9);
+            $q->undo(10, 11);
+        }
+        self::assertSame([], self::privacy()->purge('gdp', true), 'nothing left past its retention');
+    }
+
+    public function testThePurgeJobRunsAtMostDailyInsideItsWindowAndNeverThrows(): void
+    {
+        $now = (float) mktime(3, 0, 0, 1, 1, 2027);
+        $clock = static function () use (&$now): float {
+            return $now;
+        };
+        $job = new PurgeJob(self::privacy(), new RetrainSchedule(60, 1, '02:00-05:00', 'fuzzphony.linkage.retention'), null, $clock);
+        self::assertNull($job->run(), 'nothing past its retention: no report');
+        $now += 3600;
+        self::assertNull($job->run(), 'once a day');
+        $now += 86_400 + 3600 * 20; // 1 am the next day: outside the window
+        self::assertNull($job->run());
+        $broken = new PurgeJob(new LinkagePrivacy(self::fuzzphony(), new class(self::$connection) implements Connection {
+            public function __construct(private Connection $inner) {}
+
+            public function fetchAll(string $sql, array $params = []): array
+            {
+                throw new \RuntimeException('down');
+            }
+
+            public function fetchValue(string $sql, array $params = []): mixed
+            {
+                return $this->inner->fetchValue($sql, $params);
+            }
+
+            public function execute(string $sql, array $params = []): int
+            {
+                return $this->inner->execute($sql, $params);
+            }
+
+            public function transactional(callable $callback): mixed
+            {
+                return $this->inner->transactional($callback);
+            }
+
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+        }, self::profiles(self::fuzzphony())), new RetrainSchedule(config: 'fuzzphony.linkage.retention'));
+        self::assertStringStartsWith('Linkage retention purge failed: ', (string) $broken->run());
+    }
+
+    public function testTheEraseAttributeIsSeparateAndAnIdentifiedActorIsNeeded(): void
+    {
+        $authorizer = new class implements LinkAuthorizer {
+            /** @var list<string> */
+            public array $granted = [LinkAuthorizer::LINK, LinkAuthorizer::REVIEW, LinkAuthorizer::DECIDE];
+
+            public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
+            {
+                if (!in_array($attribute, $this->granted, true)) {
+                    throw new AccessDenied('not granted: ' . $attribute);
+                }
+            }
+        };
+        $q = self::linker(self::$connection, $authorizer)->profile('gdp')->asActor(new Actor('a', 'clerk'));
+        foreach ([static fn() => $q->forget(8), static fn() => $q->unforget(8), static fn() => $q->subjectReport(8)] as $call) {
+            try {
+                $call();
+                self::fail('DECIDE is not ERASE');
+            } catch (AccessDenied $e) {
+                self::assertSame('not granted: FUZZPHONY_LINK_ERASE', $e->getMessage());
+            }
+        }
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', '8')]));
+        $authorizer->granted[] = LinkAuthorizer::ERASE;
+        self::assertSame(8, $q->subjectReport(8)->key);
+        // an anonymous actor (no user) is refused, a hidden compared field too
+        foreach ([[new Actor('a'), null], [new Actor('a', 'dpo'), ['name', 'birth_name', 'birth_place', 'birth_date', 'tax_id', 'tenant']]] as [$actor, $access]) {
+            self::$access = $access;
+            try {
+                self::linker(self::$connection, $authorizer)->profile('gdp')->asActor($actor)->forget(8);
+                self::fail('refused');
+            } catch (AccessDenied) {
+                self::addToAssertionCount(1);
+            }
+        }
+        self::$access = null;
+        self::assertSame(['forget:gdp denied', 'forget:gdp denied'], array_map(static fn(SearchRecord $r): string => $r->query . ' ' . $r->status->value, array_slice(self::$records, -2)), 'refusals are in the search log');
+    }
+
+    public function testTenantIsolationForgedKeysAndInjection(): void
+    {
+        $a = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        $b = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('b');
+        $before = $b->clusterOf(1001);
+        self::assertNotNull($before);
+        // forgetting 1001 in tenant a lists a digest of tenant a only: tenant b's row stays linked
+        $a->forget(1001);
+        self::assertEquals($before, $b->clusterOf(1001));
+        foreach (['1 OR 1=1', "1'; DROP TABLE fz_lkgd_person; --", '', '1.5', "12\n", "1\0", '99999999999999999999'] as $forged) {
+            foreach ([static fn() => $a->forget($forged), static fn() => $a->subjectReport($forged), static fn() => $a->unforget($forged)] as $call) {
+                try {
+                    $call();
+                    self::fail('refused');
+                } catch (InvalidQuery $e) {
+                    self::assertSame('A key of index "lkgd_people" must be an integer.', $e->getMessage());
+                }
+            }
+        }
+        try {
+            $a->forget(8, 'curiosity'); // @phpstan-ignore argument.type
+            self::fail('refused');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('erasure, objection', $e->getMessage());
+        }
+        try {
+            self::linker(self::$connection)->profile('gdp')->asSystem()->forget(8);
+            self::fail('a tenant-scoped index needs the tenant');
+        } catch (InvalidQuery|AccessDenied) {
+            self::addToAssertionCount(1);
+        }
+        self::assertSame(1, self::scalar('SELECT count(*) FROM fz_lkgd_person WHERE id = 1'), 'the source table is never touched');
+        // offboarding tenant b touches nothing of tenant a
+        $aRows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters')));
+        $privacy = self::privacy();
+        $profile = self::profiles(self::fuzzphony())->get('gdp');
+        $dry = $privacy->erasure($profile, 'string:b')->offboard('system:test', 'command', true);
+        self::assertGreaterThan(0, $dry['clusters']);
+        self::assertSame(2, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:b'", self::t('clusters'))));
+        $counts = $privacy->erasure($profile, 'string:b')->offboard('system:test', 'command');
+        self::assertSame(2, $counts['clusters']);
+        self::assertSame(1, $counts['weights']);
+        foreach (['pairs', 'clusters', 'review', 'decisions', 'runs', 'cluster_ids'] as $table) {
+            self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:b'", self::t($table))), $table);
+        }
+        self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:b' AND (a IS NOT NULL OR b IS NOT NULL OR nonce IS NOT NULL)", self::t('decision_log'))));
+        self::assertSame($aRows, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters'))));
+        self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:b')['broken']);
+    }
+
+    public function testTheSubjectReportHoldsKeysAndLevelsOnly(): void
+    {
+        $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        $q->decide(1, 12, Decision::Different, 'checked the papers');
+        try {
+            $report = $q->subjectReport(1);
+            self::assertNull($report->erased);
+            self::assertSame(1, $report->key);
+            self::assertNotNull($report->cluster);
+            self::assertNotSame([], $report->pairs);
+            self::assertSame(['name', 'mother_name', 'birth_place', 'birth_date', 'tax_id'], array_keys($report->pairs[0]['fields']));
+            self::assertSame([['other' => 12, 'decision' => 'different', 'decided_at' => $report->decisions[0]['decided_at'], 'actor' => 'system:api', 'note' => 'checked the papers']], $report->decisions);
+            self::assertSame('decide', $report->audit[count($report->audit) - 1]['action']);
+            $json = json_encode($report, \JSON_THROW_ON_ERROR);
+            foreach (['Kov', 'Szab', 'Budapest', '1975', '8123456786'] as $value) {
+                self::assertStringNotContainsString($value, $json);
+            }
+        } finally {
+            $q->undo(1, 12);
+        }
+    }
+
+    public function testTheWorkerRoleForgetsTheSearchRoleCannot(): void
+    {
+        $grants = new Grants(self::$names, false, true, ['gdp']);
+        $roles = ['search' => 'fz_gd_search', 'worker' => 'fz_gd_worker'];
+        $drop = static function () use ($roles): void {
+            foreach ($roles as $role) {
+                if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
+                    self::$connection->execute(sprintf('DROP OWNED BY %s CASCADE', $role));
+                    self::$connection->execute(sprintf('DROP ROLE %s', $role));
+                }
+            }
+        };
+        $drop();
+        $sessions = [];
+        try {
+            foreach ($roles as $kind => $role) {
+                self::$connection->execute(sprintf('CREATE ROLE %s', $role));
+                foreach ($grants->for(GrantRole::from($kind), [self::index()]) as $grant) {
+                    if (!str_contains($grant->object, '__drain') && !str_contains($grant->object, 'drain_')) {
+                        self::$connection->execute($grant->sql($role));
+                    }
+                }
+                $sessions[$kind] = PostgresTestCase::connect();
+                $sessions[$kind]->execute(sprintf('SET ROLE %s', $role));
+            }
+            $q = self::linker($sessions['search'], null, $sessions['worker'])->profile('gdp')->asActor(new Actor('a', 'dpo'));
+            self::assertSame(13, $q->subjectReport(13)->key);
+            $report = $q->forget(13);
+            self::assertTrue($report->listed);
+            self::assertTrue($q->unforget(13));
+            self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
+            foreach ([
+                sprintf("INSERT INTO %s (tenant, digest, actor, reason) VALUES ('x', '\\x00', 'm', 'erasure')", self::t('erased')),
+                sprintf('DELETE FROM %s', self::t('pairs')),
+                sprintf('UPDATE %s SET a = NULL', self::t('decision_log')),
+            ] as $sql) {
+                try {
+                    $sessions['search']->execute($sql);
+                    self::fail('the search role may not: ' . $sql);
+                } catch (\Throwable $e) {
+                    self::assertStringContainsString('42501', $e->getMessage() . ($e->getPrevious()?->getMessage() ?? ''));
+                }
+            }
+            try {
+                $sessions['worker']->execute(sprintf("UPDATE %s SET actor = 'x'", self::t('decision_log')));
+                self::fail('the worker redacts keys, it never rewrites an audit row');
+            } catch (\Throwable $e) {
+                self::assertStringContainsString('42501', $e->getMessage() . ($e->getPrevious()?->getMessage() ?? ''));
+            }
+        } finally {
+            foreach ($sessions as $session) {
+                $session->execute('RESET ROLE');
+            }
+            $drop();
+        }
+    }
+
+    public function testForgetDecideAndDedupeRunConcurrently(): void
+    {
+        $dsn = getenv('FUZZPHONY_TEST_DSN');
+        self::assertIsString($dsn);
+        $processes = [];
+        foreach (['dedupe', 'decide', 'forget'] as $role) {
+            $process = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            self::assertIsResource($process);
+            $processes[] = [$process, $pipes];
+        }
+        foreach ($processes as [$process, $pipes]) {
+            $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+            self::assertSame(0, proc_close($process), $out);
+        }
+        self::assertSame([], self::remnants('string:a', '14', []), 'a decide racing the forget is refused or erased, the run filters at its swap');
+        self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
+    }
+
+    /** The children of testForgetDecideAndDedupeRunConcurrently(). */
+    public static function child(string $role): void
+    {
+        self::$connection = PostgresTestCase::connect();
+        self::$names = new Names();
+        $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        match ($role) {
+            'dedupe' => self::dedupe('a'),
+            'forget' => (static function () use ($q): void {
+                usleep(150_000);
+                $q->forget(14);
+            })(),
+            default => (static function () use ($q): void {
+                for ($i = 0; $i < 20; ++$i) {
+                    try {
+                        $q->decide(14, 15 + $i, $i % 2 === 0 ? Decision::Same : Decision::Different);
+                    } catch (InvalidQuery) {
+                        return; // erased meanwhile
+                    }
+                    usleep(10_000);
+                }
+            })(),
+        };
+    }
+
+    public function testTheCommands(): void
+    {
+        $linker = self::linker(self::$connection);
+        $privacy = self::privacy();
+        $forget = new CommandTester(new LinkageForgetCommand($linker, $privacy));
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16', '17'], '--tenant' => 'a', '--dry-run' => true]));
+        self::assertStringContainsString('Dry run', $forget->getDisplay());
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16'], '--tenant' => 'a', '--json' => true]));
+        $json = json_decode($forget->getDisplay(), true);
+        self::assertIsArray($json);
+        self::assertIsArray($json[0]);
+        self::assertTrue($json[0]['listed']);
+        self::assertSame('system:fuzzphony:linkage:forget', self::$connection->fetchValue(sprintf("SELECT actor FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('decision_log'))));
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16'], '--tenant' => 'a', '--undo' => true]));
+        self::assertSame(2, $forget->execute(['profile' => 'gdp', '--tenant' => 'a']), 'keys or --all');
+        self::assertSame(2, $forget->execute(['profile' => 'gdp', 'keys' => ['16'], '--tenant' => 'a', '--reason' => 'x']));
+        self::assertSame(1, $forget->execute(['profile' => 'gdp', 'keys' => ['x'], '--tenant' => 'a']));
+        self::assertStringNotContainsString('16', (string) preg_replace('/key #\d+/', '', $forget->getDisplay()));
+
+        $subject = new CommandTester(new LinkageSubjectCommand($linker));
+        self::assertSame(0, $subject->execute(['profile' => 'gdp', 'key' => '1', '--tenant' => 'a']));
+        self::assertStringContainsString('Cluster', $subject->getDisplay());
+        self::assertSame(0, $subject->execute(['profile' => 'gdp', 'key' => '1', '--tenant' => 'a', '--json' => true]));
+        $json = json_decode($subject->getDisplay(), true);
+        self::assertIsArray($json);
+        self::assertSame(1, $json['key']);
+
+        $purge = new CommandTester(new LinkagePurgeCommand($privacy));
+        self::assertSame(0, $purge->execute(['--dry-run' => true]));
+        self::assertStringContainsString('Dry run', $purge->getDisplay());
+        self::assertSame(1, $purge->execute(['profile' => 'nope_none']));
+
+        $file = sys_get_temp_dir() . '/fz-gdpr-' . bin2hex(random_bytes(4)) . '.jsonl';
+        try {
+            $erased = new CommandTester(new LinkageErasedCommand($privacy));
+            self::assertSame(0, $erased->execute(['profile' => 'gdp', '--export' => $file]));
+            self::assertSame(1, $erased->execute(['profile' => 'gdp', '--export' => $file]), 'never overwrites');
+            self::assertSame(0, $erased->execute(['profile' => 'gdp', '--import' => $file]));
+            self::assertStringContainsString('listed again', $erased->getDisplay());
+            self::assertSame(2, $erased->execute(['profile' => 'gdp']));
+        } finally {
+            @unlink($file);
+        }
+
+        $audit = new CommandTester(new LinkageAuditCommand($privacy));
+        self::assertSame(0, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--anchor' => true]));
+        $anchor = trim($audit->getDisplay());
+        self::assertMatchesRegularExpression('/^\d+:[0-9a-f]{64}$/', $anchor);
+        self::assertSame(0, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--check-anchor' => $anchor]));
+        self::assertStringContainsString('the anchor holds', $audit->getDisplay());
+        self::assertSame(1, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--check-anchor' => explode(':', $anchor)[0] . ':' . str_repeat('0', 64)]));
+        self::assertSame(2, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--check-anchor' => 'x']));
+        self::assertSame(1, $audit->execute(['profile' => 'gdp']), 'the tenant is needed');
+    }
+}

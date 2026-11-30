@@ -7,6 +7,7 @@ namespace Fuzzphony\Bundle\Command;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -71,7 +72,7 @@ final class LinkageAuditCommand extends Command
                 }
             }
             $result = $this->privacy->verifyAudit($profile, $tenantKey);
-        } catch (InvalidQuery $e) {
+        } catch (InvalidArgumentException $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

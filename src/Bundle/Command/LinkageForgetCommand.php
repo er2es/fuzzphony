@@ -10,6 +10,7 @@ use Fuzzphony\Core\Exception\SearchRefused;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -77,7 +78,7 @@ final class LinkageForgetCommand extends Command
                     $results[] = $undo ? ['unlisted' => $query->unforget($key)] : $query->forget($key, $reason === 'objection' ? 'objection' : 'erasure', $dry)->toArray();
                 }
             }
-        } catch (InvalidQuery|InvalidConfiguration|SearchRefused $e) {
+        } catch (InvalidArgumentException|SearchRefused $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

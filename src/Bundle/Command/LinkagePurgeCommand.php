@@ -6,6 +6,7 @@ namespace Fuzzphony\Bundle\Command;
 
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -42,7 +43,7 @@ final class LinkagePurgeCommand extends Command
         $dry = $input->getOption('dry-run') === true;
         try {
             $purged = $this->privacy->purge(is_string($profile) ? $profile : null, $dry);
-        } catch (InvalidQuery $e) {
+        } catch (InvalidArgumentException $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;
