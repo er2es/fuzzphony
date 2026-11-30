@@ -22,6 +22,9 @@ final class AnalyticsController extends AbstractController
 {
     /** The indexes whose log the "Who searched what" list shows: `catalog` is searched by anybody, `intranet` by the Security page's viewers. */
     private const array INDEXES = ['catalog', 'intranet'];
+
+    /** The indexes of the opt-in record linkage (a lookup is logged as a search of its profile's index); the "Linkage" filter value stands for both. */
+    private const array LINKAGE_INDEXES = ['lk_people', 'lk_companies'];
     private const int RECENT = 20;
 
     /** A search counts at most this many matches (the default `limits.candidates`): a total at the cap is shown as "2,000+". */
@@ -45,7 +48,7 @@ final class AnalyticsController extends AbstractController
 
         // The filters of the list are links (?index=&who=&status=); anything that is not on the lists falls back to "all".
         $viewers = ['anonymous' => 'Anonymous', '(system)' => 'System'] + array_map(static fn(DemoUser $u): string => $u->name, DemoUser::all());
-        $index = $this->choice($request, 'index', self::INDEXES);
+        $index = $this->choice($request, 'index', [...self::INDEXES, 'linkage']);
         $who = $this->choice($request, 'who', array_keys($viewers));
         $status = $this->choice($request, 'status', array_map(static fn(RecordStatus $s): string => $s->value, RecordStatus::cases()));
 
@@ -67,7 +70,7 @@ final class AnalyticsController extends AbstractController
             'recent' => $recent,
             'recentError' => $recentError,
             'filters' => [
-                'index' => ['all' => 'All', 'catalog' => 'Catalogue', 'intranet' => 'Intranet'],
+                'index' => ['all' => 'All', 'catalog' => 'Catalogue', 'intranet' => 'Intranet', 'linkage' => 'Linkage'],
                 'who' => ['all' => 'Everyone'] + $viewers,
                 'status' => ['all' => 'All', 'ok' => 'Answered', 'denied' => 'Denied', 'rate_limited' => 'Rate limited'],
             ],
@@ -106,7 +109,7 @@ final class AnalyticsController extends AbstractController
     private function recent(Fuzzphony $fuzzphony, \DateTimeImmutable $from, ?string $index, ?string $who, ?string $status): array
     {
         $rows = [];
-        foreach ($index !== null ? [$index] : self::INDEXES as $name) {
+        foreach ($index === 'linkage' ? self::LINKAGE_INDEXES : ($index !== null ? [$index] : [...self::INDEXES, ...self::LINKAGE_INDEXES]) as $name) {
             $rows = [...$rows, ...$fuzzphony->analytics()->recentSearches(
                 $name,
                 $from,

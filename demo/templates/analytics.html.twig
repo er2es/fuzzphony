@@ -83,7 +83,7 @@
                                     <td>{{ s.at|date('Y-m-d H:i:s') }}</td>
                                     <td>{% if s.user is null %}<span class="muted">anonymous</span>{% else %}{{ userNames[s.user] ?? s.user }}{% endif %}</td>
                                     <td>{% if s.tenant is null %}<span class="muted">&ndash;</span>{% else %}{{ companies[s.tenant] ?? s.tenant }}{% endif %}</td>
-                                    <td>{{ s.index }}</td>
+                                    <td>{{ s.index }}{% if s.index starts with 'lk_' %} <span class="badge">Linkage</span>{% endif %}</td>
                                     <td><code>{{ s.query }}</code></td>
                                     <td class="num">{{ _self.count(s.hits, cap) }}</td>
                                     <td>{% if s.status.value == 'ok' and s.hits == 0 %}<span class="flag is-limit">found nothing</span>{% elseif s.status.value == 'ok' and s.rescued %}<span class="flag is-ok">rescued</span>{% elseif s.status.value == 'ok' %}<span class="flag is-ok">answered</span>{% elseif s.status.value == 'denied' %}<span class="flag is-bad">denied</span>{% else %}<span class="flag is-limit">rate limited</span>{% endif %}</td>
