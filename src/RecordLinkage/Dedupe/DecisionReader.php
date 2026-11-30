@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Dedupe;
 
 use Fuzzphony\Core\Support\Coerce;
-use Fuzzphony\RecordLinkage\Definition\Dedupe;
 
 /** @internal The decisions of the tenant between rows that still exist and are on no erasure block list: applied ones and, under on_change: suspend, the suspended ones. */
 final class DecisionReader
@@ -37,17 +36,18 @@ final class DecisionReader
             $b = Coerce::str($row['b']);
             $d = $row['decision'] === 's' ? 's' : 'd';
             ++$stats['decisions'];
-            if ($row['orphan'] === true) {
+            $filter = DecisionFilter::of($row['orphan'] === true, $row['unchanged'] === true, $this->x->dedupe->onChange);
+            if ($filter === DecisionFilter::Skip) {
                 ++$stats['decisions_orphan'];
                 continue;
             }
             if ($row['unchanged'] !== true) {
                 ++$stats['decisions_changed'];
-                if ($this->x->dedupe->onChange === Dedupe::SUSPEND) {
-                    ++$stats['decisions_suspended'];
-                    $suspended[$a . "\x1f" . $b] = [$a, $b, $d];
-                    continue;
-                }
+            }
+            if ($filter === DecisionFilter::Suspend) {
+                ++$stats['decisions_suspended'];
+                $suspended[$a . "\x1f" . $b] = [$a, $b, $d];
+                continue;
             }
             $applied[$a . "\x1f" . $b] = [$a, $b, $d];
         }

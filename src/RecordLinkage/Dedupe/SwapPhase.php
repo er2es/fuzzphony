@@ -126,22 +126,16 @@ final class SwapPhase
             }
             $decided = array_values(array_filter($applied, static fn(array $d): bool => isset($in[$d[0]], $in[$d[1]])));
             $result = ConstrainedMerge::run($members, $edges, $vetoes, $decided, $this->x->dedupe->maxClusterSize);
-            $parts = $result->clusters;
-            usort($parts, static fn(array $x, array $y): int => count($y) <=> count($x));
-            $placed = $parts === [] ? [] : array_merge(...$parts);
-            $alone = array_values(array_diff($members, $placed));
-            if ($alone !== []) {
-                $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:g AS %s[]))', $next, $this->x->type), $t + ['g' => PgArray::of($alone)]);
+            $plan = ReclusterPlan::of($members, $result);
+            $parts = $plan->parts;
+            if ($plan->alone !== []) {
+                $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:g AS %s[]))', $next, $this->x->type), $t + ['g' => PgArray::of($plan->alone)]);
             }
             foreach (array_slice($parts, 1) as $part) {
                 $c->execute(sprintf('UPDATE %s SET local = :n WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->x->type), $t + ['n' => $fresh++, 'p' => PgArray::of($part)]);
             }
-            $cut = [];
-            foreach ($result->rejected as [$a, $b]) {
-                $cut[$a] = $cut[$b] = true;
-            }
-            if ($cut !== []) {
-                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->x->type), $t + ['p' => PgArray::of(array_map(strval(...), array_keys($cut)))]);
+            if ($plan->cut !== []) {
+                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->x->type), $t + ['p' => PgArray::of($plan->cut)]);
             }
         }
     }

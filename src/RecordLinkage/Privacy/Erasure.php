@@ -12,8 +12,10 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\RecordLinkage\Dedupe\ConstrainedMerge;
+use Fuzzphony\RecordLinkage\Dedupe\DecisionFilter;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
+use Fuzzphony\RecordLinkage\Dedupe\ReclusterPlan;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
@@ -195,17 +197,15 @@ final readonly class Erasure
             ),
             $t + ['da' => $list, 'db' => $list] + $this->fingerprints->params('fa', $this->tenantKey) + $this->fingerprints->params('fb', $this->tenantKey),
         ) as $row) {
-            if ($row['orphan'] === true || ($row['unchanged'] !== true && $this->dedupe->onChange === Dedupe::SUSPEND)) {
+            if (DecisionFilter::of($row['orphan'] === true, $row['unchanged'] === true, $this->dedupe->onChange) !== DecisionFilter::Apply) {
                 continue;
             }
             $decisions[] = [Coerce::str($row['a']), Coerce::str($row['b']), $row['decision'] === 's' ? 's' : 'd'];
         }
         $result = ConstrainedMerge::run($members, $edges, $vetoes, $decisions, $this->dedupe->maxClusterSize);
-        $parts = $result->clusters;
-        // the largest part keeps the id (ties: the first in key order); a row in no part of two or more leaves the cluster
-        usort($parts, static fn(array $x, array $y): int => count($y) <=> count($x));
-        $placed = array_merge(...($parts === [] ? [[]] : $parts));
-        $gone = array_values(array_diff($members, $placed));
+        $plan = ReclusterPlan::of($members, $result);
+        $parts = $plan->parts;
+        $gone = $plan->alone;
         if ($gone !== []) {
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = ANY(CAST(:g AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['g' => PgArray::of($gone)]);
         }
@@ -220,12 +220,8 @@ final readonly class Erasure
             $c->execute(sprintf("INSERT INTO %s (tenant, cluster_id, status) VALUES (:t, :c, 'active') ON CONFLICT (tenant, cluster_id) DO NOTHING", $this->t('cluster_ids')), $t + ['c' => $id]);
             $c->execute(sprintf('UPDATE %s SET cluster_id = :c WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['c' => $id, 'p' => PgArray::of($part)]);
         }
-        $cut = [];
-        foreach ($result->rejected as [$a, $b]) {
-            $cut[$a] = $cut[$b] = true;
-        }
-        if ($cut !== []) {
-            $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['p' => PgArray::of(array_map(strval(...), array_keys($cut)))]);
+        if ($plan->cut !== []) {
+            $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['p' => PgArray::of($plan->cut)]);
         }
 
         return [count($parts) - 1, false];
