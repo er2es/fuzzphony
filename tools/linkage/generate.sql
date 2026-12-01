@@ -14,6 +14,16 @@
 \else
   \set seed 42
 \endif
+-- scale mode (benchmarks, tools/linkage/scale-bench.php): -v scale=1 turns autovacuum off for the load, -v unlogged=1 makes the tables UNLOGGED,
+-- and a lk_scale_stats table (skew of the names) is written at the end. Off by default: the output of every existing seed stays byte-identical.
+\if :{?scale}
+\else
+  \set scale 0
+\endif
+\if :{?unlogged}
+\else
+  \set unlogged 0
+\endif
 
 \ir pools.sql
 
@@ -150,6 +160,12 @@ CREATE TABLE lk_person (
     entity_id   bigint   NOT NULL,   -- truth: rows with the same entity_id are the same real person; never indexed by the library
     flags       text[]   NOT NULL    -- truth: corruptions applied to this row and the hard-negative relation of its entity
 );
+\if :scale
+  ALTER TABLE lk_person SET (autovacuum_enabled = false);
+\endif
+\if :unlogged
+  ALTER TABLE lk_person SET UNLOGGED;
+\endif
 
 SELECT setseed(:sd)::text AS _s \gset
 INSERT INTO lk_person (locale, name, birth_name, mother_name, birth_place, birth_date, tax_id, entity_id, flags)
@@ -402,6 +418,12 @@ CREATE TABLE lk_company (
     entity_id   bigint  NOT NULL,   -- truth, never indexed by the library
     flags       text[]  NOT NULL    -- truth: corruptions applied to this row and the hard-negative relation of its entity
 );
+\if :scale
+  ALTER TABLE lk_company SET (autovacuum_enabled = false);
+\endif
+\if :unlogged
+  ALTER TABLE lk_company SET UNLOGGED;
+\endif
 
 SELECT setseed(:sd)::text AS _s \gset
 INSERT INTO lk_company (locale, name, tax_number, reg_number, city, entity_id, flags)
@@ -539,5 +561,30 @@ SELECT CASE WHEN hu THEN 'hu' ELSE 'en' END,
 FROM fin2
 ORDER BY q_shuffle;
 
+\if :scale
+  -- skew of the generated names (what makes super-blocks): top 20 family names, full names and company names without legal form,
+  -- the share of rows in the top 10 families, the share of company names that are one common word + legal form (approximate parsing)
+  DROP TABLE IF EXISTS lk_scale_stats;
+  CREATE TABLE lk_scale_stats (kind text NOT NULL, key text NOT NULL, n bigint NOT NULL, share float8 NOT NULL);
+  INSERT INTO lk_scale_stats
+  WITH p AS (
+      SELECT CASE WHEN locale = 'hu' THEN split_part(regexp_replace(name, '^(Dr\.? |özv\. |ifj\. |id\. )', ''), ' ', 1)
+                  ELSE regexp_replace(regexp_replace(name, ' (Jr|Sr)$', ''), '^.* ', '') END AS fam,
+             lower(name) AS full_name
+      FROM lk_person WHERE name IS NOT NULL
+  ), np AS (SELECT count(*)::float8 AS t FROM p),
+  fam AS (SELECT fam, count(*) AS n FROM p GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20),
+  pair AS (SELECT full_name, count(*) AS n FROM p GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20),
+  c AS (SELECT regexp_replace(name, ' (Kft\.|Bt\.|Zrt\.|Nyrt\.|Ltd|LLC|Inc)$', '') AS base FROM lk_company WHERE name IS NOT NULL),
+  nc AS (SELECT count(*)::float8 AS t FROM c),
+  comp AS (SELECT base, count(*) AS n FROM c GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20)
+  SELECT 'family_top', fam, n, n / np.t FROM fam, np
+  UNION ALL SELECT 'person_name_top', full_name, n, n / np.t FROM pair, np
+  UNION ALL SELECT 'company_base_top', base, n, n / nc.t FROM comp, nc
+  UNION ALL SELECT 'family_top10_share', 'top 10 families', sum(n)::bigint, sum(n) / (SELECT t FROM np) FROM (SELECT n FROM fam ORDER BY n DESC LIMIT 10) x
+  UNION ALL SELECT 'company_one_word_share', 'one word + legal form', count(*), count(*) / (SELECT t FROM nc) FROM c WHERE position(' ' IN base) = 0;
+  ALTER TABLE lk_person SET (autovacuum_enabled = true);
+  ALTER TABLE lk_company SET (autovacuum_enabled = true);
+\endif
 ANALYZE lk_person;
 ANALYZE lk_company;
