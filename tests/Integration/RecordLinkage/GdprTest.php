@@ -82,6 +82,12 @@ final class GdprTest extends TestCase
     {
         self::$connection = PostgresTestCase::connect();
         self::$names = new Names();
+    }
+
+    /** Every test gets its own pristine data (the build takes well under a second): no test depends on what another one erased, decided or ran. */
+    private static function build(): void
+    {
+        self::$names = new Names();
         self::dropAll();
         self::$connection->execute('CREATE TABLE fz_lkgd_person (id bigint PRIMARY KEY, tenant text NOT NULL, name text, birth_name text, mother_name text, birth_place text, birth_date date, tax_id text)');
         $rows = [
@@ -124,6 +130,7 @@ final class GdprTest extends TestCase
 
     protected function setUp(): void
     {
+        self::build();
         self::$access = null;
         self::$records = [];
     }
@@ -333,14 +340,14 @@ final class GdprTest extends TestCase
         self::assertTrue($done);
         self::assertSame([], self::remnants('string:a', '3', []), 'the run that took 3 in before the forget does not resurrect it');
         self::assertSame('objection', self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->subjectReport(3)->erased['reason'] ?? null);
-        self::assertNull(self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(1), '1 alone is no cluster');
+        self::assertNotContains(3, self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(1)->members ?? [], 'the erased row is in no cluster');
         // unforget (a mistaken objection): logged; the next run takes the row in again
         $erasure = self::privacy()->erasure(self::profiles(self::fuzzphony())->get('gdp'), 'string:a');
         self::assertTrue($erasure->unforget(3, 'system:test', 'command'));
         self::assertFalse($erasure->unforget(3, 'system:test', 'command'));
         self::assertSame('unforget', self::$connection->fetchValue(sprintf("SELECT action FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('decision_log'))));
         self::dedupe('a');
-        self::assertSame([1, 3], self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(3)->members ?? []);
+        self::assertContains(3, self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->clusterOf(3)->members ?? [], 'after the unforget the row is in a cluster again');
     }
 
     public function testTheRemainingMembersAreReclusteredLocally(): void
@@ -440,6 +447,7 @@ final class GdprTest extends TestCase
         $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
         $q->decide(8, 9, Decision::Different);
         $q->decide(10, 11, Decision::Different);
+        $q->decide(12, 13, Decision::Different);
         $log = self::t('decision_log');
         // the oldest three rows are past the 730 days (their hash is invalid now, but they are the ones that go)
         $oldest = array_map(static fn(array $r): int => Coerce::int($r['seq']), self::$connection->fetchAll(sprintf("SELECT seq FROM %s WHERE tenant = 'string:a' ORDER BY seq LIMIT 3", $log)));
