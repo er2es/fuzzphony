@@ -38,6 +38,8 @@ with `granted` access cannot be compared. The demo's profiles and the rule sets 
 [demo/config/packages/fuzzphony.yaml](https://github.com/er2es/fuzzphony/blob/main/demo/config/packages/fuzzphony.yaml) and
 [tools/linkage](https://github.com/er2es/fuzzphony/tree/main/tools/linkage).
 
+The config wizard can draft a profile for you: `fuzzphony:wizard` asks "Set up record linkage for this index?" (default no, opt-in; `--linkage` answers yes), proposes comparators from the fields of the index, one blocking pass and prints the validated profile, with a rule sample and the pepper and retention reminder as comments ([commands](commands.md#the-configuration-wizard)). Review it: it is a starting point, not a tuned profile.
+
 ## From a first lookup to a reviewed register
 
 ```bash

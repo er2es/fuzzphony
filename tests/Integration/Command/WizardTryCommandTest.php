@@ -48,7 +48,7 @@ final class WizardTryCommandTest extends TestCase
 
     public function testSampleSearchesShowTheFirstFiveIdsAndWhetherTypoToleranceWasUsed(): void
     {
-        $this->tester->setInputs(['', 'widget', 'widgt', '']); // all fields, an exact search, a misspelt one, done
+        $this->tester->setInputs(['', '', 'widget', 'widgt', '']); // all fields, no linkage, an exact search, a misspelt one, done
 
         $status = $this->tester->execute(['table' => 'fz_wiz_item', '--try' => true], ['interactive' => true]);
 
