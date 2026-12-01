@@ -57,6 +57,8 @@ similarity in percent, and the evidence of every field; `reviewQueue()`, `cluste
 the same gate as a search: authorization (`FUZZPHONY_LINK`, `FUZZPHONY_LINK_REVIEW`, `FUZZPHONY_LINK_DECIDE`, `FUZZPHONY_LINK_ERASE`), tenant
 isolation, guards and one rate-limit token; a viewer from whom a compared field is hidden is refused.
 
+A worked example from index to review queue: the [ERP duplicates recipe](recipes/record-linkage.md).
+
 ## Operating it
 
 - **Training and freshness:** the weights are learned from your rows and retrained by the worker when they are out of date

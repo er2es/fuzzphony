@@ -198,7 +198,7 @@ and English name rules and identifier checksums are included.
 **Experimental:** the record linkage types, the `fuzzphony.linkage.*` configuration and the `fuzzphony:linkage:*` commands are public and documented,
 but they carry no backward-compatibility promise until a later release declares them stable. The numbers in the
 [linkage tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth;
-check the quality on your own data with `evaluate` before relying on it. Nothing of it is built or registered unless you configure `linkage:`.
+check the quality on your own data with `evaluate` before relying on it. Nothing of it is built or registered unless you configure `linkage:`. A step-by-step example: [find the duplicates in an ERP customer table](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/record-linkage.md).
 
 ## Query syntax
 
@@ -224,7 +224,7 @@ The [documentation index](https://github.com/er2es/fuzzphony/blob/main/docs/READ
 
 - [Index definitions](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md): attributes, YAML, builder, bundle configuration.
 - [Searching](https://github.com/er2es/fuzzphony/blob/main/docs/searching.md): the builder, query syntax, typo tolerance, "did you mean", facets, federated search.
-- [Migrating from `LIKE`](https://github.com/er2es/fuzzphony/blob/main/docs/migrating-from-like.md), and recipes backed by tests: [admin panel](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/admin-panel.md), [shop](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/shop.md), [multi-tenant SaaS](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/multi-tenant-saas.md).
+- [Migrating from `LIKE`](https://github.com/er2es/fuzzphony/blob/main/docs/migrating-from-like.md), and recipes backed by tests: [admin panel](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/admin-panel.md), [shop](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/shop.md), [multi-tenant SaaS](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/multi-tenant-saas.md), [record linkage](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/record-linkage.md).
 - [Ranking](https://github.com/er2es/fuzzphony/blob/main/docs/ranking.md), [languages](https://github.com/er2es/fuzzphony/blob/main/docs/languages.md), [sync](https://github.com/er2es/fuzzphony/blob/main/docs/sync.md), [multi-tenancy](https://github.com/er2es/fuzzphony/blob/main/docs/multi-tenancy.md).
 - [Search log and analytics](https://github.com/er2es/fuzzphony/blob/main/docs/analytics.md), [security](https://github.com/er2es/fuzzphony/blob/main/docs/security.md), [database roles](https://github.com/er2es/fuzzphony/blob/main/docs/roles.md).
 - [Console commands](https://github.com/er2es/fuzzphony/blob/main/docs/commands.md), [observability](https://github.com/er2es/fuzzphony/blob/main/docs/observability.md), [integrations](https://github.com/er2es/fuzzphony/blob/main/docs/integrations.md).

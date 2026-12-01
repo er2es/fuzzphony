@@ -13,6 +13,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
+- **Record linkage recipe:** [find the duplicates in an ERP customer table](docs/recipes/record-linkage.md), from the index and the wizard to training, lookup, dedupe, review, evaluation and privacy; linked from the README, the guide and the docs index.
 - **Config wizard, opt-in record linkage:** `fuzzphony:wizard` asks "Set up record linkage for this index?" (default no; `--linkage` answers yes without asking, `--no-interaction` skips it otherwise). With yes it proposes comparators from the index fields (name, birth date, place, identifier; one line to confirm each), one blocking pass, and prints a profile checked by the real profile loader and validator, with the rules, pepper and retention only as commented hints. Without it nothing changes. [docs/linkage.md](docs/linkage.md)
 
 ### Changed
