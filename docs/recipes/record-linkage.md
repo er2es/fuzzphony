@@ -18,6 +18,7 @@ kind `company`.
 Linkage reads the sidecar index of an ordinary search index, so you first define one. The query puts everything that
 identifies a company in one row: the name, the tax number cleaned to digits, the email and the billing city.
 
+<!-- tested: tests/Recipes/RecordLinkage/config/indexes.yaml -->
 ```yaml
 fuzzphony:
   indexes:
@@ -53,6 +54,7 @@ bin/console fuzzphony:wizard erp_customer --name=erp_dupes --linkage
 It proposes a comparator for each field it recognises, one blocking pass, and prints a profile checked by the real
 validator. It is a starting point, so review it. For this table the reviewed result is:
 
+<!-- tested: tests/Recipes/RecordLinkage/config/linkage.yaml -->
 ```yaml
 fuzzphony:
   linkage:
@@ -91,14 +93,16 @@ refuses lookups. In production the worker retrains by itself when the table has 
 Before a clerk creates "Alfa Kereskedelmi Kft.", ask whether it exists:
 
 ```bash
-bin/console fuzzphony:linkage:match erp_company -s name='Alfa Kereskedelmi Kft.' -s city=Szeged
+bin/console fuzzphony:linkage:match erp_company -s name='Alfa Kereskedelmi Kft.' -s tax_no=12345676-2-06 -s city=Szeged
 ```
 
 From PHP (`$linker` is the `Fuzzphony\RecordLinkage\Linker` service, `$actor` the signed-in user):
 
+<!-- tested: tests/Recipes/RecordLinkage/RecordLinkageTest.php#lookup -->
 ```php
 $result = $linker->profile('erp_company')->asActor($actor)->limit(5)->match([
     'name' => 'Alfa Kereskedelmi Kft.',
+    'tax_no' => '12345676-2-06',
     'city' => 'Szeged',
 ]);
 
