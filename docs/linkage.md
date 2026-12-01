@@ -57,6 +57,12 @@ similarity in percent, and the evidence of every field; `reviewQueue()`, `cluste
 the same gate as a search: authorization (`FUZZPHONY_LINK`, `FUZZPHONY_LINK_REVIEW`, `FUZZPHONY_LINK_DECIDE`, `FUZZPHONY_LINK_ERASE`), tenant
 isolation, guards and one rate-limit token; a viewer from whom a compared field is hidden is refused.
 
+Tenants are optional here, exactly as in search: a linkage profile on an index without a tenant column runs without one, and a profile on a
+tenant-scoped index requires the tenant (weights, runs, decisions and the audit log are then kept per tenant). The demo's security sample shows
+the tenant-scoped variant; the package requires none of it.
+
+A worked example from index to review queue: the [ERP duplicates recipe](recipes/record-linkage.md).
+
 ## Operating it
 
 - **Training and freshness:** the weights are learned from your rows and retrained by the worker when they are out of date
