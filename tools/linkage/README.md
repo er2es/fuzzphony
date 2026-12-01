@@ -652,3 +652,7 @@ file (counters per threshold; rows are loaded 500 pairs at a time). A sample on 
 
 (615 pairs in the review band at 0.5..0.95, 6 of them truly the same.) Your own pairs are what counts: a labelled sample drawn from the
 review queue and from the matches is a better yardstick than random pairs, which are almost all easy.
+
+## Refactor harness
+
+`php tools/linkage/refactor-diff.php --phase=setup|all|lookup|dedupe|evaluate --dsn=... --out=<dir> [--weights=<dir>]` records the lookup, explain, dedupe (clean run, mutated second run, crash and resume), review, cluster, subject and evaluate output on this generator's tables; run it before and after an internal change on copies of one prepared database and `diff -r` the two output directories (the weights come from files, so training never hides a scoring change).

@@ -24,6 +24,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
+use Fuzzphony\RecordLinkage\Store\PgArray;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**
@@ -316,7 +317,7 @@ final readonly class LinkagePrivacy
         foreach (array_chunk($entries, 5000) as $chunk) {
             $listed += $this->connection->execute(
                 sprintf("INSERT INTO %s (tenant, digest, at, actor, reason) SELECT x.t, decode(x.d, 'hex'), CAST(x.a AS timestamptz), :actor, x.r FROM unnest(CAST(:t AS text[]), CAST(:d AS text[]), CAST(:a AS text[]), CAST(:r AS text[])) AS x(t, d, a, r) ON CONFLICT (tenant, digest) DO NOTHING", $t('erased')),
-                ['actor' => $actor, 't' => self::literal(array_column($chunk, 'tenant')), 'd' => self::literal(array_column($chunk, 'digest')), 'a' => self::literal(array_column($chunk, 'at')), 'r' => self::literal(array_column($chunk, 'reason'))],
+                ['actor' => $actor, 't' => PgArray::of(array_column($chunk, 'tenant')), 'd' => PgArray::of(array_column($chunk, 'digest')), 'a' => PgArray::of(array_column($chunk, 'at')), 'r' => PgArray::of(array_column($chunk, 'reason'))],
             );
         }
         $keys = 0;
@@ -438,9 +439,4 @@ final readonly class LinkagePrivacy
         return $this->fuzzphony->definition($profile->index);
     }
 
-    /** @param list<string> $values */
-    private static function literal(array $values): string
-    {
-        return '{' . implode(',', array_map(static fn(string $v): string => '"' . addcslashes($v, '"\\') . '"', $values)) . '}';
-    }
 }

@@ -12,11 +12,10 @@ use Fuzzphony\RecordLinkage\Compare\Comparator;
 use Fuzzphony\RecordLinkage\Compare\PersonNameComparator;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\LinkResult;
-use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
-use Fuzzphony\RecordLinkage\Scoring\RuleSet;
-use Fuzzphony\RecordLinkage\Scoring\Scorer;
+use Fuzzphony\RecordLinkage\Scoring\ScoringPolicy;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
+use Fuzzphony\RecordLinkage\Store\RowValues;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**
@@ -57,15 +56,14 @@ final readonly class Lookup
             $found[$key]['passes'][$pass] = true;
         }
         $passes = $statement['passes'] ?? [];
-        $scorer = new Scorer($weights->model);
-        $rules = RuleSet::of($this->profile, $thresholds);
+        $policy = new ScoringPolicy($this->profile, $weights->model, $thresholds);
         $candidates = [];
         $matched = 0;
         $selfComparisons = [];
         foreach ($probe->values as $field => $value) {
             $selfComparisons[$field] = $this->comparators[$field]->compare($value, $value); // the perfect candidate of this probe: the probe itself
         }
-        $self = $scorer->score($selfComparisons);
+        $self = $policy->probe($selfComparisons);
         foreach ($found as $hit) {
             $comparisons = [];
             foreach ($this->profile->compare as $field => $spec) {
@@ -76,15 +74,16 @@ final readonly class Lookup
                     continue;
                 }
                 $column = $statement['columns'][$field] ?? null; // a usable probe value is a visible field: it has a column
-                $candidate = self::text($hit['row'][(string) $column] ?? null);
-                $alt = isset($statement['alt'][$field]) ? self::text($hit['row'][$statement['alt'][$field]] ?? null) : null;
+                $candidate = RowValues::raw($hit['row'][(string) $column] ?? null);
+                $alt = isset($statement['alt'][$field]) ? RowValues::raw($hit['row'][$statement['alt'][$field]] ?? null) : null;
                 $comparator = $this->comparators[$field];
                 $comparisons[$field] = $also !== null && $comparator instanceof PersonNameComparator
                     ? $comparator->compareWithBirthName($value === null ? null : Probe::text($value), Probe::text($also), $candidate, $alt)
                     : $comparator->compare($value, $candidate, $alt);
             }
-            $score = $rules->apply($scorer->score($comparisons), $comparisons);
-            $verdict = $thresholds->verdict($score->probability);
+            $pair = $policy->pair($self, $comparisons);
+            $score = $pair->score;
+            $verdict = $pair->verdict($thresholds);
             if ($verdict !== Verdict::NonMatch) {
                 ++$matched;
             }
@@ -94,13 +93,13 @@ final readonly class Lookup
                 $kind,
                 $id,
                 $score->probability,
-                $scorer->similarity($score, $self),
-                $scorer->compared($score, $self),
-                $scorer->compared($self, $self),
+                $pair->similarity(),
+                $pair->compared(),
+                $pair->probeCompared(),
                 $verdict,
                 $score->weight,
                 // the visible fields' lines and the rules' (a rule reads visible comparisons only: a hidden field is missing to it)
-                array_values(array_filter($score->fields, static fn(FieldComparison $f): bool => in_array($f->name, $visible, true) || str_starts_with($f->name, 'rule:'))),
+                $pair->lines($visible),
                 array_map(static fn(int $p): string => $passes[$p], array_keys($hit['passes'])),
             );
         }
@@ -129,10 +128,5 @@ final readonly class Lookup
         $byId = is_int($a->id) && is_int($b->id) ? $a->id <=> $b->id : strcmp((string) $a->id, (string) $b->id);
 
         return [$b->weight, $b->probability, strcmp($a->kind, $b->kind), $byId] <=> [$a->weight, $a->probability, 0, 0];
-    }
-
-    private static function text(mixed $value): ?string
-    {
-        return $value === null ? null : Coerce::str($value);
     }
 }

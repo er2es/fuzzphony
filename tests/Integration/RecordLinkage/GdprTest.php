@@ -9,7 +9,6 @@ use Fuzzphony\Bundle\Command\LinkageErasedCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
 use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
-use Fuzzphony\Core\Analytics\SearchLog;
 use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -20,13 +19,8 @@ use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
 use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
-use Fuzzphony\Core\Registry\IndexRegistry;
-use Fuzzphony\Core\Search\Access;
 use Fuzzphony\Core\Search\Actor;
-use Fuzzphony\Core\Search\SearchGate;
-use Fuzzphony\Core\Search\SearchGuard;
 use Fuzzphony\Core\Support\Coerce;
-use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\GrantRole;
 use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
@@ -65,6 +59,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 final class GdprTest extends TestCase
 {
+    use LinkageFixture;
     private const array PROFILE = [
         'index' => 'lkgd_people', 'locales' => ['hu', 'en'],
         'compare' => [
@@ -81,10 +76,7 @@ final class GdprTest extends TestCase
 
     private static Connection $connection;
     private static Names $names;
-    /** @var list<string>|null */
-    public static ?array $access = null;
-    /** @var list<SearchRecord> */
-    public static array $records = [];
+
 
     public static function setUpBeforeClass(): void
     {
@@ -158,22 +150,9 @@ final class GdprTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
-    private static function fuzzphony(): Fuzzphony
+    private static function db(): Connection
     {
-        $guard = new class implements SearchGuard {
-            public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
-            {
-                return GdprTest::$access === null ? Access::all() : Access::only(GdprTest::$access);
-            }
-        };
-        $log = new class implements SearchLog {
-            public function record(SearchRecord $record): void
-            {
-                GdprTest::$records[] = $record;
-            }
-        };
-
-        return new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry([self::index()]), new SearchGate(new NullMetricsCollector(), null, $log, guards: [$guard]));
+        return self::$connection;
     }
 
     private static function profiles(Fuzzphony $fz): ProfileRegistry
