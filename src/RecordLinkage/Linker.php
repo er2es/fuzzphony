@@ -14,7 +14,6 @@ use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
 use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Search\SearchGate;
-use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Compare\Comparator;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
@@ -29,6 +28,7 @@ use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
+use Fuzzphony\RecordLinkage\Lookup\Explain;
 use Fuzzphony\RecordLinkage\Lookup\Lookup;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
@@ -42,10 +42,10 @@ use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
 use Fuzzphony\RecordLinkage\Security\LinkGate;
+use Fuzzphony\RecordLinkage\Weights\ActiveWeightsReader;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
-use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 /**
  * @experimental Public, but without a BC promise until declared stable. The entry point of record linkage: `$linker->profile('person')->asActor($actor)->match([...])`.
@@ -141,27 +141,8 @@ final class Linker
             throw new InvalidConfiguration(sprintf('explain() has no tenant: the index "%s" of profile "%s" is tenant-scoped, and the statement would read every tenant.', $index->name, $profile));
         }
         [$index, , $pack] = $this->built($definition, $index);
-        $statement = (new Blocking($index, $this->engine->names(), $definition, $pack))
-            ->statement(Probe::of($definition, $definition->fields(), $pack, $probe), $definition->fields(), null, null, $definition->candidates);
-        if ($statement === null) {
-            return null;
-        }
-        $started = hrtime(true);
-        $this->engine->linkageRows($statement['sql'], $statement['params'], Blocking::TEXT_SIMILARITY);
-        $ms = (hrtime(true) - $started) / 1e6;
-        $lines = [];
-        try {
-            $this->engine->connection()->transactional(static function (Connection $c) use ($statement, $analyze, &$lines): void {
-                $c->execute(sprintf("SELECT set_config('pg_trgm.word_similarity_threshold', '%s', true)", Blocking::TEXT_SIMILARITY));
-                foreach ($c->fetchAll(($analyze ? 'EXPLAIN (ANALYZE, BUFFERS) ' : 'EXPLAIN (COSTS) ') . $statement['sql'], $statement['params']) as $row) {
-                    $lines[] = Coerce::str(reset($row));
-                }
-            });
-        } catch (\Throwable $e) {
-            $lines = ['The plan could not be read (' . $e::class . ').'];
-        }
 
-        return new LinkExplanation($statement['sql'], $statement['params'], $statement['passes'], $ms, $lines);
+        return Explain::of($this->engine, $definition, $index, $pack, $probe, $analyze);
     }
 
     /**
@@ -172,31 +153,8 @@ final class Linker
     public function activeWeights(string $profile, int|string|null $tenant = null): ?LinkWeights
     {
         $this->profiles->get($profile);
-        $store = new WeightsStore($this->engine->connection(), $this->engine->names());
-        if (!$store->exists()) {
-            return null;
-        }
-        $versions = $store->versions($profile, Weights::tenantKey($tenant));
-        foreach ($versions as $v) {
-            if (!$v['active']) {
-                continue;
-            }
-            $model = $v['weights']->model;
-            $levels = [];
-            foreach ($model->params as $field => $perLevel) {
-                foreach ($perLevel as $level => [$m, $u]) {
-                    $levels[$field][$level] = ['m' => $m, 'u' => $u, 'weight' => log($m / $u, 2)];
-                }
-            }
-            $fallbacks = [];
-            foreach (is_array($v['stats']['fallbacks'] ?? null) ? $v['stats']['fallbacks'] : [] as $field => $why) {
-                $fallbacks[(string) $field] = Coerce::str($why);
-            }
 
-            return new LinkWeights($v['version'], $v['trained_at'], $v['rows_at_train'], $model->lambda, $model->priorWeight(), Coerce::int($v['stats']['lambda_iterations'] ?? 0), ($v['stats']['converged'] ?? false) === true, $fallbacks, $levels);
-        }
-
-        return null;
+        return ActiveWeightsReader::read($this->engine->connection(), $this->engine->names(), $profile, $tenant);
     }
 
     /** Forgets the comparators and statements built per profile (they are rebuilt on the next lookup). */
