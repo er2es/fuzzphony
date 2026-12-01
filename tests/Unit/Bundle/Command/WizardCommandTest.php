@@ -43,7 +43,7 @@ final class WizardCommandTest extends TestCase
         ];
         $tester = new CommandTester($this->command($this->introspector($tables, $this->twoFieldProfile('fz_gadget'))));
         // "1" picks the second table choice (fz_gadget); "" accepts all fields in the follow-up prompt.
-        $tester->setInputs(['1', '']);
+        $tester->setInputs(['1', '', '']);
 
         $status = $tester->execute([], ['interactive' => true]);
 
@@ -65,7 +65,7 @@ final class WizardCommandTest extends TestCase
     public function testInteractiveFieldsKeepPromptNarrowsTheSuggestion(): void
     {
         $tester = new CommandTester($this->command($this->introspector([], $this->twoFieldProfile('fz_gadget'))));
-        $tester->setInputs(['0']); // keep only the first field (title)
+        $tester->setInputs(['0', '']); // keep only the first field (title)
 
         $status = $tester->execute(['table' => 'fz_gadget'], ['interactive' => true]);
 

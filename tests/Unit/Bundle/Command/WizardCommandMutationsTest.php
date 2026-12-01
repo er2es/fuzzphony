@@ -26,7 +26,7 @@ final class WizardCommandMutationsTest extends TestCase
             new ColumnProfile('description', ColumnKind::Text, 'text', averageLength: 500.0),
         ], 'id', estimatedRows: 100));
         $tester = new CommandTester(new WizardCommand($introspector, self::createStub(Engine::class), self::createStub(Connection::class)));
-        $tester->setInputs(['1']); // keep only the second field (description)
+        $tester->setInputs(['1', '']); // keep only the second field (description)
 
         $status = $tester->execute(['table' => 'fz_gadget', '--format' => 'builder'], ['interactive' => true]);
 
