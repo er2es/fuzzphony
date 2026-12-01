@@ -125,7 +125,7 @@ final class LinkageSuggester
     /**
      * @param list<string> $locales
      * @param array<string, LinkageCandidate> $compare
-     * @param array<string, array<string, mixed>>|null $rule
+     * @param array<string, array{all: array<string, string>, cap: string}>|null $rule
      */
     private function yaml(string $name, string $index, array $locales, array $compare, string $block, ?array $rule): string
     {
@@ -210,7 +210,7 @@ final class LinkageSuggester
     /**
      * @param array<string, LinkageCandidate> $compare
      *
-     * @return array<string, array<string, mixed>>|null the `rules` config: same name, different birth date is at most a review
+     * @return array<string, array{all: array<string, string>, cap: string}>|null the `rules` config: same name, different birth date is at most a review
      */
     private static function rule(array $compare): ?array
     {

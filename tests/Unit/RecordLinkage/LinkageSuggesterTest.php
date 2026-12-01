@@ -13,6 +13,15 @@ use Symfony\Component\Yaml\Yaml;
 /** The wizard's opt-in linkage step: what it proposes, what it prints, and that what it prints loads. */
 final class LinkageSuggesterTest extends TestCase
 {
+    /** @return array{index: string, locales: list<string>, compare: array<string, mixed>, block: list<string>, rules?: array<string, array<string, mixed>>} the `people` profile of a printed YAML */
+    private static function profile(string $yaml): array
+    {
+        /** @var array{fuzzphony: array{linkage: array{profiles: array{people: array{index: string, locales: list<string>, compare: array<string, mixed>, block: list<string>, rules?: array<string, array<string, mixed>>}}}}} $parsed */
+        $parsed = Yaml::parse($yaml);
+
+        return $parsed['fuzzphony']['linkage']['profiles']['people'];
+    }
+
     private function people(): IndexDefinition
     {
         return IndexDefinition::builder('people')->fromTable('p')
@@ -73,7 +82,7 @@ final class LinkageSuggesterTest extends TestCase
 
         self::assertSame([], $suggestion->problems);
         self::assertNotNull($suggestion->yaml);
-        $profile = Yaml::parse($suggestion->yaml)['fuzzphony']['linkage']['profiles']['people'];
+        $profile = self::profile($suggestion->yaml);
         self::assertSame('people', $profile['index']);
         self::assertSame(['hu', 'en'], $profile['locales']);
         self::assertSame(['comparator' => 'person_name', 'also_against' => 'birth_name'], $profile['compare']['name']);
@@ -105,7 +114,7 @@ final class LinkageSuggesterTest extends TestCase
 
         $uncommented = preg_replace('/^(\s+)# (rules:|  same_name_other_birth_date:)/m', '$1$2', $yaml);
 
-        $rules = Yaml::parse((string) $uncommented)['fuzzphony']['linkage']['profiles']['people']['rules'];
+        $rules = self::profile((string) $uncommented)['rules'] ?? [];
         self::assertSame(['all' => ['name' => 'agree', 'birth_date' => 'disagree'], 'cap' => 'review'], $rules['same_name_other_birth_date']);
     }
 
