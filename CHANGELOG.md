@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Added
+
+- **Scale benchmark (dev tool):** `tools/linkage/scale-bench.php` measures the record-linkage lookup, training, dedupe, trigger write cost and doctor at 1 million rows, with decision gates; the generator gets an opt-in scale mode. Nothing changes for an install without a linkage profile; see [tools/linkage/README.md](tools/linkage/README.md).
+
 ## [1.1.2] - 2026-12-01
 
 A code-health release of the experimental record linkage, the demo, the wizard and the tests; there is no change to search.

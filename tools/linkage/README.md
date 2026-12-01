@@ -18,7 +18,7 @@ php tools/linkage/verify-ids.php [pgsql-dsn]                    # PHP checksum c
 psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, counts, histogram, observed vs configured rates
 ```
 
-* `rows` = persons + companies together (default 100000, the demo default; dev 20000; benchmarks 1M / 10M). Persons : companies = 3 : 1.
+* `rows` = persons + companies together (default 100000, the demo default; dev 20000; benchmarks 1M). Persons : companies = 3 : 1.
 * `seed` = integer; the same seed gives byte-identical tables (`setseed`, no parallel plan: `random()` is parallel restricted).
 * One `INSERT .. SELECT` per table, no PL loop. Measured on a throwaway `postgres:17` container: 100k rows 6.6 s, 500k 17.6 s, 1M 31.7 s
   before the hard cases; with them (window functions for the look-alike pairs, more columns per variant) 100k rows take about 10 s on the same kind of container.
@@ -656,3 +656,28 @@ review queue and from the matches is a better yardstick than random pairs, which
 ## Refactor harness
 
 `php tools/linkage/refactor-diff.php --phase=setup|all|lookup|dedupe|evaluate --dsn=... --out=<dir> [--weights=<dir>]` records the lookup, explain, dedupe (clean run, mutated second run, crash and resume), review, cluster, subject and evaluate output on this generator's tables; run it before and after an internal change on copies of one prepared database and `diff -r` the two output directories (the weights come from files, so training never hides a scoring change).
+
+## Scale benchmark (1 million rows)
+
+`scale-bench.php` measures the lookup, the training, the batch dedupe, the write cost of the trigger and the doctor on the generator's data at **1M rows** (persons + companies,
+3 : 1). A dev tool: nothing here runs or changes anything for an install without a `linkage:` profile, and the tool refuses a database whose name does not start with
+`fz_scale` or `lk_`. The method is in `.superpowers/v099/spec-scale-1.1.3.md`, the numbers in `docs/benchmarks.md`.
+
+```bash
+# a throwaway PostgreSQL: own NAMED volume (a bind mount hangs on Windows), 2 GB shared_buffers (a 7.75 GiB Docker host)
+docker volume create fz-scale-pgdata
+docker run -d --name fz-scale-pg -v fz-scale-pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=fz_scale -p 127.0.0.1:55440:5432 --shm-size=1g postgres:17   -c shared_buffers=2GB -c effective_cache_size=5GB -c work_mem=64MB -c maintenance_work_mem=1GB -c max_wal_size=16GB -c min_wal_size=2GB -c checkpoint_timeout=30min   -c wal_compression=on -c log_temp_files=0 -c track_io_timing=on -c max_parallel_workers_per_gather=4 -c jit=off
+php tools/linkage/scale-bench.php --rows=1000000 --out=build/scale/1000000.json            # all steps, in the background with a log file
+php tools/linkage/scale-bench.php --rows=1000000 --resume --steps=dedupe,writes,doctor      # an interrupted run continues: finished steps are skipped
+docker rm -fv fz-scale-pg && docker volume rm fz-scale-pgdata                                # when done
+```
+
+* Steps (`--steps`, in this order): `gen` (the generator in scale mode), `verify`, `index` (schema apply + reindex, sizes), `lookup` (`lookup-bench.php`: p50/p95/p99, recall, the plan of the most
+  frequent name with the Seq Scan check), `train` (twice: time and weights hash), `dedupe` (the real `DedupeRun`: time per phase, block statistics, clusters against the truth, run-table sizes),
+  `writes` (a trigger-synced copy against an index-free control: latency and WAL of indexed and non-indexed updates, a bulk 1 % update, 1000 inserts, the sidecar's `n_tup_upd`),
+  `doctor` (plain and `--deep`, the orphan query's plan), `lookup_trigram` (trigram GINs, then the lookup again).
+* Every step writes its result into the JSON when it ends (`--resume` skips finished steps); a markdown summary with the decision gates (G1-G11 of the spec, fired or not) is written next to it.
+  The long steps run as child processes, polled every 5 s for the container (`docker stats`) and the process memory and the run-table sizes.
+* Generator scale mode: `psql -v rows=1000000 -v seed=42 -v scale=1 [-v unlogged=1] -f tools/linkage/generate.sql` turns autovacuum off for the load and writes `lk_scale_stats` (top 20 family
+  names, full names and company base names with counts and shares, the share of the top 10 families, the share of one-word company names). Without `scale` the output is byte-identical to before.
+* Limits: synthetic data (the real-data benchmark comes later), one run on a shared machine, warm cache only, the trigger sync measured (not the queue), no chunked generation (not needed at 1M).
