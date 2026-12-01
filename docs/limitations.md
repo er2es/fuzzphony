@@ -271,6 +271,8 @@ but carry no backward-compatibility promise until a later release declares them 
 - **Erasure covers what linkage stores** (pairs, clusters, decisions, the review queue, its audit log); the source row and the search index of the
   application's data are the application's to delete.
 - **Measured scale:** lookups up to 1 million rows and deduplication up to 500 thousand rows per profile; beyond that, measure first.
+- **Profiles above about 250,000 rows need the trigram index** (`trigram_index: true`, the default with a name pass): at 1 million generated persons the lookup
+  p95 is 211 ms without it and 63 ms with it. The doctor warns about a profile that turned it off on a larger index (indexes scoped by tenant are not checked).
 
 ## Data and sync
 

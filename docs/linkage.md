@@ -70,6 +70,9 @@ A worked example from index to review queue: the [ERP duplicates recipe](recipes
 - **Review and audit:** decisions are stored with salted fingerprints of the rows and a hash-chained audit log.
 - **Personal data:** erasure, subject access, retention and backup restores are covered in [linkage-privacy.md](linkage-privacy.md); roles and
   grants in [roles.md](roles.md).
+- **Sizing:** a profile above about 250,000 rows needs its trigram index (`trigram_index: true`, the default for a profile with a name pass; run
+  `fuzzphony:schema --apply`). On 1 million generated persons the lookup p95 was 211 ms without it and 63 ms with it (p99 529 and 116 ms, same recall);
+  `fuzzphony:doctor` warns about a profile that switched it off on a larger index. The check does not look at tenant-scoped indexes.
 - **Quality:** measure on your own data with `fuzzphony:linkage:evaluate`. The numbers in the
   [tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth.
 - **Limits:** [known limitations](limitations.md#record-linkage-experimental).

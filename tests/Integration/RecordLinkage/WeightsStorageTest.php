@@ -487,6 +487,33 @@ final class WeightsStorageTest extends TestCase
         self::assertSame([CheckStatus::Error, 'the weights table is missing'], $this->checks()['Linkage "person" weights']);
     }
 
+    public function testTheDoctorWarnsAboutALargeIndexWithoutATrigramIndex(): void
+    {
+        $registry = new ProfileRegistry($this->fuzzphony->registry());
+        $registry->register(ProfileLoader::fromArray('plain', ['trigram_index' => false] + self::PERSON), 'test');
+        $registry->register(ProfileLoader::fromArray('trigram', ['trigram_index' => true] + self::PERSON), 'test');
+        $index = $this->fuzzphony->definition('lkw_people');
+        $names = static function (LinkageDoctor $d) use ($index): array {
+            $found = [];
+            foreach ($d->checks($index) as $check) {
+                if (str_ends_with($check->name, 'trigram index')) {
+                    $found[$check->name] = $check;
+                }
+            }
+
+            return $found;
+        };
+        // far below the default limit (250 000 rows): silent
+        self::assertSame([], $names(new LinkageDoctor($this->fuzzphony, $registry, $this->connection, $this->names)));
+        $rows = (int) $this->connection->fetchValue(sprintf('SELECT count(*) FROM %s', $this->names->sidecar($index)));
+        // exactly at the limit: silent; one row over: only the profile that switched the trigram index off warns
+        self::assertSame([], $names(new LinkageDoctor($this->fuzzphony, $registry, $this->connection, $this->names, trigramRows: $rows)));
+        $found = $names(new LinkageDoctor($this->fuzzphony, $registry, $this->connection, $this->names, trigramRows: $rows - 1));
+        self::assertSame(['Linkage "plain" trigram index'], array_keys($found));
+        self::assertSame(CheckStatus::Warning, $found['Linkage "plain" trigram index']->status);
+        self::assertStringContainsString('trigram_index: true', (string) $found['Linkage "plain" trigram index']->fix);
+    }
+
     public function testTheDoctorCommandAppendsTheLinkageChecks(): void
     {
         $doctor = new LinkageDoctor($this->fuzzphony, $this->profiles, $this->connection, $this->names);
