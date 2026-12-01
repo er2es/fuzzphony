@@ -21,7 +21,7 @@ What is done and what may come next. No dates are promised. Back to the [README]
 - **1.0.1 to 1.0.2:** a demo patch (filters as removable tokens, every page's state in the address) and a performance patch for the facets of a typo-tolerant
   search whose words need different similarities (identical results), with demo fixes. (rendered Markdown): the [index](README.md), the "[Migrating from `LIKE`](migrating-from-like.md)" guide and recipes ([admin panel](recipes/admin-panel.md), [shop](recipes/shop.md), [multi-tenant SaaS](recipes/multi-tenant-saas.md)), all with tested code, and a link check in CI.
 
-## 1.1.0 (in preparation)
+## 1.1.0 (done)
 
 - **Composite ids and watch keys:** a table identified by several columns needs no surrogate id.
 - **Record linkage (experimental):** an opt-in part of this package that finds out whether two rows describe the same person or company: a lookup
@@ -31,25 +31,33 @@ What is done and what may come next. No dates are promised. Back to the [README]
   **Experimental:** it is public and documented, but without the backward-compatibility promise until a later release declares it stable
   ([what is covered](../CONTRIBUTING.md#backward-compatibility)); expect changes in minor releases.
 
-## 1.1.1 (planned)
+## 1.1.1 and 1.1.2 (done)
 
-Bug fixes, and the parts of record linkage that did not make 1.1.0 (all experimental too):
+- **1.1.1:** a bug-fix release (scoring rules in dedupe and evaluate, the queue trigger grant note, `refresh()` id validation, `Linker::activeWeights()`, demo fixes).
+- **1.1.2:** a code-health release of the experimental record linkage, the demo, the wizard and the tests: the linkage recipe ([ERP duplicates](recipes/record-linkage.md))
+  with tested code, the wizard's opt-in linkage question, a linkage lookup, dedupe and scoring pipeline refactored into fewer parts, demo pages for the
+  linkage views and a tenant sample, and a test round (order-independent tests, no PHPUnit notices). No change to search.
 
-- Incremental linkage (a changed or new row joins a cluster as it arrives) and a golden record (the best value per field of a cluster, computed on
-  read, respecting field visibility).
-- Active learning: the review queue learns from the decisions made in it.
-- A name-change graph in the clustering, a blocking advisor (`fuzzphony:linkage:tune`), a place gazetteer (aliases, historical names, districts) and
-  company rename and relocation handling without identifiers.
-- Japanese and other CJK text (no spaces between words): an opt-in `analyzer: cjk` per field (NFKC normalization, kana folding, unigram and bigram tokens built in SQL,
-  the same split on the query side). What works today and a recipe are in [languages](languages.md) from 1.1.0; a bigram match is noisy
-  (`京都` also matches `東京都`), a real word segmenter is on the "After 1.0" list.
-- Demo: the Clusters, review (with a decide button), hard-case and quality screens of the linkage page, as far as 1.1.0 does not show them.
-- Linkage ergonomics: a profile wizard (`fuzzphony:linkage:wizard`: suggests comparators and blocking passes from a table), `fuzzphony:linkage:explain`
-  (why two given rows do or do not match), and an opt-in shared weights fallback for tenants too small to train.
-- Linkage hardening: row-level security for the worker role, a re-keying tool for the erasure pepper, an address comparator, a numeric-closeness
-  comparator, more locale packs (German, Polish, Romanian, Slovak) and a phonetic key if measurements ask for one.
-- A benchmark runner on public record-linkage data sets, more metrics, a review screen (Symfony UX), a what-if threshold simulator and a 10-million-row
-  measurement with parallel scoring.
+## 1.1.3 (planned)
+
+New record-linkage features, in this order. Record linkage stays **opt-in and experimental** throughout: nothing is built unless `linkage:` is
+configured, and none of it is in the backward-compatibility promise yet.
+
+1. **Scale hardening first.** Measure at 10 million rows, then act on what it shows: block-size caps and rarest-token blocking, a check that the trigger's
+   `AFTER UPDATE OF` column list is as narrow as it can be, an `EXPLAIN` check of the dedupe candidate query, and the cost of the doctor's drift detection.
+2. **Ergonomics and hardening.** `fuzzphony:linkage:explain` (why two given rows do or do not match), an opt-in shared weights fallback for tenants too
+   small to train, row-level security for the worker role, a re-keying tool for the erasure pepper, an address comparator, a numeric-closeness comparator,
+   more locale packs (German, Polish, Romanian, Slovak) and a phonetic key if measurements ask for one.
+3. **Incremental linkage and a golden record.** A changed or new row joins a cluster as it arrives; the best value per field of a cluster is computed on
+   read and respects field visibility. A name-change graph in the clustering and company rename and relocation handling without identifiers.
+4. **Active learning and a tuning advisor.** The review queue learns from the decisions made in it; a blocking advisor (`fuzzphony:linkage:tune`).
+5. **A place gazetteer** (aliases, historical names, districts).
+6. **A benchmark runner, a simulator and the 10-million-row run.** A runner on public record-linkage data sets, more metrics, a review screen (Symfony UX),
+   a what-if threshold simulator and parallel scoring.
+7. **A CJK analyzer (Japanese, Chinese, Korean), opt-in, for the whole search and for linkage.** Plan only, the spec comes first: an `analyzer: cjk`
+   per field (NFKC normalization, kana folding, unigram and bigram tokens built in SQL, the same split on the query side), and the same text handling in
+   the comparators. What works today is in [languages](languages.md); a bigram match is noisy (`京都` also matches `東京都`), a real word segmenter is on
+   the "After 1.0" list.
 
 ## After 1.0
 
