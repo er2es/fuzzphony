@@ -663,6 +663,13 @@ review queue and from the matches is a better yardstick than random pairs, which
 3 : 1). A dev tool: nothing here runs or changes anything for an install without a `linkage:` profile, and the tool refuses a database whose name does not start with
 `fz_scale` or `lk_`. The method is in `.superpowers/v099/spec-scale-1.1.3.md`, the numbers in `docs/benchmarks.md`.
 
+### Where the dedupe candidates come from (1M persons, key table of 5.54M keys, 89,017,904 candidate pairs, P phase 1225 s, cand table 8.9 GB)
+
+The 267 name blocks above `block_cap` 500 are NOT the cost: after the year sub-split they add about 1.7M of the roughly 144M pair upper bound (1.2 %), so a better sub-key for them
+cannot cut the candidates by more than that. 98.8 % come from blocks of at most 500 keys (blocks of 100..500 keys: 95M of the 144M); the lever is the `block_cap` option (it changes results),
+not the sub-key. The 99 % of pairs that end as vetoes are decided by the trained score (the PHP comparators' levels plus the weights), stored with their levels and probability
+(the chaining guard reads them), so no SQL pre-filter can reproduce them exactly; none was built.
+
 ```bash
 # a throwaway PostgreSQL: own NAMED volume (a bind mount hangs on Windows), 2 GB shared_buffers (a 7.75 GiB Docker host)
 docker volume create fz-scale-pgdata
