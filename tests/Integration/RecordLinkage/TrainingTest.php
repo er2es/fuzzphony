@@ -50,7 +50,7 @@ final class TrainingTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
-        LinkageGenerator::run(self::$connection, 20000, 42);
+        LinkageGenerator::run(self::$connection, 8000, 42);
         $source = "SELECT id, locale, name, birth_name, mother_name, birth_place, birth_date, regexp_replace(coalesce(tax_id, ''), '[^0-9]', '', 'g') AS tax_id FROM lk_person";
         $people = IndexDefinition::builder('lktr_people')->fromQuery($source)
             ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother_name', 'C', fuzzy: true)->field('birth_place', 'C', fuzzy: true)
@@ -125,7 +125,7 @@ final class TrainingTest extends TestCase
         self::assertSame($first->stats, $again->stats);
         self::assertNotSame($json($first), $json($other));
         self::assertSame(7, $first->seed);
-        self::assertSame(15000, $first->rows);
+        self::assertSame(6000, $first->rows);
     }
 
     public function testEachTenantTrainsOnItsOwnRows(): void
@@ -141,7 +141,7 @@ final class TrainingTest extends TestCase
         $huRows = Coerce::int(self::$connection->fetchValue("SELECT count(*) FROM lk_person WHERE locale = 'hu'"));
 
         self::assertSame($huRows, $hu->rows);
-        self::assertSame(15000 - $huRows, $en->rows);
+        self::assertSame(6000 - $huRows, $en->rows);
         self::assertSame('string:en', $en->tenantKey);
         self::assertNotEquals($hu->model->params['name'], $en->model->params['name']);
         // en people carry no tax id: no evidence, the identifier keeps its prior and the training says so

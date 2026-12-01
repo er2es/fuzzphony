@@ -110,6 +110,18 @@ final class DedupeTest extends TestCase
         self::$weights->set('ddp_tenant', 'hu', $weights)->set('ddp_tenant', 'en', $weights);
     }
 
+    /** Every test starts from no run, no decision and no erasure of any profile (the index and the generated people stay: they are what the tests read): none depends on what another one left. */
+    protected function setUp(): void
+    {
+        foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename ~ '^fuzzphony_lk_ddp.*__(keys|cand|veto)_'") as $row) {
+            self::$connection->execute('DROP TABLE IF EXISTS ' . Coerce::str($row['tablename']));
+        }
+        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
+            self::$connection->execute('TRUNCATE ' . implode(', ', array_map(static fn(string $o): string => self::$names->linkageDedupe($profile, $o), DedupeSchema::objects())) . ' RESTART IDENTITY');
+            self::$connection->execute(sprintf('ALTER SEQUENCE %s RESTART', self::$names->linkageDedupe($profile, 'cluster_seq')));
+        }
+    }
+
     public static function tearDownAfterClass(): void
     {
         $tables = ['lk_person', 'lk_company', 'lk_corruption_rates', 'lk_h'];
@@ -136,6 +148,14 @@ final class DedupeTest extends TestCase
     private static function runner(): DedupeRun
     {
         return new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, self::$weights);
+    }
+
+    /** A completed run of the profile (and tenant) when none is there: each test makes the state it reads, whatever ran before it. */
+    private static function ensure(string $profile, ?string $tenant = null): void
+    {
+        if (self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'done'", self::$names->linkageDedupe($profile, 'runs'))) == 0) {
+            self::runner()->run($profile, $tenant);
+        }
     }
 
     /**
@@ -249,10 +269,9 @@ final class DedupeTest extends TestCase
         self::assertSame('done', self::runner()->run('ddp_rules', null, new DedupeOptions(resume: true))->status);
     }
 
-    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
     public function testARerunOnUnchangedDataKeepsEveryClusterId(): void
     {
-        $before = self::clusters('ddp');
+        $before = self::reference();
         $result = self::runner()->run('ddp', null);
 
         self::assertSame($before, self::clusters('ddp'));
@@ -261,7 +280,6 @@ final class DedupeTest extends TestCase
         self::assertSame(1, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(DISTINCT run_id) FROM %s', self::$names->linkageDedupe('ddp', 'pairs')))), 'only the last run keeps its pairs');
     }
 
-    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
     public function testAResumedRunGivesTheSameClustersAsAnUninterruptedOne(): void
     {
         $calls = 0;
@@ -307,7 +325,6 @@ final class DedupeTest extends TestCase
         self::assertSame($pairs('ddp'), $pairs('ddp_resume'));
     }
 
-    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
     public function testACrashInTheKeyPhaseRedoesThePhaseOnResume(): void
     {
         $calls = 0;
@@ -333,9 +350,9 @@ final class DedupeTest extends TestCase
         self::assertSame(0, Coerce::int($veto), 'the run-time tables (and their indexes) are gone');
     }
 
-    /** @depends testACrashInTheKeyPhaseRedoesThePhaseOnResume */
     public function testAnErasedKeyNeverReentersThroughADecisionAndStaleRuntimeTablesAreDropped(): void
     {
+        self::ensure('ddp_keys');
         $t = static fn(string $o): string => self::$names->linkageDedupe('ddp_keys', $o);
         // a "same" decision between two rows, then key 2 erased before the run (or restored from a backup and imported later)
         self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('', 1, 2, 's', 'test')", $t('decisions')));
@@ -387,10 +404,9 @@ final class DedupeTest extends TestCase
         self::assertSame($members('ddp'), $members('ddp_secret'));
     }
 
-    /** @depends testARerunOnUnchangedDataKeepsEveryClusterId */
     public function testDecisionsSplitJoinAndConflictsResolveDifferentWins(): void
     {
-        $clusters = self::clusters('ddp');
+        $clusters = self::reference();
         $by = [];
         foreach ($clusters as $id => $cluster) {
             $by[$cluster][] = $id;
@@ -428,7 +444,6 @@ final class DedupeTest extends TestCase
         self::$connection->execute(sprintf('DELETE FROM %s', $decisions));
     }
 
-    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
     public function testUnderSuspendAChangedRowSendsItsDecisionBackToReview(): void
     {
         self::runner()->run('ddp_suspend', null);
@@ -474,10 +489,9 @@ final class DedupeTest extends TestCase
         self::$connection->execute(sprintf('DELETE FROM %s', $keep));
     }
 
-    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
     public function testAnErasedKeyNeverReentersAndAForgetDuringARunIsFiltered(): void
     {
-        $members = self::clusters('ddp');
+        $members = self::reference();
         $victims = array_slice(array_keys($members), 0, 2);
         $erased = self::$names->linkageDedupe('ddp', 'erased');
         $erase = static function (string $key) use ($erased): void {
@@ -502,10 +516,9 @@ final class DedupeTest extends TestCase
         self::$connection->execute(sprintf('DELETE FROM %s', $erased));
     }
 
-    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
     public function testReadersSeeTheLastCompletedRunWhileARunRuns(): void
     {
-        $before = self::clusters('ddp');
+        $before = self::reference();
         $seen = [];
         self::runner()->run('ddp', null, new DedupeOptions(batch: 2000), static function (string $phase) use (&$seen): void {
             $seen[] = self::clusters('ddp');
@@ -579,9 +592,9 @@ final class DedupeTest extends TestCase
         new DedupeOptions(resume: true, restart: true);
     }
 
-    /** @depends testNoClusterCrossesTenantsAndEachTenantIsItsOwnRun */
     public function testAnOverlongValueIsNoProbeAndARowDeletedDuringTheRunIsSkipped(): void
     {
+        self::ensure('ddp_tenant', 'hu');
         $sidecar = 'fuzzphony_lkdd_tenants';
         $clusters = self::$names->linkageDedupe('ddp_tenant', 'clusters');
         $long = Coerce::int(self::$connection->fetchValue(sprintf("SELECT min(id) FROM %s WHERE tenant = 'string:hu'", $clusters)));
@@ -606,10 +619,9 @@ final class DedupeTest extends TestCase
         }
     }
 
-    /** @depends testARunClustersTheTruthWellAndAgreesWithLookup */
     public function testADryRunLeavesTheLiveClustersAndNothingStoredHoldsAValue(): void
     {
-        $before = self::clusters('ddp');
+        $before = self::reference();
         $result = self::runner()->run('ddp', null, new DedupeOptions(dryRun: true));
         self::assertSame('dry_run', $result->status);
         self::assertSame($before, self::clusters('ddp'));
@@ -626,7 +638,6 @@ final class DedupeTest extends TestCase
         }
     }
 
-    /** @depends testAResumedRunGivesTheSameClustersAsAnUninterruptedOne */
     public function testTheCommandRunsEveryTenantAndRefusesBadInput(): void
     {
         $tester = new CommandTester(new LinkageDedupeCommand(self::runner(), self::$profiles));
@@ -649,9 +660,9 @@ final class DedupeTest extends TestCase
         self::assertNotContains('ddp_off', $suggested);
     }
 
-    /** @depends testAResumedRunGivesTheSameClustersAsAnUninterruptedOne */
     public function testTheDoctorReportsTablesRunsWeightsAndDecisions(): void
     {
+        self::ensure('ddp_resume');
         $doctor = new DedupeDoctor(self::$connection, self::$names);
         self::assertSame([], $doctor->checks(self::$profiles->get('ddp_off')));
         $ok = $doctor->checks(self::$profiles->get('ddp_resume'));
@@ -694,11 +705,10 @@ final class DedupeTest extends TestCase
         self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe('ddp_new', 'cluster_seq')));
     }
 
-    /** @depends testARerunOnUnchangedDataKeepsEveryClusterId */
     public function testOneAddedRowKeepsTheOtherClustersIds(): void
     {
         self::runner()->run('ddp', null);
-        $before = self::clusters('ddp');
+        $before = self::reference();
         $copy = array_key_first($before);
         $ids = self::$names->linkageDedupe('ddp', 'cluster_ids');
         self::$connection->execute('CREATE TEMP TABLE dd_copy AS SELECT * FROM fuzzphony_lkdd_people WHERE id = :id', ['id' => $copy]);
