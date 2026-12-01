@@ -162,6 +162,7 @@ function orchestrate(): void
     $all = ['gen', 'verify', 'index', 'lookup', 'train', 'dedupe', 'writes', 'doctor', 'lookup_trigram'];
     $wanted = array_values(array_filter(array_map('trim', explode(',', $opt('steps', implode(',', $all)))), static fn(string $s): bool => $s !== ''));
     $pdo = new PDO($dsn, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec("SET lock_timeout = '2s'"); // the pollers must never wait behind the run's TRUNCATE / DDL locks
     $data = ScaleReport::load($out);
     $resume = isset($o['resume']);
     $probes = ['pg_rss_mb' => static fn(): ?float => dockerRssMb($container)];
@@ -277,10 +278,10 @@ function orchestrate(): void
                     $step('dedupe.' . $p, static function () use ($child, $p, $probes, $pdo, $resume): array {
                         $blocks = null;
                         $hook = static function () use ($pdo, &$blocks): void {
-                            $blocks ??= captureBlocks($pdo);
+                            $blocks ??= captureBlocks($pdo, $p);
                         };
                         $sizes = static fn(string $re): ?float => runTableMb($pdo, $re);
-                        $r = $child('dedupe', $p, $probes + ['keys_mb' => static fn(): ?float => $sizes('__keys_[0-9]+$'), 'cand_mb' => static fn(): ?float => $sizes('__cand_[0-9]+$')], $hook, ...($resume ? ['--resume'] : []));
+                        $r = $child('dedupe', $p, $probes + ['keys_mb' => static fn(): ?float => $sizes('lk_' . $p . '__keys_[0-9]+$'), 'cand_mb' => static fn(): ?float => $sizes('lk_' . $p . '__cand_[0-9]+$')], $hook, ...($resume ? ['--resume'] : []));
                         $r['data']['blocks'] = $blocks ?? ['note' => 'keys table not seen by the poller (phase too short)'];
                         $r['data']['keys_mb'] = round($r['sampled']['keys_mb'] ?? 0, 1);
                         $r['data']['cand_mb'] = round($r['sampled']['cand_mb'] ?? 0, 1);
@@ -327,9 +328,9 @@ function runTableMb(PDO $pdo, string $regex): ?float
 }
 
 /** Block statistics of the key table, taken once while the dedupe run holds it (it is dropped at the end of the run). */
-function captureBlocks(PDO $pdo): ?array
+function captureBlocks(PDO $pdo, string $profile): ?array
 {
-    $t = $pdo->query("SELECT c.relname FROM pg_class c WHERE c.relkind = 'r' AND c.relname ~ '__keys_[0-9]+$' AND EXISTS (SELECT 1 FROM pg_class i WHERE i.relkind = 'i' AND i.relname = c.relname || '_k') ORDER BY c.relname LIMIT 1")->fetchColumn();
+    $t = $pdo->query("SELECT c.relname FROM pg_class c WHERE c.relkind = 'r' AND c.relname ~ 'lk_{$profile}__keys_[0-9]+$' AND EXISTS (SELECT 1 FROM pg_class i WHERE i.relkind = 'i' AND i.relname = c.relname || '_k') ORDER BY c.relname LIMIT 1")->fetchColumn();
     if (!is_string($t)) {
         return null;
     }
