@@ -505,7 +505,7 @@ final class WeightsStorageTest extends TestCase
         };
         // far below the default limit (250 000 rows): silent
         self::assertSame([], $names(new LinkageDoctor($this->fuzzphony, $registry, $this->connection, $this->names)));
-        $rows = (int) $this->connection->fetchValue(sprintf('SELECT count(*) FROM %s', $this->names->sidecar($index)));
+        $rows = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s', $this->names->sidecar($index))));
         // exactly at the limit: silent; one row over: only the profile that switched the trigram index off warns
         self::assertSame([], $names(new LinkageDoctor($this->fuzzphony, $registry, $this->connection, $this->names, trigramRows: $rows)));
         $found = $names(new LinkageDoctor($this->fuzzphony, $registry, $this->connection, $this->names, trigramRows: $rows - 1));
