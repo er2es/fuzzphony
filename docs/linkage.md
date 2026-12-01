@@ -53,9 +53,9 @@ bin/console fuzzphony:linkage:evaluate person pairs.csv   # precision, recall an
 ```
 
 From PHP: `$linker->profile('person')->asActor($actor)->match([...])` returns candidates with a verdict (match, review, non-match), a probability, a
-similarity in percent, and the evidence of every field; `reviewQueue()`, `clusterOf()` and `decide()` are on the same object. A lookup goes through
+similarity in percent, and the evidence of every field; `reviewQueue()`, `clusterOf()` and `decide()` are on the same object. Every gated call (lookup, review queue, clusters, decide, subject report, ...) goes through
 the same gate as a search: authorization (`FUZZPHONY_LINK`, `FUZZPHONY_LINK_REVIEW`, `FUZZPHONY_LINK_DECIDE`, `FUZZPHONY_LINK_ERASE`), tenant
-isolation, guards and one rate-limit token; a viewer from whom a compared field is hidden is refused.
+isolation, guards and one rate-limit token each (all gated `LinkQuery` methods can throw `RateLimited`); a viewer from whom a compared field is hidden is refused.
 
 Tenants are optional here, exactly as in search: a linkage profile on an index without a tenant column runs without one, and a profile on a
 tenant-scoped index requires the tenant (weights, runs, decisions and the audit log are then kept per tenant). The demo's security sample shows
