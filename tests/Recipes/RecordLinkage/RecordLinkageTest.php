@@ -59,12 +59,12 @@ final class RecordLinkageTest extends TestCase
             $connection->execute('INSERT INTO erp_address VALUES (:id, :id, :kind, :city)', ['id' => $id, 'kind' => 'billing', 'city' => $city]);
         }
 
-        $index = (new ArrayDefinitionLoader())->load('erp_dupes', self::yaml('indexes.yaml')['fuzzphony']['indexes']['erp_dupes']);
+        $index = (new ArrayDefinitionLoader())->load('erp_dupes', self::section('indexes.yaml', 'indexes', 'erp_dupes'));
         $fuzzphony = Fuzzphony::postgres($connection, [$index]);
         $fuzzphony->schema()->apply($connection);
         $fuzzphony->reindex('erp_dupes');
 
-        $profile = ProfileLoader::fromArray('erp_company', self::yaml('linkage.yaml')['fuzzphony']['linkage']['profiles']['erp_company']);
+        $profile = ProfileLoader::fromArray('erp_company', self::section('linkage.yaml', 'linkage', 'profiles', 'erp_company'));
         $registry = new ProfileRegistry($fuzzphony->registry());
         $registry->register($profile, 'recipe');
         $trained = (new Trainer($fuzzphony, $connection, $registry))->train('erp_company', null, new TrainOptions(sample: 300, randomPairs: 3000, minRows: 100));
@@ -77,13 +77,19 @@ final class RecordLinkageTest extends TestCase
         PostgresTestCase::connect()->execute('DROP TABLE IF EXISTS ' . self::TABLES . ' CASCADE');
     }
 
-    /** @return array<string, mixed> */
-    private static function yaml(string $file): array
+    /** @return array<string, mixed> the entry of a recipe file under fuzzphony: and the given keys */
+    private static function section(string $file, string ...$path): array
     {
         $data = Yaml::parseFile(__DIR__ . '/config/' . $file);
         self::assertIsArray($data);
+        $data = $data['fuzzphony'] ?? null;
+        foreach ($path as $key) {
+            self::assertIsArray($data);
+            $data = $data[$key] ?? null;
+        }
+        self::assertIsArray($data);
 
-        return $data;
+        return array_combine(array_map(strval(...), array_keys($data)), $data);
     }
 
     /** A valid Hungarian tax number as the recipe's index holds it: 7 digits, the check digit, the VAT code 2 and a county code. */
@@ -100,7 +106,7 @@ final class RecordLinkageTest extends TestCase
 
     public function testTheIndexAndTheProfileOfTheRecipeAreValid(): void
     {
-        $profile = ProfileLoader::fromArray('erp_company', self::yaml('linkage.yaml')['fuzzphony']['linkage']['profiles']['erp_company']);
+        $profile = ProfileLoader::fromArray('erp_company', self::section('linkage.yaml', 'linkage', 'profiles', 'erp_company'));
 
         self::assertSame('erp_dupes', $profile->index);
         self::assertSame(['name', 'tax_no', 'email', 'city'], array_keys($profile->compare));
@@ -128,7 +134,7 @@ final class RecordLinkageTest extends TestCase
         $printed = (string) ob_get_clean();
 
         $ids = array_map(static fn($c): int|string => $c->id, $result->candidates);
-        self::assertContains(1, $ids, json_encode($result->toArray()));
+        self::assertContains(1, $ids, (string) json_encode($result->toArray()));
         self::assertContains(2, $ids);
         self::assertNotContains(3, $ids, 'the recipe works on customers of kind company');
         self::assertStringContainsString('1 ', $printed);

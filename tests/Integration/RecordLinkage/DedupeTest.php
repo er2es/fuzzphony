@@ -153,7 +153,7 @@ final class DedupeTest extends TestCase
     /** A completed run of the profile (and tenant) when none is there: each test makes the state it reads, whatever ran before it. */
     private static function ensure(string $profile, ?string $tenant = null): void
     {
-        if (self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'done'", self::$names->linkageDedupe($profile, 'runs'))) == 0) {
+        if (Coerce::int(self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'done'", self::$names->linkageDedupe($profile, 'runs')))) === 0) {
             self::runner()->run($profile, $tenant);
         }
     }
