@@ -11,6 +11,12 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Changed (demo only)
+
+- **Demo menu:** the plain search pages first, then a separator and **Linkage** last as a dropdown (Lookup, Clusters, Review, Quality, Privacy; `/linkage?view=...`). The register-wide views no longer sit under the lookup form.
+- **Demo Analytics** has a Linkage index filter and marker, and the lookups of the Linkage page are now logged (`link:<profile> <fields>`, no values). **Doctor** and **Observability** get a Linkage section (checks, audit chain, `fuzzphony.linkage.*` metrics).
+- **Demo Privacy tab** reads "OK (no rows yet)" for an empty audit chain; **init** seeds the linkage tables into `public`, so an old volume without them no longer fails with 42P01.
+
 ## [1.1.1] - 2026-12-01
 
 A bug-fix release for the experimental record linkage (the core is unchanged) and the linkage demo: parts that were reviewed and fixed before 1.1.0 but did not make it into the tag.

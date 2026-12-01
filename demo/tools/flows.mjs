@@ -187,8 +187,8 @@ check('a page without a field shows a spinner of its own while it loads', (await
 // 9. the Under the hood menu lists the benchmark, the synonyms, the analytics and the security page
 await p3.unrouteAll();
 await go(p3, BASE + '/');
-await p3.click('.nav .menu summary');
-const labels = (await p3.locator('.menu-panel a').allTextContents()).map((t) => t.trim());
+await p3.click('.nav .menu:not(.menu-linkage) summary');
+const labels = (await p3.locator('.menu:not(.menu-linkage) .menu-panel a').allTextContents()).map((t) => t.trim());
 check('the menu lists wizard, benchmark, doctor, observability, synonyms, analytics, security', ['Config wizard', 'Benchmark', 'Doctor', 'Observability', 'Synonyms', 'Analytics', 'Security'].every((l) => labels.includes(l)), labels.join(', '));
 
 // the search log: a search typed and left alone (no Enter: the live search repeats it silently after 1.5 s, and that one is logged)
@@ -560,9 +560,9 @@ check('security on a phone: a select instead of the row of five buttons', (await
 await Promise.all([secPhone.waitForURL(/as=eve/), secPhone.selectOption('.viewer-select select', 'eve')]);
 check('and choosing a viewer in it changes the viewer and keeps the search', /q=menu/.test(secPhone.url()) && (await secPhone.locator('.callout.is-bad').count()) === 1);
 await secPhone.close();
-await p2.click('.nav .menu summary');
-check('the menu opens upwards from the tab bar', (await p2.locator('.menu-panel a').first().boundingBox())?.y < box.y);
-const menuLink = await p2.locator('.menu-panel a').first().evaluate((a) => ({ size: parseFloat(getComputedStyle(a).fontSize), dir: getComputedStyle(a).flexDirection, panel: getComputedStyle(a.parentElement).backgroundColor, height: a.getBoundingClientRect().height }));
+await p2.click('.nav .menu:not(.menu-linkage) summary');
+check('the menu opens upwards from the tab bar', (await p2.locator('.menu:not(.menu-linkage) .menu-panel a').first().boundingBox())?.y < box.y);
+const menuLink = await p2.locator('.menu:not(.menu-linkage) .menu-panel a').first().evaluate((a) => ({ size: parseFloat(getComputedStyle(a).fontSize), dir: getComputedStyle(a).flexDirection, panel: getComputedStyle(a.parentElement).backgroundColor, height: a.getBoundingClientRect().height }));
 check('on a phone the links of the menu are rows of normal size, not tab-bar captions', menuLink.size >= 15 && menuLink.dir === 'row' && menuLink.height >= 44, JSON.stringify(menuLink));
 check('and the panel is opaque', /^rgb\(/.test(menuLink.panel), menuLink.panel);
 
@@ -1596,7 +1596,7 @@ await secContext.close();
     const errors = [];
     lk.on('pageerror', (e) => errors.push(e.message));
     await go(lk, BASE + '/linkage');
-    check('linkage: the menu has the item and marks it as the current page', (await lk.locator('.nav a[aria-current=page]').innerText()).trim() === 'Linkage');
+    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
     const chipCount = await lk.locator('.lk-examples .chip').count();
     check('linkage: the examples show the Hungarian chips first (a Hungarian | English switch, switch at the top beside Person | Company, above the form)', chipCount >= 5 && (await lk.evaluate(() => { const sw = document.querySelector('[aria-label="Language of the examples"]'); return sw.getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top; })) && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'Hungarian' && !new URL(lk.url()).searchParams.has('lang'), String(chipCount));
     const huChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
@@ -1685,7 +1685,8 @@ await secContext.close();
     await lk.locator('label[for=view-weights]').click();
     const rowsW = await lk.locator('.lk-weights tbody tr').count();
     check('linkage: the trained weights panel lists m, u and the weight per comparator level, with version, lambda and the training time', rowsW >= 10 && /version \d+, trained \d{4}-\d\d-\d\d .* lambda/.test(await lk.locator('.panel-weights > p').innerText()), String(rowsW));
-    await lk.locator('label[for=view-clusters]').click();
+    await go(lk, BASE + '/linkage?view=clusters');
+    check('linkage: a register-wide view hides the lookup form and the tabs', (await lk.locator('.lk-form').isHidden()) && (await lk.locator('.lk-pane > fieldset').isHidden()));
     await lk.waitForSelector('.panel-clusters .lk-hist');
     const cl = await lk.locator('.panel-clusters').innerText();
     check('linkage: the Clusters tab shows the last run (phases, pairs scored, guard cuts), pairwise and B-cubed precision / recall and the two histograms', /pairs scored/.test(cl) && /guard/.test(cl) && /Pairwise/.test(cl) && /B-cubed/.test(cl) && (await lk.locator('.lk-hist li').count()) === 8, cl.slice(0, 200));
