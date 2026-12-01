@@ -7,7 +7,7 @@ namespace App\Controller;
 use App\Service\Catalog;
 use App\Service\ErpSampleConfig;
 use App\Service\Examples;
-use App\Service\LinkageInsight;
+use App\Service\PrivacyDesk;
 use App\Service\Measure;
 use App\Service\SampleConfig;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -146,7 +146,7 @@ final class PagesController extends AbstractController
     public function doctor(
         Request $request,
         Fuzzphony $fuzzphony,
-        LinkageInsight $linkage,
+        PrivacyDesk $linkage,
         #[Autowire('%env(bool:DEMO_ALLOW_DEEP_DOCTOR)%')] bool $deepAllowed,
     ): Response {
         $deep = $deepAllowed && $request->query->getBoolean('deep');
@@ -161,7 +161,7 @@ final class PagesController extends AbstractController
     }
 
     #[Route('/under-the-hood/observability', name: 'observability')]
-    public function observability(Request $request, Fuzzphony $fuzzphony, LinkageInsight $linkage): Response
+    public function observability(Request $request, Fuzzphony $fuzzphony, PrivacyDesk $linkage): Response
     {
         $q = trim($request->query->getString('q'));
         $query = $q !== '' ? $q : Examples::TYPO;

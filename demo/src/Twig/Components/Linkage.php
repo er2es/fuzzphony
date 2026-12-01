@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Linkage\ClusterView;
+use App\Linkage\PrivacyView;
+use App\Linkage\ProbeForm;
 use App\Service\Linkage as Service;
-use App\Service\LinkageInsight;
+use App\Service\DemoRecords;
+use App\Service\LinkageRuns;
+use App\Service\PrivacyDesk;
+use App\Service\ReviewDesk;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
@@ -61,7 +67,13 @@ final class Linkage
 
     public function __construct(
         private readonly Service $linkage,
-        private readonly LinkageInsight $insight,
+        private readonly DemoRecords $records,
+        private readonly LinkageRuns $runs,
+        private readonly ReviewDesk $reviewDesk,
+        private readonly PrivacyDesk $privacyDesk,
+        private readonly ProbeForm $form,
+        private readonly ClusterView $clusters,
+        private readonly PrivacyView $privacy,
         #[Autowire('%env(bool:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
     ) {}
 
@@ -73,17 +85,7 @@ final class Linkage
     /** @return array<string, array{label: string, hint: string, value: string}> field => the form control of the profile, labelled and hinted in the language of the examples */
     public function getControls(): array
     {
-        $profile = $this->getActiveProfile();
-        $en = $this->getActiveLang() === 'en' ? (Service::PROFILES[$profile]['en'] ?? []) : [];
-        $out = [];
-        foreach (Service::PROFILES[$profile]['fields'] as $field => $label) {
-            if ($en !== [] && !isset($en['hints'][$field])) {
-                continue; // the English rows have no such value
-            }
-            $out[$field] = ['label' => $en['labels'][$field] ?? $label, 'hint' => $en['hints'][$field] ?? Service::PROFILES[$profile]['hints'][$field], 'value' => $this->value($field)];
-        }
-
-        return $out;
+        return $this->form->controls($this->getActiveProfile(), $this->getActiveLang(), array_map(fn(string $prop): string => $this->$prop, ProbeForm::PROPERTY));
     }
 
     /** @return array{key: string, from: int, label: string} */
@@ -101,30 +103,13 @@ final class Linkage
     /** A short note under the form when the English examples lack a field. */
     public function getNote(): ?string
     {
-        return $this->getActiveLang() === 'en' ? (Service::PROFILES[$this->getActiveProfile()]['en']['note'] ?? null) : null;
+        return $this->form->note($this->getActiveProfile(), $this->getActiveLang());
     }
 
     /** @return array<string, string> the filled fields (field => text), trimmed and cut to 100 characters */
     public function getProbe(): array
     {
-        $probe = [];
-        foreach ($this->getControls() as $field => $control) { // the controls shown: a hidden field (tax_id in English mode) is never searched
-            $value = mb_substr(trim($control['value']), 0, 100);
-            if ($value !== '') {
-                $probe[$field] = $value;
-            }
-        }
-
-        return $probe;
-    }
-
-    private function value(string $field): string
-    {
-        return match ($field) {
-            'name' => $this->name, 'birth_date' => $this->birthDate, 'birth_place' => $this->birthPlace,
-            'mother_name' => $this->motherName, 'tax_id' => $this->taxId, 'tax_number' => $this->taxNumber, 'reg_number' => $this->regNumber,
-            default => $this->city,
-        };
+        return $this->form->probe($this->getControls());
     }
 
     private function set(string $field, string $value): void
@@ -132,11 +117,7 @@ final class Linkage
         if (!in_array($field, Service::fields($this->getActiveProfile()), true)) {
             return; // a chip of an older cache or an old address may carry a field the profile no longer has (birth_name)
         }
-        match ($field) {
-            'name' => $this->name = $value, 'birth_date' => $this->birthDate = $value,
-            'birth_place' => $this->birthPlace = $value, 'mother_name' => $this->motherName = $value, 'tax_id' => $this->taxId = $value,
-            'tax_number' => $this->taxNumber = $value, 'reg_number' => $this->regNumber = $value, default => $this->city = $value,
-        };
+        $this->{ProbeForm::PROPERTY[$field]} = $value;
     }
 
     /** @return array<string, array{label: string, locale: string, probe: array<string, string>, source: int|null, entity: int|null, size: int}> */
@@ -147,10 +128,7 @@ final class Linkage
 
     public function getActiveLang(): string
     {
-        $prefix = substr($this->chip, 0, 2);
-        $lang = $prefix === 'en' || $prefix === 'hu' ? $prefix : $this->lang;
-
-        return $lang === 'en' ? 'en' : 'hu';
+        return $this->form->lang($this->chip, $this->lang);
     }
 
     /** An example chip fills the form; only the keys of the chips of the profile are taken. */
@@ -205,7 +183,7 @@ final class Linkage
 
     public function getRows(): int
     {
-        return $this->rowMemo[$this->getActiveProfile()] ??= $this->linkage->rows($this->getActiveProfile());
+        return $this->rowMemo[$this->getActiveProfile()] ??= $this->records->rows($this->getActiveProfile());
     }
 
     /** @return array<string, mixed>|null */
@@ -222,14 +200,14 @@ final class Linkage
 
     public function isDecideAllowed(): bool
     {
-        return $this->insight->decideAllowed();
+        return $this->reviewDesk->decideAllowed();
     }
 
     /** The last batch dedupe run of the profile with its numbers against the truth, or null (DEMO_LINKAGE_DEDUPE=0 or not yet run). */
     public function getRun(): ?array
     {
-        $run = $this->insight->lastRun($this->getActiveProfile());
-        $analysis = $run === null ? null : $this->insight->analysis($this->getActiveProfile(), $run['id']);
+        $run = $this->runs->lastRun($this->getActiveProfile());
+        $analysis = $run === null ? null : $this->runs->analysis($this->getActiveProfile(), $run['id']);
 
         return $run === null || $analysis === null ? null : ['run' => $run, 'a' => $analysis];
     }
@@ -237,27 +215,7 @@ final class Linkage
     /** @return array{filters: array<string, int>, rows: list<array<string, mixed>>, pages: int, page: int} */
     public function getClusterList(): array
     {
-        $run = $this->getRun();
-        if ($run === null) {
-            return ['filters' => [], 'rows' => [], 'pages' => 1, 'page' => 1];
-        }
-        $all = $run['a']['clusters'];
-        $filters = ['largest' => count($all), 'guard' => 0, 'wrong' => 0, 'split' => 0];
-        foreach ($all as $c) {
-            $filters['guard'] += $c['guard'] ? 1 : 0;
-            $filters['wrong'] += $c['wrong'] ? 1 : 0;
-            $filters['split'] += $c['split'] ? 1 : 0;
-        }
-        $key = isset($filters[$this->clusterFilter]) ? $this->clusterFilter : 'largest';
-        $rows = $key === 'largest' ? $all : array_values(array_filter($all, static fn(array $c): bool => $c[$key]));
-        $pages = max(1, (int) ceil(count($rows) / LinkageInsight::PAGE));
-        $page = min(max(1, $this->clusterPage), $pages);
-        $rows = array_slice($rows, ($page - 1) * LinkageInsight::PAGE, LinkageInsight::PAGE);
-        foreach ($rows as $i => $c) {
-            $rows[$i]['members'] = $c['id'] === $this->cluster ? $this->insight->members($this->getActiveProfile(), $c['id']) : [];
-        }
-
-        return ['filters' => $filters, 'rows' => $rows, 'pages' => $pages, 'page' => $page];
+        return $this->clusters->list($this->getRun(), $this->getActiveProfile(), $this->clusterFilter, $this->clusterPage, $this->cluster);
     }
 
     #[LiveAction]
@@ -285,7 +243,7 @@ final class Linkage
     /** @return array{total: int, pairs: list<array<string, mixed>>} */
     public function getReview(): array
     {
-        return $this->view === 'review' ? $this->insight->review($this->getActiveProfile()) : ['total' => 0, 'pairs' => []];
+        return $this->view === 'review' ? $this->reviewDesk->review($this->getActiveProfile()) : ['total' => 0, 'pairs' => []];
     }
 
     /** Records the human decision of a review pair (only with DEMO_ALLOW_DECIDE=1); the pair leaves the queue. */
@@ -293,7 +251,7 @@ final class Linkage
     public function decide(#[LiveArg] int $a, #[LiveArg] int $b, #[LiveArg] string $answer): void
     {
         try {
-            $this->insight->decide($this->getActiveProfile(), $a, $b, $answer === 'same');
+            $this->reviewDesk->decide($this->getActiveProfile(), $a, $b, $answer === 'same');
         } catch (FuzzphonyException $e) {
             $this->error = $e->getMessage();
         }
@@ -301,12 +259,12 @@ final class Linkage
 
     public function getQuality(): ?array
     {
-        $run = $this->insight->lastRun($this->getActiveProfile());
+        $run = $this->runs->lastRun($this->getActiveProfile());
         if ($this->view !== 'quality' || $run === null) {
             return null;
         }
         try {
-            return $this->insight->quality($this->getActiveProfile(), $run['id']);
+            return $this->reviewDesk->quality($this->getActiveProfile(), $run['id']);
         } catch (FuzzphonyException $e) {
             $this->error = $e->getMessage();
 
@@ -320,62 +278,46 @@ final class Linkage
 
     public function isForgetAllowed(): bool
     {
-        return $this->insight->forgetAllowed();
+        return $this->privacyDesk->forgetAllowed();
     }
 
     public function getPrivacyKeyInt(): ?int
     {
-        return ctype_digit(trim($this->privacyKey)) && strlen(trim($this->privacyKey)) < 18 ? (int) trim($this->privacyKey) : null;
+        return $this->privacy->key($this->privacyKey);
     }
 
     /** @return array<string, int> */
     public function getPrivacyChips(): array
     {
-        return $this->view === 'privacy' ? $this->insight->privacyChips($this->getActiveProfile()) : [];
+        return $this->view === 'privacy' ? $this->privacy->chips($this->getActiveProfile()) : [];
     }
 
     /** @return array<string, mixed>|null */
     public function getSubject(): ?array
     {
         $key = $this->getPrivacyKeyInt();
-        if ($this->view !== 'privacy' || $key === null) {
-            return null;
-        }
-        try {
-            return $this->insight->subject($this->getActiveProfile(), $key);
-        } catch (FuzzphonyException $e) {
-            $this->error = $e->getMessage();
 
-            return null;
-        }
+        return $this->view !== 'privacy' || $key === null ? null : $this->privacy->subject($this->getActiveProfile(), $key);
     }
 
     /** @return array<string, mixed>|null the dry run of the shown key */
     public function getDryRun(): ?array
     {
         $key = $this->getPrivacyKeyInt();
-        if ($this->view !== 'privacy' || $key === null || $this->privacyShow !== 'dry') {
-            return null;
-        }
-        try {
-            return $this->insight->forget($this->getActiveProfile(), $key, true);
-        } catch (FuzzphonyException $e) {
-            $this->error = $e->getMessage();
 
-            return null;
-        }
+        return $this->view !== 'privacy' || $key === null || $this->privacyShow !== 'dry' ? null : $this->privacy->dryRun($this->getActiveProfile(), $key);
     }
 
     /** @return array{rows: list<array<string, mixed>>, verdict: string, ok: bool} */
     public function getAudit(): array
     {
-        return $this->view === 'privacy' ? $this->insight->audit($this->getActiveProfile()) : ['rows' => [], 'verdict' => '', 'ok' => true];
+        return $this->view === 'privacy' ? $this->privacy->audit($this->getActiveProfile()) : ['rows' => [], 'verdict' => '', 'ok' => true];
     }
 
     /** @return array<string, mixed>|null */
     public function getPrivacyStatus(): ?array
     {
-        return $this->view === 'privacy' ? $this->insight->privacyStatus($this->getActiveProfile()) : null;
+        return $this->view === 'privacy' ? $this->privacy->status($this->getActiveProfile()) : null;
     }
 
     #[LiveAction]
@@ -398,14 +340,12 @@ final class Linkage
     public function erase(): void
     {
         $key = $this->getPrivacyKeyInt();
-        if ($key === null || !$this->insight->forgetAllowed()) {
+        if ($key === null || !$this->privacyDesk->forgetAllowed()) {
             return;
         }
-        try {
-            $this->erasure = $this->insight->forget($this->getActiveProfile(), $key, false);
+        $this->erasure = $this->privacy->erase($this->getActiveProfile(), $key);
+        if ($this->erasure !== null) {
             $this->privacyShow = 'done';
-        } catch (FuzzphonyException $e) {
-            $this->error = $e->getMessage();
         }
     }
 
@@ -418,7 +358,7 @@ final class Linkage
     {
         $this->getOutcome();
 
-        return $this->error;
+        return $this->error ?? $this->privacy->error();
     }
 
     /** @return array<string, mixed>|null */
