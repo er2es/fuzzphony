@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Privacy;
 
 use Fuzzphony\Core\Database\Connection;
-use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
-use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
 use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
+use Fuzzphony\RecordLinkage\Store\LinkageTables;
 
 /**
  * @internal (experimental) The reads behind LinkQuery::subjectReport() for ONE profile and tenant, after the gate, on the writer's
@@ -117,18 +116,23 @@ final readonly class SubjectAccess
         return $out;
     }
 
-    private function typed(string $key): int|string
+    private function tables(): LinkageTables
     {
-        return $this->index->compositeKey() === null && $this->index->idType === IdType::Int ? (int) $key : $key;
-    }
-
-    private function keyExpr(string $param): string
-    {
-        return $this->index->hasCompositeKey() ? sprintf('CAST(:%s AS text) COLLATE "C"', $param) : sprintf('CAST(:%s AS %s)', $param, Types::id($this->index->idType));
+        return new LinkageTables($this->names, $this->profile, $this->index);
     }
 
     private function t(string $object): string
     {
-        return $this->names->linkageDedupe($this->profile->name, $object);
+        return $this->tables()->t($object);
+    }
+
+    private function keyExpr(string $param): string
+    {
+        return $this->tables()->keyExpr($param);
+    }
+
+    private function typed(string $key): int|string
+    {
+        return $this->tables()->typed($key);
     }
 }

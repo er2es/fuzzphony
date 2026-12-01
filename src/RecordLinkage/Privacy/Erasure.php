@@ -10,7 +10,6 @@ use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
-use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\RecordLinkage\Dedupe\ConstrainedMerge;
 use Fuzzphony\RecordLinkage\Dedupe\DecisionFilter;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -21,6 +20,7 @@ use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
+use Fuzzphony\RecordLinkage\Store\LinkageTables;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /**
@@ -72,9 +72,9 @@ final readonly class Erasure
 
         return $this->connection->transactional(function (Connection $c) use ($key, $actor, $via): bool {
             $this->lock($c);
-            $removed = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND digest = %s', $this->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key));
+            $removed = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND digest = %s', $this->linkageTables()->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key));
             if ($removed > 0) {
-                AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'unforget', null, null, $this->keyType(), null, null, null, $actor, $via, false);
+                AuditChain::append($c, $this->linkageTables()->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'unforget', null, null, $this->linkageTables()->keyType(), null, null, null, $actor, $via, false);
             }
 
             return $removed > 0;
@@ -85,7 +85,7 @@ final readonly class Erasure
     public function listedIn(Connection $c, string $key): bool
     {
         $this->pepper->assert($c, $this->names); // another pepper would not recognise an erased key (GDPR review M3a)
-        return $c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND digest = %s)', $this->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key)) === true;
+        return $c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE tenant = :t AND digest = %s)', $this->linkageTables()->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key)) === true;
     }
 
     /** @return array{reason: string, at: string}|null the block list entry of the key */
@@ -93,7 +93,7 @@ final readonly class Erasure
     {
         $this->pepper->assert($this->connection, $this->names);
         $key = DecisionStore::key($this->index, $key);
-        $row = $this->connection->fetchAll(sprintf('SELECT reason, %s AS at FROM %s WHERE tenant = :t AND digest = %s', sprintf(AuditChain::AT, 'at'), $this->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key))[0] ?? null;
+        $row = $this->connection->fetchAll(sprintf('SELECT reason, %s AS at FROM %s WHERE tenant = :t AND digest = %s', sprintf(AuditChain::AT, 'at'), $this->linkageTables()->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key))[0] ?? null;
 
         return $row === null ? null : ['reason' => Coerce::str($row['reason']), 'at' => Coerce::str($row['at'])];
     }
@@ -115,17 +115,17 @@ final readonly class Erasure
                 throw new InvalidQuery(sprintf('A dedupe run of linkage profile "%s" is running for this tenant: offboard after it ends.', $this->profile->name));
             }
             $t = ['t' => $this->tenantKey];
-            foreach ($c->fetchAll(sprintf('SELECT run_id FROM %s WHERE tenant = :t', $this->t('runs')), $t) as $run) {
+            foreach ($c->fetchAll(sprintf('SELECT run_id FROM %s WHERE tenant = :t', $this->linkageTables()->t('runs')), $t) as $run) {
                 $id = Coerce::int($run['run_id']);
-                $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s', $this->t('keys_' . $id), $this->t('cand_' . $id), $this->t('veto_' . $id)));
+                $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s', $this->linkageTables()->t('keys_' . $id), $this->linkageTables()->t('cand_' . $id), $this->linkageTables()->t('veto_' . $id)));
             }
             $counts = [];
             foreach (['pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'runs'] as $table) {
-                $counts[$table] = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $this->t($table)), $t);
+                $counts[$table] = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $this->linkageTables()->t($table)), $t);
             }
             $counts['weights'] = $c->execute(sprintf('DELETE FROM %s WHERE profile = :p AND tenant = :t', $this->names->linkageWeights()), ['p' => $this->profile->name] + $t);
-            $counts['audit_redacted'] = $c->execute(sprintf('UPDATE %s SET a = NULL, b = NULL, nonce = NULL, decision_id = NULL WHERE tenant = :t AND (a IS NOT NULL OR b IS NOT NULL OR nonce IS NOT NULL OR decision_id IS NOT NULL)', $this->t('decision_log')), $t);
-            AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'forget', null, null, $this->keyType(), null, null, null, $actor, $via, false);
+            $counts['audit_redacted'] = $c->execute(sprintf('UPDATE %s SET a = NULL, b = NULL, nonce = NULL, decision_id = NULL WHERE tenant = :t AND (a IS NOT NULL OR b IS NOT NULL OR nonce IS NOT NULL OR decision_id IS NOT NULL)', $this->linkageTables()->t('decision_log')), $t);
+            AuditChain::append($c, $this->linkageTables()->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'forget', null, null, $this->linkageTables()->keyType(), null, null, null, $actor, $via, false);
 
             return $counts;
         });
@@ -135,21 +135,21 @@ final readonly class Erasure
     {
         $this->lock($c);
         $listed = $c->fetchValue(
-            sprintf('INSERT INTO %s (tenant, digest, actor, reason) VALUES (:t, %s, :actor, :reason) ON CONFLICT (tenant, digest) DO NOTHING RETURNING true', $this->t('erased'), $this->digest()),
+            sprintf('INSERT INTO %s (tenant, digest, actor, reason) VALUES (:t, %s, :actor, :reason) ON CONFLICT (tenant, digest) DO NOTHING RETURNING true', $this->linkageTables()->t('erased'), $this->digest()),
             ['t' => $this->tenantKey, 'actor' => $actor, 'reason' => $reason] + $this->digestParams($key),
         ) === true;
         $k = ['t' => $this->tenantKey, 'ka' => $key, 'kb' => $key];
-        $either = sprintf('tenant = :t AND (a = %s OR b = %s)', $this->keyExpr('ka'), $this->keyExpr('kb'));
-        $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $this->t('clusters'), $this->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $key]);
-        $pairs = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->t('pairs'), $either), $k);
-        $review = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->t('review'), $either), $k);
-        $decisions = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->t('decisions'), $either), $k);
-        $members = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = %s', $this->t('clusters'), $this->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $key]);
-        $redacted = AuditChain::redact($c, $this->t('decision_log'), $this->tenantKey, $this->keyExpr('ka'), $this->keyExpr('kb'), ['ka' => $key, 'kb' => $key]);
+        $either = sprintf('tenant = :t AND (a = %s OR b = %s)', $this->linkageTables()->keyExpr('ka'), $this->linkageTables()->keyExpr('kb'));
+        $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $this->linkageTables()->t('clusters'), $this->linkageTables()->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $key]);
+        $pairs = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->linkageTables()->t('pairs'), $either), $k);
+        $review = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->linkageTables()->t('review'), $either), $k);
+        $decisions = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->linkageTables()->t('decisions'), $either), $k);
+        $members = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = %s', $this->linkageTables()->t('clusters'), $this->linkageTables()->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $key]);
+        $redacted = AuditChain::redact($c, $this->linkageTables()->t('decision_log'), $this->tenantKey, $this->linkageTables()->keyExpr('ka'), $this->linkageTables()->keyExpr('kb'), ['ka' => $key, 'kb' => $key]);
         [$split, $dissolved] = $cluster === null ? [0, false] : $this->recluster($c, Coerce::int($cluster));
         $changed = $listed || $pairs + $review + $decisions + $members + $redacted > 0;
         if ($changed) {
-            AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'forget', null, null, $this->keyType(), null, null, null, $actor, $via, false);
+            AuditChain::append($c, $this->linkageTables()->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'forget', null, null, $this->linkageTables()->keyType(), null, null, null, $actor, $via, false);
         }
 
         return new ErasureReport($reason, $listed, $changed, $pairs, $review, $decisions, $members, $redacted, $split, $dissolved, $dryRun);
@@ -164,18 +164,18 @@ final readonly class Erasure
     private function recluster(Connection $c, int $cluster): array
     {
         $t = ['t' => $this->tenantKey];
-        $members = array_map(static fn(array $r): string => Coerce::str($r['k']), $c->fetchAll(sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND cluster_id = :c ORDER BY id', $this->t('clusters')), $t + ['c' => $cluster]));
+        $members = array_map(static fn(array $r): string => Coerce::str($r['k']), $c->fetchAll(sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND cluster_id = :c ORDER BY id', $this->linkageTables()->t('clusters')), $t + ['c' => $cluster]));
         if (count($members) < 2) {
-            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND cluster_id = :c', $this->t('clusters')), $t + ['c' => $cluster]);
-            $c->execute(sprintf("UPDATE %s SET status = 'gone', successor = NULL, changed_at = now() WHERE tenant = :t AND cluster_id = :c", $this->t('cluster_ids')), $t + ['c' => $cluster]);
+            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND cluster_id = :c', $this->linkageTables()->t('clusters')), $t + ['c' => $cluster]);
+            $c->execute(sprintf("UPDATE %s SET status = 'gone', successor = NULL, changed_at = now() WHERE tenant = :t AND cluster_id = :c", $this->linkageTables()->t('cluster_ids')), $t + ['c' => $cluster]);
 
             return [0, true];
         }
-        $in = sprintf('= ANY(CAST(:%%s AS %s[]))', $this->keyType());
+        $in = sprintf('= ANY(CAST(:%%s AS %s[]))', $this->linkageTables()->keyType());
         $list = PgArray::of($members);
         $edges = $vetoes = [];
         foreach ($c->fetchAll(
-            sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, verdict AS v FROM %s WHERE tenant = :t AND run_id = (SELECT max(run_id) FROM %s WHERE tenant = :u AND status = 'done') AND a %s AND b %s AND verdict IN ('m', 'v') ORDER BY a, b", $this->t('pairs'), $this->t('runs'), sprintf($in, 'ma'), sprintf($in, 'mb')),
+            sprintf("SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability AS p, verdict AS v FROM %s WHERE tenant = :t AND run_id = (SELECT max(run_id) FROM %s WHERE tenant = :u AND status = 'done') AND a %s AND b %s AND verdict IN ('m', 'v') ORDER BY a, b", $this->linkageTables()->t('pairs'), $this->linkageTables()->t('runs'), sprintf($in, 'ma'), sprintf($in, 'mb')),
             $t + ['u' => $this->tenantKey, 'ma' => $list, 'mb' => $list],
         ) as $row) {
             $pair = [Coerce::str($row['a']), Coerce::str($row['b']), Coerce::float($row['p'])];
@@ -189,7 +189,7 @@ final readonly class Erasure
         foreach ($c->fetchAll(
             sprintf(
                 'SELECT CAST(d.a AS text) AS a, CAST(d.b AS text) AS b, d.decision, fa.fp IS NULL OR fb.fp IS NULL AS orphan, (d.fp_a IS NOT DISTINCT FROM fa.fp AND d.fp_b IS NOT DISTINCT FROM fb.fp) AS unchanged FROM %s d LEFT JOIN LATERAL (%s) fa ON true LEFT JOIN LATERAL (%s) fb ON true WHERE d.tenant = :t AND d.a %s AND d.b %s ORDER BY d.a, d.b',
-                $this->t('decisions'),
+                $this->linkageTables()->t('decisions'),
                 $this->fingerprints->sql('d.a', 'fa'),
                 $this->fingerprints->sql('d.b', 'fb'),
                 sprintf($in, 'da'),
@@ -207,21 +207,21 @@ final readonly class Erasure
         $parts = $plan->parts;
         $gone = $plan->alone;
         if ($gone !== []) {
-            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = ANY(CAST(:g AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['g' => PgArray::of($gone)]);
+            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = ANY(CAST(:g AS %s[]))', $this->linkageTables()->t('clusters'), $this->linkageTables()->keyType()), $t + ['g' => PgArray::of($gone)]);
         }
         if ($parts === []) {
-            $c->execute(sprintf("UPDATE %s SET status = 'gone', successor = NULL, changed_at = now() WHERE tenant = :t AND cluster_id = :c", $this->t('cluster_ids')), $t + ['c' => $cluster]);
+            $c->execute(sprintf("UPDATE %s SET status = 'gone', successor = NULL, changed_at = now() WHERE tenant = :t AND cluster_id = :c", $this->linkageTables()->t('cluster_ids')), $t + ['c' => $cluster]);
 
             return [0, true];
         }
-        $c->execute(sprintf('UPDATE %s SET changed_at = now() WHERE tenant = :t AND cluster_id = :c', $this->t('cluster_ids')), $t + ['c' => $cluster]);
+        $c->execute(sprintf('UPDATE %s SET changed_at = now() WHERE tenant = :t AND cluster_id = :c', $this->linkageTables()->t('cluster_ids')), $t + ['c' => $cluster]);
         foreach (array_slice($parts, 1) as $part) {
-            $id = Coerce::int($c->fetchValue(sprintf('SELECT nextval(CAST(%s AS regclass))', self::quote($this->t('cluster_seq')))));
-            $c->execute(sprintf("INSERT INTO %s (tenant, cluster_id, status) VALUES (:t, :c, 'active') ON CONFLICT (tenant, cluster_id) DO NOTHING", $this->t('cluster_ids')), $t + ['c' => $id]);
-            $c->execute(sprintf('UPDATE %s SET cluster_id = :c WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['c' => $id, 'p' => PgArray::of($part)]);
+            $id = Coerce::int($c->fetchValue(sprintf('SELECT nextval(CAST(%s AS regclass))', LinkageTables::quote($this->linkageTables()->t('cluster_seq')))));
+            $c->execute(sprintf("INSERT INTO %s (tenant, cluster_id, status) VALUES (:t, :c, 'active') ON CONFLICT (tenant, cluster_id) DO NOTHING", $this->linkageTables()->t('cluster_ids')), $t + ['c' => $id]);
+            $c->execute(sprintf('UPDATE %s SET cluster_id = :c WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->linkageTables()->t('clusters'), $this->linkageTables()->keyType()), $t + ['c' => $id, 'p' => PgArray::of($part)]);
         }
         if ($plan->cut !== []) {
-            $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->t('clusters'), $this->keyType()), $t + ['p' => PgArray::of($plan->cut)]);
+            $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND id = ANY(CAST(:p AS %s[]))', $this->linkageTables()->t('clusters'), $this->linkageTables()->keyType()), $t + ['p' => PgArray::of($plan->cut)]);
         }
 
         return [count($parts) - 1, false];
@@ -252,7 +252,7 @@ final readonly class Erasure
     /** @param bool $listing a forget lists a key: the pepper check value must exist (stored here when this role can, else refused) */
     private function tables(bool $listing = false): void
     {
-        if ($this->connection->fetchValue('SELECT to_regclass(:e) IS NOT NULL AND to_regclass(:m) IS NOT NULL', ['e' => $this->t('erased'), 'm' => $this->names->linkageMeta()]) !== true) {
+        if ($this->connection->fetchValue('SELECT to_regclass(:e) IS NOT NULL AND to_regclass(:m) IS NOT NULL', ['e' => $this->linkageTables()->t('erased'), 'm' => $this->names->linkageMeta()]) !== true) {
             throw new InvalidConfiguration(sprintf('The dedupe tables of linkage profile "%s" are missing: run bin/console fuzzphony:schema --apply.', $this->profile->name));
         }
         if ($listing) {
@@ -270,7 +270,7 @@ final readonly class Erasure
     /** The erasure digest of the bound key (:dk) for the bound tenant (:dt), as the batch run computes it over CAST(id AS text). */
     private function digest(): string
     {
-        return Fingerprint::digestSql($this->pepper->salt($this->names), 'CAST(:dt AS text)', sprintf('CAST(%s AS text)', $this->keyExpr('dk')));
+        return Fingerprint::digestSql($this->pepper->salt($this->names), 'CAST(:dt AS text)', sprintf('CAST(%s AS text)', $this->linkageTables()->keyExpr('dk')));
     }
 
     /** @return array<string, string> */
@@ -279,24 +279,8 @@ final readonly class Erasure
         return ['dt' => $this->tenantKey, 'dk' => $key] + $this->pepper->params();
     }
 
-    private function keyExpr(string $param): string
+    private function linkageTables(): LinkageTables
     {
-        return $this->index->hasCompositeKey() ? sprintf('CAST(:%s AS text) COLLATE "C"', $param) : sprintf('CAST(:%s AS %s)', $param, Types::id($this->index->idType));
-    }
-
-    private function keyType(): string
-    {
-        return $this->index->hasCompositeKey() ? 'text' : Types::id($this->index->idType);
-    }
-
-    private function t(string $object): string
-    {
-        return $this->names->linkageDedupe($this->profile->name, $object);
-    }
-
-
-    private static function quote(string $qualified): string
-    {
-        return "'" . str_replace("'", "''", $qualified) . "'";
+        return new LinkageTables($this->names, $this->profile, $this->index);
     }
 }

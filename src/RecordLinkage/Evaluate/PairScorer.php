@@ -18,6 +18,7 @@ use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Scoring\Score;
 use Fuzzphony\RecordLinkage\Scoring\ScoringPolicy;
+use Fuzzphony\RecordLinkage\Store\RowValues;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**
@@ -105,8 +106,8 @@ final class PairScorer
         $selfComparisons = [];
         foreach ($probe->values as $field => $value) {
             $selfComparisons[$field] = $this->comparators[$field]->compare($value, $value);
-            $alt = isset($this->alt[$field]) ? self::text($b[$this->alt[$field]] ?? null) : null;
-            $comparisons[$field] = $this->comparators[$field]->compare($value, self::text($b[$this->columns[$field]] ?? null), $alt);
+            $alt = isset($this->alt[$field]) ? RowValues::raw($b[$this->alt[$field]] ?? null) : null;
+            $comparisons[$field] = $this->comparators[$field]->compare($value, RowValues::raw($b[$this->columns[$field]] ?? null), $alt);
         }
         $pair = $this->policy->pair($this->policy->probe($selfComparisons), $comparisons); // the profile's rules too, exactly as a lookup
 
@@ -124,10 +125,5 @@ final class PairScorer
         }
 
         return $out;
-    }
-
-    private static function text(mixed $value): ?string
-    {
-        return $value === null ? null : Coerce::str($value);
     }
 }

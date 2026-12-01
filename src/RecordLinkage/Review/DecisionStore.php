@@ -12,7 +12,6 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
-use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
 use Fuzzphony\RecordLinkage\Compare\Comparison;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -27,6 +26,7 @@ use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
 use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
 use Fuzzphony\RecordLinkage\Scoring\Model;
+use Fuzzphony\RecordLinkage\Store\LinkageTables;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
@@ -408,26 +408,28 @@ final readonly class DecisionStore
         return LevelCodec::decode($literal);
     }
 
-    /** The key as the caller gets it: an int key as int, any other as its canonical string. */
-    private function typed(string $key): int|string
+    private function tables(): LinkageTables
     {
-        return $this->index->compositeKey() === null && $this->index->idType === IdType::Int ? (int) $key : $key;
-    }
-
-    /** A bound key parameter cast to the key column's type (a composite key compared bytewise, as its column). */
-    private function keyExpr(string $param): string
-    {
-        return $this->index->hasCompositeKey() ? sprintf('CAST(:%s AS text) COLLATE "C"', $param) : sprintf('CAST(:%s AS %s)', $param, Types::id($this->index->idType));
-    }
-
-    private function keyType(): string
-    {
-        return $this->index->hasCompositeKey() ? 'text' : Types::id($this->index->idType);
+        return new LinkageTables($this->names, $this->profile, $this->index);
     }
 
     private function t(string $object): string
     {
-        return $this->names->linkageDedupe($this->profile->name, $object);
+        return $this->tables()->t($object);
     }
 
+    private function keyExpr(string $param): string
+    {
+        return $this->tables()->keyExpr($param);
+    }
+
+    private function keyType(): string
+    {
+        return $this->tables()->keyType();
+    }
+
+    private function typed(string $key): int|string
+    {
+        return $this->tables()->typed($key);
+    }
 }

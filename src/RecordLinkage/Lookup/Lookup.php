@@ -15,6 +15,7 @@ use Fuzzphony\RecordLinkage\LinkResult;
 use Fuzzphony\RecordLinkage\Scoring\ScoringPolicy;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
+use Fuzzphony\RecordLinkage\Store\RowValues;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**
@@ -73,8 +74,8 @@ final readonly class Lookup
                     continue;
                 }
                 $column = $statement['columns'][$field] ?? null; // a usable probe value is a visible field: it has a column
-                $candidate = self::text($hit['row'][(string) $column] ?? null);
-                $alt = isset($statement['alt'][$field]) ? self::text($hit['row'][$statement['alt'][$field]] ?? null) : null;
+                $candidate = RowValues::raw($hit['row'][(string) $column] ?? null);
+                $alt = isset($statement['alt'][$field]) ? RowValues::raw($hit['row'][$statement['alt'][$field]] ?? null) : null;
                 $comparator = $this->comparators[$field];
                 $comparisons[$field] = $also !== null && $comparator instanceof PersonNameComparator
                     ? $comparator->compareWithBirthName($value === null ? null : Probe::text($value), Probe::text($also), $candidate, $alt)
@@ -127,10 +128,5 @@ final readonly class Lookup
         $byId = is_int($a->id) && is_int($b->id) ? $a->id <=> $b->id : strcmp((string) $a->id, (string) $b->id);
 
         return [$b->weight, $b->probability, strcmp($a->kind, $b->kind), $byId] <=> [$a->weight, $a->probability, 0, 0];
-    }
-
-    private static function text(mixed $value): ?string
-    {
-        return $value === null ? null : Coerce::str($value);
     }
 }

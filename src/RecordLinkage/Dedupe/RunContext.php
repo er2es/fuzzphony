@@ -16,6 +16,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
+use Fuzzphony\RecordLinkage\Store\RowValues;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 
 /**
@@ -142,15 +143,9 @@ final class RunContext
      */
     public function record(array $row, string $prefix): array
     {
-        $text = static function (mixed $value): ?string {
-            $text = $value === null ? null : trim(Coerce::str($value));
-
-            return $text === '' ? null : $text;
-        };
-
         return [
-            array_map(static fn(string $c): ?string => $text($row[$prefix . $c] ?? null), $this->columns),
-            array_map(static fn(string $c): ?string => $text($row[$prefix . $c] ?? null), $this->alt),
+            RowValues::trimmedColumns($row, $prefix, $this->columns),
+            RowValues::trimmedColumns($row, $prefix, $this->alt),
         ];
     }
 
