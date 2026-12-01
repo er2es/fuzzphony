@@ -70,8 +70,8 @@
                             · weights v{{ r.weightsVersion }}
                         </span>
                     </div>
-                    <ul class="lk-legend" aria-label="Similarity bands">
-                        {% for b in this.bands %}<li><span class="lk-sim band-{{ b.key }}">{{ b.from }}{{ loop.last ? '+' : '' }}</span> <span class="muted">{{ b.label|replace({' similarity': ''}) }}</span></li>{% endfor %}
+                    <ul class="lk-legend" aria-label="Probability bands">
+                        {% for b in this.bands %}<li><span class="lk-sim band-{{ b.key }}">{{ b.from }}{{ loop.last ? '+' : '' }}</span> <span class="muted">{{ b.label|replace({' probability': ''}) }}</span></li>{% endfor %}
                     </ul>
                     {% if o.of is not null and o.of > 0 %}
                         <p class="lk-truth" role="status"><strong>True duplicates found: {{ o.found }} of {{ o.of }}</strong> <span class="muted">({{ o.foundAsMatch }} as match, the rest to review). The example was taken from a row of the register; that row is listed as the source.</span></p>
@@ -96,7 +96,7 @@
                                     <div class="row-sub">
                                         {% set parts = this.controls|keys|filter(f => f != 'name' and row[f] is defined and row[f]) %}{% for field in parts %}{{ row[field] }}{% if not loop.last %} · {% endif %}{% endfor %}
                                     </div>
-                                    <div class="lk-prob">{% set band = this.band(c.similarity) %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="{{ (c.similarity * 100)|round }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: the evidence of the fields present on both sides as a share of the probe's own">{{ (c.similarity * 100)|round }} %</strong> <span class="muted lk-cov" title="Fields present on both sides; the others carry no evidence">{{ c.comparedFields }}/{{ c.probedFields }} fields</span> <span class="muted">P {{ c.probability >= 0.99995 ? '> 99.99' : (c.probability < 0.00005 ? '< 0.01' : (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1)) }} % · {{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
+                                    <div class="lk-prob">{% set band = this.band(c.probability) %}{% set pct = c.probability >= 0.99995 ? '> 99.99' : (c.probability < 0.00005 ? '< 0.01' : (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1)) %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="Probability of the same entity: {{ pct }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: P, the probability that this record and the probe are the same entity (the trained model, with the rules)">P {{ pct }} %</strong> <span class="muted lk-cov" title="Fields present on both sides; the others carry no evidence">{{ c.comparedFields }}/{{ c.probedFields }} fields</span> <span class="muted" title="The positive evidence as a share of the evidence of the probe's own fields: a reading aid, not the probability">evidence share {{ (c.similarity * 100)|round }} % · {{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
                                 </div>
                                 {% include 'linkage/_fields.html.twig' with {fields: c.fields, comparators: comparators} only %}
                             </li>

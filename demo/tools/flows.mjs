@@ -1596,7 +1596,7 @@ await secContext.close();
     const errors = [];
     lk.on('pageerror', (e) => errors.push(e.message));
     await go(lk, BASE + '/linkage');
-    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
+    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy|Security' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
     const chipCount = await lk.locator('.lk-examples .chip').count();
     check('linkage: the examples show the Hungarian chips first (a Hungarian | English switch, switch at the top beside Person | Company, above the form)', chipCount >= 5 && (await lk.evaluate(() => { const sw = document.querySelector('[aria-label="Language of the examples"]'); return sw.getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top; })) && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'Hungarian' && !new URL(lk.url()).searchParams.has('lang'), String(chipCount));
     const huChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
@@ -1632,7 +1632,7 @@ await secContext.close();
     await lk.locator('.lk-examples .chip').filter({ hasText: 'other legal form' }).first().click();
     await lk.waitForSelector('.lk-cand');
     const bands = await lk.locator('.lk-cand .lk-sim').evaluateAll((els) => els.map((e) => [e.className.match(/band-([a-z-]+)/)[1], e.getAttribute('aria-label'), getComputedStyle(e).color]));
-    check('linkage: the similarity is a badge with a band class and a band name in its label; the best candidate is in a high band, the worst in the lowest', bands.length > 2 && /dark-green|green/.test(bands[0][0]) && bands.at(-1)[0] === 'red' && /similarity/.test(bands[0][1]) && bands.every((b) => b[2] === 'rgb(255, 255, 255)'), JSON.stringify(bands.slice(0, 2)));
+    check('linkage: the similarity is a badge with a band class and a band name in its label; the best candidate is in a high band, the worst in the lowest', bands.length > 2 && /dark-green|green/.test(bands[0][0]) && bands.at(-1)[0] === 'red' && /probability/.test(bands[0][1]) && bands.every((b) => b[2] === 'rgb(255, 255, 255)'), JSON.stringify(bands.slice(0, 2)));
     check('linkage: the legend lists the six bands', (await lk.locator('.lk-legend li').count()) === 6);
     for (const w of [480, 560, 640]) {
         await lk.setViewportSize({ width: w, height: 900 });
@@ -1762,6 +1762,23 @@ await secContext.close();
     const axeP = await new AxeBuilder({ page: ph }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
     check('linkage: no axe violation on a phone', axeP.violations.length === 0, axeP.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
     await phone.close();
+}
+
+// ---- the tenant sample of the Linkage dropdown (/linkage/security): isolation, the refusals, explain()
+{
+    const ts = await (await browser.newContext({ bypassCSP })).newPage();
+    ts.setDefaultTimeout(15000);
+    await go(ts, BASE + '/linkage/security?as=hana&reset=1');
+    const hana = await ts.locator('main').innerText();
+    check('linkage security: Hana (HR) gets the lookup, the review queue and the other company key as absent, with no row of the other company anywhere', (await ts.locator('[data-testid=isolation]').count()) >= 10 && !/row\(s\) of the other company/.test(hana) && /Cluster of 0, 0 pairs/.test(hana));
+    check('linkage security: the granted field is not compared (a probe naming it is refused) and explain() is refused on the tenant-scoped index', (await ts.locator('[data-testid=hidden]').count()) === 1 && (await ts.locator('[data-testid=explain]').innerText()).includes('InvalidConfiguration'));
+    await go(ts, BASE + '/linkage/security?as=ada&reset=1');
+    check('linkage security: Ada (no ROLE_HR) is refused the subject report of the other company key', /AccessDenied/.test(await ts.locator('main').innerText()));
+    await go(ts, BASE + '/linkage/security?as=eve&reset=1');
+    check('linkage security: Eve (no ROLE_USER) is refused every call', ((await ts.locator('main').innerText()).match(/AccessDenied/g) ?? []).length >= 5);
+    await go(ts, BASE + '/linkage/security?as=bob&reset=1');
+    check('linkage security: Bob sees only his own company (Globex)', /Bob works at Globex \(tenant 2\)/.test(await ts.locator('main').innerText()) && (await ts.locator('[data-testid=isolation]').count()) >= 5);
+    await ts.context().close();
 }
 
 await browser.close();

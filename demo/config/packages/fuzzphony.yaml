@@ -234,6 +234,25 @@ fuzzphony:
       language: simple
       sync: manual
 
+    # The tenant sample of the Linkage dropdown (/linkage/security, sql/lk_tenant.sql): a slice of the people split into two companies.
+    # company_id is the tenant: a lookup, the review queue, the clusters and the subject report of one company never see the other's rows;
+    # mother_name is a searchable field granted to ROLE_HR and is NOT compared: linkage refuses a compared field with `granted` (it uses only what
+    # the searcher may see), so a probe that names it shows what a viewer without the role gets.
+    lk_tenant_people:
+      source:
+        query: "SELECT id, company_id, name, birth_date, birth_place, mother_name, tax_id FROM public.lk_tenant_person"
+      fields:
+        name: { weight: A, fuzzy: true }
+        mother_name: { weight: C, fuzzy: true, granted: ROLE_HR }
+        birth_place: { weight: C, fuzzy: true }
+      filters:
+        company_id: int
+        birth_date: date
+        tax_id: string
+      tenant: company_id
+      language: simple
+      sync: manual
+
   # The two link profiles of the /linkage page; the worker retrains them by itself (linkage.retrain, on by default).
   linkage:
     retention: '%app.linkage.retention%'
@@ -260,6 +279,16 @@ fuzzphony:
           sibling_guard: { all: { mother_name: agree, name: family_only, birth_date: disagree }, none: { name: given_initial, tax_id: agree }, bits: -6 }
           mother_conflict: { all: { name: agree, birth_date: agree, mother_name: disagree }, none: { tax_id: agree }, cap: review }
           namesake: { all: { name: agree, birth_date: agree }, any: { mother_name: disagree, birth_place: disagree, tax_id: disagree }, none: { mother_name: agree, birth_place: agree, tax_id: agree }, bits: -8, cap: review }
+      tenant_person:
+        index: lk_tenant_people
+        locales: [hu]
+        compare:
+          name: person_name
+          birth_date: date
+          birth_place: place
+          tax_id: { comparator: identifier, scheme: hu.tax_id }
+        block: [tax_id, { key: birth_date, swapped: true, with: name }, name]
+        dedupe: true
       company:
         index: lk_companies
         locales: [hu, en]

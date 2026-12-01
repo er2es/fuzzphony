@@ -45,19 +45,19 @@ final readonly class Linkage
     ];
 
     /**
-     * The similarity bands, worst to best (the lower bound in percent): one definition for every view that shows a similarity.
+     * The probability bands, worst to best (the lower bound in percent): one definition for every view that shows a similarity.
      * White text on each colour is at least 4.5:1 (see the --band-* variables in app.css).
      */
     public const array BANDS = [
-        ['key' => 'red', 'from' => 0, 'label' => 'very low similarity'],
-        ['key' => 'pink', 'from' => 15, 'label' => 'low similarity'],
-        ['key' => 'orange', 'from' => 35, 'label' => 'moderate similarity'],
-        ['key' => 'yellow', 'from' => 55, 'label' => 'fair similarity'],
-        ['key' => 'green', 'from' => 75, 'label' => 'high similarity'],
-        ['key' => 'dark-green', 'from' => 90, 'label' => 'very high similarity'],
+        ['key' => 'red', 'from' => 0, 'label' => 'very low probability'],
+        ['key' => 'pink', 'from' => 15, 'label' => 'low probability'],
+        ['key' => 'orange', 'from' => 35, 'label' => 'moderate probability'],
+        ['key' => 'yellow', 'from' => 55, 'label' => 'fair probability'],
+        ['key' => 'green', 'from' => 75, 'label' => 'high probability'],
+        ['key' => 'dark-green', 'from' => 90, 'label' => 'very high probability'],
     ];
 
-    /** @return array{key: string, from: int, label: string} the band of a similarity (0..1) */
+    /** @return array{key: string, from: int, label: string} the band of a probability (0..1) */
     public static function band(float $similarity): array
     {
         $percent = (int) round($similarity * 100);

@@ -131,6 +131,17 @@ else
     lk_seeded=1
 fi
 
+# The tenant sample of the Linkage dropdown (/linkage/security): a fifth of the people split into two companies (sql/lk_tenant.sql), in
+# the same search_path=public way as the data set above.
+lkt_seeded=0
+if [ "$(psql -tAc "SELECT to_regclass('public.lk_tenant_person') IS NOT NULL")" = t ]; then
+    log "linkage tenant sample present, not seeding"
+else
+    log "seeding the linkage tenant sample (sql/lk_tenant.sql)"
+    PGOPTIONS='-c client_min_messages=warning -c search_path=public' psql -q -v ON_ERROR_STOP=1 -f sql/lk_tenant.sql
+    lkt_seeded=1
+fi
+
 log "applying the schema"
 php bin/console fuzzphony:schema --apply --no-interaction
 
@@ -143,8 +154,8 @@ needs_reindex() { # <index> <its source was just seeded: 0|1>
     case "$DEMO_REINDEX" in always) return 0 ;; never) return 1 ;; esac
     [ "$2" = 1 ] || [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_$1)")" != t ]
 }
-for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies; do
-    case "$index" in catalog) fresh=$seeded ;; lk_people|lk_companies) fresh=$lk_seeded ;; intranet) fresh=$note_seeded ;; people|people_whole|companies|orders|site) fresh=$erp_seeded ;; *) fresh=$lang_seeded ;; esac
+for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies lk_tenant_people; do
+    case "$index" in catalog) fresh=$seeded ;; lk_people|lk_companies) fresh=$lk_seeded ;; lk_tenant_people) fresh=$lkt_seeded ;; intranet) fresh=$note_seeded ;; people|people_whole|companies|orders|site) fresh=$erp_seeded ;; *) fresh=$lang_seeded ;; esac
     if needs_reindex "$index" "$fresh"; then
         log "reindexing $index"
         php bin/console fuzzphony:reindex "$index" --batch=20000 --no-interaction
@@ -155,7 +166,7 @@ done
 
 # A full reindex fills the vocabulary ("did you mean"); an index that already existed (an upgraded demo volume) has an
 # empty one, because the table is new: fill just that.
-for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies; do
+for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies lk_tenant_people; do
     if [ "$(psql -tAc "SELECT NOT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_${index}__vocab)")" = t ]; then
         log "building the vocabulary of $index"
         php bin/console fuzzphony:reindex "$index" --vocabulary --no-interaction
@@ -170,6 +181,8 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
         log "training the linkage profile $profile"
         php bin/console fuzzphony:linkage:train "$profile" --if-stale --no-interaction
     done
+    log "training the linkage profile tenant_person (one model per company)"
+    php bin/console fuzzphony:linkage:train tenant_person --all-tenants --if-stale --min-rows=300 --no-interaction || log "the training of tenant_person failed, skipped (the /linkage/security page says so)"
     # The batch dedupe (clusters, review queue) of the whole register, once per start unless a run is already stored (a restart costs nothing).
     if [ "$DEMO_LINKAGE_DEDUPE" != 0 ]; then
         for profile in person company; do
@@ -182,6 +195,14 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
             log "deduplicating the linkage profile $profile"
             php bin/console fuzzphony:linkage:dedupe "$profile" --resume --no-interaction                 || php bin/console fuzzphony:linkage:dedupe "$profile" --restart --no-interaction                 || log "the dedupe of $profile failed, skipped"
         done
+        # the tenant sample: one run per company
+        runs="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%lk\_tenant\_person\_\_runs' ORDER BY schemaname LIMIT 1")"
+        if [ -n "$runs" ] && [ "$(psql -tAc "SELECT count(DISTINCT tenant) FROM $runs WHERE tenant <> '' AND kind = 'batch' AND status = 'done'")" = 2 ]; then
+            log "the linkage profile tenant_person is already deduplicated"
+        else
+            log "deduplicating the linkage profile tenant_person"
+            php bin/console fuzzphony:linkage:dedupe tenant_person --resume --no-interaction || php bin/console fuzzphony:linkage:dedupe tenant_person --restart --no-interaction || log "the dedupe of tenant_person failed, skipped"
+        fi
     fi
 fi
 

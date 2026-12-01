@@ -66,8 +66,8 @@
                 </summary>
                 <div class="menu-panel">
                     {% set lkview = route == 'linkage' ? app.request.query.get('view', 'lookup') : '' %}
-                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy'} %}
-                        <a href="{{ path('linkage', key == 'lookup' ? {} : {view: key}) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy'])) %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', security: 'Security'} %}
+                        <a href="{{ key == 'security' ? path('linkage_security') : path('linkage', key == 'lookup' ? {} : {view: key}) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if key == 'security' ? route == 'linkage_security' : route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy'])) %} aria-current="page"{% endif %}>{{ label }}</a>
                     {% endfor %}
                 </div>
             </details>

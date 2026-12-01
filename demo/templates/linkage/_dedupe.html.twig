@@ -92,15 +92,15 @@
             <p class="muted">{{ rv.total|number_format }} open pairs, the most uncertain first (<code>LinkQuery::reviewQueue()</code>); the first {{ rv.pairs|length }} are shown. {% if this.decideAllowed %}The buttons record a human decision as the demo's system actor and the pair leaves the queue.{% else %}This public demo is read-only: decisions are off (<code>DEMO_ALLOW_DECIDE=1</code> enables the buttons).{% endif %}</p>
             <ol class="lk-list" aria-label="Pairs to review">
                 {% for pair in rv.pairs %}
-                    {% set band = this.band(pair.similarity) %}
+                    {% set band = this.band(pair.probability ?? 0.0) %}
                     <li class="lk-cand">
                         <div class="lk-record">
                             {% for side in [pair.a, pair.b] %}
                                 <div class="lk-title"><span class="row-title">{{ side.name ?? side.id }}</span> <span class="muted">#{{ side.id }}{% if side.locale is defined %} · {{ side.locale }}{% endif %}</span></div>
                                 <div class="row-sub">{% set parts = this.controls|keys|filter(f => f != 'name' and side[f] is defined and side[f]) %}{% for field in parts %}{{ side[field] }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
                             {% endfor %}
-                            <div class="lk-prob"><strong class="lk-sim band-{{ band.key }}" role="img" aria-label="{{ (pair.similarity * 100)|round }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: positive evidence as a share of all the evidence of the pair">{{ (pair.similarity * 100)|round }} %</strong>
-                                <span class="muted">{% if pair.probability is not null %}P {{ (pair.probability * 100)|number_format(1) }} %{% else %}not scored{% endif %}{% if pair.guard %} · cut by the chaining guard{% endif %}</span>
+                            <div class="lk-prob">{% if pair.probability is not null %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="Probability of the same entity: {{ (pair.probability * 100)|number_format(1) }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: P, the probability that the two records are the same entity (the pairs are ordered by their distance to the match threshold, not by P)">P {{ (pair.probability * 100)|number_format(1) }} %</strong>{% else %}<strong class="lk-sim band-red" title="The pair has no score (a suspended decision)">not scored</strong>{% endif %}
+                                <span class="muted" title="The positive evidence as a share of all the evidence of the pair's fields (rule lines and missing values left out): a reading aid, not the probability">evidence share {{ (pair.similarity * 100)|round }} %{% if pair.guard %} · cut by the chaining guard{% endif %}</span>
                                 {% if pair.a.entity_id is defined and pair.b.entity_id is defined %}<span class="badge {{ pair.a.entity_id == pair.b.entity_id ? 'truth' : 'other' }}">{{ pair.a.entity_id == pair.b.entity_id ? 'Ground truth: same entity' : 'Ground truth: different entities' }}</span>{% endif %}</div>
                             {% if this.decideAllowed %}
                                 <div class="chips">

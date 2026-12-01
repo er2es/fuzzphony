@@ -1,0 +1,112 @@
+{% extends 'base.html.twig' %}
+{% block title %}Linkage security · Fuzzphony{% endblock %}
+
+{# one outcome of a gated call: refused (the class and the message of the library) or the facts #}
+{% macro refused(r) %}
+    <p class="callout is-bad" role="status"><span><strong>Refused: <code>{{ r.error }}</code>.</strong> <span class="muted">{{ r.message }}</span></span></p>
+{% endmacro %}
+{% macro verdict(foreign, what) %}
+    <span class="badge {{ foreign == 0 ? 'truth' : 'other' }}" data-testid="isolation">{{ foreign == 0 ? 'no row of the other company in ' ~ what : foreign ~ ' row(s) of the other company in ' ~ what }}</span>
+{% endmacro %}
+
+{% block body %}
+{% import _self as t %}
+<div class="page stack">
+    <div class="hero">
+        <p class="crumb">Linkage <span class="badge experimental">Experimental</span></p>
+        <h1>Linkage security</h1>
+        <p class="lede">The Security page's story for record linkage: two companies share one tenant-scoped linkage index. A lookup, the review queue, the clusters and the subject report of one company never show the other's rows, and a field the viewer may not see does not change the answer.</p>
+
+        <nav class="segmented viewer-links" aria-label="Viewing as">
+            {% for id, name in viewers %}
+                <a href="{{ path('linkage_security', {as: id}) }}"{% if id == viewerId %} aria-current="true"{% endif %} data-loading-message="Viewing as {{ name }}…">{{ name }}</a>
+            {% endfor %}
+        </nav>
+    </div>
+
+    {% if not available or not ready %}
+        <p class="callout" role="status">The tenant sample has no data: this stack was started with <code>DEMO_LINKAGE=0</code>, or on a volume from before the sample. Start it with <code>DEMO_LINKAGE=1</code> on a fresh volume (<code>docker compose down -v</code>).</p>
+    {% else %}
+        <section aria-labelledby="setup">
+            <h2 id="setup" class="list-title">The setup</h2>
+            <div class="table-card" tabindex="0" role="region" aria-label="The two companies">
+                <table>
+                    <thead><tr><th>Company (tenant)</th><th class="num">Rows</th><th>Person used below</th><th>Viewer</th></tr></thead>
+                    <tbody>
+                    {% for id, name in companies %}
+                        <tr><td>{{ name }} <small class="muted">tenant {{ id }}</small></td><td class="num">{{ operators[id].rows|number_format }}</td><td>{{ subjects[id].name }} <small class="muted">#{{ subjects[id].key }}</small></td><td>{{ id == 1 ? 'Ada, Hana (HR), Eve' : 'Bob' }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted">Profile <code>tenant_person</code> on the index <code>lk_tenant_people</code> (<code>tenant: company_id</code>), one trained model and one dedupe run per company. <code>{{ hidden }}</code> is a searchable field granted to <code>ROLE_HR</code>; linkage never compares a granted field (the profile validator refuses it: <em>restricted identifiers belong in a separate index, linkage uses only what the searcher may see</em>). The viewer is the application's Security user: its company is the tenant, its roles decide the fields.</p>
+        </section>
+
+        <section aria-labelledby="viewer">
+            <h2 id="viewer" class="list-title">As {{ viewer ? viewer.name : 'nobody' }}</h2>
+            {% if viewer is null %}
+                <p class="callout is-bad" role="status"><span><strong>Refused: <code>ActorRequired</code>.</strong> <span class="muted">Nobody is signed in, so there is no company to link in; the tenant check comes before everything else.</span></span></p>
+            {% elseif viewerCalls is null %}
+                <p class="callout" role="status">No sample person for this viewer's company.</p>
+            {% else %}
+                <p class="muted">{{ viewer.name }} works at {{ viewer.companyName }} (tenant {{ viewer.company }}); fields seen: {% for f in allowed %}<code>{{ f }}</code>{{ not loop.last ? ', ' }}{% else %}none (no <code>ROLE_USER</code>){% endfor %}{% for f, role in forbidden %}; hidden: <code>{{ f }}</code> (needs <code>{{ role }}</code>){% endfor %}. These are 5 gated calls, the limit is {{ limit }} in 10 seconds: <a href="{{ path('linkage_security', {as: viewerId, reset: 1}) }}">reset the count</a> to run them again.</p>
+
+                {% for key, title in {full: 'Lookup of ' ~ own.name ~ ' (#' ~ own.key ~ ', own company), every field in the probe', partial: 'The same lookup also naming the granted field ' ~ hidden, foreign: 'Lookup of ' ~ foreign.name ~ ' (#' ~ foreign.key ~ ', the OTHER company)'} %}
+                    {% set r = viewerCalls[key] %}
+                    <h3 class="list-title">{{ title }}</h3>
+                    {% if not r.ok %}{{ t.refused(r) }}{% else %}
+                        <p>{{ r.rows|length }} candidate(s): {% for c in r.rows %}<code>#{{ c.id }}</code> {{ (c.p * 100)|number_format(1) }} %{{ not loop.last ? ', ' }}{% else %}none{% endfor %}. {{ t.verdict(r.foreignRows, 'the candidates') }}
+                            {% if r.ignored %}<span class="muted">Ignored probe fields: <code>{{ r.ignored|join(', ') }}</code>.</span>{% endif %}
+                            {% if r.rows %}<span class="muted">Evidence of the best candidate: {{ r.rows[0].evidence|join(', ') }}.</span>{% endif %}</p>
+                    {% endif %}
+                {% endfor %}
+                {% if viewerCalls.full.ok and viewerCalls.partial.ok %}
+                    <p class="callout{{ viewerCalls.hiddenIgnored ? '' : ' is-warn' }}" role="status" data-testid="hidden"><span>{% if viewerCalls.hiddenIgnored %}<strong>The granted field does not change the answer.</strong> Naming <code>{{ hidden }}</code> in the probe gives the same candidates with the same probabilities.{% else %}<strong>The two lookups differ.</strong> Naming <code>{{ hidden }}</code> changed the answer, which a granted field must never do.{% endif %}</span></p>
+                {% elseif viewerCalls.full.ok %}
+                    <p class="callout" role="status" data-testid="hidden"><span><strong>A granted field never takes part in the score.</strong> <code>{{ hidden }}</code> is not compared by the profile, so it cannot change a score for anybody, whatever the roles ({{ 'mother_name' in allowed ? viewer.name ~ ' may see it' : viewer.name ~ ' may not see it' }}); a probe naming it is refused for everyone, and the candidates above come from the compared fields only. A compared field with <code>granted</code> is refused by the profile validator at configuration time.</span></p>
+                {% endif %}
+
+                <h3 class="list-title">Review queue (the first 10 pairs)</h3>
+                {% if not viewerCalls.review.ok %}{{ t.refused(viewerCalls.review) }}
+                    <p class="muted">The review queue needs <code>FUZZPHONY_LINK_REVIEW</code>.</p>
+                {% else %}
+                    <p>{{ viewerCalls.review.pairs }} pair(s), {{ viewerCalls.review.keys }} keys. {{ t.verdict(viewerCalls.review.foreign, 'the queue') }}</p>
+                {% endif %}
+
+                <h3 class="list-title">Subject report of #{{ foreign.key }} (a key of the other company)</h3>
+                {% if not viewerCalls.subject.ok %}{{ t.refused(viewerCalls.subject) }}
+                    <p class="muted">A subject report needs <code>FUZZPHONY_LINK_ERASE</code>, which this demo's voter grants to <code>ROLE_HR</code> only (reading it never erases anything). Switch to Hana to see the report of the other company's key.</p>
+                {% else %}
+                    <p data-testid="foreign-subject">Cluster of {{ viewerCalls.subject.cluster }}, {{ viewerCalls.subject.pairs }} pairs, {{ viewerCalls.subject.review }} review pairs, {{ viewerCalls.subject.decisions }} decisions: <strong>the same key under another tenant is as good as absent.</strong> {{ t.verdict(viewerCalls.subject.foreign, 'the report') }}</p>
+                {% endif %}
+            {% endif %}
+        </section>
+
+        <section aria-labelledby="operators">
+            <h2 id="operators" class="list-title">As each company's operator</h2>
+            <p class="muted">A system actor scoped with <code>forTenant()</code>: every field, no roles, no rate limit, nothing logged. It shows the dedupe output of each company and that the other company's keys are not found there either.</p>
+            <div class="table-card" tabindex="0" role="region" aria-label="The dedupe output of each company">
+                <table>
+                    <thead><tr><th>Read</th>{% for id, name in companies %}<th>{{ name }} (tenant {{ id }})</th>{% endfor %}</tr></thead>
+                    <tbody>
+                        <tr><th scope="row">Review queue, first 10</th>{% for id in companies|keys %}{% set r = operators[id].review %}<td>{% if r.ok %}{{ r.pairs }} pairs, {{ t.verdict(r.foreign, 'the queue') }}{% else %}{{ r.error }}: {{ r.message }}{% endif %}</td>{% endfor %}</tr>
+                        <tr><th scope="row">Cluster of the company's own person</th>{% for id in companies|keys %}{% set r = operators[id].cluster %}<td>{% if r.ok %}{{ r.size }} members, {{ t.verdict(r.foreign, 'the cluster') }}{% else %}{{ r.error }}{% endif %}</td>{% endfor %}</tr>
+                        <tr><th scope="row">Cluster of the other company's person</th>{% for id in companies|keys %}{% set r = operators[id].foreignCluster %}<td>{% if r.ok and r.value is null %}<strong>none</strong>: <code>clusterOf(#{{ operators[id].foreignKey }})</code> is null under tenant {{ id }}{% elseif r.ok %}found (unexpected){% else %}{{ r.error }}{% endif %}</td>{% endfor %}</tr>
+                        <tr><th scope="row">Subject report of an own key</th>{% for id in companies|keys %}{% set r = operators[id].subject %}<td>{% if r.ok %}cluster of {{ r.cluster }}, {{ r.pairs }} pairs, {{ r.review }} review, {{ t.verdict(r.foreign, 'the report') }}{% else %}{{ r.error }}{% endif %}</td>{% endfor %}</tr>
+                        <tr><th scope="row">Subject report of the other company's key</th>{% for id in companies|keys %}{% set r = operators[id].subjectForeign %}<td>{% if r.ok %}cluster of {{ r.cluster }}, {{ r.pairs }} pairs, {{ r.review }} review: nothing{% else %}{{ r.error }}: refused{% endif %}</td>{% endfor %}</tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section aria-labelledby="explain">
+            <h2 id="explain" class="list-title">explain() on a tenant-scoped index</h2>
+            {% if explain.ok %}
+                <p class="callout is-warn" role="status">explain() answered (unexpected for a tenant-scoped index).</p>
+            {% else %}
+                <p class="callout" role="status" data-testid="explain"><span><strong>Refused: <code>{{ explain.error }}</code>.</strong> <span class="muted">{{ explain.message }}</span> The statement of the SQL tab is for single-tenant indexes only: it would read every tenant.</span></p>
+            {% endif %}
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

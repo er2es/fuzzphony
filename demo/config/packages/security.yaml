@@ -8,7 +8,7 @@ security:
             id: App\Security\DemoUserProvider
     firewalls:
         main:
-            pattern: ^/(under-the-hood/security|magic$)
+            pattern: ^/(under-the-hood/security|linkage/security|magic$)
             stateless: true # the authenticator reads the session on every request: there is no token to refresh
             provider: demo_viewers
             custom_authenticators:

@@ -24,7 +24,7 @@ final class AnalyticsController extends AbstractController
     private const array INDEXES = ['catalog', 'intranet'];
 
     /** The indexes of the opt-in record linkage (a lookup is logged as a search of its profile's index); the "Linkage" filter value stands for both. */
-    private const array LINKAGE_INDEXES = ['lk_people', 'lk_companies'];
+    private const array LINKAGE_INDEXES = ['lk_people', 'lk_companies', 'lk_tenant_people'];
     private const int RECENT = 20;
 
     /** A search counts at most this many matches (the default `limits.candidates`): a total at the cap is shown as "2,000+". */
