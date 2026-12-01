@@ -15,6 +15,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - **Demo menu:** the plain search pages first, then a separator and **Linkage** last as a dropdown (Lookup, Clusters, Review, Quality, Privacy; `/linkage?view=...`). The register-wide views no longer sit under the lookup form.
 - **Demo Analytics** has a Linkage index filter and marker, and the lookups of the Linkage page are now logged (`link:<profile> <fields>`, no values). **Doctor** and **Observability** get a Linkage section (checks, audit chain, `fuzzphony.linkage.*` metrics).
+- **Demo Linkage page:** the Hungarian / English switch and the examples show only on the Lookup view; the register-wide views keep the Person / Company switch. The demo's Linkage component and services are split into single-purpose classes (no change in the pages).
 - **Demo Privacy tab** reads "OK (no rows yet)" for an empty audit chain; **init** seeds the linkage tables into `public`, so an old volume without them no longer fails with 42P01.
 - **Internal refactor of the experimental record linkage, no behaviour change:** lookup, evaluate and dedupe now score through one pipeline (`ScoringPolicy`, `ScoredPair`), the dedupe run is split into a ledger and phases (`DedupeTask` is only the orchestrator), and the level, verdict, array-literal, row-reader, table-name and gate checks shared by the linker live in one place each. Output is byte-identical; nothing to do.
 
