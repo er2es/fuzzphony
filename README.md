@@ -32,6 +32,10 @@ service to add, feed or keep in step.
 - **Fast, and cheap to store.** A warm search takes from a few milliseconds (a rare word) to about 10 to 90 ms (typos, accents, stemming) on 200 000
   products, and the sidecar table of 500 000 products is 342 MB with every option on, about 700 bytes a row
   ([measured](docs/benchmarks.md), [what each option costs in disk](docs/benchmarks.md#what-each-option-costs-in-disk)).
+- **Optional: record linkage (experimental).** "Is this record already in the register?" Lookup, batch deduplication, a review queue
+  with decisions and an audit log, and erasure tools, every verdict explained per field in bits. It is opt-in: without a linkage
+  profile nothing changes in your search. It has no backward-compatibility promise yet and is shown on synthetic data, so measure it
+  on yours ([record linkage](#record-linkage-experimental), [recipe](docs/recipes/record-linkage.md)).
 
 ```php
 $result = $fuzzphony->in(Product::class)
