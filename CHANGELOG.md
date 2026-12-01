@@ -18,6 +18,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Changed
 
+- **Wizard question:** an interactive `fuzzphony:wizard` run now asks one extra question, "Set up record linkage for this index?" (default no). Scripts that pipe answers into the wizard must add an answer or use `--no-interaction`; the `--no-interaction` output is unchanged.
+- **Demo linkage security page:** the lookup of the other company's person is labelled "a person of the other company", with no name and no key.
 - **Demo menu:** the plain search pages first, then a separator and **Linkage** last as a dropdown (Lookup, Clusters, Review, Quality, Privacy; `/linkage?view=...`). The register-wide views no longer sit under the lookup form.
 - **Demo Analytics** has a Linkage index filter and marker, and the lookups of the Linkage page are now logged (`link:<profile> <fields>`, no values). **Doctor** and **Observability** get a Linkage section (checks, audit chain, `fuzzphony.linkage.*` metrics).
 - **Demo Linkage page:** the Hungarian / English switch and the examples show only on the Lookup view; the register-wide views keep the Person / Company switch. The demo's Linkage component and services are split into single-purpose classes (no change in the pages).

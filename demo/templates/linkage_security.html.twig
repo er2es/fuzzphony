@@ -34,7 +34,7 @@
                     <thead><tr><th>Company (tenant)</th><th class="num">Rows</th><th>Person used below</th><th>Viewer</th></tr></thead>
                     <tbody>
                     {% for id, name in companies %}
-                        <tr><td>{{ name }} <small class="muted">tenant {{ id }}</small></td><td class="num">{{ operators[id].rows|number_format }}</td><td>{{ subjects[id].name }} <small class="muted">#{{ subjects[id].key }}</small></td><td>{{ id == 1 ? 'Ada, Hana (HR), Eve' : 'Bob' }}</td></tr>
+                        <tr><td>{{ name }} <small class="muted">tenant {{ id }}</small></td><td class="num">{{ operators[id].rows|number_format }}</td><td>{% if viewer and viewer.company == id %}{{ subjects[id].name }} <small class="muted">#{{ subjects[id].key }}</small>{% else %}<span class="muted">not shown</span>{% endif %}</td><td>{{ id == 1 ? 'Ada, Hana (HR), Eve' : 'Bob' }}</td></tr>
                     {% endfor %}
                     </tbody>
                 </table>
@@ -51,7 +51,7 @@
             {% else %}
                 <p class="muted">{{ viewer.name }} works at {{ viewer.companyName }} (tenant {{ viewer.company }}); fields seen: {% for f in allowed %}<code>{{ f }}</code>{{ not loop.last ? ', ' }}{% else %}none (no <code>ROLE_USER</code>){% endfor %}{% for f, role in forbidden %}; hidden: <code>{{ f }}</code> (needs <code>{{ role }}</code>){% endfor %}. These are 5 gated calls, the limit is {{ limit }} in 10 seconds: <a href="{{ path('linkage_security', {as: viewerId, reset: 1}) }}">reset the count</a> to run them again.</p>
 
-                {% for key, title in {full: 'Lookup of ' ~ own.name ~ ' (#' ~ own.key ~ ', own company), every field in the probe', partial: 'The same lookup also naming the granted field ' ~ hidden, foreign: 'Lookup of ' ~ foreign.name ~ ' (#' ~ foreign.key ~ ', the OTHER company)'} %}
+                {% for key, title in {full: 'Lookup of ' ~ own.name ~ ' (#' ~ own.key ~ ', own company), every field in the probe', partial: 'The same lookup also naming the granted field ' ~ hidden, foreign: 'Lookup of a person of the other company'} %}
                     {% set r = viewerCalls[key] %}
                     <h3 class="list-title">{{ title }}</h3>
                     {% if not r.ok %}{{ t.refused(r) }}{% else %}
@@ -73,7 +73,7 @@
                     <p>{{ viewerCalls.review.pairs }} pair(s), {{ viewerCalls.review.keys }} keys. {{ t.verdict(viewerCalls.review.foreign, 'the queue') }}</p>
                 {% endif %}
 
-                <h3 class="list-title">Subject report of #{{ foreign.key }} (a key of the other company)</h3>
+                <h3 class="list-title">Subject report of a key of the other company</h3>
                 {% if not viewerCalls.subject.ok %}{{ t.refused(viewerCalls.subject) }}
                     <p class="muted">A subject report needs <code>FUZZPHONY_LINK_ERASE</code>, which this demo's voter grants to <code>ROLE_HR</code> only (reading it never erases anything). Switch to Hana to see the report of the other company's key.</p>
                 {% else %}
