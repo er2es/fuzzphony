@@ -90,3 +90,22 @@ The wizard's second sample, for the ERP tables: a joined source, `many` and `cod
 The button at the left of the bar (Ctrl+K, or `/` on a page without a search field) opens one box over the whole demo. `kovacs` is searched in every index at once (a [federated search](searching.md#federated-search) with weights and a floor of three hits for each index): the people, the companies and the orders that have a Kovács in them, each group with its own hit count and an "All N in ..." link to that index's page. The arrow keys move through the rows, Enter opens one, Escape closes; the footer says whose intranet notes were searched and how long the whole search took.
 
 ![The search box in the header: "kovacs" found in people, companies and orders, grouped by index with hit counts](image/magic-search.png)
+
+## Linkage (experimental)
+
+The Linkage menu opens [record linkage](recipes/record-linkage.md) on synthetic people and companies with known duplicates. The
+"nickname" example looks up a person taken from the register: every candidate has its probability, the verdict (match, review),
+and one row per compared field with the level it reached (`exact`, `nickname`, `missing`) and its evidence in bits.
+Under the lookup, the line "True duplicates found: 2 of 2" compares the result with the generator's ground truth.
+
+![Linkage lookup: the nickname example, candidates with a probability, verdict and the evidence in bits per field](image/linkage-lookup.png)
+
+The review queue lists the pairs the trained weights are least sure about, the most uncertain first, with the two
+records side by side and the evidence per field (the public demo is read-only, so the decision buttons are off).
+
+![Linkage review queue: pairs with their per-field evidence, most uncertain first](image/linkage-review.png)
+
+The linkage security page shows two companies sharing one tenant-scoped linkage index: a lookup never returns the other
+company's rows, and a field the viewer may not see does not change the answer.
+
+![Linkage security: Ada's lookup in a tenant-scoped index, with the setup table of the two companies](image/linkage-security.png)

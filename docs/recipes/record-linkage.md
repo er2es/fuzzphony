@@ -114,18 +114,22 @@ rate-limit token. Add `->unlogged()` if the lookup must not reach the search log
 ## 5. A worked example: what a result looks like
 
 `fuzzphony:linkage:match` prints a header and, for each candidate, a table with the evidence of every compared
-field. This is the shape. The values depend on your data and your trained weights, so none are quoted here (`x` is a
-digit):
+field. This is a real output of the demo's `person` profile for a typo in the given name (the numbers come from the demo's
+synthetic data and its trained weights, so yours will differ; the debug metric lines and the second candidate are left out):
 
 ```
-3 candidate(s) of 41 scored, 1 at match or review, weights v1, 4.2 ms
+php bin/console fuzzphony:linkage:match person -s name="Kovacs Janso" -s birth_date=1976-06-19 -s birth_place=Polgardi --limit 1
 
-#1 erp_dupes 1042  93 % (2/4 fields)  P=0.9xxx  match  W=+x.xx bits  (passes: name)
- field   level   bits    m      u       similarity  note
- name    close   +x.xx   ...    ...     0.8x
- city    exact   +x.xx   ...    ...
- tax_no  missing +0.00
- email   missing +0.00
+1 candidate(s) of 19 scored, 2 at match or review, weights v1, 19.5 ms
+
+#1 lk_people 610  88 % (3/3 fields)  P=1.0000  match  W=24.86 bits  (passes: birth_date+name, name)
+
+  field         level                bits     m        u           similarity   note
+  name          family_given_close   +8.43    0.1544   0.0004477   0.98
+  mother_name   missing              +0.00    1        1
+  birth_date    exact                +13.34   0.897    8.675e-5
+  birth_place   exact                +5.93    0.7494   0.01229     1.00
+  tax_id        missing              +0.00    1        1
 ```
 
 - `bits` is the weight of that field's evidence. A positive number argues for "same company", a negative one against.
