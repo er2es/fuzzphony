@@ -4,6 +4,11 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.2
+
+Interactive `fuzzphony:wizard` runs now ask one extra question ("Set up record linkage for this index?", default no). A script that pipes
+answers into the wizard must add an answer or use `--no-interaction`; the `--no-interaction` output is unchanged.
+
 ## 1.1.0
 
 Record linkage is new, experimental and opt-in: nothing happens unless you configure `linkage:` (a container without it is byte-identical).

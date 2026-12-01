@@ -11,6 +11,28 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-01
+
+A code-health release of the experimental record linkage, the demo, the wizard and the tests; there is no change to search.
+
+### Added
+
+- **Record linkage recipe:** [find the duplicates in an ERP customer table](docs/recipes/record-linkage.md), from the index and the wizard to training, lookup, dedupe, review, evaluation and privacy; linked from the README, the guide and the docs index.
+- **Config wizard, opt-in record linkage:** `fuzzphony:wizard` asks "Set up record linkage for this index?" (default no; `--linkage` answers yes without asking, `--no-interaction` skips it otherwise). With yes it proposes comparators from the index fields (name, birth date, place, identifier; one line to confirm each), one blocking pass, and prints a profile checked by the real profile loader and validator, with the rules, pepper and retention only as commented hints. Without it nothing changes. [docs/linkage.md](docs/linkage.md)
+
+### Changed
+
+- **Wizard question:** an interactive `fuzzphony:wizard` run now asks one extra question, "Set up record linkage for this index?" (default no). Scripts that pipe answers into the wizard must add an answer or use `--no-interaction`; the `--no-interaction` output is unchanged.
+- **Demo linkage security page:** the lookup of the other company's person is labelled "a person of the other company", with no name and no key.
+- **Demo menu:** the plain search pages first, then a separator and **Linkage** last as a dropdown (Lookup, Clusters, Review, Quality, Privacy; `/linkage?view=...`). The register-wide views no longer sit under the lookup form.
+- **Demo Analytics** has a Linkage index filter and marker, and the lookups of the Linkage page are now logged (`link:<profile> <fields>`, no values). **Doctor** and **Observability** get a Linkage section (checks, audit chain, `fuzzphony.linkage.*` metrics).
+- **Demo Linkage page:** the Hungarian / English switch and the examples show only on the Lookup view; the register-wide views keep the Person / Company switch. The demo's Linkage component and services are split into single-purpose classes (no change in the pages).
+- **Demo review and lookup cards** show the real probability P as the main number, banded; the old big percentage is now the small "evidence share" (positive evidence over the evidence of the compared fields), so it can no longer be mistaken for P.
+- **Demo tenant sample** (Linkage dropdown, `/linkage/security`): a tenant-scoped linkage index (two companies, one model and one dedupe run each) with live proof that a lookup, the review queue, the clusters and the subject report of one company never show the other's rows, the same key under another tenant is absent, a granted field takes no part in a score, and `explain()` is refused on a tenant-scoped index. Viewers are the Security page's.
+- **Demo Privacy tab** reads "OK (no rows yet)" for an empty audit chain; **init** seeds the linkage tables into `public`, so an old volume without them no longer fails with 42P01.
+- **Internal refactor of the experimental record linkage, no behaviour change:** lookup, evaluate and dedupe now score through one pipeline (`ScoringPolicy`, `ScoredPair`), the dedupe run is split into a ledger and phases (`DedupeTask` is only the orchestrator), and the level, verdict, array-literal, row-reader, table-name and gate checks shared by the linker live in one place each. Output is byte-identical; nothing to do.
+- **Tests:** the test suites no longer depend on their order or on each other's leftovers, and a PHPUnit run prints no notices; the record linkage recipe has tested code like the other recipes.
+
 ## [1.1.1] - 2026-12-01
 
 A bug-fix release for the experimental record linkage (the core is unchanged) and the linkage demo: parts that were reviewed and fixed before 1.1.0 but did not make it into the tag.
@@ -1510,7 +1532,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/er2es/fuzzphony/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/er2es/fuzzphony/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/er2es/fuzzphony/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/er2es/fuzzphony/compare/v1.0.1...v1.0.2

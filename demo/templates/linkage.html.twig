@@ -7,13 +7,15 @@
             <p class="lede">Is this record already in the register? Fuzzphony scores the candidates of a lookup with trained Fellegi-Sunter weights and shows each field's evidence in bits. Experimental: it may change in a minor release.</p>
             {% set c = app.request.query.get('c', '') %}
             {% set lang = c starts with 'en' ? 'en' : (c starts with 'hu' ? 'hu' : (app.request.query.get('lang') == 'en' ? 'en' : 'hu')) %}
+            {% set global = app.request.query.get('view') in ['clusters', 'review', 'quality', 'privacy'] %}
             {% set p = app.request.query.get('p') == 'company' ? 'company' : 'person' %}
             <div class="lk-switches">
                 <div class="segmented" role="group" aria-label="Profile">
                     {% for key, label in {person: 'Person', company: 'Company'} %}
-                        <a href="{{ path('linkage', key == 'person' ? {} : {p: key}) }}"{% if p == key %} aria-current="page"{% endif %} data-loading-message="Opening {{ label|lower }}…">{{ label }}</a>
+                        <a href="{{ path('linkage', (key == 'person' ? {} : {p: key})|merge(global ? {view: app.request.query.get('view')} : {})) }}"{% if p == key %} aria-current="page"{% endif %} data-loading-message="Opening {{ label|lower }}…">{{ label }}</a>
                     {% endfor %}
                 </div>
+                {% if not global %}
                 <div class="segmented lang-switch" role="group" aria-label="Language of the examples">
                     <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
                     {% for locale, localeLabel in {hu: 'Hungarian', en: 'English'} %}
@@ -21,6 +23,7 @@
                     {% endfor %}
                 <span class="lang-soon" aria-disabled="true" title="More example languages are planned">More languages coming</span>
                 </div>
+                {% endif %}
             </div>
         </div>
         <twig:Linkage />

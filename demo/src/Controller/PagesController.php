@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Service\Catalog;
 use App\Service\ErpSampleConfig;
 use App\Service\Examples;
+use App\Service\PrivacyDesk;
 use App\Service\Measure;
 use App\Service\SampleConfig;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -145,12 +146,14 @@ final class PagesController extends AbstractController
     public function doctor(
         Request $request,
         Fuzzphony $fuzzphony,
+        PrivacyDesk $linkage,
         #[Autowire('%env(bool:DEMO_ALLOW_DEEP_DOCTOR)%')] bool $deepAllowed,
     ): Response {
         $deep = $deepAllowed && $request->query->getBoolean('deep');
 
         return $this->render('doctor.html.twig', [
             'report' => $fuzzphony->inspect('catalog', new InspectOptions(deep: $deep)),
+            'linkage' => $linkage->doctorSection(),
             'deep' => $deep,
             'deep_allowed' => $deepAllowed,
             'deep_refused' => !$deepAllowed && $request->query->getBoolean('deep'),
@@ -158,7 +161,7 @@ final class PagesController extends AbstractController
     }
 
     #[Route('/under-the-hood/observability', name: 'observability')]
-    public function observability(Request $request, Fuzzphony $fuzzphony): Response
+    public function observability(Request $request, Fuzzphony $fuzzphony, PrivacyDesk $linkage): Response
     {
         $q = trim($request->query->getString('q'));
         $query = $q !== '' ? $q : Examples::TYPO;
@@ -184,6 +187,7 @@ final class PagesController extends AbstractController
             'interpreted' => $explanation->result->interpretedAs,
             'statements' => count($explanation->statements),
             'queue' => $queueCheck,
+            'linkage' => $linkage->doctorSection(),
         ]);
     }
 }

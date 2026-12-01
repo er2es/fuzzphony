@@ -45,19 +45,19 @@ final readonly class Linkage
     ];
 
     /**
-     * The similarity bands, worst to best (the lower bound in percent): one definition for every view that shows a similarity.
+     * The probability bands, worst to best (the lower bound in percent): one definition for every view that shows a similarity.
      * White text on each colour is at least 4.5:1 (see the --band-* variables in app.css).
      */
     public const array BANDS = [
-        ['key' => 'red', 'from' => 0, 'label' => 'very low similarity'],
-        ['key' => 'pink', 'from' => 15, 'label' => 'low similarity'],
-        ['key' => 'orange', 'from' => 35, 'label' => 'moderate similarity'],
-        ['key' => 'yellow', 'from' => 55, 'label' => 'fair similarity'],
-        ['key' => 'green', 'from' => 75, 'label' => 'high similarity'],
-        ['key' => 'dark-green', 'from' => 90, 'label' => 'very high similarity'],
+        ['key' => 'red', 'from' => 0, 'label' => 'very low probability'],
+        ['key' => 'pink', 'from' => 15, 'label' => 'low probability'],
+        ['key' => 'orange', 'from' => 35, 'label' => 'moderate probability'],
+        ['key' => 'yellow', 'from' => 55, 'label' => 'fair probability'],
+        ['key' => 'green', 'from' => 75, 'label' => 'high probability'],
+        ['key' => 'dark-green', 'from' => 90, 'label' => 'very high probability'],
     ];
 
-    /** @return array{key: string, from: int, label: string} the band of a similarity (0..1) */
+    /** @return array{key: string, from: int, label: string} the band of a probability (0..1) */
     public static function band(float $similarity): array
     {
         $percent = (int) round($similarity * 100);
@@ -97,6 +97,7 @@ final readonly class Linkage
     public function __construct(
         private Linker $linker,
         private Dbal $dbal,
+        private DemoRecords $records,
         #[Autowire(service: 'app.linkage_cache')] private CacheItemPoolInterface $cache,
     ) {}
 
@@ -107,11 +108,6 @@ final readonly class Linkage
     }
 
     /** True when the data set was seeded (DEMO_LINKAGE=1) and both profiles are trained: the page then works. */
-    public function rows(string $profile): int
-    {
-        return (int) $this->dbal->fetchOne('SELECT count(*) FROM ' . self::PROFILES[$profile]['table']);
-    }
-
     /**
      * The example chips of a profile: key => [label, language, probe values, the row it was taken from, the entity's rows]. Picked from the seeded
      * rows with one query (the row with the fewest corruptions that has the flag, of an entity with at least two rows, lowest id first), so the
@@ -122,7 +118,7 @@ final readonly class Linkage
     public function chips(string $profile): array
     {
         $table = self::PROFILES[$profile]['table'];
-        $rows = $this->rows($profile);
+        $rows = $this->records->rows($profile);
         $item = $this->cache->getItem(sprintf('chips3_%s_%d', $profile, $rows));
         if ($item->isHit()) {
             /** @var array<string, array{label: string, locale: string, probe: array<string, string>, source: int|null, entity: int|null, size: int}> */
@@ -175,9 +171,9 @@ final readonly class Linkage
      */
     public function lookup(string $profile, array $probe, ?array $truth, bool $analyze = false): array
     {
-        $result = $this->linker->profile($profile)->asSystem()->unlogged()->limit(self::LIMIT)->includeNonMatches()->match($probe);
+        $result = $this->linker->profile($profile)->asSystem()->limit(self::LIMIT)->includeNonMatches()->match($probe);
         $ids = array_map(static fn(Candidate $c): int => (int) $c->id, $result->candidates);
-        $rows = $this->records($profile, $ids);
+        $rows = $this->records->records($profile, $ids);
         $found = $foundAsMatch = 0;
         $candidates = [];
         foreach ($result->candidates as $c) {
@@ -219,27 +215,6 @@ final readonly class Linkage
         $explanation = $this->linker->explain($profile, $probe, $analyze);
 
         return $explanation === null ? null : ['sql' => $explanation->sql, 'params' => $explanation->params, 'passes' => $explanation->passes, 'ms' => $explanation->statementMs, 'plan' => $explanation->plan];
-    }
-
-    /**
-     * The candidates' rows, with the truth column (a demo-only read as the demo's role: the SELECT grant of the table, never an index).
-     *
-     * @param list<int> $ids
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function records(string $profile, array $ids): array
-    {
-        if ($ids === []) {
-            return [];
-        }
-        $columns = implode(', ', array_map(static fn(string $f): string => $f === 'birth_date' ? 'birth_date::text AS birth_date' : $f, self::fields($profile)));
-        $rows = [];
-        foreach ($this->dbal->fetchAllAssociative(sprintf('SELECT id, locale, entity_id, %s FROM %s WHERE id IN (%s)', $columns, self::PROFILES[$profile]['table'], implode(', ', array_map('intval', $ids)))) as $row) {
-            $rows[(int) $row['id']] = $row;
-        }
-
-        return $rows;
     }
 
     /**

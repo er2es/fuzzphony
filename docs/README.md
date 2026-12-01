@@ -37,6 +37,7 @@ If you read in order: the README (install and quick start), then [Index definiti
   list.
 - [Multi-tenant SaaS](recipes/multi-tenant-saas.md): tenant isolation, field authorization, a rate limit, and a search
   log with per-customer reports.
+- [Record linkage](recipes/record-linkage.md): find the duplicates in an ERP customer table (optional, experimental).
 - [Integrations](integrations.md): how does Fuzzphony work with Doctrine, API Platform, Symfony UX Live Component and
   Messenger?
 - [Screenshots](screenshots.md): what does the demo look like?

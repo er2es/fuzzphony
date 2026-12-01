@@ -24,6 +24,7 @@ use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Scoring\Model;
+use Fuzzphony\RecordLinkage\Store\RowValues;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -348,8 +349,8 @@ final class Trainer
             foreach ($comparators as $field => $comparator) {
                 $value = $probe->values[$field] ?? null;
                 $column = $statement['columns'][$field];
-                $alt = isset($statement['alt'][$field]) ? self::text($hit['row'][$statement['alt'][$field]] ?? null) : null;
-                $level = $value === null ? Comparison::MISSING : $comparator->compare($value, self::text($hit['row'][$column] ?? null), $alt)->level;
+                $alt = isset($statement['alt'][$field]) ? RowValues::trimmed($hit['row'][$statement['alt'][$field]] ?? null) : null;
+                $level = $value === null ? Comparison::MISSING : $comparator->compare($value, RowValues::trimmed($hit['row'][$column] ?? null), $alt)->level;
                 $pattern[] = $level === Comparison::MISSING ? -1 : $index[$field][$level];
             }
             // the union (lambda) leaves out what the passes that found the pair blocked on: their agreement is selected, not
@@ -389,7 +390,7 @@ final class Trainer
             $counts = [];
             $totals = [];
             foreach ($rows as $row) {
-                $value = self::text($row[$columns[$field]] ?? null);
+                $value = RowValues::trimmed($row[$columns[$field]] ?? null);
                 foreach ($value === null ? [] : $comparator->terms($value) as $term) {
                     $kind = strstr($term, ':', true);
                     $counts[$term] = ($counts[$term] ?? 0) + 1;
@@ -436,8 +437,8 @@ final class Trainer
     {
         return [
             'key' => Coerce::str($row['k']),
-            'values' => array_map(static fn(string $c): ?string => self::text($row[$c] ?? null), $columns),
-            'alt' => array_map(static fn(string $c): ?string => self::text($row[$c] ?? null), $alt),
+            'values' => array_map(static fn(string $c): ?string => RowValues::trimmed($row[$c] ?? null), $columns),
+            'alt' => array_map(static fn(string $c): ?string => RowValues::trimmed($row[$c] ?? null), $alt),
         ];
     }
 
@@ -465,12 +466,5 @@ final class Trainer
         $normal = $index->filter($index->tenant)->type->normalize($tenant, $index->tenant);
 
         return is_int($normal) || is_string($normal) ? $normal : (string) $normal;
-    }
-
-    private static function text(mixed $value): ?string
-    {
-        $text = $value === null ? null : trim(Coerce::str($value));
-
-        return $text === '' ? null : $text;
     }
 }

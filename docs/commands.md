@@ -23,7 +23,7 @@ The `fuzzphony:*` commands, the doctor and the configuration wizard. Back to the
 | `fuzzphony:linkage:erased profile --export=file\|--import=file [--tenant=ID]` | (experimental) keep the erasure block list across backup restores |
 | `fuzzphony:linkage:audit profile [--tenant=ID] [--anchor\|--check-anchor=seq:hash]` | (experimental) verify the decision audit chain, print or check its anchor |
 | `fuzzphony:linkage:evaluate profile pairs.csv [--thresholds=0.5,0.9,0.99] [--what-if=match:0.97,review:0.7] [--errors=N] [--json] [--tenant=ID] [--user=name]` | (experimental, with the `linkage` key) precision, recall and F1 of a link profile on your own labelled pairs (`key_a,key_b,label[,tenant]`), a threshold sweep, the review band and what-if thresholds; scores each pair as a lookup would, as the actor of `--tenant`/`--user`; see [Evaluating on your own data](../tools/linkage/README.md#evaluating-on-your-own-data) |
-| `fuzzphony:wizard [table] [--name=x] [--id=a,b] [--language=english] [--format=yaml\|builder\|attributes] [--write=file] [--try]` | suggest, explain and export a definition |
+| `fuzzphony:wizard [table] [--name=x] [--id=a,b] [--language=english] [--format=yaml\|builder\|attributes] [--write=file] [--try] [--linkage]` | suggest, explain and export a definition |
 
 `fuzzphony:search` is an operator tool: it runs no [guard](security.md#fuzzphonysearch-and-the-guards) (rate limit,
 authorization), with or without `--tenant` and `--user`; those options only make it search as that actor (the
@@ -43,7 +43,7 @@ every indexed document). Both explain what will happen and ask for confirmation
 (`--no-interaction`) -- without it they refuse with exit code 1.
 
 Short options mean the same in every command that has them: `-b` batch, `-f` facet, `-i` index, `-k` kind, `-l` limit, `-p` rank profile,
-`-t` time limit, `-w` where. `fuzzphony:wizard` has long names only (`--name`, `--id`, `--language`, `--format`, `--write`, `--try`).
+`-t` time limit, `-w` where. `fuzzphony:wizard` has long names only (`--name`, `--id`, `--language`, `--format`, `--write`, `--try`, `--linkage`).
 
 `fuzzphony:schema`, `fuzzphony:reindex` and `fuzzphony:doctor` with no index configured print "No search index is configured: nothing to do." and exit with code 0.
 
@@ -144,6 +144,8 @@ exports keep the composite `id`, `id_type` and watch `key`; attributes cannot ho
 
 Boost weights are scaled from the column's statistics, so the most popular document gets a bonus
 comparable to a good text match. Tables that were never analysed are sampled instead.
+
+**Record linkage (optional, experimental).** The wizard asks "Set up record linkage for this index?" and the answer is no unless you say yes (`--linkage` says yes without asking; `--no-interaction` without it skips the question, so scripts print what they always printed). With yes it proposes comparators from the fields it finds (names, birth date, place, identifiers; you confirm each in one line), one blocking pass on the best key, and prints a `fuzzphony.linkage.profiles` entry that it has already loaded through the real profile loader and validator; a problem is reported in plain words and nothing is printed. Rules, the pepper and the retention are not asked: they are commented hints at the end of the YAML and change nothing until you uncomment them. With `--linkage` the profile is printed to the screen as YAML only: `--write` never writes it, and with `--format=builder` or `--format=attributes` the YAML follows the PHP output. Add it to your configuration by hand. See [record linkage](linkage.md).
 
 The wizard never edits your configuration files. `--try` creates a throw-away index, and the
 exported definition is code you own

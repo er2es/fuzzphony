@@ -17,6 +17,8 @@ use Fuzzphony\Core\Wizard\Export\AttributeExporter;
 use Fuzzphony\Core\Wizard\Export\BuilderExporter;
 use Fuzzphony\Core\Wizard\Export\YamlExporter;
 use Fuzzphony\Core\Wizard\SourceIntrospector;
+use Fuzzphony\RecordLinkage\Wizard\LinkageCandidate;
+use Fuzzphony\RecordLinkage\Wizard\LinkageSuggester;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Completion\CompletionInput;
@@ -49,7 +51,8 @@ final class WizardCommand extends Command
             ->addOption('id', null, InputOption::VALUE_REQUIRED, 'Composite id: the key columns of the table, comma-separated in key order (a composite primary key is found by itself)')
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'yaml | builder | attributes', 'yaml')
             ->addOption('write', null, InputOption::VALUE_REQUIRED, 'Write the output to this file instead of printing it')
-            ->addOption('try', null, InputOption::VALUE_NONE, 'Create the index now, reindex, run the doctor and a sample search');
+            ->addOption('try', null, InputOption::VALUE_NONE, 'Create the index now, reindex, run the doctor and a sample search')
+            ->addOption('linkage', null, InputOption::VALUE_NONE, 'Also propose an (experimental) record linkage profile for the index, accepting every proposed comparator without asking (interactively the wizard asks first)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -92,6 +95,7 @@ final class WizardCommand extends Command
             }
         }
 
+        $linkage = $input->getOption('linkage') === true || ($input->isInteractive() && $io->confirm('Set up record linkage for this index?', false));
         $format = Coerce::str($input->getOption('format'));
         $attributes = new AttributeExporter();
         if ($format === 'attributes' && !$attributes->supports($index)) {
@@ -113,11 +117,50 @@ final class WizardCommand extends Command
             $output->writeln($code);
         }
 
+        $status = Command::SUCCESS;
+        if ($linkage) {
+            $status = $this->linkage($io, $output, $index, Coerce::str($input->getOption('language')));
+        }
+
         if ($input->getOption('try') === true) {
             $this->tryIt($io, $index);
         } else {
             $io->writeln('Next: add it to your configuration, then <info>fuzzphony:schema --apply</info>, <info>fuzzphony:reindex</info>, <info>fuzzphony:doctor</info>. Or re-run with <info>--try</info>.');
         }
+
+        return $status;
+    }
+
+    /** The opt-in record linkage step: confirm the proposed comparators one by one (all of them without interaction), then print the validated profile. */
+    private function linkage(SymfonyStyle $io, OutputInterface $output, IndexDefinition $index, string $language): int
+    {
+        $suggester = new LinkageSuggester();
+        $notes = [];
+        $candidates = $suggester->candidates($index, $notes);
+        $io->section('Record linkage (experimental)');
+        foreach ($notes as $note) {
+            $io->note($note);
+        }
+        if ($candidates === []) {
+            $io->warning('No name, birth date, place or identifier field found in this index; record linkage is skipped (see docs/linkage.md to write a profile by hand).');
+
+            return Command::SUCCESS;
+        }
+        $accepted = array_values(array_filter($candidates, static fn(LinkageCandidate $c): bool => $io->confirm(sprintf('  Compare "%s" as %s%s?', $c->field, $c->comparator, $c->alsoAgainst !== null ? ' (also against ' . $c->alsoAgainst . ')' : ''), true)));
+        if ($accepted === []) {
+            $io->warning('No comparator chosen; record linkage is skipped.');
+
+            return Command::SUCCESS;
+        }
+        $suggestion = $suggester->suggest($index, $accepted, str_starts_with(strtolower($language), 'hungarian') ? ['hu', 'en'] : ['en']);
+        if ($suggestion->yaml === null) {
+            $io->error(array_merge(['The linkage profile could not be built:'], array_map(static fn(string $p): string => '- ' . $p, $suggestion->problems)));
+
+            return Command::FAILURE;
+        }
+        $io->section('Linkage profile (add it to config/packages/fuzzphony.yaml)');
+        $output->writeln($suggestion->yaml, OutputInterface::OUTPUT_RAW);
+        $io->writeln('Then: <info>fuzzphony:schema --apply</info>, <info>fuzzphony:linkage:train ' . $index->name . '</info> (docs/linkage.md).');
 
         return Command::SUCCESS;
     }

@@ -1,0 +1,16 @@
+fuzzphony:
+  linkage:
+    profiles:
+      erp_company:
+        index: erp_dupes
+        locales: [hu, en]
+        compare:
+          name: company_name
+          tax_no: { comparator: identifier, scheme: hu.tax_number }
+          email: exact
+          city: place
+        block: [tax_no, email, name]       # how candidates are found: same tax number, same email, similar name
+        dedupe: true                       # allows the batch run and the review queue
+        rules:                             # bounded, explained adjustments after the sum
+          tax_agrees: { all: { tax_no: exact_valid }, floor: match }
+          tax_conflict: { any: { tax_no: disagree }, none: { tax_no: agree }, cap: review }

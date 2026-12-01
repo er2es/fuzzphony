@@ -78,7 +78,7 @@ final class WizardCommandTest extends TestCase
     {
         // "" accepts every suggested field (the interactive keep-fields prompt runs first), then
         // "mouse" runs one sample search and "" ends the loop.
-        $this->tester->setInputs(['', 'mouse', '']);
+        $this->tester->setInputs(['', '', 'mouse', '']);
 
         $status = $this->tester->execute(['table' => 'fz_product', '--try' => true], ['interactive' => true]);
 

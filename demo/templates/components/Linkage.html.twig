@@ -1,6 +1,8 @@
 {% set active = this.activeProfile %}
 {% set weights = this.weights %}
-<div {{ attributes.defaults(stimulus_controller('history')) }} class="lk" data-loading-message="Matching…">
+{# The register-wide views (clusters, review, quality, privacy) are entries of the menu's Linkage dropdown (?view=...); they are not tied to the record above, so the lookup form hides while one is open. #}
+{% set global = view in ['clusters', 'review', 'quality', 'privacy'] %}
+<div {{ attributes.defaults(stimulus_controller('history')) }} class="lk{{ global ? ' lk-global' }}" data-loading-message="Matching…">
     {% if this.rows == 0 %}
         <p class="callout" role="status">This stack was started with <code>DEMO_LINKAGE=0</code>: the linkage tables are empty. Start it with <code>DEMO_LINKAGE=1</code> (and a fresh volume, or <code>docker compose down -v</code>) to seed and train them.</p>
     {% elseif weights is null %}
@@ -8,7 +10,10 @@
     {% endif %}
 
     {% set chips = this.chips %}
-    {% if chips %}
+    {% if global %}
+        <h2 class="lk-global-title">{{ {clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy'}[view] }} <span class="badge">Linkage · {{ active }} register</span></h2>
+    {% endif %}
+    {% if chips and not global %}
         <div class="lk-examples" role="group" aria-label="Example records">
             {% set lang = this.activeLang %}
             <div class="chips example-chips">
@@ -19,7 +24,7 @@
         </div>
     {% endif %}
 
-    <form class="lk-form" aria-label="The record to look up" onsubmit="return false">
+    <form class="lk-form"{{ global ? ' hidden' }} aria-label="The record to look up" onsubmit="return false">
         <div class="lk-fields">
             {% for field, control in this.controls %}
                 <div class="lk-field">
@@ -31,7 +36,7 @@
         {% if this.note %}<p class="muted lk-note">{{ this.note }}</p>{% endif %}
     </form>
 
-    {% if this.filterCount > 0 %}
+    {% if this.filterCount > 0 and not global %}
         <div class="chips" aria-label="The probe">
             {% for field, value in this.probe %}
                 <button type="button" class="token" data-action="history#push live#action" data-live-action-param="clearField" data-live-name-param="{{ field }}" aria-label="Remove {{ field|replace({'_': ' '}) }}: {{ value }}">{{ field|replace({'_': ' '}) }}: {{ value }}<svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></button>
@@ -41,11 +46,11 @@
     {% endif %}
 
     <div class="lk-pane">
-        <fieldset class="segmented" data-live-ignore>
+        <fieldset class="segmented"{{ global ? ' hidden' }} data-live-ignore>
             <legend class="sr-only">View</legend>
-            {% for key, label in {results: 'Results', sql: 'SQL / EXPLAIN', weights: 'Trained weights', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy'} %}
-                <input type="radio" name="view" id="view-{{ key }}" value="{{ key }}" data-model="{{ key in ['clusters', 'review', 'quality', 'privacy'] ? 'view' : 'norender|view' }}" data-action="change->history#param"{{ (view == key or (key == 'results' and view not in ['sql', 'weights', 'clusters', 'review', 'quality', 'privacy'])) ? ' checked' }}>
-                <label for="view-{{ key }}">{{ label }}</label>
+            {% for key, label in {results: 'Results', sql: 'SQL / EXPLAIN', weights: 'Trained weights', clusters: '', review: '', quality: '', privacy: ''} %}
+                <input type="radio" name="view" id="view-{{ key }}" value="{{ key }}"{{ label == '' ? ' class="sr-only" tabindex="-1" aria-hidden="true"' }} data-model="{{ key in ['clusters', 'review', 'quality', 'privacy'] ? 'view' : 'norender|view' }}" data-action="change->history#param"{{ (view == key or (key == 'results' and view not in ['sql', 'weights', 'clusters', 'review', 'quality', 'privacy'])) ? ' checked' }}>
+                {% if label != '' %}<label for="view-{{ key }}">{{ label }}</label>{% endif %}
             {% endfor %}
         </fieldset>
 
@@ -65,8 +70,8 @@
                             · weights v{{ r.weightsVersion }}
                         </span>
                     </div>
-                    <ul class="lk-legend" aria-label="Similarity bands">
-                        {% for b in this.bands %}<li><span class="lk-sim band-{{ b.key }}">{{ b.from }}{{ loop.last ? '+' : '' }}</span> <span class="muted">{{ b.label|replace({' similarity': ''}) }}</span></li>{% endfor %}
+                    <ul class="lk-legend" aria-label="Probability bands">
+                        {% for b in this.bands %}<li><span class="lk-sim band-{{ b.key }}">{{ b.from }}{{ loop.last ? '+' : '' }}</span> <span class="muted">{{ b.label|replace({' probability': ''}) }}</span></li>{% endfor %}
                     </ul>
                     {% if o.of is not null and o.of > 0 %}
                         <p class="lk-truth" role="status"><strong>True duplicates found: {{ o.found }} of {{ o.of }}</strong> <span class="muted">({{ o.foundAsMatch }} as match, the rest to review). The example was taken from a row of the register; that row is listed as the source.</span></p>
@@ -91,7 +96,7 @@
                                     <div class="row-sub">
                                         {% set parts = this.controls|keys|filter(f => f != 'name' and row[f] is defined and row[f]) %}{% for field in parts %}{{ row[field] }}{% if not loop.last %} · {% endif %}{% endfor %}
                                     </div>
-                                    <div class="lk-prob">{% set band = this.band(c.similarity) %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="{{ (c.similarity * 100)|round }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: the evidence of the fields present on both sides as a share of the probe's own">{{ (c.similarity * 100)|round }} %</strong> <span class="muted lk-cov" title="Fields present on both sides; the others carry no evidence">{{ c.comparedFields }}/{{ c.probedFields }} fields</span> <span class="muted">P {{ c.probability >= 0.99995 ? '> 99.99' : (c.probability < 0.00005 ? '< 0.01' : (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1)) }} % · {{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
+                                    <div class="lk-prob">{% set band = this.band(c.probability) %}{% set pct = c.probability >= 0.99995 ? '> 99.99' : (c.probability < 0.00005 ? '< 0.01' : (c.probability * 100)|number_format(c.probability > 0.995 or c.probability < 0.005 ? 2 : 1)) %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="Probability of the same entity: {{ pct }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: P, the probability that this record and the probe are the same entity (the trained model, with the rules)">P {{ pct }} %</strong> <span class="muted lk-cov" title="Fields present on both sides; the others carry no evidence">{{ c.comparedFields }}/{{ c.probedFields }} fields</span> <span class="muted" title="The positive evidence as a share of the evidence of the probe's own fields: a reading aid, not the probability">evidence share {{ (c.similarity * 100)|round }} % · {{ c.weight|number_format(1) }} bits · #{{ c.id }}{% if row.locale is defined %} · {{ row.locale }}{% endif %} · found by {{ c.passes|join(', ') }}</span></div>
                                 </div>
                                 {% include 'linkage/_fields.html.twig' with {fields: c.fields, comparators: comparators} only %}
                             </li>

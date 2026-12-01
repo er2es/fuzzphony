@@ -26,6 +26,27 @@
         </div>
     </section>
 
+    <section aria-labelledby="linkage-metrics">
+        <h2 id="linkage-metrics" class="list-title">Linkage <span class="badge">opt-in</span></h2>
+        <p class="muted">Record linkage reports through the same <code>MetricsCollector</code>; a lookup on the <a href="{{ path('linkage') }}">Linkage page</a> is counted here and logged on the Analytics page under <a href="{{ path('analytics', {index: 'linkage', _fragment: 'who'}) }}">Linkage</a>. Profile and outcome are labels; no key or value is ever one.</p>
+        <div class="table-card" tabindex="0" role="region" aria-label="Metrics linkage reports">
+            <table>
+                <thead><tr><th>Metric</th><th>Kind</th><th>Labels</th></tr></thead>
+                <tbody>
+                    <tr><td><code>fuzzphony.linkage.lookup</code></td><td>counter</td><td>profile, outcome</td></tr>
+                    <tr><td><code>fuzzphony.linkage.lookup.duration_ms</code></td><td>histogram</td><td>profile</td></tr>
+                </tbody>
+            </table>
+        </div>
+        {% if linkage.lines %}
+            <ul class="list">
+                {% for profile, a in linkage.audits %}
+                    <li class="row no-lead"><div class="row-body"><div class="row-title">Audit hash chain · {{ profile }}</div><div class="row-sub">{{ a.verdict }}</div></div></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+
     <section aria-labelledby="other-half">
         <h2 id="other-half" class="list-title">The other half</h2>
         <p class="callout"><span>Metrics count searches and never say who searched what: the query text is left out on purpose. That is the job of the search log, which keeps the text, the user, the tenant, the outcome and (masked) the client address of each search, and is personal data. See it on the <a href="{{ path('analytics') }}#who">Analytics page, &ldquo;Who searched what&rdquo;</a>.</span></p>

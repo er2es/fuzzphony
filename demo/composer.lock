@@ -608,7 +608,7 @@
         },
         {
             "name": "fuzzphony/fuzzphony",
-            "version": "dev-hotfix-1.1.1",
+            "version": "dev-demo-1.1.2",
             "dist": {
                 "type": "path",
                 "url": "..",

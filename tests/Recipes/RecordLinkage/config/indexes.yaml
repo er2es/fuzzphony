@@ -1,0 +1,18 @@
+fuzzphony:
+  indexes:
+    erp_dupes:
+      source:
+        query: >-
+          SELECT cu.id, cu.name, lower(cu.email) AS email,
+                 regexp_replace(coalesce(cu.tax_no, ''), '[^0-9]', '', 'g') AS tax_no,
+                 coalesce((SELECT ad.city FROM erp_address ad
+                           WHERE ad.customer_id = cu.id AND ad.kind = 'billing' ORDER BY ad.id LIMIT 1), '') AS city
+          FROM erp_customer cu WHERE cu.kind = 'company'
+      fields:
+        name: { weight: A, fuzzy: true }
+        city: { weight: C, fuzzy: true }
+      filters:
+        tax_no: string
+        email: string
+      language: simple
+      sync: manual          # a snapshot you refresh on purpose; use queue mode if the table changes all day

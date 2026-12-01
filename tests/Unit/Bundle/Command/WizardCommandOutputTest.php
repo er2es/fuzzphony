@@ -23,7 +23,7 @@ final class WizardCommandOutputTest extends TestCase
     {
         $tables = [['table' => 'fz_widget', 'rows' => 10], ['table' => 'fz_gadget', 'rows' => 2000]];
         $tester = $this->tester($tables);
-        $tester->setInputs(['', '']); // the default table, then all fields
+        $tester->setInputs(['', '', '']); // the default table, all fields, no linkage
 
         $status = $tester->execute([], ['interactive' => true]);
 
@@ -62,7 +62,7 @@ final class WizardCommandOutputTest extends TestCase
     public function testTheFieldsPromptKeepsTheChosenOnes(): void
     {
         $tester = $this->tester([]);
-        $tester->setInputs(['1']); // only the description
+        $tester->setInputs(['1', '']); // only the description
 
         $status = $tester->execute(['table' => 'fz_gadget'], ['interactive' => true]);
 

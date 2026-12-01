@@ -144,7 +144,7 @@ final class OrmSyncListenerTest extends TestCase
     {
         $registry = new IndexRegistry([$this->articleIndex]);
         $dispatched = [];
-        $dispatcher = $this->createMock(RefreshDispatcher::class);
+        $dispatcher = self::createStub(RefreshDispatcher::class);
         $dispatcher->method('dispatch')->willReturnCallback(static function (IndexDefinition $index, array $ids) use (&$dispatched): void {
             $dispatched[] = $ids;
         });

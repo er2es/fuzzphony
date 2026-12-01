@@ -7,6 +7,7 @@ namespace Fuzzphony\RecordLinkage\Evaluate;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\Verdict;
 
 /**
  * @internal (experimental) Precision, recall and F1 of a profile on the operator's own labelled pairs. Streams the file, loads the rows of
@@ -58,9 +59,9 @@ final class Evaluator
                 $sweep->add($score->probability, $pair['same']);
                 ++$counts['scored'];
                 ++$counts[$pair['same'] ? 'scored_same' : 'scored_different'];
-                if (!$pair['same'] && $score->probability >= $judge->match) {
+                if (!$pair['same'] && $judge->verdict($score->probability) === Verdict::Match) {
                     $falsePositives->offer($pair['a'], $pair['b'], $score, $similarity, $scorer);
-                } elseif ($pair['same'] && $score->probability < $judge->review) {
+                } elseif ($pair['same'] && $judge->verdict($score->probability) === Verdict::NonMatch) {
                     $falseNegatives->offer($pair['a'], $pair['b'], $score, $similarity, $scorer);
                 }
             }

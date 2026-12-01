@@ -32,6 +32,10 @@ service to add, feed or keep in step.
 - **Fast, and cheap to store.** A warm search takes from a few milliseconds (a rare word) to about 10 to 90 ms (typos, accents, stemming) on 200 000
   products, and the sidecar table of 500 000 products is 342 MB with every option on, about 700 bytes a row
   ([measured](docs/benchmarks.md), [what each option costs in disk](docs/benchmarks.md#what-each-option-costs-in-disk)).
+- **Optional: record linkage (experimental).** "Is this record already in the register?" Lookup, batch deduplication, a review queue
+  with decisions and an audit log, and erasure tools, every verdict explained per field in bits. It is opt-in: without a linkage
+  profile nothing changes in your search. It has no backward-compatibility promise yet and is shown on synthetic data, so measure it
+  on yours ([record linkage](#record-linkage-experimental), [recipe](docs/recipes/record-linkage.md)).
 
 ```php
 $result = $fuzzphony->in(Product::class)
@@ -46,7 +50,7 @@ foreach ($result as $hit) {
 }
 ```
 
-Status: stable (v1.1.0; record linkage is experimental). The public API follows [Semantic Versioning](https://semver.org/) ([what is covered](https://github.com/er2es/fuzzphony/blob/main/CONTRIBUTING.md#backward-compatibility));
+Status: stable (v1.1.2; record linkage is experimental). The public API follows [Semantic Versioning](https://semver.org/) ([what is covered](https://github.com/er2es/fuzzphony/blob/main/CONTRIBUTING.md#backward-compatibility));
 changes are listed in the [CHANGELOG](https://github.com/er2es/fuzzphony/blob/main/CHANGELOG.md).
 
 ## Try the demo
@@ -198,7 +202,7 @@ and English name rules and identifier checksums are included.
 **Experimental:** the record linkage types, the `fuzzphony.linkage.*` configuration and the `fuzzphony:linkage:*` commands are public and documented,
 but they carry no backward-compatibility promise until a later release declares them stable. The numbers in the
 [linkage tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth;
-check the quality on your own data with `evaluate` before relying on it. Nothing of it is built or registered unless you configure `linkage:`.
+check the quality on your own data with `evaluate` before relying on it. Nothing of it is built or registered unless you configure `linkage:`. A step-by-step example: [find the duplicates in an ERP customer table](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/record-linkage.md).
 
 ## Query syntax
 
@@ -224,7 +228,7 @@ The [documentation index](https://github.com/er2es/fuzzphony/blob/main/docs/READ
 
 - [Index definitions](https://github.com/er2es/fuzzphony/blob/main/docs/configuration.md): attributes, YAML, builder, bundle configuration.
 - [Searching](https://github.com/er2es/fuzzphony/blob/main/docs/searching.md): the builder, query syntax, typo tolerance, "did you mean", facets, federated search.
-- [Migrating from `LIKE`](https://github.com/er2es/fuzzphony/blob/main/docs/migrating-from-like.md), and recipes backed by tests: [admin panel](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/admin-panel.md), [shop](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/shop.md), [multi-tenant SaaS](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/multi-tenant-saas.md).
+- [Migrating from `LIKE`](https://github.com/er2es/fuzzphony/blob/main/docs/migrating-from-like.md), and recipes backed by tests: [admin panel](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/admin-panel.md), [shop](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/shop.md), [multi-tenant SaaS](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/multi-tenant-saas.md), [record linkage](https://github.com/er2es/fuzzphony/blob/main/docs/recipes/record-linkage.md).
 - [Ranking](https://github.com/er2es/fuzzphony/blob/main/docs/ranking.md), [languages](https://github.com/er2es/fuzzphony/blob/main/docs/languages.md), [sync](https://github.com/er2es/fuzzphony/blob/main/docs/sync.md), [multi-tenancy](https://github.com/er2es/fuzzphony/blob/main/docs/multi-tenancy.md).
 - [Search log and analytics](https://github.com/er2es/fuzzphony/blob/main/docs/analytics.md), [security](https://github.com/er2es/fuzzphony/blob/main/docs/security.md), [database roles](https://github.com/er2es/fuzzphony/blob/main/docs/roles.md).
 - [Console commands](https://github.com/er2es/fuzzphony/blob/main/docs/commands.md), [observability](https://github.com/er2es/fuzzphony/blob/main/docs/observability.md), [integrations](https://github.com/er2es/fuzzphony/blob/main/docs/integrations.md).
