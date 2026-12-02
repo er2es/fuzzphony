@@ -9,6 +9,7 @@ use Fuzzphony\Core\Analytics\LoggedSearch;
 use Fuzzphony\Core\Analytics\RecordStatus;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,7 +32,7 @@ final class AnalyticsController extends AbstractController
     private const int CAP = 2000;
 
     #[Route('/under-the-hood/analytics', name: 'analytics')]
-    public function analytics(Request $request, Fuzzphony $fuzzphony): Response
+    public function analytics(Request $request, Fuzzphony $fuzzphony, #[Autowire('%app.linkage%')] bool $linkage): Response
     {
         $from = new \DateTimeImmutable('-7 days');
         $top = $zero = [];
@@ -48,7 +49,7 @@ final class AnalyticsController extends AbstractController
 
         // The filters of the list are links (?index=&who=&status=); anything that is not on the lists falls back to "all".
         $viewers = ['anonymous' => 'Anonymous', '(system)' => 'System'] + array_map(static fn(DemoUser $u): string => $u->name, DemoUser::all());
-        $index = $this->choice($request, 'index', [...self::INDEXES, 'linkage']);
+        $index = $this->choice($request, 'index', [...self::INDEXES, ...($linkage ? ['linkage'] : [])]);
         $who = $this->choice($request, 'who', array_keys($viewers));
         $status = $this->choice($request, 'status', array_map(static fn(RecordStatus $s): string => $s->value, RecordStatus::cases()));
 
@@ -56,7 +57,7 @@ final class AnalyticsController extends AbstractController
         $recentError = false;
         if (!$error) {
             try {
-                $recent = $this->recent($fuzzphony, $from, $index, $who, $status);
+                $recent = $this->recent($fuzzphony, $from, $index, $who, $status, $linkage);
             } catch (FuzzphonyException $e) {
                 // A demo database from before 0.9.6 has no actor_ip column: the same hint as above.
                 $recentError = self::schemaIsOld($e) ? true : throw $e;
@@ -70,7 +71,7 @@ final class AnalyticsController extends AbstractController
             'recent' => $recent,
             'recentError' => $recentError,
             'filters' => [
-                'index' => ['all' => 'All', 'catalog' => 'Catalogue', 'intranet' => 'Intranet', 'linkage' => 'Linkage'],
+                'index' => ['all' => 'All', 'catalog' => 'Catalogue', 'intranet' => 'Intranet'] + ($linkage ? ['linkage' => 'Linkage'] : []),
                 'who' => ['all' => 'Everyone'] + $viewers,
                 'status' => ['all' => 'All', 'ok' => 'Answered', 'denied' => 'Denied', 'rate_limited' => 'Rate limited'],
             ],
@@ -106,10 +107,10 @@ final class AnalyticsController extends AbstractController
      *
      * @return list<LoggedSearch>
      */
-    private function recent(Fuzzphony $fuzzphony, \DateTimeImmutable $from, ?string $index, ?string $who, ?string $status): array
+    private function recent(Fuzzphony $fuzzphony, \DateTimeImmutable $from, ?string $index, ?string $who, ?string $status, bool $linkage): array
     {
         $rows = [];
-        foreach ($index === 'linkage' ? self::LINKAGE_INDEXES : ($index !== null ? [$index] : [...self::INDEXES, ...self::LINKAGE_INDEXES]) as $name) {
+        foreach ($index === 'linkage' ? self::LINKAGE_INDEXES : ($index !== null ? [$index] : [...self::INDEXES, ...($linkage ? self::LINKAGE_INDEXES : [])]) as $name) {
             $rows = [...$rows, ...$fuzzphony->analytics()->recentSearches(
                 $name,
                 $from,

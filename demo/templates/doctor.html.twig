@@ -22,6 +22,7 @@
         {% endfor %}
     </ul>
 
+    {% if linkage_enabled %}
     <section aria-labelledby="linkage-checks">
         <h2 id="linkage-checks" class="list-title">Linkage <span class="badge">opt-in</span></h2>
         {% if linkage.lines %}
@@ -47,6 +48,7 @@
             <p class="muted">No linkage checks: the linkage tables are missing or empty (<code>DEMO_LINKAGE=0</code>, or a volume from before 1.1: <code>docker compose down -v</code>, then <code>up --build</code>).</p>
         {% endif %}
     </section>
+    {% endif %}
 
     <div class="list">
         <div class="row no-lead">

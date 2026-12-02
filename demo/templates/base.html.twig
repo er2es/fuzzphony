@@ -56,6 +56,7 @@
                     {% endfor %}
                 </div>
             </details>
+            {% if linkage_enabled %}
             <span class="nav-sep" role="separator" aria-hidden="true"></span>
             {# Linkage is opt-in and apart from the plain search pages: its own dropdown, last. The entries are views of /linkage (?view=). #}
             <details class="menu menu-linkage" data-controller="menu">
@@ -66,11 +67,12 @@
                 </summary>
                 <div class="menu-panel">
                     {% set lkview = route == 'linkage' ? app.request.query.get('view', 'lookup') : '' %}
-                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', security: 'Security'} %}
-                        <a href="{{ key == 'security' ? path('linkage_security') : path('linkage', key == 'lookup' ? {} : {view: key}) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if key == 'security' ? route == 'linkage_security' : route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy'])) %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', processing: 'Processing', security: 'Security'} %}
+                        <a href="{{ key == 'security' ? path('linkage_security') : (key == 'processing' ? path('linkage_processing') : path('linkage', key == 'lookup' ? {} : {view: key})) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if key == 'security' ? route == 'linkage_security' : (key == 'processing' ? route == 'linkage_processing' : route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy']))) %} aria-current="page"{% endif %}>{{ label }}</a>
                     {% endfor %}
                 </div>
             </details>
+            {% endif %}
         </nav>
         <div class="theme-switch" role="group" aria-label="Colour scheme" data-controller="theme">
             <button type="button" aria-pressed="true" aria-label="System" title="System" data-theme-target="button" data-action="theme#choose" data-theme-value-param="system"><svg class="icon" aria-hidden="true"><use href="#i-display"/></svg></button>

@@ -1,0 +1,12 @@
+{% extends 'base.html.twig' %}
+{% block title %}Linkage is off · Fuzzphony{% endblock %}
+{% block body %}
+    <div class="page stack">
+        <div class="hero">
+            <p class="crumb">Linkage <span class="badge experimental">Experimental</span></p>
+            <h1>Linkage is off in this demo</h1>
+            <p class="lede">Record linkage is opt-in. This stack was started with <code>DEMO_LINKAGE=0</code>, so it has no linkage data, tables, profiles or pages. The search pages do not need it.</p>
+        </div>
+        <p class="callout" role="status"><span>To see it, start the demo with <code>DEMO_LINKAGE=1</code> (the default; <code>docker compose down -v</code> first when the volume was created without it). <a href="https://github.com/er2es/fuzzphony/blob/main/docs/linkage.md">What record linkage is</a></span></p>
+    </div>
+{% endblock %}

@@ -1,2 +1,5 @@
 twig:
     default_path: '%kernel.project_dir%/templates'
+    globals:
+        # DEMO_LINKAGE (the Kernel decides): false hides the Linkage menu, its pages and the linkage sections of Analytics, Doctor and Observability
+        linkage_enabled: '%app.linkage%'
