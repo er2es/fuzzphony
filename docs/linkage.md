@@ -73,6 +73,7 @@ A worked example from index to review queue: the [ERP duplicates recipe](recipes
 - **Sizing:** a profile above about 250,000 rows needs its trigram index (`trigram_index: true`, the default for a profile with a name pass; run
   `fuzzphony:schema --apply`). On 1 million generated persons the lookup p95 was 211 ms without it and 63 ms with it (p99 529 and 116 ms, same recall);
   `fuzzphony:doctor` warns about a profile that switched it off on a larger index. The check does not look at tenant-scoped indexes.
+- **Large registers (`dedupe.block_cap`):** the batch dedupe compares rows that share a blocking key; a key block of more than `block_cap` rows (default 500) is split by the birth year. On a 150,000-person set, `block_cap: 100` gave 35 % fewer candidate pairs and a 30 % shorter run for 0.12 point less recall ceiling (99.45 to 99.33 %), with the F1 slightly up; `50` gave 53 % fewer pairs and 48 % less time for 0.28 point. A 20,000-row set is unaffected. Keep 500 by default and consider 100 for registers of several hundred thousand rows; results change slightly, so it is a profile option, not a default.
 - **Quality:** measure on your own data with `fuzzphony:linkage:evaluate`. The numbers in the
   [tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth.
 - **Limits:** [known limitations](limitations.md#record-linkage-experimental).
