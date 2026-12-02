@@ -13,6 +13,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
+- **Docs: `dedupe.block_cap` for large registers:** a note with the measured trade-off (100: 35 % fewer candidate pairs, 0.12 point of recall ceiling); the default stays 500. See [docs/linkage.md](docs/linkage.md#operating-it).
+
 - **Doctor warning for a large profile without a trigram index:** `fuzzphony:doctor` warns when a linkage profile with `trigram_index: false` sits on an index of more than 250,000 rows (lookups get about three times slower at 1 million); nothing changes for an install without a linkage profile. See [docs/linkage.md](docs/linkage.md#operating-it).
 
 - **Scale benchmark (dev tool):** `tools/linkage/scale-bench.php` measures the record-linkage lookup, training, dedupe, trigger write cost and doctor at 1 million rows, with decision gates; the generator gets an opt-in scale mode. Nothing changes for an install without a linkage profile; see [tools/linkage/README.md](tools/linkage/README.md).
