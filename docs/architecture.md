@@ -32,8 +32,8 @@ no separate packages and no split repositories. The layering is a rule of the co
 | `Bundle` | all of them |
 
 Record linkage is opt-in: `Core`, `Engine` and `Bridge` never depend on `RecordLinkage`, and only the bundle's linkage commands and wiring
-reference it. One known exception is listed in `deptrac.baseline.yaml` (`Core\Fuzzphony` builds the PostgreSQL engine in `Fuzzphony::postgres()`);
-only a NEW violation fails. Run it locally with `composer global require deptrac/deptrac`, then
+reference it. There is one intentional exception, written into `deptrac.yaml` (`skip_violations`): the public entry point `Core\Fuzzphony` builds the
+PostgreSQL engine in `Fuzzphony::postgres()` (a composition root; separating it is a BC break for 2.0). Every other violation fails. Run it locally with `composer global require deptrac/deptrac`, then
 `deptrac analyse --config-file=deptrac.yaml` (or in a throwaway `php:8.4-cli` container with the repository copied in).
 
 ## Engine
