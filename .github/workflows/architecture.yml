@@ -1,0 +1,27 @@
+name: architecture
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deptrac:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+      # Global install: the project's own dependency resolution (the Symfony and prefer-lowest jobs) is not touched.
+      - run: composer global require --no-progress deptrac/deptrac:4.7.2
+      - run: ~/.composer/vendor/bin/deptrac analyse --config-file=deptrac.yaml --no-progress

@@ -19,6 +19,23 @@ These are layers (namespaces and directories) of ONE Composer package, `fuzzphon
 no separate packages and no split repositories. The layering is a rule of the code, not of Composer:
 `Core` knows nothing of the others, the engine and the bridge depend on `Core`, the bundle on all three.
 
+## Layer rules (checked by Deptrac)
+
+`deptrac.yaml` states which layer may depend on which, and the `architecture` workflow fails a pull request that breaks it:
+
+| Layer | May depend on |
+| --- | --- |
+| `Core` | nothing of ours |
+| `Engine` | `Core` |
+| `Bridge` | `Core`, `Engine` |
+| `RecordLinkage` | `Core`, `Engine` |
+| `Bundle` | all of them |
+
+Record linkage is opt-in: `Core`, `Engine` and `Bridge` never depend on `RecordLinkage`, and only the bundle's linkage commands and wiring
+reference it. One known exception is listed in `deptrac.baseline.yaml` (`Core\Fuzzphony` builds the PostgreSQL engine in `Fuzzphony::postgres()`);
+only a NEW violation fails. Run it locally with `composer global require deptrac/deptrac`, then
+`deptrac analyse --config-file=deptrac.yaml` (or in a throwaway `php:8.4-cli` container with the repository copied in).
+
 ## Engine
 
 Everything dialect-specific lives behind `Fuzzphony\Core\Engine\Engine`, validated by a

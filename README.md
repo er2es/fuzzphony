@@ -3,6 +3,7 @@
 # Fuzzphony
 
 [![CI](https://github.com/er2es/fuzzphony/actions/workflows/ci.yml/badge.svg)](https://github.com/er2es/fuzzphony/actions/workflows/ci.yml)
+[![architecture](https://github.com/er2es/fuzzphony/actions/workflows/architecture.yml/badge.svg)](https://github.com/er2es/fuzzphony/actions/workflows/architecture.yml)
 [![codecov](https://codecov.io/gh/er2es/fuzzphony/graph/badge.svg)](https://codecov.io/gh/er2es/fuzzphony)
 [![PHPStan level max](https://img.shields.io/badge/PHPStan-level%20max-brightgreen)](https://github.com/er2es/fuzzphony/blob/main/phpstan.neon.dist)
 [![Mutation score](https://img.shields.io/endpoint?style=flat&url=https%3A%2F%2Fraw.githubusercontent.com%2Fer2es%2Ffuzzphony%2Fbadges%2Fmutation.json)](https://github.com/er2es/fuzzphony/actions/workflows/mutation.yml)

@@ -13,6 +13,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
+- **Layer rules checked by Deptrac (dev tooling):** `deptrac.yaml` and an `architecture` workflow enforce which source layer may depend on which (Core on nothing, Engine on Core, linkage never inside the core); one known exception is baselined. Nothing changes for users; see [docs/architecture.md](docs/architecture.md#layer-rules-checked-by-deptrac).
+
 - **Parallel dedupe scoring (opt-in):** `fuzzphony:linkage:dedupe --workers=N` (or `dedupe.workers` in the profile) scores the candidate pairs in N child processes with the same clusters, ids and review queue; `--resume` redoes only the unfinished partitions. Default 1 (unchanged); the PHP API stays serial. See [docs/linkage.md](docs/linkage.md#operating-it).
 
 - **Docs: `dedupe.block_cap` for large registers:** a note with the measured trade-off (100: 35 % fewer candidate pairs, 0.12 point of recall ceiling); the default stays 500. See [docs/linkage.md](docs/linkage.md#operating-it).

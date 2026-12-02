@@ -1,0 +1,29 @@
+# Layer rules, see docs/architecture.md ("Layer rules (checked by Deptrac)"). Run: deptrac analyse --config-file=deptrac.yaml
+imports:
+  - deptrac.baseline.yaml
+
+deptrac:
+  paths:
+    - ./src
+  layers:
+    - name: Core
+      collectors:
+        - { type: directory, value: src/Core/.* }
+    - name: Engine
+      collectors:
+        - { type: directory, value: src/Engine/.* }
+    - name: Bridge
+      collectors:
+        - { type: directory, value: src/Bridge/.* }
+    - name: RecordLinkage
+      collectors:
+        - { type: directory, value: src/RecordLinkage/.* }
+    - name: Bundle
+      collectors:
+        - { type: directory, value: src/Bundle/.* }
+  ruleset:
+    Core: []
+    Engine: [Core]
+    Bridge: [Core, Engine]
+    RecordLinkage: [Core, Engine]
+    Bundle: [Core, Engine, Bridge, RecordLinkage]
