@@ -37,6 +37,7 @@ const pages = JSON.parse(process.env.PAGES ?? JSON.stringify([
     { name: 'doctor', path: '/under-the-hood/doctor' },
     { name: 'observability', path: '/under-the-hood/observability' },
     { name: 'analytics', path: '/under-the-hood/analytics' },
+    { name: 'linkage-processing', path: '/linkage/processing' }, // needs a stack with DEMO_LINKAGE=1 (the default); with 0 it is the "Linkage is off" page
     // each context is a new visitor: the default viewer is Ada; reset=1 forgets the viewer's searches of the 10-second window (demo only); `before` are requests made first
     // (five searches as Ada, so that the page itself is the refused sixth, with its countdown)
     { name: 'security', path: '/under-the-hood/security?q=salary' }, // a first visit: Ada

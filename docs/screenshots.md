@@ -109,3 +109,9 @@ The linkage security page shows two companies sharing one tenant-scoped linkage 
 company's rows, and a field the viewer may not see does not change the answer.
 
 ![Linkage security: Ada's lookup in a tenant-scoped index, with the setup table of the two companies](image/linkage-security.png)
+
+The Processing page of the Linkage dropdown shows how the linkage data was processed: the rows per profile, the training time and
+weights version, the dedupe run per phase with the workers used, the candidate pairs, vetoes, review pairs and clusters, and the
+numbers measured at one million rows.
+
+![Linkage processing: training, the dedupe run per phase, pairs, clusters and the sample of a 200,000-row register](image/linkage-processing.png)

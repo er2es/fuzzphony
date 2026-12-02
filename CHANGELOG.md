@@ -23,6 +23,14 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - **Scale benchmark (dev tool):** `tools/linkage/scale-bench.php` measures the record-linkage lookup, training, dedupe, trigger write cost and doctor at 1 million rows, with decision gates; the generator gets an opt-in scale mode. Nothing changes for an install without a linkage profile; see [tools/linkage/README.md](tools/linkage/README.md).
 
+- **Demo: Processing page (opt-in):** a new entry of the Linkage dropdown shows how the linkage data was processed: rows per profile, training time and weights version, the dedupe run per phase, the workers used, candidate pairs, pairs stored, vetoes, review pairs, clusters with their size histogram, a small sample, and the 1M-row numbers of the benchmarks. See [demo/README.md](demo/README.md).
+
+### Changed
+
+- **Demo: the linkage data is 200,000 rows, deduplicated with 4 workers:** `DEMO_LINKAGE_ROWS` defaults to 200000 (about 150,000 persons + 50,000 companies; the dev stack stays at 20,000) and init scores the dedupe with `DEMO_LINKAGE_WORKERS` (default 4, `1` = serial); `DEMO_ROWS` still only sizes the search catalogue. See [demo/README.md](demo/README.md).
+
+- **Demo: `DEMO_LINKAGE=0` leaves linkage out completely:** no Linkage dropdown, the `/linkage*` pages say "Linkage is off in this demo", the Analytics, Doctor and Observability linkage parts are hidden, the doctor says nothing about it, and init creates no linkage tables, indexes or profiles (before: empty tables and a menu that led to empty pages). See [demo/README.md](demo/README.md).
+
 ## [1.1.2] - 2026-12-01
 
 A code-health release of the experimental record linkage, the demo, the wizard and the tests; there is no change to search.
