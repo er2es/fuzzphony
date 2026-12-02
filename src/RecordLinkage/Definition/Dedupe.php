@@ -19,7 +19,7 @@ final readonly class Dedupe
     public const float VETO = 0.5;
     public const string KEEP = 'keep';
     public const string SUSPEND = 'suspend';
-    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain'];
+    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain', 'workers'];
 
     public function __construct(
         public int $maxClusterSize = 50,
@@ -28,6 +28,8 @@ final readonly class Dedupe
         public string $onChange = self::KEEP,
         public bool $notes = true,
         public bool $auditChain = true,
+        /** the score phase's child processes when the console command runs the dedupe (1 = in the one process); the PHP API ignores it */
+        public int $workers = 1,
     ) {
         $problems = [];
         if ($maxClusterSize < 2) {
@@ -38,6 +40,9 @@ final readonly class Dedupe
         }
         if ($blockCap < 2) {
             $problems[] = 'dedupe: block_cap must be at least 2';
+        }
+        if ($workers < 1 || $workers > 64) {
+            $problems[] = 'dedupe: workers must be between 1 and 64';
         }
         if (!in_array($onChange, [self::KEEP, self::SUSPEND], true)) {
             $problems[] = sprintf('dedupe: on_change must be "%s" or "%s"', self::KEEP, self::SUSPEND);

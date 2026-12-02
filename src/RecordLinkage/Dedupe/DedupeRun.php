@@ -133,6 +133,24 @@ final class DedupeRun
     }
 
     /**
+     * The child of a parallel run (the console command's hidden --score-part): scores one partition of the tenant's running run. It takes
+     * no run lock (the parent holds it) and writes only its partition's rows.
+     *
+     * @throws DedupeRefused no run is in its score phase
+     */
+    public function scorePart(string $name, int|string|null $tenant, ScorePartition $part, DedupeOptions $options = new DedupeOptions()): void
+    {
+        $profile = $this->profiles->get($name);
+        $dedupe = $profile->dedupe ?? throw new InvalidQuery(sprintf('Linkage profile "%s" has no dedupe: add `dedupe: true` (or a map) to the profile.', $profile->name));
+        $index = $this->fuzzphony->definition($profile->index);
+        $tenant = $this->tenant($index, $tenant);
+        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths());
+        $comparators = ComparatorFactory::build($profile, $pack);
+        $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
+        (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, Weights::tenantKey($tenant), $pack, $comparators, $weights, $options, null, $this->pepper))->scorePart($part);
+    }
+
+    /**
      * The tenant's active weights, refused like a lookup when there are none or they do not fit the profile.
      *
      * @param array<string, Working> $comparators

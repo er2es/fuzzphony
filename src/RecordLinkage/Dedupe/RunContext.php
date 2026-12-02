@@ -114,7 +114,19 @@ final class RunContext
 
     public function dropRuntime(int $run): void
     {
-        $this->connection->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s', $this->t('keys_' . $run), $this->t('cand_' . $run), $this->t('veto_' . $run)));
+        $this->connection->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s, %s', $this->t('keys_' . $run), $this->t('cand_' . $run), $this->t('veto_' . $run), $this->t('parts_' . $run)));
+    }
+
+    /** Forgets the score partitions of this run (a parallel scoring's progress table): it starts again or is done with. */
+    public function dropParts(): void
+    {
+        $this->connection->execute(sprintf('DROP TABLE IF EXISTS %s', $this->t('parts_' . $this->run)));
+    }
+
+    /** The sum of one counter over the score partitions (null: the run has no partition table). */
+    public function partsSum(string $counter): int
+    {
+        return Coerce::int($this->connection->fetchValue(sprintf('SELECT coalesce(sum(coalesce(CAST(cursor->>%s AS bigint), 0)), 0) FROM %s', self::quote($counter), $this->t('parts_' . $this->run))));
     }
 
     public function t(string $object): string

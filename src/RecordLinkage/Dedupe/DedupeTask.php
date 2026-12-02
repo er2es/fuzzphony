@@ -11,6 +11,7 @@ use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Weights\Weights;
@@ -44,6 +45,26 @@ final class DedupeTask
         Pepper $pepper = new Pepper(),
     ) {
         $this->x = new RunContext($connection, $names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $pepper);
+    }
+
+    /**
+     * The child of a parallel run: scores one partition of the unfinished run (the parent holds the run's lock and has set it up).
+     *
+     * @throws DedupeRefused there is no run in its score phase under the weights it started with
+     */
+    public function scorePart(ScorePartition $part): void
+    {
+        $open = $this->x->connection->fetchAll(
+            sprintf("SELECT run_id, weights_version, CAST(cursor AS text) AS cursor FROM %s WHERE tenant = :t AND status = 'running' ORDER BY run_id DESC LIMIT 1", $this->x->t('runs')),
+            ['t' => $this->x->tenantKey],
+        )[0] ?? throw new DedupeRefused('No running dedupe run to score a partition of.');
+        $this->x->model = ($this->x->weights)();
+        $this->x->run = Coerce::int($open['run_id']);
+        $this->x->cursor = RunContext::decode(Coerce::str($open['cursor']));
+        if (($this->x->cursor['phase'] ?? null) !== 'score' || Coerce::int($open['weights_version']) !== $this->x->model->version) {
+            throw new DedupeRefused('The dedupe run is not in its score phase under the active weights.');
+        }
+        (new ScorePhase($this->x))->runPart($part);
     }
 
     public function execute(): DedupeResult
