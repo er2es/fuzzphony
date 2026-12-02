@@ -117,7 +117,11 @@ if ($phase === 'score-part') { // a child of --workers
     exit(0);
 }
 $options = static fn(int $batch, bool $restart = false, bool $resume = false, string $profile = ''): DedupeOptions => new DedupeOptions(
-    $batch, $resume, $restart, false, $workers,
+    $batch,
+    $resume,
+    $restart,
+    false,
+    $workers,
     $workers > 1 ? static fn(int $p, int $of): array => [\PHP_BINARY, __FILE__, '--phase=score-part', '--dsn=' . $o['dsn'], '--out=' . $o['out'], '--weights=' . $weightsDir, '--profile=' . $profile, '--part=' . ($p + 1) . '/' . $of] : null,
 );
 $rows = static fn(string $sql, array $p = []): array => $connection->fetchAll($sql, $p);

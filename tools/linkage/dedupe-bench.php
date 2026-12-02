@@ -8,7 +8,7 @@ declare(strict_types=1);
  * completeness of the set-based keys (true pairs that share a key, overall and among the true pairs the lookup's blocking finds).
  *
  *   php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.5] [--block-cap=500] [--match=0.95]
- *        [--review=0.5] [--batch=20000] [--sample=20000] [--random-pairs=200000] [--weights=<file>] [--priors] [--lookup=1000] [--json] [--resume]
+ *        [--review=0.5] [--batch=20000] [--sample=20000] [--random-pairs=200000] [--weights=<file>] [--priors] [--lookup=1000] [--json] [--resume] [--workers=N]
  *   (env FUZZPHONY_LINKAGE_DSN; the tables come from generate.sql; --weights caches the trained model in a file so a tuning rerun
  *   skips the training)
  *
@@ -28,6 +28,7 @@ use Fuzzphony\RecordLinkage\Dedupe\BlockKeys;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeOptions;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
+use Fuzzphony\RecordLinkage\Dedupe\ScorePartition;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
@@ -44,7 +45,9 @@ use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 ini_set('memory_limit', '2G');
-$options = getopt('', ['setup', 'profile:', 'cap:', 'veto:', 'block-cap:', 'match:', 'review:', 'batch:', 'sample:', 'random-pairs:', 'weights:', 'priors', 'lookup:', 'json', 'resume']);
+$options = getopt('', ['setup', 'profile:', 'cap:', 'veto:', 'block-cap:', 'match:', 'review:', 'batch:', 'sample:', 'random-pairs:', 'weights:', 'priors', 'lookup:', 'json', 'resume', 'workers:', 'score-part:']);
+$workers = max(1, (int) ($options['workers'] ?? 1)); // the score phase in N child processes of this script (the output is the same)
+$forward = array_values(array_filter(array_slice($argv, 1), static fn(string $a): bool => !preg_match('/^--(workers|score-part|setup|json|resume)/', $a)));
 $opt = static fn(string $name, string $default): string => isset($options[$name]) && is_string($options[$name]) ? $options[$name] : $default;
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55437;dbname=fz_test;user=postgres;password=pw';
@@ -120,7 +123,12 @@ foreach ($tables as $profile => $table) {
     $weights = (new InMemoryWeights())->set($profile, null, new Weights(1, $model));
     $memory = memory_get_peak_usage(true);
     $started = microtime(true);
-    $run = (new DedupeRun($fuzzphony, $connection, $registry, $weights))->run($profile, null, new DedupeOptions(batch: (int) $opt('batch', '20000'), resume: isset($options['resume']), restart: !isset($options['resume'])));
+    if (isset($options['score-part'])) { // a child of --workers
+        (new DedupeRun($fuzzphony, $connection, $registry, $weights))->scorePart($profile, null, ScorePartition::parse($opt('score-part', '')), new DedupeOptions(batch: (int) $opt('batch', '20000')));
+        exit(0);
+    }
+    $worker = $workers > 1 ? static fn(int $p, int $of): array => [\PHP_BINARY, __FILE__, ...$forward, '--score-part=' . ($p + 1) . '/' . $of] : null;
+    $run = (new DedupeRun($fuzzphony, $connection, $registry, $weights))->run($profile, null, new DedupeOptions(batch: (int) $opt('batch', '20000'), resume: isset($options['resume']), restart: !isset($options['resume']), workers: $workers, workerCommand: $worker));
     $seconds = round(microtime(true) - $started, 1);
     $s = $run->stats;
 

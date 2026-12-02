@@ -502,8 +502,22 @@ monotone in the bits but saturates at 1, and a 100 % similarity over one field m
 
 ```bash
 php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.1] [--block-cap=500] [--match=0.95] [--review=0.5]
-     [--batch=20000] [--weights=<file prefix>] [--priors] [--lookup=1000] [--json]
+     [--batch=20000] [--weights=<file prefix>] [--priors] [--lookup=1000] [--json] [--workers=N]
 ```
+
+`--workers=N` scores in N child processes of this script (the `dedupe.workers` of the console command). Measured on the 150,000-person set (200,000 rows, seed 42,
+block_cap 500, PostgreSQL 17, 16 CPUs, single runs, a shared machine; the serial run overlapped a lint run and was slower than the 431 s of the block_cap study):
+
+| workers | score phase | whole run | speed-up of the score phase | PHP peak per process |
+|---|---|---|---|---|
+| 1 | 563 s | 616 s | 1.0 | 462 MB |
+| 2 | 296 s | 344 s | 1.9 | 434 MB |
+| 4 | 177 s | 226 s | 3.2 | 434 MB |
+| 8 | 99 s | 148 s | 5.7 | 434 MB |
+
+The output is identical in all four (101,423 edges, 5,333,462 vetoes, 51,480 review pairs, largest cluster 17, the same P/R/F1); `refactor-diff.php --workers=N` proves it on
+20,000 rows (every file of the harness equal to the serial run, but the snapshot of a deliberately failed run). A child killed during the scoring fails the run; `--resume` scores only the
+unfinished partitions and gave the same counts.
 
 Trains the profile (or reads the model cached by `--weights`), runs `DedupeRun` (`fuzzphony:linkage:dedupe`) with `--restart`, and
 measures the live clusters against `entity_id` (read only here): pairwise precision / recall / F1 (pairs inside a predicted cluster vs
