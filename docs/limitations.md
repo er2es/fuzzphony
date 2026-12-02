@@ -271,6 +271,7 @@ but carry no backward-compatibility promise until a later release declares them 
 - **Erasure covers what linkage stores** (pairs, clusters, decisions, the review queue, its audit log); the source row and the search index of the
   application's data are the application's to delete.
 - **Measured scale:** lookups up to 1 million rows and deduplication up to 500 thousand rows per profile; beyond that, measure first.
+- **Parallel scoring is a console feature:** `fuzzphony:linkage:dedupe --workers=N` scores in N child processes of the command (N + 1 connections); the PHP API runs the scoring in its one process. See [operating it](linkage.md#operating-it).
 - **Very large registers can lower `dedupe.block_cap`:** the default 500 is kept for quality; 100 cuts the candidate pairs by 35 % and the run time by 30 % on 150,000 persons for 0.12 point of recall ceiling (99.45 to 99.33 %), 50 by 53 % / 48 % for 0.28 point; sets of 20,000 rows are unaffected. See [operating it](linkage.md#operating-it).
 - **Profiles above about 250,000 rows need the trigram index** (`trigram_index: true`, the default with a name pass): at 1 million generated persons the lookup
   p95 is 211 ms without it and 63 ms with it. The doctor warns about a profile that turned it off on a larger index (indexes scoped by tenant are not checked).

@@ -13,6 +13,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
+- **Parallel dedupe scoring (opt-in):** `fuzzphony:linkage:dedupe --workers=N` (or `dedupe.workers` in the profile) scores the candidate pairs in N child processes with the same clusters, ids and review queue; `--resume` redoes only the unfinished partitions. Default 1 (unchanged); the PHP API stays serial. See [docs/linkage.md](docs/linkage.md#operating-it).
+
 - **Docs: `dedupe.block_cap` for large registers:** a note with the measured trade-off (100: 35 % fewer candidate pairs, 0.12 point of recall ceiling); the default stays 500. See [docs/linkage.md](docs/linkage.md#operating-it).
 
 - **Doctor warning for a large profile without a trigram index:** `fuzzphony:doctor` warns when a linkage profile with `trigram_index: false` sits on an index of more than 250,000 rows (lookups get about three times slower at 1 million); nothing changes for an install without a linkage profile. See [docs/linkage.md](docs/linkage.md#operating-it).
