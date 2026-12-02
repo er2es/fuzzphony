@@ -75,6 +75,7 @@ final readonly class LinkageDoctor
                 $checks[] = $size;
             }
             array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
+            array_push($checks, ...(new IncrementalDoctor($this->connection, $this->names))->checks($profile));
             if ($profile->dedupe !== null) {
                 array_push($checks, ...(new DecisionDoctor($this->connection, $this->names, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths())));
                 array_push($checks, ...(new PrivacyDoctor($this->connection, $this->names, $this->privacy, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index));

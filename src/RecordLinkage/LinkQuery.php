@@ -24,6 +24,7 @@ use Fuzzphony\RecordLinkage\Review\ClusterInfo;
 use Fuzzphony\RecordLinkage\Review\Decision;
 use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
+use Fuzzphony\RecordLinkage\Review\MembershipTrail;
 use Fuzzphony\RecordLinkage\Review\ReviewPage;
 use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 
@@ -144,6 +145,20 @@ final class LinkQuery
     public function clusterOf(int|string|array $key): ?ClusterInfo
     {
         return $this->linker->dedupe($this->profile, $this->query, 'cluster', $this->label, static fn(DecisionStore $s): ?ClusterInfo => $s->clusterOf($key));
+    }
+
+    /**
+     * Why a row is in its cluster (incremental profiles): the steps of its membership, oldest first, each with the deciding edge (the other row, its
+     * probability, the weights version). Empty for a row that only ever was in batch clusters. Keys and numbers only. Needs FUZZPHONY_LINK.
+     *
+     * @param int|string|array<array-key, mixed> $key
+     *
+     * @throws InvalidQuery a profile that is not incremental, a key that is not one of the index's type
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function whyClustered(int|string|array $key): MembershipTrail
+    {
+        return $this->linker->dedupe($this->profile, $this->query, 'cluster', $this->label, static fn(DecisionStore $s): MembershipTrail => $s->why($key));
     }
 
     /**

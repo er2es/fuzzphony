@@ -25,6 +25,8 @@ final readonly class Grants
         private bool $linkage = false,
         /** @var iterable<string> the linkage profiles with dedupe: their clusters and review queue (read by the application), decisions (written by the worker) */
         private iterable $dedupe = [],
+        /** @var iterable<string> the profiles with dedupe.incremental: the ledger, the state and the membership log tables */
+        private iterable $incremental = [],
     ) {}
 
     /**
@@ -51,6 +53,9 @@ final readonly class Grants
         }
         foreach ($this->linkage ? $this->dedupe : [] as $profile) {
             array_push($grants, ...$this->dedupeGrants($role, $profile));
+        }
+        foreach ($this->linkage ? $this->incremental : [] as $profile) {
+            array_push($grants, ...$this->incrementalGrants($role, $profile));
         }
 
         return $grants;
@@ -84,6 +89,11 @@ final readonly class Grants
             foreach ($this->dedupe as $profile) { // fuzzphony:linkage:dedupe swaps them
                 $tables[] = $this->names->linkageMeta();
                 foreach (['runs', 'pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'decision_log', 'erased'] as $object) {
+                    $tables[] = $this->names->linkageDedupe($profile, $object);
+                }
+            }
+            foreach ($this->incremental as $profile) { // the worker's incremental job writes them as the admin
+                foreach (['rows', 'rows_next', 'state', 'membership_log'] as $object) {
                     $tables[] = $this->names->linkageDedupe($profile, $object);
                 }
             }
@@ -132,6 +142,27 @@ final readonly class Grants
         };
     }
 
+    /**
+     * The tables of `dedupe.incremental`: the worker's decide() marks both rows of a decision to be processed again (the ledger's fingerprint) and
+     * forget() takes a key out of the ledger and the membership log; the application reads the log (why a row is in its cluster). The admin owns them.
+     *
+     * @return list<Grant>
+     */
+    private function incrementalGrants(GrantRole $role, string $profile): array
+    {
+        $t = fn(string $object): string => $this->names->linkageDedupe($profile, $object);
+        $why = static fn(string $what): string => sprintf('linkage "%s" incremental: %s', $profile, $what);
+
+        return match ($role) {
+            GrantRole::Search => [new Grant(Grant::TABLE, $t('membership_log'), ['SELECT'], $why('whyClustered() reads the membership log'))],
+            GrantRole::Worker => [
+                new Grant(Grant::TABLE, $t('rows'), ['SELECT', 'INSERT', 'DELETE'], $why('forget() takes a key out of the ledger; decide() and forget --undo mark rows to be processed again')),
+                new Grant(Grant::TABLE, $t('rows'), ['UPDATE'], $why('decide() marks the two rows to be processed again'), false, ['fp']),
+                new Grant(Grant::TABLE, $t('membership_log'), ['SELECT', 'DELETE'], $why('forget() takes a key out of the membership log')),
+            ],
+            GrantRole::Admin => [],
+        };
+    }
     /**
      * SEARCH: reads the sidecar tables and the vocabulary; its writes to the source tables fire the shared trigger, which runs
      * as the writer and appends to the watch log; the search log is written by the search itself.

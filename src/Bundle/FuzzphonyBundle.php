@@ -20,12 +20,14 @@ use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
 use Fuzzphony\Bundle\Command\LinkageErasedCommand;
 use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
+use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
 use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
 use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
+use Fuzzphony\Bundle\Command\LinkageWhyCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\Command\SearchCommand;
@@ -78,8 +80,10 @@ use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
+use Fuzzphony\RecordLinkage\Incremental\IncrementalRun;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Lookup\LinkageIndexes;
+use Fuzzphony\RecordLinkage\Maintenance\LinkageIncrementalJob;
 use Fuzzphony\RecordLinkage\Maintenance\PurgeJob;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainJob;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainSchedule;
@@ -587,6 +591,7 @@ final class FuzzphonyBundle extends AbstractBundle
             ->args([service('fuzzphony.operator'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.weights'), service('fuzzphony.metrics'), null, service($adminConnection), service($adminConnection), service('fuzzphony.linkage.pepper')]);
         $services->set(LinkageReviewCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageDecideCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkageWhyCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
         $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
         $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
@@ -598,6 +603,13 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set('fuzzphony.linkage.dedupe', DedupeRun::class)
             ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(PostgresWeights::class)->args([service($adminConnection), $names()]), service('fuzzphony.linkage.pepper')]);
         $services->set(LinkageDedupeCommand::class)->args([service('fuzzphony.linkage.dedupe'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        // incremental linkage (profiles with dedupe.incremental): the command is the manual and replay path, the job (a no-op without such a profile) keeps the clusters current in the worker
+        $services->set('fuzzphony.linkage.incremental', IncrementalRun::class)
+            ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(PostgresWeights::class)->args([service($adminConnection), $names()]), service('fuzzphony.linkage.pepper')]);
+        $services->set(LinkageIncrementalCommand::class)->args([service('fuzzphony.linkage.incremental'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        $services->set('fuzzphony.linkage.incremental_job', LinkageIncrementalJob::class)
+            ->args([service('fuzzphony.linkage.incremental'), service('logger')->nullOnInvalid()])
+            ->tag('monolog.logger', ['channel' => 'fuzzphony']);
         // data protection (forget, subject access, retention, erasure-log export/import, audit chain), as system with the admin connection
         $days = static fn(string $key, ?int $default): ?int => array_key_exists($key, $retention) ? ($retention[$key] === null ? null : Coerce::int($retention[$key])) : $default;
         $policy = new Retention(Coerce::int($retention['audit_days'] ?? 730), $days('orphan_decisions_days', 30), $days('review_days', 180), $days('decisions_days', null), $days('clusters_days', null), Coerce::int($retention['max_rows'] ?? 10000)); // a wrong value fails the container build
@@ -847,15 +859,15 @@ final class FuzzphonyBundle extends AbstractBundle
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
         $commands = [
-            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')])] : [])])],
+            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true])] : [])])],
             DoctorCommand::class => [service($admin), $applicationSchemaFilter, $settings->names->schema, $settings->authorizationEnabled, inline_service(PrivilegeCheck::class)->args([
                 service($adminConnection),
-                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')])] : [])]),
+                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true])] : [])]),
                 // the roles in use: the application's, the worker's, and the admin's only when it is a user of its own (an admin that is the application user is not asked for DDL)
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
             ])],
             ReindexCommand::class => [service($admin), service('fuzzphony.metrics')],
-            WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics'), ...($retrain || $purge ? [array_values(array_filter([$retrain ? service('fuzzphony.linkage.retrain') : null, $purge ? service('fuzzphony.linkage.purge') : null]))] : [])],
+            WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics'), ...($linkage ? [array_values(array_filter([$retrain ? service('fuzzphony.linkage.retrain') : null, $purge ? service('fuzzphony.linkage.purge') : null, service('fuzzphony.linkage.incremental_job')]))] : [])],
             SearchCommand::class => [service('fuzzphony.operator')],
             WizardCommand::class => [service('fuzzphony.introspector'), service('fuzzphony.engine'), service('fuzzphony.connection')],
         ];

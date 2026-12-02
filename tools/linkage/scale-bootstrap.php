@@ -19,7 +19,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Lookup\LinkageIndexes;
 
 /** @return array{pdo: PDO, connection: PdoConnection, fuzzphony: Fuzzphony, registry: ProfileRegistry, definitions: list<ProfileDefinition>, names: Names} */
-function scale_bootstrap(string $dsn, bool $trigram = false, bool $withWrites = false): array
+function scale_bootstrap(string $dsn, bool $trigram = false, bool $withWrites = false, bool $incremental = false): array
 {
     $pdo = new PDO($dsn, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $connection = new PdoConnection($pdo);
@@ -59,6 +59,11 @@ function scale_bootstrap(string $dsn, bool $trigram = false, bool $withWrites = 
             'thresholds' => $thresholds, 'dedupe' => $dedupe, 'trigram_index' => $trigram,
         ],
     ];
+    if ($incremental) { // incremental-bench.php: the person profile with incremental linkage, and a plain copy as the batch reference
+        $profiles['person_inc'] = $profiles['person'];
+        $profiles['person_inc']['dedupe'] = $dedupe + ['incremental' => ['max_backlog' => 0, 'slice' => 600, 'batch' => 20]];
+        $profiles['person_ref'] = $profiles['person'];
+    }
     $definitions = array_values(array_map(static fn(string $name, array $config): ProfileDefinition => ProfileLoader::fromArray($name, $config), array_keys($profiles), $profiles));
     $fuzzphony = new Fuzzphony(new PostgresEngine($connection, indexRequirements: new LinkageIndexes(static fn(): array => $definitions)), new IndexRegistry($indexes));
     $registry = new ProfileRegistry($fuzzphony->registry());

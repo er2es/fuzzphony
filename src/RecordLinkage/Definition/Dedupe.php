@@ -10,7 +10,7 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
  * @internal (experimental) Opt-in batch deduplication of a profile: the chaining guard (cluster size cap, veto probability), the largest
  * block the pair phase expands, and what a stored decision does after one of its rows changed (`keep`: applied anyway, the doctor lists it;
  * `suspend`: not applied while a fingerprint differs, the pair returns to the review queue with its previous decision), whether a decision
- * may carry a note (`notes`) and whether the decision audit log is hash-chained (`audit_chain`, tamper evidence).
+ * may carry a note (`notes`; the default is `suspend` for a profile with `incremental`, `keep` otherwise) and whether the decision audit log is hash-chained (`audit_chain`, tamper evidence).
  */
 final readonly class Dedupe
 {
@@ -19,7 +19,7 @@ final readonly class Dedupe
     public const float VETO = 0.5;
     public const string KEEP = 'keep';
     public const string SUSPEND = 'suspend';
-    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain', 'workers'];
+    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain', 'workers', 'incremental'];
 
     public function __construct(
         public int $maxClusterSize = 50,
@@ -30,6 +30,8 @@ final readonly class Dedupe
         public bool $auditChain = true,
         /** the score phase's child processes when the console command runs the dedupe (1 = in the one process); the PHP API ignores it */
         public int $workers = 1,
+        /** opt-in incremental linkage (the worker keeps clusters current between batch runs); null = off */
+        public ?Incremental $incremental = null,
     ) {
         $problems = [];
         if ($maxClusterSize < 2) {

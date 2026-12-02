@@ -97,7 +97,7 @@ added to a result is not a breaking change.
   `Fuzzphony\RecordLinkage\LinkExplanation`, `Fuzzphony\RecordLinkage\LinkWeights`, `Fuzzphony\RecordLinkage\Exception\LinkageNotTrained`,
   `Fuzzphony\RecordLinkage\Security\LinkAuthorizer`, `Fuzzphony\RecordLinkage\Weights\WeightsProvider`,
   `Fuzzphony\RecordLinkage\Review\ClusterInfo`, `Fuzzphony\RecordLinkage\Review\Decision`, `Fuzzphony\RecordLinkage\Review\DecisionOutcome`,
-  `Fuzzphony\RecordLinkage\Review\ReviewPage`, `Fuzzphony\RecordLinkage\Review\ReviewPair`,
+  `Fuzzphony\RecordLinkage\Review\MembershipStep`, `Fuzzphony\RecordLinkage\Review\MembershipTrail`, `Fuzzphony\RecordLinkage\Review\ReviewPage`, `Fuzzphony\RecordLinkage\Review\ReviewPair`,
   `Fuzzphony\RecordLinkage\Privacy\ErasureReport`, `Fuzzphony\RecordLinkage\Privacy\SubjectReport`
 - Doctor: `Fuzzphony\Core\Inspection\InspectOptions`, `Fuzzphony\Core\Inspection\InspectionReport`,
   `Fuzzphony\Core\Inspection\Check`, `Fuzzphony\Core\Inspection\CheckStatus`

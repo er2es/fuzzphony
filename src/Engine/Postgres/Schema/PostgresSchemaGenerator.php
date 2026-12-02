@@ -620,7 +620,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     /** @return list<string> the names of the indexes the requirements add (none without requirements) */
     private function requiredNames(IndexDefinition $index): array
     {
-        return array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys($this->requirements?->indexes($index, $this->names) ?? []));
+        // only the expression indexes (the trigram GINs) take a statistics target; a plain btree of the incremental pull has none to set
+        return array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys(array_filter($this->requirements?->indexes($index, $this->names) ?? [], static fn(string $definition): bool => str_starts_with($definition, 'USING gin'))));
     }
 
     /**

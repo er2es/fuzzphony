@@ -48,8 +48,8 @@ configured, and none of it is in the backward-compatibility promise yet.
 2. **Ergonomics and hardening.** `fuzzphony:linkage:explain` (why two given rows do or do not match), an opt-in shared weights fallback for tenants too
    small to train, row-level security for the worker role, a re-keying tool for the erasure pepper, an address comparator, a numeric-closeness comparator,
    more locale packs (German, Polish, Romanian, Slovak) and a phonetic key if measurements ask for one.
-3. **Incremental linkage and a golden record.** A changed or new row joins a cluster as it arrives; the best value per field of a cluster is computed on
-   read and respects field visibility. A name-change graph in the clustering and company rename and relocation handling without identifiers.
+3. **A golden record.** Incremental clustering is available as an experimental opt-in (`dedupe.incremental`, [how it works](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in));
+   the best value per field of a cluster is computed on read and respects field visibility. A name-change graph in the clustering and company rename and relocation handling without identifiers.
 4. **Active learning and a tuning advisor.** The review queue learns from the decisions made in it; a blocking advisor (`fuzzphony:linkage:tune`).
 5. **A place gazetteer** (aliases, historical names, districts).
 6. **A public-data benchmark runner, a simulator and a review screen.** A runner on public record-linkage data sets, more metrics, a review screen (Symfony UX),

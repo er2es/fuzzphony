@@ -184,7 +184,7 @@ final class ProfileLoader
         }
         $value = $value === true ? [] : $value;
         if (!is_array($value)) {
-            throw new InvalidDefinition('', ['dedupe: must be false, true or a map with max_cluster_size, veto, block_cap, on_change, notes, audit_chain and workers']);
+            throw new InvalidDefinition('', ['dedupe: must be false, true or a map with max_cluster_size, veto, block_cap, on_change, notes, audit_chain, workers and incremental']);
         }
         foreach (array_keys($value) as $key) {
             if (!in_array($key, Dedupe::KEYS, true)) {
@@ -194,15 +194,20 @@ final class ProfileLoader
         $size = $value['max_cluster_size'] ?? 50;
         $veto = $value['veto'] ?? Dedupe::VETO;
         $cap = $value['block_cap'] ?? 500;
-        $onChange = $value['on_change'] ?? Dedupe::KEEP;
+        $incrementalOn = ($value['incremental'] ?? false) !== false;
+        $onChange = $value['on_change'] ?? ($incrementalOn ? Dedupe::SUSPEND : Dedupe::KEEP); // a rewritten row's decision is stale: incremental linkage suspends it unless told otherwise
         $notes = $value['notes'] ?? true;
         $chain = $value['audit_chain'] ?? true;
         $workers = $value['workers'] ?? 1;
+        $incremental = $value['incremental'] ?? false;
+        if (!is_bool($incremental) && !is_array($incremental)) {
+            throw new InvalidDefinition('', ['dedupe: incremental must be true, false or a map with interval, slice, batch, overlap, delete_every and max_backlog']);
+        }
         if (!is_int($size) || !(is_int($veto) || is_float($veto)) || !is_int($cap) || !is_string($onChange) || !is_bool($notes) || !is_bool($chain) || !is_int($workers)) {
             throw new InvalidDefinition('', ['dedupe: max_cluster_size and block_cap must be integers, veto a number, on_change keep or suspend, notes and audit_chain booleans, workers an integer']);
         }
 
-        return new Dedupe($size, (float) $veto, $cap, $onChange, $notes, $chain, $workers);
+        return new Dedupe($size, (float) $veto, $cap, $onChange, $notes, $chain, $workers, Incremental::parse($incremental));
     }
 
     /**

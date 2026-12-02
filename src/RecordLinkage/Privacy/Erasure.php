@@ -18,6 +18,7 @@ use Fuzzphony\RecordLinkage\Dedupe\ReclusterPlan;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Incremental\Ledger;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
 use Fuzzphony\RecordLinkage\Store\LinkageTables;
@@ -73,6 +74,9 @@ final readonly class Erasure
         return $this->connection->transactional(function (Connection $c) use ($key, $actor, $via): bool {
             $this->lock($c);
             $removed = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND digest = %s', $this->linkageTables()->t('erased'), $this->digest()), ['t' => $this->tenantKey] + $this->digestParams($key));
+            if ($removed > 0 && $this->dedupe->incremental !== null) {
+                Ledger::markDirty($c, $this->linkageTables(), $this->tenantKey, [$key]); // the next incremental cycle looks at the row again
+            }
             if ($removed > 0) {
                 AuditChain::append($c, $this->linkageTables()->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'unforget', null, null, $this->linkageTables()->keyType(), null, null, null, $actor, $via, false);
             }
@@ -120,7 +124,7 @@ final readonly class Erasure
                 $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s', $this->linkageTables()->t('keys_' . $id), $this->linkageTables()->t('cand_' . $id), $this->linkageTables()->t('veto_' . $id)));
             }
             $counts = [];
-            foreach (['pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'runs'] as $table) {
+            foreach ([...['pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'runs'], ...($this->dedupe->incremental === null ? [] : ['rows', 'rows_next', 'state', 'membership_log'])] as $table) {
                 $counts[$table] = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $this->linkageTables()->t($table)), $t);
             }
             $counts['weights'] = $c->execute(sprintf('DELETE FROM %s WHERE profile = :p AND tenant = :t', $this->names->linkageWeights()), ['p' => $this->profile->name] + $t);
@@ -145,6 +149,9 @@ final readonly class Erasure
         $review = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->linkageTables()->t('review'), $either), $k);
         $decisions = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->linkageTables()->t('decisions'), $either), $k);
         $members = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = %s', $this->linkageTables()->t('clusters'), $this->linkageTables()->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $key]);
+        if ($this->dedupe->incremental !== null) {
+            $members += Ledger::forget($c, $this->linkageTables(), $this->tenantKey, $key);
+        }
         $redacted = AuditChain::redact($c, $this->linkageTables()->t('decision_log'), $this->tenantKey, $this->linkageTables()->keyExpr('ka'), $this->linkageTables()->keyExpr('kb'), ['ka' => $key, 'kb' => $key]);
         [$split, $dissolved] = $cluster === null ? [0, false] : $this->recluster($c, Coerce::int($cluster));
         $changed = $listed || $pairs + $review + $decisions + $members + $redacted > 0;

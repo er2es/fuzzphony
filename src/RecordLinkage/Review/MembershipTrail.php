@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Review;
+
+/** @experimental Public, but without a BC promise until declared stable. Why a row is in its cluster: the steps of its membership (incremental linkage), oldest first; empty when it only ever was in batch clusters. */
+final readonly class MembershipTrail implements \JsonSerializable
+{
+    /** @param list<MembershipStep> $steps */
+    public function __construct(public array $steps) {}
+
+    /** @return list<MembershipStep> */
+    public function jsonSerialize(): array
+    {
+        return $this->steps;
+    }
+}

@@ -173,7 +173,7 @@ final readonly class Names
      * The objects of a later record-linkage release (incremental linkage, golden record) whose names are reserved now: no 1.1.0 object may
      * take them (fuzzphony_lk_<profile>__<name>).
      */
-    public const array LINKAGE_RESERVED = ['rows', 'state', 'membership_log', 'golden_override'];
+    public const array LINKAGE_RESERVED = ['golden_override'];
 
     /** Install-wide record-linkage values (the fingerprint salt); never dropped by `schema --drop`. */
     public function linkageMeta(): string

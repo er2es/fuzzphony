@@ -84,6 +84,6 @@ final class BlockKeysTest extends TestCase
         self::assertSame('"public"."fuzzphony_lk_person__pairs"', $names->linkageDedupe('person', 'pairs'));
         self::assertLessThanOrEqual(63, strlen($names->linkageDedupeName(str_repeat('a', 41), 'decision_log')));
         $this->expectException(\LogicException::class);
-        $names->linkageDedupeName('person', 'membership_log');
+        $names->linkageDedupeName('person', 'golden_override');
     }
 }

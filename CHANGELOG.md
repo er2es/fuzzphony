@@ -13,6 +13,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
+- **Incremental record linkage (experimental, opt-in):** `dedupe.incremental: true` lets the worker keep clusters, pairs and the review queue current between batch runs from the sidecar's `indexed_at` (same scorer, weights, guard, decisions and erasure rules as the batch; stable cluster ids; a membership log for `fuzzphony:linkage:why`; `fuzzphony:linkage:incremental` replays). Off by default; run `fuzzphony:schema --apply` to add its tables. See [docs/linkage-freshness.md](docs/linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in).
+
 - **Layer rules checked by Deptrac (dev tooling):** `deptrac.yaml` and an `architecture` workflow enforce which source layer may depend on which (Core on nothing, Engine on Core, linkage never inside the core); one intentional exception (the public entry point `Fuzzphony::postgres()`) is written into the config. Nothing changes for users; see [docs/architecture.md](docs/architecture.md#layer-rules-checked-by-deptrac).
 
 - **Parallel dedupe scoring (opt-in):** `fuzzphony:linkage:dedupe --workers=N` (or `dedupe.workers` in the profile) scores the candidate pairs in N child processes with the same clusters, ids and review queue; `--resume` redoes only the unfinished partitions. Default 1 (unchanged); the PHP API stays serial. See [docs/linkage.md](docs/linkage.md#operating-it).

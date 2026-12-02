@@ -5,20 +5,16 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Dedupe;
 
 use Fuzzphony\Core\Database\Connection;
-use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
-use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
-use Fuzzphony\RecordLinkage\Scoring\ScoringPolicy;
-use Fuzzphony\RecordLinkage\Scoring\VerdictCode;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /** @internal The S phase of a dedupe run: streams the candidate pairs, compares and scores them through the ScoringPolicy, stores matches and review pairs and keeps the vetoes. */
 final class ScorePhase
 {
     /** The minimum of compared fields present on both sides for a pair to be an edge (a row of empty fields never links two entities). */
-    public const int MIN_PRESENT = 2;
+    public const int MIN_PRESENT = EdgeScoring::MIN_PRESENT;
 
     public function __construct(private readonly RunContext $x) {}
 
@@ -111,10 +107,7 @@ final class ScorePhase
         \assert($this->x->model !== null);
         $cand = $this->x->t('cand_' . $this->x->run);
         $pairs = $this->x->t('pairs');
-        $thresholds = $this->x->profile->thresholds;
-        $policy = new ScoringPolicy($this->x->profile, $this->x->model->model, $thresholds); // the same rules as a lookup: a cap / floor holds here too
-        $codec = LevelCodec::of($this->x->comparators);
-        $fields = $this->x->profile->fields();
+        $scoring = new EdgeScoring($this->x->profile, $this->x->dedupe, $this->x->model->model, $this->x->comparators, $this->x->pack);
         $veto = $this->x->t('veto_' . $this->x->run);
         $partition = $part === null ? '' : ' AND ' . $part->condition('a');
         while (true) {
@@ -150,36 +143,26 @@ final class ScorePhase
                 if ($ka !== $probeKey) {
                     $probeKey = $ka;
                     [$values] = $this->x->record($row, 'x_');
-                    try {
-                        $probe = Probe::of($this->x->profile, $fields, $this->x->pack, array_filter($values, static fn(?string $v): bool => $v !== null));
-                    } catch (InvalidQuery) {
-                        $probe = null; // a stored value longer than a probe may be: match() could not probe with this row either
-                    }
+                    $probe = $scoring->probe($values);
                 }
                 if ($probe === null) {
                     $this->x->cursor['unprobed'] = Coerce::int($this->x->cursor['unprobed']) + 1;
                     continue;
                 }
                 [$values, $alt] = $this->x->record($row, 'y_');
-                $comparisons = [];
-                foreach ($probe->values as $field => $value) {
-                    $comparisons[$field] = $this->x->comparators[$field]->compare($value, $values[$field] ?? null, $alt[$field] ?? null);
-                }
-                $pair = $policy->pair(null, $comparisons);
-                $p = $pair->score->probability;
-                [$levels, $present] = $pair->levels($codec, $fields);
-                $verdict = VerdictCode::of($pair->verdict($thresholds))->value;
-                if ($verdict !== 'v' && $present < self::MIN_PRESENT) {
+                [$p, $verdict, $levels, $present] = $scoring->score($probe, $values, $alt);
+                $kind = $scoring->kind($verdict, $p, $present);
+                if ($kind === 'thin') {
                     $this->x->cursor['thin'] = Coerce::int($this->x->cursor['thin']) + 1;
                     continue;
                 }
-                if ($verdict === 'v') {
-                    if ($p < $this->x->dedupe->veto) {
-                        $vetoes['a'][] = $ka;
-                        $vetoes['b'][] = Coerce::str($row['kb']);
-                        $vetoes['p'][] = $p;
-                        $vetoes['l'][] = LevelCodec::literal($levels);
-                    }
+                if ($kind === 'veto') {
+                    $vetoes['a'][] = $ka;
+                    $vetoes['b'][] = Coerce::str($row['kb']);
+                    $vetoes['p'][] = $p;
+                    $vetoes['l'][] = LevelCodec::literal($levels);
+                }
+                if ($kind !== 'edge') {
                     continue;
                 }
                 $out['a'][] = $ka;

@@ -67,6 +67,8 @@ A worked example from index to review queue: the [ERP duplicates recipe](recipes
 
 - **Training and freshness:** the weights are learned from your rows and retrained by the worker when they are out of date
   ([keeping it fresh](linkage-freshness.md)). A profile that is not trained, or whose comparators changed, refuses lookups.
+- **Incremental clustering (opt-in):** `dedupe.incremental: true` keeps clusters, pairs and the review queue current between batch runs; the worker
+  pulls what changed in the sidecar ([how it works, limits, when to run a batch](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)).
 - **Review and audit:** decisions are stored with salted fingerprints of the rows and a hash-chained audit log.
 - **Personal data:** erasure, subject access, retention and backup restores are covered in [linkage-privacy.md](linkage-privacy.md); roles and
   grants in [roles.md](roles.md).

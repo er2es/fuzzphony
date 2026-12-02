@@ -19,6 +19,7 @@ use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Incremental\Ledger;
 use Fuzzphony\RecordLinkage\Privacy\Erasure;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\SubjectAccess;
@@ -153,6 +154,33 @@ final readonly class DecisionStore
     }
 
     /**
+     * The membership trail of a row of an incremental profile, oldest first (empty when it only ever was in batch clusters).
+     *
+     * @throws InvalidQuery a profile that is not incremental
+     */
+    public function why(mixed $key): MembershipTrail
+    {
+        if ($this->dedupe->incremental === null) {
+            throw new InvalidQuery(sprintf('Linkage profile "%s" is not incremental: set `dedupe.incremental: true`.', $this->profile->name));
+        }
+
+        return new MembershipTrail(array_map(fn(array $r): MembershipStep => new MembershipStep(
+            Coerce::int($r['seq']),
+            Coerce::str($r['at']),
+            Coerce::str($r['action']),
+            $r['cluster_id'] === null ? null : Coerce::int($r['cluster_id']),
+            Coerce::str($r['event']),
+            $r['other'] === null ? null : $this->typed(Coerce::str($r['other'])),
+            $r['probability'] === null ? null : Coerce::float($r['probability']),
+            $r['weights_version'] === null ? null : Coerce::int($r['weights_version']),
+            Coerce::str($r['origin']),
+        ), $this->read->fetchAll(
+            sprintf('SELECT seq, %s AS at, action, cluster_id, event, CAST(other AS text) AS other, probability, weights_version, origin FROM %s WHERE tenant = :t AND id = %s ORDER BY seq', sprintf(AuditChain::AT, 'at'), $this->t('membership_log'), $this->keyExpr('k')),
+            ['t' => $this->tenantKey, 'k' => self::key($this->index, $key)],
+        )));
+    }
+
+    /**
      * @param list<string> $visible the compared fields the viewer may see
      *
      * @throws InvalidQuery a limit outside 1..MAX_LIMIT, a cursor that is not one of ours
@@ -257,6 +285,7 @@ final readonly class DecisionStore
                 ],
             ));
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND a = %s AND b = %s', $this->t('review'), $this->keyExpr('a'), $this->keyExpr('b')), ['t' => $this->tenantKey, 'a' => $a, 'b' => $b]);
+            $this->touch($c, $a, $b);
             AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'decide', $a, $b, $this->keyType(), $decision->value, $previous?->value, $id, $actor, $via, $note !== null);
             [$conflicts, $explanation] = $this->conflicts($c, $a, $b, $decision);
 
@@ -276,6 +305,7 @@ final readonly class DecisionStore
                 return new DecisionOutcome($this->typed($a), $this->typed($b), null, null, false);
             }
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND a = %s AND b = %s', $this->t('decisions'), $this->keyExpr('a'), $this->keyExpr('b')), ['t' => $this->tenantKey, 'a' => $a, 'b' => $b]);
+            $this->touch($c, $a, $b);
             AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'undo', $a, $b, $this->keyType(), null, $existing['decision'], $existing['id'], $actor, $via, false);
 
             return new DecisionOutcome($this->typed($a), $this->typed($b), null, Decision::from($existing['decision']), true, $existing['id']);
@@ -362,6 +392,14 @@ final readonly class DecisionStore
         return [$conflicts, $decision === Decision::Same
             ? sprintf('"different" wins: %d "different" decision(s) between the rows this "same" decision joins keep those rows apart at the next dedupe run, and a "same" decision of the chain is left out (the run counts it as a conflict).', count($conflicts))
             : 'this "different" decision wins: the two rows are joined by a chain of "same" decisions (listed); the next dedupe run keeps them apart and leaves out a "same" decision of the chain (the run counts it as a conflict).'];
+    }
+
+    /** Incremental linkage: both rows of a decision are processed again by the next cycle (the decision is an input of their cluster). */
+    private function touch(Connection $c, string $a, string $b): void
+    {
+        if ($this->dedupe->incremental !== null) {
+            Ledger::markDirty($c, $this->tables(), $this->tenantKey, [$a, $b]);
+        }
     }
 
     private function lock(Connection $c): void

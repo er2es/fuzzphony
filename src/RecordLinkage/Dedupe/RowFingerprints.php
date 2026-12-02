@@ -17,8 +17,8 @@ use Fuzzphony\RecordLinkage\Lookup\Blocking;
  */
 final readonly class RowFingerprints
 {
-    private string $select;
-    /** @var list<string> */
+    public string $select;
+    /** @var list<string> the compared columns of the select, in the fingerprint's order */
     private array $values;
     private string $salt;
 
@@ -32,9 +32,9 @@ final readonly class RowFingerprints
         [$this->select, $columns, $alt] = (new Blocking($index, $names, $profile, $pack))->select($profile->fields());
         $values = [];
         foreach ($profile->fields() as $field) {
-            $values[] = 'q.' . $columns[$field];
+            $values[] = $columns[$field];
             if (isset($alt[$field])) {
-                $values[] = 'q.' . $alt[$field];
+                $values[] = $alt[$field];
             }
         }
         $this->values = $values;
@@ -47,12 +47,36 @@ final readonly class RowFingerprints
         return sprintf("(SELECT value FROM %s WHERE name = 'salt')", $names->linkageMeta());
     }
 
+    /** The fingerprint as a bytea expression over the select's columns of a row aliased $alias; $tenant is an expression of text. */
+    public function expr(string $tenant, string $alias): string
+    {
+        return Fingerprint::sql($this->salt, $tenant, $alias . '.k', array_map(static fn(string $c): string => $alias . '.' . $c, $this->values));
+    }
+
+    /** The columns of the select, the fingerprint (column fp__) and the row's key lookup, for one key; no row = no result. */
+    public function rowSql(string $id, string $prefix): string
+    {
+        return sprintf(
+            'SELECT q.*, %s AS fp__ FROM (SELECT %s FROM %s s WHERE s.id = %s AND %s) q',
+            $this->expr(sprintf('CAST(:%s_fk AS text)', $prefix), 'q'),
+            $this->select,
+            $this->names->sidecar($this->index),
+            $id,
+            $this->tenantCondition($prefix),
+        );
+    }
+
+    public function tenantCondition(string $prefix, string $alias = 's'): string
+    {
+        return $this->tenant === null || $this->index->tenant === null ? 'TRUE' : sprintf('%s.%s = :%s_tn', $alias, FilterCompiler::column($this->index->tenant), $prefix);
+    }
+
     /** The fingerprint of the row with key $id (an SQL expression of the key type) as a LATERAL subquery (column fp); no row = no fp. */
     public function sql(string $id, string $prefix): string
     {
         return sprintf(
             'SELECT %s AS fp FROM (SELECT %s FROM %s s WHERE s.id = %s AND %s) q',
-            Fingerprint::sql($this->salt, sprintf('CAST(:%s_fk AS text)', $prefix), 'q.k', $this->values),
+            $this->expr(sprintf('CAST(:%s_fk AS text)', $prefix), 'q'),
             $this->select,
             $this->names->sidecar($this->index),
             $id,

@@ -14,12 +14,13 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
  */
 final readonly class DedupeProfiles implements \IteratorAggregate
 {
-    public function __construct(private ProfileRegistry $profiles) {}
+    /** @param bool $incremental only the profiles that opted in to incremental linkage */
+    public function __construct(private ProfileRegistry $profiles, private bool $incremental = false) {}
 
     public function getIterator(): \Generator
     {
         foreach ($this->profiles->all() as $profile) {
-            if ($profile->dedupe !== null) {
+            if ($this->incremental ? $profile->dedupe?->incremental !== null : $profile->dedupe !== null) {
                 yield $profile->name;
             }
         }

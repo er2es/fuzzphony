@@ -55,3 +55,60 @@ SELECTs (searches, the sync and a reindex keep running), readers keep the last c
 transaction per tenant), and an interrupted run continues with `--resume`. Cluster ids survive reruns (each new cluster takes the id of
 the old one it shares most rows with). A scheduled run (`linkage.dedupe.schedule`, default off because it is heavy) and incremental
 dedupe with a golden record are roadmap.
+
+## Incremental clustering between batch runs (experimental, opt-in)
+
+A batch dedupe is a snapshot: a row that changes afterwards waits for the next run. A profile that sets `dedupe.incremental: true` keeps its
+clusters, pairs and review queue current between two batch runs, with the same scorer, weights, guard and decisions as the batch run. It is off by
+default; a profile without it (and an install without linkage) is untouched.
+
+```yaml
+# a profile with dedupe
+dedupe:
+    max_cluster_size: 50
+    incremental:              # true for the defaults
+        interval: 5           # seconds between two cycles of a worker
+        slice: 2              # seconds one cycle may take (the queue sync and the other jobs are never starved)
+        batch: 50             # events per transaction (rows per scan page: 10 x)
+        overlap: 300          # seconds the pull reaches behind its watermark (transactions that commit late)
+        delete_every: 60      # seconds between two scans for deleted or erased rows
+        max_backlog: ~        # events a tenant may have waiting; default 2 % of its rows, 1 000 to 100 000; 0 = no limit
+```
+
+Run `bin/console fuzzphony:schema --apply` (it creates the ledger tables and one btree on the sidecar's `indexed_at`, which a reindex keeps), then
+one batch run: it gives the profile its ledger. From then on `fuzzphony:worker` runs the cycles (also with `--once`, and with no queue-mode
+index). `bin/console fuzzphony:linkage:incremental person` does the same by hand and stops when nothing is left to do.
+
+**How a change reaches it.** Every sync mode (trigger, queue, ORM, `refresh()`) sets the sidecar's `indexed_at`; a cycle reads the sidecar rows
+indexed after the watermark (minus the overlap) and compares a salted fingerprint of the compared values with the ledger (`__rows`). A change the
+profile does not compare is no event. Deleted rows are found by an anti-join of the ledger against the sidecar; keys on the erasure block list are
+treated as deleted. An event means "make linkage consistent with the current row of this key", never "apply this diff": the same key twice, out of
+order or after a crash gives the same state, and a replay is moving the watermark back.
+
+**What an event does.** It finds the candidates with the lookup's blocking, scores each pair with the batch run's scorer (the lower key is the
+probe), replaces the key's stored pairs (origin `i`, the active weights version) and puts the key, its cluster and the clusters of its match
+partners through the same constrained merge as the batch (decisions first, then the match edges by probability, with the size cap, the veto and
+"different wins"). The outcome is a join, a new cluster, a merge or a split. Cluster ids are stable: a merge keeps the larger cluster's id, a
+split the larger part's, a retired id is `merged` into another or `gone` in `__cluster_ids`. Every membership change is a row of the membership
+log with the deciding edge and the weights version: `fuzzphony:linkage:why person KEY`, or `$linker->profile('person')->whyClustered($key)`
+(keys, ids and numbers only, never a value).
+
+**Decisions.** A decision (or its undo) marks both rows to be processed again, so a "different" decision splits a cluster at the next cycle and a
+"same" decision joins it, and both survive the next batch. A decision whose row changed is not applied (`on_change: suspend`, the default of an incremental profile; `keep` applies it anyway) and the pair
+returns to the review queue with its previous decision, as in a batch run. A key on the erasure block list never enters: a forget removes its ledger
+row and log rows, candidates on the list are skipped, and the forget re-clusters its cluster as before.
+
+**Batch and incremental together.** The batch run records the watermark (its start minus the overlap) and its key phase fingerprints every row as
+it reads it. At the swap, under the lock every cluster mutation takes, the ledger is replaced and the watermark reset: every change since the run
+read the sidecar is replayed on top of the new snapshot. Edges an incremental event stored live under the current run and go with the next swap (the
+batch finds them again or not: it is the reconcile). A reindex rewrites every `indexed_at`; the next cycle compares every row with the ledger in one
+set-based statement and only rows that really changed are processed. A new weights version is used for new edges; the doctor already says the
+clusters use old weights, and a batch run rescores everything.
+
+**When to run a batch instead.** If more than `max_backlog` events wait (a bulk import, a first start without a batch run, a reindex that changed
+many rows) the tenant is parked, nothing is processed, and `fuzzphony:doctor` says "run `fuzzphony:linkage:dedupe`": above that size a batch is
+cheaper and better. A tenant without active weights is parked too. A busy lock (a swap, a forget) skips the cycle; it never waits.
+
+**Documented limits.** Constrained merging depends on the order near the size cap and the veto, so incremental (arrival order) and batch
+(probability order) can differ for clusters that hit the guard; the neighbourhood of an event sees only its own edges, and the lookup's blocking
+finds pairs the batch's blocking does not (and the other way round). The next batch run reconciles both.

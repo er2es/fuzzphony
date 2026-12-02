@@ -107,7 +107,7 @@ final class RunContext
 
     public function clearRun(Connection $c, int $run): void
     {
-        foreach (['pairs', 'clusters_next', 'review_next'] as $table) {
+        foreach ([...['pairs', 'clusters_next', 'review_next'], ...($this->dedupe->incremental === null ? [] : ['rows_next'])] as $table) {
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $this->t($table)), ['t' => $this->tenantKey, 'r' => $run]);
         }
     }
