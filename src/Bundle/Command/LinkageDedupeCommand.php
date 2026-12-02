@@ -91,8 +91,12 @@ final class LinkageDedupeCommand extends Command
 
                 return Command::SUCCESS;
             }
-            $count = $workers === null ? ($this->profiles->get($profile)->dedupe?->workers ?? 1) : (int) $workers;
-            $script = is_string($_SERVER['argv'][0] ?? null) ? (realpath($_SERVER['argv'][0]) ?: $_SERVER['argv'][0]) : '';
+            $configured = $this->profiles->get($profile)->dedupe;
+            $count = $workers === null ? ($configured === null ? 1 : $configured->workers) : (int) $workers;
+            $argv = $_SERVER['argv'] ?? [];
+            $first = is_array($argv) && is_string($argv[0] ?? null) ? $argv[0] : '';
+            $real = realpath($first);
+            $script = $real === false ? $first : $real;
             $tenants = is_string($tenant) ? [$tenant] : $this->dedupe->tenants($profile);
             $progress = $output->isVerbose() ? static function (string $phase, int $done) use ($io): void {
                 $io->writeln(sprintf('  %s: %d', $phase, $done));
@@ -104,10 +108,10 @@ final class LinkageDedupeCommand extends Command
                     $input->getOption('restart') === true,
                     $input->getOption('dry-run') === true,
                     $count,
-                    $count > 1 ? static fn(int $p, int $of): array => array_values(array_filter([
-                        \PHP_BINARY, $script, 'fuzzphony:linkage:dedupe', $profile, $each === null ? null : '--tenant=' . $each,
+                    $count > 1 ? static fn(int $p, int $of): array => [
+                        \PHP_BINARY, $script, 'fuzzphony:linkage:dedupe', $profile, ...($each === null ? [] : ['--tenant=' . $each]),
                         '--batch=' . $batch, '--score-part=' . ($p + 1) . '/' . $of, '--no-interaction',
-                    ], static fn(?string $a): bool => $a !== null)) : null,
+                    ] : null,
                 );
                 $this->report($io, $this->dedupe->run($profile, $each, $options, $progress), $each);
             }

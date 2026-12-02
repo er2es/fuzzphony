@@ -765,6 +765,11 @@ final class DedupeTest extends TestCase
         self::assertSame(1, $tester->execute(['profile' => 'ddp', '--resume' => true, '--restart' => true]));
         self::assertStringContainsString('exclude each other', $tester->getDisplay());
         self::assertSame(1, $tester->execute(['profile' => 'ddp_off']));
+        self::assertSame(2, $tester->execute(['profile' => 'ddp', '--workers' => '0']));
+        self::assertSame(2, $tester->execute(['profile' => 'ddp', '--workers' => 'x']));
+        self::assertSame(1, $tester->execute(['profile' => 'ddp', '--score-part' => '9/2']));
+        self::assertSame(1, $tester->execute(['profile' => 'ddp', '--score-part' => '1/2']), 'no running run to score a partition of');
+        self::assertStringContainsString('No running dedupe run', $tester->getDisplay());
 
         $completion = new CommandCompletionTester(new LinkageDedupeCommand(self::runner(), self::$profiles));
         $suggested = $completion->complete(['']);

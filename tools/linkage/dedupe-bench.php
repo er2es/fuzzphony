@@ -47,7 +47,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 ini_set('memory_limit', '2G');
 $options = getopt('', ['setup', 'profile:', 'cap:', 'veto:', 'block-cap:', 'match:', 'review:', 'batch:', 'sample:', 'random-pairs:', 'weights:', 'priors', 'lookup:', 'json', 'resume', 'workers:', 'score-part:']);
 $workers = max(1, (int) ($options['workers'] ?? 1)); // the score phase in N child processes of this script (the output is the same)
-$forward = array_values(array_filter(array_slice($argv, 1), static fn(string $a): bool => !preg_match('/^--(workers|score-part|setup|json|resume)/', $a)));
+$forward = array_values(array_filter(array_slice($argv, 1), static fn(string $a): bool => preg_match('/^--(workers|score-part|setup|json|resume)/', $a) !== 1));
 $opt = static fn(string $name, string $default): string => isset($options[$name]) && is_string($options[$name]) ? $options[$name] : $default;
 $env = getenv('FUZZPHONY_LINKAGE_DSN');
 $dsn = is_string($env) && $env !== '' ? $env : 'pgsql:host=127.0.0.1;port=55437;dbname=fz_test;user=postgres;password=pw';
