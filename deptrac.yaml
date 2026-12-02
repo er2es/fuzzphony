@@ -1,7 +1,4 @@
 # Layer rules, see docs/architecture.md ("Layer rules (checked by Deptrac)"). Run: deptrac analyse --config-file=deptrac.yaml
-imports:
-  - deptrac.baseline.yaml
-
 deptrac:
   paths:
     - ./src
@@ -27,3 +24,9 @@ deptrac:
     Bridge: [Core, Engine]
     RecordLinkage: [Core, Engine]
     Bundle: [Core, Engine, Bridge, RecordLinkage]
+  # The one intentional exception (a composition root, not a baseline of debts): the public entry point
+  # Fuzzphony::postgres() builds the PostgreSQL engine, so Core knows PostgresEngine. It stays until the entry
+  # points are separated (a BC break, 2.0); every other Core -> Engine dependency still fails the check.
+  skip_violations:
+    Fuzzphony\Core\Fuzzphony:
+      - Fuzzphony\Engine\Postgres\PostgresEngine
