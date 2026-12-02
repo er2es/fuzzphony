@@ -1,4 +1,5 @@
-# The record-linkage part of the demo, loaded by src/Kernel.php unless DEMO_LINKAGE=0 (then the demo has no linkage indexes, profiles or tables at all).
+# The record-linkage part of the demo, loaded by src/Kernel.php unless DEMO_LINKAGE=0 (then the demo has no linkage indexes, profiles, services or tables at all;
+# a `linkage:` section is what makes the library create its two linkage tables).
 fuzzphony:
   indexes:
     # The /linkage page (record linkage, experimental): synthetic people and companies with known duplicates (tools/linkage/generate.sql;
@@ -50,6 +51,7 @@ fuzzphony:
       sync: manual
   # The link profiles of the /linkage pages; the worker retrains them by itself (linkage.retrain, on by default).
   linkage:
+    retention: '%app.linkage.retention%'
     profiles:
       person:
         index: lk_people

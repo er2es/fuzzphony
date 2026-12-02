@@ -22,7 +22,13 @@ services:
 
     App\:
         resource: '../src/'
-        exclude: ['../src/Kernel.php', '../src/Security/DemoUser.php']
+        # the classes that need the record-linkage services are registered by config/linkage/services.yaml, only while DEMO_LINKAGE is on
+        exclude:
+            - '../src/Kernel.php'
+            - '../src/Security/DemoUser.php'
+            - '../src/Service/{Linkage,PrivacyDesk,ReviewDesk,TenantSample,LinkageProcessing}.php'
+            - '../src/Twig/Components/Linkage.php'
+            - '../src/Controller/{LinkageSecurityController,LinkageProcessingController}.php'
 
     # The demo has no Monolog, and the default logger drops the debug-level lines the bundle's logging metrics collector writes.
     # This one writes them to stderr, so `docker compose logs php` shows what Fuzzphony reports.

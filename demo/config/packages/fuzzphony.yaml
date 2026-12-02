@@ -204,7 +204,3 @@ fuzzphony:
       fields:
         title: { weight: A, fuzzy: true }
         text: C
-
-  # The record linkage is opt-in (DEMO_LINKAGE=0): its indexes and the profiles live in ../linkage/fuzzphony_linkage.yaml, which the Kernel loads only when it is on.
-  linkage:
-    retention: '%app.linkage.retention%'

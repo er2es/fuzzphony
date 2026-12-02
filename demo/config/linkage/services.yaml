@@ -1,0 +1,14 @@
+# The services that need record linkage (the Linker and its profiles): loaded by src/Kernel.php only while DEMO_LINKAGE is on (config/services.yaml excludes them).
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\Service\:
+        resource: '../../src/Service/{Linkage,PrivacyDesk,ReviewDesk,TenantSample,LinkageProcessing}.php'
+
+    App\Twig\Components\:
+        resource: '../../src/Twig/Components/Linkage.php'
+
+    App\Controller\:
+        resource: '../../src/Controller/{LinkageSecurityController,LinkageProcessingController}.php'
