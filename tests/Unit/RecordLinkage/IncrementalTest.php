@@ -101,7 +101,7 @@ final class IncrementalTest extends TestCase
         self::assertNotNull(ProfileLoader::fromArray('p', $base + ['dedupe' => ['incremental' => true]])->dedupe?->incremental);
         self::assertSame(9, ProfileLoader::fromArray('p', $base + ['dedupe' => ['incremental' => ['interval' => 9]]])->dedupe?->incremental?->interval);
         self::assertSame('keep', ProfileLoader::fromArray('p', $base + ['dedupe' => true])->dedupe?->onChange);
-        self::assertSame('suspend', ProfileLoader::fromArray('p', $base + ['dedupe' => ['incremental' => true]])->dedupe?->onChange, 'a stale decision is suspended by default');
+        self::assertSame('suspend', ProfileLoader::fromArray('p', $base + ['dedupe' => ['incremental' => true]])->dedupe->onChange, 'a stale decision is suspended by default');
         self::assertSame('keep', ProfileLoader::fromArray('p', $base + ['dedupe' => ['incremental' => true, 'on_change' => 'keep']])->dedupe?->onChange);
         $this->expectException(InvalidDefinition::class);
         ProfileLoader::fromArray('p', $base + ['dedupe' => ['incremental' => 'yes']]);

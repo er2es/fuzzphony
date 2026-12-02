@@ -9,4 +9,5 @@ parameters:
     excludePaths:
         - tools/linkage/refactor-diff.php
         - tools/linkage/scale-bench.php
+        - tools/linkage/incremental-bench.php
     treatPhpDocTypesAsCertain: false

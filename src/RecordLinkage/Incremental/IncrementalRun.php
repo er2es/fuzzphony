@@ -213,12 +213,7 @@ final class IncrementalRun
         $x->model = ($x->weights)();
         $processor = new EventProcessor($x, $x->model);
 
-        return function (array $keys) use ($x, $processor, $inc): array {
-            $result = new CycleResult();
-            $this->run($x, $processor, $keys, $inc, $result);
-
-            return $result->counts;
-        };
+        return fn(array $keys): array => $this->runKeys($x, $processor, array_values(array_map(strval(...), $keys)), $inc);
     }
 
     /**
@@ -258,6 +253,19 @@ final class IncrementalRun
         $row['dirty'] = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND fp IS NULL', $x->t('rows')), ['t' => $x->tenantKey]));
 
         return $row;
+    }
+
+    /**
+     * @param list<string> $keys
+     *
+     * @return array<string, int>
+     */
+    private function runKeys(RunContext $x, EventProcessor $processor, array $keys, Incremental $inc): array
+    {
+        $result = new CycleResult();
+        $this->run($x, $processor, $keys, $inc, $result);
+
+        return $result->counts;
     }
 
     /**

@@ -236,7 +236,9 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         $none = $this->buildContainer(['linkage' => ['retrain' => false, 'retention' => false]]);
         self::assertFalse($none->has('fuzzphony.linkage.purge'));
         self::assertTrue($none->has('fuzzphony.linkage.privacy'), 'fuzzphony:linkage:purge stays');
-        self::assertSame(['fuzzphony.linkage.incremental_job'], array_map(self::ref(...), $none->getDefinition(WorkerCommand::class)->getArgument(4)));
+        $noneJobs = $none->getDefinition(WorkerCommand::class)->getArgument(4);
+        self::assertIsArray($noneJobs);
+        self::assertSame(['fuzzphony.linkage.incremental_job'], array_map(self::ref(...), $noneJobs));
         self::assertTrue($off->has('fuzzphony.linkage.freshness'), 'train --if-stale stays');
     }
 
