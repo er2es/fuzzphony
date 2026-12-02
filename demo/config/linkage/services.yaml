@@ -8,7 +8,7 @@ services:
         resource: '../../src/Service/{Linkage,PrivacyDesk,ReviewDesk,TenantSample,LinkageProcessing}.php'
 
     App\Twig\Components\:
-        resource: '../../src/Twig/Components/Linkage.php'
+        resource: '../../src/Twig/Components/{Linkage}.php' # braces: a glob, so the class name is taken from the path
 
     App\Controller\:
         resource: '../../src/Controller/{LinkageSecurityController,LinkageProcessingController}.php'
