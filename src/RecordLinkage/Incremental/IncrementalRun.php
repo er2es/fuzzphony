@@ -213,7 +213,7 @@ final class IncrementalRun
         $x->model = ($x->weights)();
         $processor = new EventProcessor($x, $x->model);
 
-        return fn(array $keys): array => $this->runKeys($x, $processor, array_values(array_map(strval(...), $keys)), $inc);
+        return fn(array $keys): array => $this->runKeys($x, $processor, $keys, $inc);
     }
 
     /**
@@ -256,14 +256,18 @@ final class IncrementalRun
     }
 
     /**
-     * @param list<string> $keys
+     * @param array<array-key, mixed> $keys
      *
      * @return array<string, int>
      */
     private function runKeys(RunContext $x, EventProcessor $processor, array $keys, Incremental $inc): array
     {
+        $list = [];
+        foreach ($keys as $key) {
+            $list[] = Coerce::str($key);
+        }
         $result = new CycleResult();
-        $this->run($x, $processor, $keys, $inc, $result);
+        $this->run($x, $processor, $list, $inc, $result);
 
         return $result->counts;
     }
