@@ -21,7 +21,7 @@
     {% for name, p in profiles %}
         {% set run = p.run %}
         {% set st = run.stats ?? {} %}
-        <section aria-labelledby="proc-{{ name }}">
+        <section class="stack" aria-labelledby="proc-{{ name }}">
             <h2 id="proc-{{ name }}" class="list-title">{{ p.label }} profile <span class="badge">{{ p.rows|number_format }} rows</span></h2>
 
             <h3>Training</h3>
@@ -99,7 +99,7 @@
         </section>
     {% endfor %}
 
-    <section aria-labelledby="proc-measured">
+    <section class="stack" aria-labelledby="proc-measured">
         <h2 id="proc-measured" class="list-title">Measured at 1 million rows <span class="badge">dev machine</span></h2>
         <p class="muted">Numbers from the repository's own benchmarks (synthetic data of the same generator, PostgreSQL 17 on a shared dev machine, single runs); not a promise for other hardware.</p>
         <ul class="lk-run" aria-label="Measured at 1 million rows">
