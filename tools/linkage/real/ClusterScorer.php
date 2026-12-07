@@ -46,27 +46,29 @@ final class ClusterScorer
             $over += count($byEntity) > 1 ? 1 : 0;
             $largest = max($largest, $predicted[$c]);
         }
-        /** @param array<int|string, int> $sizes */
-        $pairs = static function (array $sizes): int {
-            $sum = 0;
-            foreach ($sizes as $n) {
-                $sum += intdiv($n * ($n - 1), 2);
-            }
-
-            return $sum;
-        };
-        $p = $correct / max(1, $pairs($predicted));
-        $r = $correct / max(1, $pairs($actual));
+        $p = $correct / max(1, self::pairs($predicted));
+        $r = $correct / max(1, self::pairs($actual));
         $q = $b3p / max(1, $total);
         $s = $b3r / max(1, $total);
 
         return [
-            'rows' => $total, 'predicted_clusters' => count($predicted), 'true_clusters' => count($actual), 'true_pairs' => $pairs($actual), 'predicted_pairs' => $pairs($predicted),
+            'rows' => $total, 'predicted_clusters' => count($predicted), 'true_clusters' => count($actual), 'true_pairs' => self::pairs($actual), 'predicted_pairs' => self::pairs($predicted),
             'pairwise_precision' => round(100 * $p, 2), 'pairwise_recall' => round(100 * $r, 2), 'pairwise_f1' => round(200 * $p * $r / max(1e-9, $p + $r), 2),
             'bcubed_precision' => round(100 * $q, 2), 'bcubed_recall' => round(100 * $s, 2), 'bcubed_f1' => round(200 * $q * $s / max(1e-9, $q + $s), 2),
             'purity' => round(100 * $purity / max(1, $total), 2), 'inverse_purity' => round(100 * array_sum($inverse) / max(1, $total), 2),
             'over_merged_clusters' => $over, 'largest_cluster' => $largest,
         ];
+    }
+
+    /** @param array<int|string, int> $sizes */
+    private static function pairs(array $sizes): int
+    {
+        $sum = 0;
+        foreach ($sizes as $n) {
+            $sum += intdiv($n * ($n - 1), 2);
+        }
+
+        return $sum;
     }
 
     /**
