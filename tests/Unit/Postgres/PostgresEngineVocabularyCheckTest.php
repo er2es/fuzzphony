@@ -59,8 +59,9 @@ final class PostgresEngineVocabularyCheckTest extends TestCase
 
     public function testALookupThatFailsForgetsTheAnswerAndFailsLikeAnyLookup(): void
     {
-        $failing = new \stdClass();
-        $failing->on = false;
+        $failing = new class {
+            public bool $on = false;
+        };
         $connection = new ScriptedConnection(
             rows: static function (string $sql) use ($failing): ?array {
                 if ($failing->on && str_contains($sql, 'LEFT JOIN LATERAL')) {

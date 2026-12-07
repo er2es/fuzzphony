@@ -68,7 +68,6 @@ final class LinkageErasedCommand extends Command
 
                 return Command::SUCCESS;
             }
-            \assert(is_string($import));
             $contents = is_file($import) ? file_get_contents($import) : false;
             if ($contents === false) {
                 $io->error(sprintf('Cannot read %s.', $import));
