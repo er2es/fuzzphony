@@ -1,12 +1,10 @@
 # Recipe: search for a shop
 
-A product catalogue with a search box that completes while the visitor types, a listing with filters in a sidebar
-that show how many products each choice would find, synonyms ("tv" finds the television), popular and new
-products ranked higher, and one list for products and categories. Back to the
-[documentation](../README.md).
+A product catalogue with search-as-you-type, sidebar filters with result counts, synonyms ("tv" finds the television), popular and new
+products ranked higher, and one list for products and categories. Back to the [documentation](../README.md).
 
 The code is real: it lives in [`tests/Recipes/Shop`](../../tests/Recipes/Shop), in a Symfony kernel with the Live
-Component, against PostgreSQL. Every block marked in this page is copied from it and a test fails if they differ.
+Component, against PostgreSQL. Every marked block is copied from it and a test fails if they differ.
 The tests use nine products and five categories; the numbers below are theirs.
 
 ## Setup
@@ -15,8 +13,8 @@ The tests use nine products and five categories; the numbers below are theirs.
 composer require fuzzphony/fuzzphony symfony/ux-live-component
 ```
 
-PostgreSQL 15 or later with `pg_trgm` and `unaccent` (see the [README](../../README.md)). The index definitions are
-YAML here, so the same file works for any table (an entity with `#[Searchable]` works as well, see
+PostgreSQL 15+ with `pg_trgm` and `unaccent` (see the [README](../../README.md)). The definitions are
+YAML here, so the file works for any table (an entity with `#[Searchable]` works too, see
 [Index definitions](../configuration.md)). In the builder, `boost:` is `boostBy()` and `recency:` is `recencyBy()`.
 
 <!-- tested: tests/Recipes/Shop/config/fuzzphony.yaml#indexes -->

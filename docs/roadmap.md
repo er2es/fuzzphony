@@ -1,7 +1,6 @@
 # Roadmap
 
-What is done and what may come next. No dates are promised. Back to the [README](../README.md). What each release shipped is in the
-[CHANGELOG](../CHANGELOG.md); what to change when upgrading is in [UPGRADE.md](../UPGRADE.md).
+What is done and what may come next; no dates are promised. Back to the [README](../README.md). Per-release detail: [CHANGELOG](../CHANGELOG.md); upgrade steps: [UPGRADE.md](../UPGRADE.md).
 
 ## Done
 
@@ -19,25 +18,22 @@ What is done and what may come next. No dates are promised. Back to the [README]
   `DefinitionProvider`, tested doc samples, review fixes, typo hits ranked by the likeliest word, a code prefix rescue, a shorter and tidier code base, a `kinds()` filter and a repeatable `#[Searchable]`, a schema apply that is safe under load and in parallel, and no code for installs of earlier releases (0.12.9).
 - **1.0:** the stable API and the backward-compatibility promise ([policy](../CONTRIBUTING.md#backward-compatibility)); PostgreSQL only; the documentation stays on GitHub
 - **1.0.1 to 1.0.2:** a demo patch (filters as removable tokens, every page's state in the address) and a performance patch for the facets of a typo-tolerant
-  search whose words need different similarities (identical results), with demo fixes. (rendered Markdown): the [index](README.md), the "[Migrating from `LIKE`](migrating-from-like.md)" guide and recipes ([admin panel](recipes/admin-panel.md), [shop](recipes/shop.md), [multi-tenant SaaS](recipes/multi-tenant-saas.md)), all with tested code, and a link check in CI.
+  search whose words need different similarities (identical results), with demo fixes. The documentation: the [index](README.md), the "[Migrating from `LIKE`](migrating-from-like.md)" guide and recipes ([admin panel](recipes/admin-panel.md), [shop](recipes/shop.md), [multi-tenant SaaS](recipes/multi-tenant-saas.md)) with tested code, and a link check in CI.
 
 ## 1.1.0 (done)
 
 - **Composite ids and watch keys:** a table identified by several columns needs no surrogate id.
-- **Record linkage (experimental):** an opt-in part of this package that finds out whether two rows describe the same person or company: a lookup
-  ("is this record already in the register?"), batch deduplication into clusters, a review queue with stored decisions and an audit log, weights
-  trained on your own data (and retrained automatically), explanations of every decision per field in bits, locale packs for Hungarian and English,
-  erasure and retention tools for personal data, and `fuzzphony:linkage:evaluate` to measure precision and recall on your own labelled pairs.
-  **Experimental:** it is public and documented, but without the backward-compatibility promise until a later release declares it stable
+- **Record linkage (experimental):** an opt-in part that finds out whether two rows describe the same person or company: a lookup, batch deduplication into clusters, a review queue with decisions and an audit log, weights
+  trained on your data (retrained automatically), per-field explanations in bits, locale packs for Hungarian and English,
+  erasure and retention tools, and `fuzzphony:linkage:evaluate` for precision and recall on your labelled pairs.
+  Public and documented, but without the backward-compatibility promise until a later release declares it stable
   ([what is covered](../CONTRIBUTING.md#backward-compatibility)); expect changes in minor releases.
 
 ## 1.1.1 to 1.1.4 (done)
 
 - **1.1.1:** a bug-fix release (scoring rules in dedupe and evaluate, the queue trigger grant note, `refresh()` id validation, `Linker::activeWeights()`, demo fixes).
-- **1.1.2:** a code-health release of the experimental record linkage, the demo, the wizard and the tests: the linkage recipe ([ERP duplicates](recipes/record-linkage.md))
-  with tested code, the wizard's opt-in linkage question, a linkage lookup, dedupe and scoring pipeline refactored into fewer parts, demo pages for the
-  linkage views and a tenant sample, and a test round (order-independent tests, no PHPUnit notices). No change to search.
-
+- **1.1.2:** a code-health release (record linkage, demo, wizard, tests): the linkage recipe ([ERP duplicates](recipes/record-linkage.md)) with tested code, the wizard's opt-in linkage question, a refactored lookup, dedupe and scoring pipeline, demo pages for the
+  linkage views and a tenant sample, order-independent tests. No change to search.
 - **1.1.3:** the experimental record linkage grows: a 1-million-row scale benchmark with numbers in the docs, the `dedupe.block_cap` study, parallel scoring (`--workers`),
   incremental clustering and the golden record (both opt-in), Deptrac layer rules in CI, and a demo with opt-in linkage (`DEMO_LINKAGE`), 200,000 linkage rows and a Processing page.
 - **1.1.4:** fixes for the block-field index and the stale-index drop, `dedupe.worker_timeout`, a friendly `proc_open` error, and a public-data accuracy benchmark runner (`tools/linkage/real`) with a threshold study and a 1-million-row NC Voters row ([accuracy](linkage-accuracy.md)).
@@ -57,8 +53,7 @@ What is done and what may come next. No dates are promised. Back to the [README]
 
 ## Planned for 1.1.x and later (the details)
 
-New record-linkage features, in this order. Record linkage stays **opt-in and experimental** throughout: nothing is built unless `linkage:` is
-configured, and none of it is in the backward-compatibility promise yet.
+New record-linkage features, in this order. Linkage stays **opt-in and experimental**: nothing is built unless `linkage:` is configured, and none of it is in the backward-compatibility promise yet.
 
 1. **Scale hardening first.** A 1-million-row scale benchmark (`tools/linkage/scale-bench.php`, a dev tool), then act on what it shows: block-size caps and rarest-token blocking, a check that the trigger's
    `AFTER UPDATE OF` column list is as narrow as it can be, an `EXPLAIN` check of the dedupe candidate query, and the cost of the doctor's drift detection.
@@ -98,7 +93,7 @@ And next to the demo: a Prometheus and Grafana stack, so the Prometheus collecto
 
 ## Mutation testing
 
-Infection runs in CI on the changed lines of pull requests; the full run over `src/` is done locally once per release ([CONTRIBUTING](../CONTRIBUTING.md#mutation-testing)). The full run scores 96 to 97%
-covered-code MSI (the number is on the README badge, which is edited by hand). The mutants that still escape in the files worked on are
-equivalent (a cast that changes nothing, a key that is never read). About 2,000 mutants are skipped because their covering tests are slower than the
+Infection runs in CI on the changed lines of pull requests; the full run over `src/` is done locally once per release ([CONTRIBUTING](../CONTRIBUTING.md#mutation-testing)). It scores 96 to 97%
+covered-code MSI (the README badge, edited by hand). The mutants that still escape in the files worked on are
+equivalent (a cast that changes nothing, a key never read). About 2,000 mutants are skipped because their covering tests exceed the
 30 s `timeout` (the reindex, rebuild and candidate-selection paths); they are not in the score.
