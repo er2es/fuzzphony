@@ -63,6 +63,32 @@ the tenant-scoped variant; the package requires none of it.
 
 A worked example from index to review queue: the [ERP duplicates recipe](recipes/record-linkage.md).
 
+## Bulk decisions
+
+When the top of the review band is clearly the same people, approve it in one call instead of one `decide` per pair. A call needs a probability
+bound and is a dry run until `--yes`:
+
+```bash
+# how many open pairs would be decided "same"? (prints the count, a seeded sample of keys, the probability range; changes nothing)
+bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" --field=tax_id:equal
+# apply (all or nothing), then revert the same selection if it was a mistake
+bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" --field=tax_id:equal --note="tax id matches" --yes
+bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" --field=tax_id:equal --yes --undo
+```
+
+- **Conditions** (ANDed): `--p` is `=`, `!=`, `<`, `<=`, `>`, `>=` with a number from 0 to 1, or `between:LOW,HIGH`, and may be repeated; without any
+  probability bound the call is refused. `--field=NAME:equal|different|both-present` compares the two rows of a pair on one compared field
+  (`equal` and `different` need the field filled on both rows; the values are the compared, normalised ones). A field that is unknown or that the viewer may not
+  see is refused with the same message. A viewer from whom any compared field is hidden is refused as for `decide`, so a selection never depends on a field its caller cannot see.
+- **What is decided:** the open review pairs of the tenant (for `--undo`: its decisions of the kind given). `--max` (default 1000, at most 10 000 in the
+  library: `LinkQuery::bulkCeiling()`) is a limit, not a cut: more matching pairs than `--max` are refused, so the dry run is what is applied.
+- **Same path as `decide`:** every pair goes through the same code under the mutation lock, in one transaction; the audit chain gets one row per pair
+  (`via` is `bulk-api` or `bulk-command`), the note is stored as `bulk: <note>` (or `bulk` without one; no note when the profile keeps none). A pair whose row is gone or erased
+  since the review run is skipped and counted. Decisions apply at the next dedupe run, as always.
+- **Rate limit:** the whole call is one gated call and takes one rate-limit token (a dry run too), however many pairs it covers; `--max` bounds the work instead.
+- **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), Decision::Same, apply: true)`; it needs
+  `FUZZPHONY_LINK_DECIDE` and an identified actor, and returns a `BulkOutcome`.
+
 ## Golden record (experimental, opt-in)
 
 A cluster of rows that are the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a
