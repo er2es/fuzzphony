@@ -6,7 +6,7 @@
 
 Record linkage answers "is this row the same person or company as that one?" for data that is messy: nicknames and married names, typos, swapped
 day and month, missing fields, a company renamed or re-formed. It scores a pair of rows with a Fellegi-Sunter model, field by field, in bits, so
-every result explains itself. Measured accuracy on public benchmark data, and where it is weak: [linkage-accuracy.md](linkage-accuracy.md). It uses the sidecar index of your search index to find candidates, so a lookup costs about as much as a search.
+every result explains itself. It finds candidates in the sidecar index of your search index, so a lookup costs about as much as a search. Measured accuracy on public benchmark data, and where it is weak: [linkage-accuracy.md](linkage-accuracy.md).
 
 ## A profile
 
@@ -31,14 +31,14 @@ fuzzphony:
           id_and_date: { all: { tax_id: exact_valid, birth_date: exact }, floor: match }
 ```
 
-The rules apply everywhere a pair is scored: a lookup, a dedupe run (its pair scores, clusters and review queue) and `fuzzphony:linkage:evaluate`, so a `cap` veto or a `floor` that holds in `match()` holds in all three; a resumed dedupe run is refused (`--restart`) when the rules or thresholds changed since it started.
+The rules apply wherever a pair is scored (a lookup, a dedupe run, `fuzzphony:linkage:evaluate`), so a `cap` veto or a `floor` that holds in `match()` holds in all three; a resumed dedupe run is refused (`--restart`) when the rules or thresholds changed since it started.
 
 A field is evidence once: a field read by `also_against` is not also a comparator of its own (the validator and the doctor say so). A field
 with `granted` access cannot be compared. The demo's profiles and the rule sets of the benchmarks are in
 [demo/config/packages/fuzzphony.yaml](https://github.com/er2es/fuzzphony/blob/main/demo/config/packages/fuzzphony.yaml) and
 [tools/linkage](https://github.com/er2es/fuzzphony/tree/main/tools/linkage).
 
-The config wizard can draft a profile for you: `fuzzphony:wizard` asks "Set up record linkage for this index?" (default no, opt-in; `--linkage` answers yes), proposes comparators from the fields of the index, one blocking pass and prints the validated profile, with a rule sample and the pepper and retention reminder as comments ([commands](commands.md#the-configuration-wizard)). Review it: it is a starting point, not a tuned profile.
+`fuzzphony:wizard` can draft a profile: it asks "Set up record linkage for this index?" (default no; `--linkage` answers yes), proposes comparators from the index fields and one blocking pass, and prints the validated profile with a rule sample and the pepper and retention reminder as comments ([commands](commands.md#the-configuration-wizard)). It is a starting point, not a tuned profile.
 
 ## From a first lookup to a reviewed register
 
@@ -57,16 +57,13 @@ similarity in percent, and the evidence of every field; `reviewQueue()`, `cluste
 the same gate as a search: authorization (`FUZZPHONY_LINK`, `FUZZPHONY_LINK_REVIEW`, `FUZZPHONY_LINK_DECIDE`, `FUZZPHONY_LINK_ERASE`), tenant
 isolation, guards and one rate-limit token each (all gated `LinkQuery` methods can throw `RateLimited`); a viewer from whom a compared field is hidden is refused.
 
-Tenants are optional here, exactly as in search: a linkage profile on an index without a tenant column runs without one, and a profile on a
-tenant-scoped index requires the tenant (weights, runs, decisions and the audit log are then kept per tenant). The demo's security sample shows
-the tenant-scoped variant; the package requires none of it.
+Tenants are optional, as in search: a profile on an index without a tenant column runs without one; on a tenant-scoped index it requires the tenant (weights, runs, decisions and the audit log are then kept per tenant). The demo's security sample shows the tenant-scoped variant.
 
 A worked example from index to review queue: the [ERP duplicates recipe](recipes/record-linkage.md).
 
 ## Bulk decisions
 
-When the top of the review band is clearly the same people, approve it in one call instead of one `decide` per pair. A call needs a probability
-bound and is a dry run until `--yes`:
+When the top of the review band is clearly the same people, decide it in one call instead of one `decide` per pair. A call needs a probability bound and is a dry run until `--yes`:
 
 ```bash
 # how many open pairs would be decided "same"? (prints the count, a seeded sample of keys, the probability range; changes nothing)
@@ -91,9 +88,7 @@ bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" -
 
 ## Golden record (experimental, opt-in)
 
-A cluster of rows that are the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a
-cluster **when you ask for it**, from the members' current values, by a chain of survivorship rules per field; each field comes with where its value
-is from. Nothing is copied or stored but the manual overrides, so there is nothing stale and nothing extra to erase.
+A cluster of the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a cluster **when you ask**, from the members' current values, by a chain of survivorship rules per field, each field with where its value is from. Nothing is stored but the manual overrides, so nothing is stale and nothing extra needs erasing.
 
 ```yaml
 dedupe:
@@ -117,11 +112,11 @@ $golden->hiddenFields;               // fields left out because this viewer may 
 $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden($key, 'name');  // this member's value wins `name` from now on
 ```
 
-`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--json]` is the operator view (it runs as system, so it shows every field).
+`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--json]` is the operator view (it runs as system and shows every field).
 
 - **Gate and cost.** `golden()` is gated like `clusterOf()` (`FUZZPHONY_LINK`, the tenant, one rate-limit token, `golden:<profile>` in the search log, never a
   value); `overrideGolden()` needs `FUZZPHONY_LINK_DECIDE` and an identified actor. A viewer from whom a compared field is hidden is refused, as for every
-  dedupe output. A read selects the members' rows once (at most the cluster size cap) and decides in PHP.
+  dedupe output. A read selects the members' rows once (at most the cluster size cap).
 - **Fields you may not see.** A field the viewer may not see is neither read nor decided. The winner of a field depends only on that field's values, the
   members' source and recency column (visible to everyone, so a granted field cannot be the recency column) and the overrides, never on another
   field, so a restricted viewer's golden record does not change with what a granted field holds.
@@ -144,7 +139,6 @@ $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden(
   `fuzzphony:schema --apply`). On 1 million generated persons the lookup p95 was 211 ms without it and 63 ms with it (p99 529 and 116 ms, same recall);
   `fuzzphony:doctor` warns about a profile that switched it off on a larger index. The check does not look at tenant-scoped indexes.
 - **Large registers (`dedupe.block_cap`):** the batch dedupe compares rows that share a blocking key; a key block of more than `block_cap` rows (default 500) is split by the birth year. On a 150,000-person set, `block_cap: 100` gave 35 % fewer candidate pairs and a 30 % shorter run for 0.12 point less recall ceiling (99.45 to 99.33 %), with the F1 slightly up; `50` gave 53 % fewer pairs and 48 % less time for 0.28 point. A 20,000-row set is unaffected. Keep 500 by default and consider 100 for registers of several hundred thousand rows; results change slightly, so it is a profile option, not a default.
-- **Parallel scoring (`--workers`, `dedupe.workers`):** scoring the candidate pairs is the longest phase of a dedupe of a large register (about 12,700 pairs per second in one process: 89 million candidate pairs at 750,000 persons take about two hours). `bin/console fuzzphony:linkage:dedupe person --workers=4` (or `dedupe: { workers: 4 }` in the profile as the default of the command) splits the candidate pairs into 4 fixed partitions by a hash of the first row's id and scores each in a child process of the same console command (no `pcntl`, it also runs on Windows). The clusters, ids, review queue and counts are the same as with one process. It costs 4 + 1 database connections and the memory of one run per process; leave it at 1 on a small register. A run interrupted in the scoring continues with `--resume`, which scores only the unfinished partitions (another worker count starts the scoring again); a failed child fails the run with a message naming it. `dedupe.worker_timeout` (seconds, default 21600 = 6 hours, 0 = no limit) bounds the whole scoring phase: a hung child cannot block the run forever, past the limit the parent stops all children, marks the run failed (`--resume` continues, nothing is swapped, the lock is released). Parallel scoring needs `proc_open`; where `disable_functions` turns it off, `--workers` above 1 is refused with a clear message and the serial run still works. The PHP API (`Linker`, `DedupeRun::run`) scores serially: `dedupe.workers` is ignored there, and `DedupeOptions(workers: 2)` without the command's child launcher is refused.
-- **Quality:** measure on your own data with `fuzzphony:linkage:evaluate`. The numbers in the
-  [tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth.
+- **Parallel scoring (`--workers`, `dedupe.workers`):** scoring the candidate pairs is the longest phase of a large dedupe (about 12,700 pairs per second in one process: 89 million candidate pairs at 750,000 persons take about two hours). `bin/console fuzzphony:linkage:dedupe person --workers=4` (or `dedupe: { workers: 4 }` in the profile as the default of the command) splits the candidate pairs into 4 fixed partitions by a hash of the first row's id and scores each in a child process of the same console command (no `pcntl`, so it runs on Windows too). Clusters, ids, review queue and counts equal the serial run. It costs 4 + 1 database connections and the memory of one run per process; leave it at 1 on a small register. A run interrupted in the scoring continues with `--resume`, which scores only the unfinished partitions (another worker count starts the scoring again); a failed child fails the run with a message naming it. `dedupe.worker_timeout` (seconds, default 21600 = 6 hours, 0 = no limit) bounds the whole scoring phase: a hung child cannot block the run forever, past the limit the parent stops all children, marks the run failed (`--resume` continues, nothing is swapped, the lock is released). Parallel scoring needs `proc_open`; where `disable_functions` turns it off, `--workers` above 1 is refused with a clear message and the serial run still works. The PHP API (`Linker`, `DedupeRun::run`) scores serially: `dedupe.workers` is ignored there, and `DedupeOptions(workers: 2)` without the command's child launcher is refused.
+- **Quality:** measure on your own data with `fuzzphony:linkage:evaluate`; the [tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) numbers come from synthetic data with known ground truth.
 - **Limits:** [known limitations](limitations.md#record-linkage-experimental).

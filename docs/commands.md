@@ -29,10 +29,7 @@ The `fuzzphony:*` commands, the doctor and the configuration wizard. Back to the
 | `fuzzphony:linkage:evaluate profile pairs.csv [--thresholds=0.5,0.9,0.99] [--what-if=match:0.97,review:0.7] [--errors=N] [--json] [--tenant=ID] [--user=name]` | (experimental, with the `linkage` key) precision, recall and F1 of a link profile on your own labelled pairs (`key_a,key_b,label[,tenant]`), a threshold sweep, the review band and what-if thresholds; scores each pair as a lookup would, as the actor of `--tenant`/`--user`; see [Evaluating on your own data](../tools/linkage/README.md#evaluating-on-your-own-data) |
 | `fuzzphony:wizard [table] [--name=x] [--id=a,b] [--language=english] [--format=yaml\|builder\|attributes] [--write=file] [--try] [--linkage]` | suggest, explain and export a definition |
 
-`fuzzphony:search` is an operator tool: it runs no [guard](security.md#fuzzphonysearch-and-the-guards) (rate limit,
-authorization), with or without `--tenant` and `--user`; those options only make it search as that actor (the
-tenant scope, the log's user). Its searches are counted but **not written to the search log** unless you pass `--log`
-(with `--tenant` and `--user` a test search would otherwise look like that user searching, and pollute the zero-result report).
+`fuzzphony:search` is an operator tool: it runs no [guard](security.md#fuzzphonysearch-and-the-guards) (rate limit, authorization), with or without `--tenant` and `--user`; those only make it search as that actor (tenant scope, the log's user). Its searches are counted but **not written to the search log** unless you pass `--log` (a test search would otherwise look like that user searching and pollute the zero-result report).
 
 `fuzzphony:schema` without `--apply` only prints the SQL, so you can review it first. An index with a `granted` field gets two more
 indexes (`...__open_fz_<hash>`, `...__open_tsv_<hash>`, over its open fields; the trigram one only when a `granted` field is fuzzy, else it would copy `fz`; the hash follows their definition, so when the `granted` fields change the apply builds the new ones `CONCURRENTLY` and drops the old with `DROP INDEX CONCURRENTLY`, found by the end of the name at any length; a failed drop is a warning, run the apply again; `--dump-migration` leaves it out; the doctor reports an old one as stale until then); when the apply built or dropped one
@@ -40,11 +37,7 @@ of them on a table that was there, the command asks you to restart long-running 
 [Reindexing and orphan pruning](sync.md#reindexing-and-orphan-pruning) for what `--no-prune` and
 `--prune-empty` are for.
 
-`fuzzphony:schema --drop --apply` and `fuzzphony:reindex --prune-empty` are destructive (the
-former removes the sidecar table, its triggers, functions and queued rows; the latter can wipe
-every indexed document). Both explain what will happen and ask for confirmation
-(default **no**); `--force` skips the question, and is required to run either non-interactively
-(`--no-interaction`) -- without it they refuse with exit code 1.
+`fuzzphony:schema --drop --apply` and `fuzzphony:reindex --prune-empty` are destructive (the former removes the sidecar table, its triggers, functions and queued rows; the latter can wipe every indexed document). Both explain what will happen and ask for confirmation (default **no**); `--force` skips the question and is required non-interactively (`--no-interaction`), otherwise they refuse with exit code 1.
 
 Short options mean the same in every command that has them: `-b` batch, `-f` facet, `-i` index, `-k` kind, `-l` limit, `-p` rank profile,
 `-t` time limit, `-w` where. `fuzzphony:wizard` has long names only (`--name`, `--id`, `--language`, `--format`, `--write`, `--try`, `--linkage`).
@@ -53,9 +46,7 @@ Short options mean the same in every command that has them: `-b` batch, `-f` fac
 
 ## The doctor
 
-`fuzzphony:doctor` compares the database with the definitions and prints a fix for every problem.
-The exit code is non-zero on errors, so it belongs in CI. `--fail-on=warning` (alias `--strict`) makes a warning fail too, which is what catches
-a table the source reads that nothing watches (the `Watches` check below); the default is `--fail-on=error`. In a pipeline:
+`fuzzphony:doctor` compares the database with the definitions and prints a fix for every problem. The exit code is non-zero on errors, so it belongs in CI. `--fail-on=warning` (alias `--strict`) makes a warning fail too, which catches a table the source reads that nothing watches (the `Watches` check below); the default is `--fail-on=error`. In a pipeline:
 
 ```
 bin/console fuzzphony:doctor --fail-on=warning
@@ -142,15 +133,11 @@ statistics and suggests a complete definition, explaining every decision:
 Output it as YAML, builder code or attributes (`--format`; attributes cannot hold joined sources, extra watches, ranking profiles or thresholds, so the command shows YAML instead then), write it to a file (`--write`), or
 `--try` it on the spot: schema, reindex, doctor and interactive searches.
 
-A table with a composite primary key is found by itself (`order_id`, `line_no` become `id: [order_id, line_no]` with a type per part); for a
-table whose unique key is not its primary key, name the columns with `--id=tenant,sku`. Joins are not suggested for a composite id (the
-exports keep the composite `id`, `id_type` and watch `key`; attributes cannot hold a composite id, so YAML is shown).
+A composite primary key is found by itself (`order_id`, `line_no` become `id: [order_id, line_no]` with a type per part); for a unique key that is not the primary key, name the columns with `--id=tenant,sku`. Joins are not suggested for a composite id; the exports keep the composite `id`, `id_type` and watch `key` (attributes cannot hold a composite id, so YAML is shown).
 
 Boost weights are scaled from the column's statistics, so the most popular document gets a bonus
 comparable to a good text match. Tables that were never analysed are sampled instead.
 
-**Record linkage (optional, experimental).** The wizard asks "Set up record linkage for this index?" and the answer is no unless you say yes (`--linkage` says yes without asking; `--no-interaction` without it skips the question, so scripts print what they always printed). With yes it proposes comparators from the fields it finds (names, birth date, place, identifiers; you confirm each in one line), one blocking pass on the best key, and prints a `fuzzphony.linkage.profiles` entry that it has already loaded through the real profile loader and validator; a problem is reported in plain words and nothing is printed. Rules, the pepper and the retention are not asked: they are commented hints at the end of the YAML and change nothing until you uncomment them. With `--linkage` the profile is printed to the screen as YAML only: `--write` never writes it, and with `--format=builder` or `--format=attributes` the YAML follows the PHP output. Add it to your configuration by hand. See [record linkage](linkage.md).
+**Record linkage (optional, experimental).** The wizard asks "Set up record linkage for this index?"; the answer is no unless you say yes (`--linkage` says yes without asking; `--no-interaction` without it skips the question, so scripts print what they always printed). With yes it proposes comparators from the fields it finds (names, birth date, place, identifiers; you confirm each in one line) and one blocking pass on the best key, and prints a `fuzzphony.linkage.profiles` entry already loaded through the real profile loader and validator; a problem is reported in plain words and nothing is printed. Rules, the pepper and the retention are not asked: they are commented hints at the end of the YAML and change nothing until you uncomment them. The profile is printed as YAML only: `--write` never writes it, and with `--format=builder` or `--format=attributes` the YAML follows the PHP output. Add it to your configuration by hand. See [record linkage](linkage.md).
 
-The wizard never edits your configuration files. `--try` creates a throw-away index, and the
-exported definition is code you own
-([ADR 0007](adr/0007-wizard-suggests-never-applies.md)).
+The wizard never edits your configuration files. `--try` creates a throw-away index; the exported definition is code you own ([ADR 0007](adr/0007-wizard-suggests-never-applies.md)).
