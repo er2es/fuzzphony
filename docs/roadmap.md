@@ -41,9 +41,21 @@ What is done and what may come next. No dates are promised. Back to the [README]
 - **1.1.3:** the experimental record linkage grows: a 1-million-row scale benchmark with numbers in the docs, the `dedupe.block_cap` study, parallel scoring (`--workers`),
   incremental clustering and the golden record (both opt-in), Deptrac layer rules in CI, and a demo with opt-in linkage (`DEMO_LINKAGE`), 200,000 linkage rows and a Processing page.
 - **1.1.4:** fixes for the block-field index and the stale-index drop, `dedupe.worker_timeout`, a friendly `proc_open` error, and a public-data accuracy benchmark runner (`tools/linkage/real`) with a threshold study and a 1-million-row NC Voters row ([accuracy](linkage-accuracy.md)).
-  Next: **1.1.5**, an enterprise refactor. The items below that are not marked as available stay planned.
+  Next: **1.1.5**, an enterprise refactor.
 
-## Planned for 1.1.x and later
+## Release plan (planned, subject to change)
+
+| Release | Content |
+|---|---|
+| **1.1.5** | An enterprise refactor: test isolation (a schema or database per test) and parallel runs (ParaTest), an automatic backward-compatibility check of the public API in every pull request, maybe an intermediate SQL representation, a broad review of the whole code base. |
+| **1.1.6** | Active learning and a tuning advisor for record linkage, a study of the candidate cap for slow incremental events, the rest of the golden record (export, lookup by cluster id, clearing an override, `most_recent` by a filter). |
+| **1.1.7** | A place gazetteer and the CJK analyzer (spec first, opt-in). |
+| **1.1.8** | A bug review, preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), other enterprise items. |
+| **1.1.9** | Bug fixes and performance. |
+| **1.2.0** | An enterprise release in which **record linkage is under the backward-compatibility promise** and no longer experimental. |
+| **2.0** | A candidate only: splitting the package into several (a monorepo). Not part of the 1.x line. |
+
+## Planned for 1.1.x and later (the details)
 
 New record-linkage features, in this order. Record linkage stays **opt-in and experimental** throughout: nothing is built unless `linkage:` is
 configured, and none of it is in the backward-compatibility promise yet.
