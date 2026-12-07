@@ -60,8 +60,8 @@ final readonly class Grants
             array_push($grants, ...$this->incrementalGrants($role, $profile));
         }
 
-        foreach ($this->linkage ? $this->golden : [] as $profile) {
-            array_push($grants, ...$this->goldenGrants($role, $profile));
+        foreach ($this->linkage ? $this->golden : [] as $key => $value) { // profile => index name (a plain list of profiles: no source grant)
+            array_push($grants, ...$this->goldenGrants($role, is_string($key) ? $key : $value, is_string($key) ? $this->indexNamed($indexes, $value) : null));
         }
 
         return $grants;
@@ -158,16 +158,41 @@ final readonly class Grants
      *
      * @return list<Grant>
      */
-    private function goldenGrants(GrantRole $role, string $profile): array
+    private function goldenGrants(GrantRole $role, string $profile, ?IndexDefinition $index = null): array
     {
         $table = $this->names->linkageDedupe($profile, 'golden_override');
         $why = static fn(string $what): string => sprintf('linkage "%s" golden record: %s', $profile, $what);
 
         return match ($role) {
-            GrantRole::Search => [new Grant(Grant::TABLE, $table, ['SELECT'], $why('golden() reads the manual overrides'))],
+            GrantRole::Search => [
+                new Grant(Grant::TABLE, $table, ['SELECT'], $why('golden() reads the manual overrides')),
+                ...($index === null ? [] : $this->goldenSourceGrants($index, $why)),
+            ],
             GrantRole::Worker => [new Grant(Grant::TABLE, $table, ['SELECT', 'INSERT', 'DELETE'], $why('overrideGolden() replaces an override; forget() takes the overrides of a key out'))],
             GrantRole::Admin => [],
         };
+    }
+
+    /**
+     * golden() reads the member values with the index's document query (the source tables and the child tables of many fields) as the search role.
+     *
+     * @return list<Grant>
+     */
+    private function goldenSourceGrants(IndexDefinition $index, \Closure $why): array
+    {
+        /** @var \Closure(string): string $why */
+        $tables = $this->sourceTables($index);
+        foreach ($index->manyFields() as $field) {
+            $tables[] = Sql::ident($field->many->from ?? '');
+        }
+
+        return array_map(static fn(string $table): Grant => new Grant(Grant::TABLE, $table, ['SELECT'], $why(sprintf('golden() reads the field values of "%s" from its source', $index->name)), true), array_values(array_unique($tables)));
+    }
+
+    /** @param list<IndexDefinition> $indexes */
+    private function indexNamed(array $indexes, string $name): ?IndexDefinition
+    {
+        return array_find($indexes, static fn(IndexDefinition $i): bool => $i->name === $name);
     }
 
     /**

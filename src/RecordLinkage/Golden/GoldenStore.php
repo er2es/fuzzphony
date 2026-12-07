@@ -46,7 +46,7 @@ final readonly class GoldenStore
      * @param list<string>|null $fields  the fields asked for (null = every index field)
      * @param list<string>|null $allowed the index fields the viewer may see (null = every one)
      *
-     * @throws InvalidQuery a field the index does not have
+     * @throws InvalidQuery a field the index does not have (for a viewer who sees every field; a restricted one gets it counted as hidden)
      */
     public function of(mixed $key, ?array $fields, ?array $allowed): ?GoldenRecord
     {
@@ -58,7 +58,7 @@ final readonly class GoldenStore
         $all = array_map(static fn($f): string => $f->name, $this->index->fields);
         $want = $fields ?? $all;
         foreach ($want as $name) {
-            if (!in_array($name, $all, true)) {
+            if ($allowed === null && !in_array($name, $all, true)) { // a restricted viewer: an unknown name is counted like a hidden one, so the two cannot be told apart
                 throw new InvalidQuery(sprintf('Index "%s" has no field "%s" for a golden record.', $this->index->name, $name));
             }
         }
@@ -85,7 +85,7 @@ final readonly class GoldenStore
     }
 
     /**
-     * Makes the member win a field of its cluster (replacing another member's override of that field). Idempotent: false when it already does.
+     * Makes the member win a field of its cluster (replacing another member's override of that field). Idempotent: false when it already does (its own override exists and wins).
      * An override follows its member (a merge or split moves it with the member); one whose member left every cluster is ignored.
      *
      * @param list<string>|null $allowed the index fields the viewer may see (null = every one)
@@ -110,7 +110,7 @@ final readonly class GoldenStore
                 throw new InvalidQuery('That row is in no cluster of the last completed run: nothing to override.');
             }
             $same = '(SELECT id FROM ' . $tables->t('clusters') . ' WHERE tenant = :t2 AND cluster_id = :c)';
-            $current = $c->fetchValue(sprintf('SELECT CAST(member AS text) FROM %s WHERE tenant = :t AND field = :f AND member IN %s', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
+            $current = $c->fetchValue(sprintf('SELECT CAST(member AS text) FROM %s WHERE tenant = :t AND field = :f AND member IN %s ORDER BY at, member LIMIT 1', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
             if ($current === $canonical) {
                 return false;
             }
@@ -175,14 +175,14 @@ final readonly class GoldenStore
     /**
      * @param list<string> $members
      *
-     * @return array<string, string> field => the key of the member that wins it (the newest override when two members name the field)
+     * @return array<string, string> field => the key of the member that wins it (the oldest override when two members name the field: a merge keeps the survivor's first, then the absorbed one's for fields not set)
      */
     private function overrides(array $members): array
     {
         $tables = $this->tables();
         $out = [];
         foreach ($this->read->fetchAll(
-            sprintf('SELECT field, CAST(member AS text) AS member FROM %s WHERE tenant = :t AND member = ANY(CAST(:ids AS %s[])) ORDER BY at, member', $tables->t('golden_override'), $tables->keyType()),
+            sprintf('SELECT field, CAST(member AS text) AS member FROM %s WHERE tenant = :t AND member = ANY(CAST(:ids AS %s[])) ORDER BY at DESC, member DESC', $tables->t('golden_override'), $tables->keyType()),
             ['t' => $this->tenantKey, 'ids' => Sql::arrayLiteral($members)],
         ) as $row) {
             $out[Coerce::str($row['field'])] = Coerce::str($row['member']);

@@ -271,6 +271,57 @@ final class GoldenTest extends TestCase
         $q->overrideGolden(1, 'secret');
     }
 
+    public function testAHiddenFieldNameCannotBeToldFromAnUnknownOneAndTheFirstOverrideWinsAfterAMerge(): void
+    {
+        self::$access = ['name', 'city', 'birth_date', 'tax_id', 'tenant'];
+        $q = self::linker()->profile('gld')->asActor(new Actor('a', 'viewer'));
+        $hidden = $q->golden(1, ['name', 'secret']);
+        $unknown = $q->golden(1, ['name', 'nosuch']);
+        self::assertNotNull($hidden);
+        self::assertNotNull($unknown);
+        self::assertSame([array_keys($hidden->fields), $hidden->hiddenFields], [array_keys($unknown->fields), $unknown->hiddenFields]);
+        self::$access = null;
+        try {
+            self::linker()->profile('gld')->asSystem()->forTenant('a')->golden(1, ['nosuch']);
+            self::fail('a viewer who sees every field is told about a typo');
+        } catch (InvalidQuery) {
+        }
+
+        // two overridden clusters merge in a rerun: the older override wins, and an override by the other member is a real change
+        self::$connection->execute("INSERT INTO fz_lkgo_person VALUES (6, 'a', 'Nagy Béla', 'Eger', 's6', '1960-05-05', '8000000008', '2024-01-01'), (7, 'a', 'Nagy Béla', 'Eger', 's7', '1960-05-05', '8000000008', '2024-01-01')");
+        self::fuzzphony()->reindex('lkgo_people');
+        $run = static fn(): string => (new DedupeRun(self::fuzzphony(), self::$connection, self::profiles(self::fuzzphony()), new PostgresWeights(self::$connection, self::$names)))->run('gld', 'a')->status;
+        self::assertSame('done', $run());
+        $a = self::linker()->profile('gld')->asSystem()->forTenant('a');
+        self::assertTrue($a->overrideGolden(1, 'name'));
+        usleep(20000);
+        self::assertTrue($a->overrideGolden(6, 'name'));
+        self::$connection->execute("UPDATE fz_lkgo_person SET name = 'Kovács János', birth_date = '1975-03-12', tax_id = '8123456786' WHERE id IN (6, 7)");
+        self::fuzzphony()->reindex('lkgo_people');
+        self::assertSame('done', $run());
+        self::assertSame(5, $a->golden(1)?->size);
+        self::assertSame(1, $a->golden(1)->fields['name']->sourceKey, 'the older override wins');
+        self::assertFalse($a->overrideGolden(1, 'name'));
+        self::assertTrue($a->overrideGolden(6, 'name'));
+        self::assertSame(6, $a->golden(1)->fields['name']->sourceKey);
+        self::assertFalse($a->overrideGolden(6, 'name'));
+        self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE field = 'name'", self::t('golden_override'))));
+    }
+
+    public function testForgetAndOffboardingRemoveTheOverridesAlsoAfterGoldenIsSwitchedOff(): void
+    {
+        $a = self::linker()->profile('gld')->asSystem()->forTenant('a');
+        $a->overrideGolden(2, 'name');
+        $a->overrideGolden(3, 'city');
+        $plain = ['dedupe' => true] + self::PROFILE;
+        $fz = self::fuzzphony();
+        $privacy = new LinkagePrivacy($fz, self::$connection, self::profiles($fz, $plain), new Retention());
+        self::linker(null, $plain)->profile('gld')->asSystem()->forTenant('a')->forget(2);
+        self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s WHERE member = 2', self::t('golden_override'))));
+        $privacy->erasure(self::profiles($fz, $plain)->get('gld'), 'string:a')->offboard('system:test', 'command');
+        self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('golden_override'))));
+    }
+
     public function testTenantsStayApartAndAProfileWithoutGoldenRefuses(): void
     {
         $a = self::linker()->profile('gld')->asSystem()->forTenant('a');
@@ -340,6 +391,10 @@ final class GoldenTest extends TestCase
         self::assertSame([['SELECT']], $on(GrantRole::Search));
         self::assertSame([['SELECT', 'INSERT', 'DELETE']], $on(GrantRole::Worker));
         self::assertContains(self::$names->linkageDedupe('gld', 'golden_override'), $grants->owned([self::index()]));
+        // golden() reads the values from the source with the search connection: it needs the source too (profile => index)
+        $withIndex = new Grants(self::$names, false, true, ['gld'], [], ['gld' => 'lkgo_people']);
+        $source = static fn(GrantRole $role): array => array_values(array_filter(array_map(static fn($g) => $g->privileges, array_filter($withIndex->for($role, [self::index()]), static fn($g): bool => str_contains($g->object, 'fz_lkgo_person')))));
+        self::assertSame([['SELECT']], $source(GrantRole::Search));
     }
 
     public function testTheCommandPrintsTheRecordAndOverridesAsSystem(): void

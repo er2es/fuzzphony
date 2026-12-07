@@ -124,7 +124,7 @@ final readonly class Erasure
                 $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s', $this->linkageTables()->t('keys_' . $id), $this->linkageTables()->t('cand_' . $id), $this->linkageTables()->t('veto_' . $id)));
             }
             $counts = [];
-            foreach ([...['pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'runs'], ...($this->dedupe->incremental === null ? [] : ['rows', 'rows_next', 'state', 'membership_log']), ...($this->dedupe->golden === null ? [] : ['golden_override'])] as $table) {
+            foreach ([...['pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'runs'], ...($this->dedupe->incremental === null ? [] : ['rows', 'rows_next', 'state', 'membership_log']), ...($this->hasOverrides($c) ? ['golden_override'] : [])] as $table) {
                 $counts[$table] = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $this->linkageTables()->t($table)), $t);
             }
             $counts['weights'] = $c->execute(sprintf('DELETE FROM %s WHERE profile = :p AND tenant = :t', $this->names->linkageWeights()), ['p' => $this->profile->name] + $t);
@@ -133,6 +133,11 @@ final readonly class Erasure
 
             return $counts;
         });
+    }
+
+    private function hasOverrides(Connection $c): bool
+    {
+        return $c->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $this->linkageTables()->t('golden_override')]) === true;
     }
 
     private function erase(Connection $c, string $key, string $reason, string $actor, string $via, bool $dryRun): ErasureReport
@@ -149,7 +154,7 @@ final readonly class Erasure
         $review = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->linkageTables()->t('review'), $either), $k);
         $decisions = $c->execute(sprintf('DELETE FROM %s WHERE %s', $this->linkageTables()->t('decisions'), $either), $k);
         $members = $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND id = %s', $this->linkageTables()->t('clusters'), $this->linkageTables()->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $key]);
-        if ($this->dedupe->golden !== null) { // a golden override names the key as the member that wins a field: it goes with the key (counted with the members)
+        if ($this->hasOverrides($c)) { // (also when golden is off now: the table stays) a golden override names the key as the member that wins a field: it goes with the key (counted with the members)
             $members += $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND member = %s', $this->linkageTables()->t('golden_override'), $this->linkageTables()->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $key]);
         }
         if ($this->dedupe->incremental !== null) {
