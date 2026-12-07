@@ -1,14 +1,10 @@
 # Recipe: a typo-tolerant search in an admin panel
 
-You have an API Platform resource behind an admin panel (a list of customers, orders, tickets) and the staff
-type names badly: `smiht` has to find `Smith`. You add one filter to the collection endpoint. The rest of the
-endpoint (your other filters, the order filter, pagination, serialization) stays as it is. Back to the
+An API Platform resource behind an admin panel (customers, orders, tickets) where staff mistype names: `smiht` has to find `Smith`. You add one filter to the collection endpoint; everything else (other filters, order filter, pagination, serialization) stays. Back to the
 [documentation](../README.md).
 
-The code below is real: it lives in [`tests/Recipes/AdminPanel`](../../tests/Recipes/AdminPanel), and the tests
-there run it against PostgreSQL. What they do not do is boot API Platform (the package is not installed in this
-repository): they apply the filters to the query the way API Platform's collection provider does, root alias `o`,
-filters in the order the attributes declare them, then the page.
+The code is real: it lives in [`tests/Recipes/AdminPanel`](../../tests/Recipes/AdminPanel), and the tests run it against PostgreSQL. They do not boot API Platform (not installed in this
+repository): they apply the filters to the query the way its collection provider does (root alias `o`, filters in attribute order, then the page).
 
 ## Setup
 
@@ -16,8 +12,8 @@ filters in the order the attributes declare them, then the page.
 composer require fuzzphony/fuzzphony api-platform/doctrine-orm
 ```
 
-You need PostgreSQL 15 or later with `pg_trgm` and `unaccent` (`CREATE EXTENSION`, see the
-[README](../../README.md)). The bundle needs no configuration for this: it finds every Doctrine entity with
+You need PostgreSQL 15+ with `pg_trgm` and `unaccent` (see the
+[README](../../README.md)). The bundle needs no configuration here: it finds every Doctrine entity with
 `#[Searchable]` (see [Index definitions](../configuration.md#attributes)) and uses the `default` DBAL connection.
 
 The whole definition is the entity. The imports are left out; `Searchable`, `SearchField` and `SearchFilter` are

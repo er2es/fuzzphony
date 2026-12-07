@@ -1,15 +1,12 @@
 # Recipe: search in a multi-tenant SaaS
 
-Support tickets of many customers live in one table, and every user of the application must find their own
-customer's tickets and no one else's. On top of that: some fields only the support lead may search, a limit on how
-often a user may search, a log of what was searched (with the user, a masked address and no e-mail addresses in
-it), and reports of it per customer. Back to the [documentation](../README.md).
+Support tickets of many customers live in one table; every user must find their own customer's tickets and no one else's. Also: fields only the support lead may search, a limit on how
+often a user may search, a search log (user, masked address, no e-mail addresses) and per-customer reports. Back to the [documentation](../README.md).
 
 The code is real: it lives in [`tests/Recipes/MultiTenant`](../../tests/Recipes/MultiTenant), in a Symfony kernel
-that handles real requests against PostgreSQL. Every marked block is copied from it and a test fails if they
-differ. Where the test kernel differs from your application it says so: the repository does not install
-`symfony/security-bundle`, so the test defines by hand the three services the bundle gives the guards (the token
-storage, the authorization checker with the voters). They are the same classes the bundle wires.
+handling real requests against PostgreSQL. Every marked block is copied from it and a test fails if they
+differ. The repository does not install `symfony/security-bundle`, so the test defines by hand the three services the bundle gives the guards (token
+storage, authorization checker with the voters), using the same classes the bundle wires.
 
 ## Setup
 
@@ -17,10 +14,8 @@ storage, the authorization checker with the voters). They are the same classes t
 composer require fuzzphony/fuzzphony symfony/security-bundle symfony/property-access symfony/rate-limiter
 ```
 
-`symfony/property-access` and `symfony/security-bundle` are for the `actor:` paths, the rate limiter for
-`rate_limit:`, and the Security bundle also for `authorization:`. Each is checked when the container is built, with
-the `composer require` line to run. In the Symfony config two things matter, and the second one is easy to miss:
-the limiter, and *where it keeps its state*.
+`symfony/property-access` and `symfony/security-bundle` serve the `actor:` paths, the rate limiter serves `rate_limit:`, and the Security bundle also `authorization:`. Each is checked when the container is built, with
+the `composer require` line to run. In the Symfony config the limiter and *where it keeps its state* matter.
 
 <!-- tested: tests/Recipes/MultiTenant/config/fuzzphony.yaml#framework -->
 ```yaml
@@ -37,11 +32,8 @@ framework:
       cache_pool: cache.search_limiter
 ```
 
-The limiter keeps its state in the pool of its entry, `cache.rate_limiter` unless you say otherwise, and that is
-a filesystem cache: every search would lock and write a file. Point `cache_pool` at a faster pool as above. APCu
-is per server; with several servers behind a load balancer use Redis for the pool and for the limiter's
-`lock_factory`, or each server counts alone. (The test swaps the APCu adapter for a filesystem one of its own,
-because APCu is rarely on in the command line and an in-memory pool is emptied between two requests; it checks that
+The limiter keeps its state in the pool of its entry, `cache.rate_limiter` unless you say otherwise, a filesystem cache: every search would lock and write a file. Point `cache_pool` at a faster pool as above. APCu
+is per server; behind a load balancer use Redis for the pool and the limiter's `lock_factory`, or each server counts alone. (The test swaps APCu for its own filesystem adapter, because APCu is rarely on in the CLI; it checks that
 the state lands in the pool named in the entry.) The limit of 5 is for the test: tune it.
 
 <!-- tested: tests/Recipes/MultiTenant/config/fuzzphony.yaml#fuzzphony -->
