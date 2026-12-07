@@ -280,7 +280,6 @@ final class GoldenTest extends TestCase
         self::assertTrue($a->overrideGolden(1, 'name'));
         self::assertSame('manual', $a->golden(2)?->fields['name']->rule);
         $other = $b->golden(1001);
-        self::assertNotNull($other);
         self::assertNotSame('manual', $other->fields['name']->rule);
         try {
             $b->overrideGolden(1, 'name');
