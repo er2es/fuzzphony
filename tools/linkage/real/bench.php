@@ -43,8 +43,16 @@ use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 ini_set('memory_limit', '4G');
-$options = getopt('', ['rows:', 'seed:', 'workers:', 'cache:', 'file:', 'sample:', 'random-pairs:', 'match:', 'review:', 'out:', 'allow-ci', 'purge', 'weights:', 'score-part:', 'batch:'], $rest);
-$dataset = $argv[$rest] ?? '';
+// getopt() stops at the first positional argument, so the options are parsed here: <dataset> --key=value --flag
+$options = [];
+$dataset = '';
+foreach (array_slice($argv, 1) as $arg) {
+    if (preg_match('/^--([a-z-]+)(?:=(.*))?$/s', $arg, $m) === 1) {
+        $options[$m[1]] = $m[2] ?? false;
+    } elseif ($dataset === '') {
+        $dataset = $arg;
+    }
+}
 $opt = static fn(string $name, string $default): string => isset($options[$name]) && is_string($options[$name]) ? $options[$name] : $default;
 if (getenv('CI') !== false && getenv('CI') !== '' && !isset($options['allow-ci'])) {
     fwrite(\STDERR, "The real-data benchmark never runs in CI (env CI is set). Pass --allow-ci only if you know what you do.\n");

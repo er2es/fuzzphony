@@ -36,6 +36,6 @@ return [
     'profile' => [
         'locales' => ['en'],
         'compare' => ['name' => 'person_name', 'suburb' => 'place', 'postcode' => 'identifier'],
-        'block' => ['postcode', 'name'],
+        'block' => ['name'],
     ],
 ];
