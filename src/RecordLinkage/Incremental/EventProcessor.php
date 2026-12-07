@@ -62,7 +62,6 @@ final class EventProcessor
     public function process(Connection $c, array $keys): array
     {
         $live = $this->liveRun($c);
-        $c->fetchValue("SELECT set_config('pg_trgm.word_similarity_threshold', :t, true)", ['t' => (string) Blocking::TEXT_SIMILARITY]); // the lookup's trigram threshold, for the transaction
         $counts = ['new' => 0, 'update' => 0, 'recheck' => 0, 'delete' => 0, 'unchanged' => 0, 'absent' => 0];
         foreach ($keys as $key) {
             ++$counts[$this->one($c, $live, $key)];
@@ -71,10 +70,16 @@ final class EventProcessor
         return $counts;
     }
 
-    /** The run the live pairs and members belong to: the last completed run; the first event of a tenant without one opens a (done) run of kind incremental. */
+    /**
+     * The run the live pairs and members belong to: the last completed run; the first event of a tenant without one opens a (done) run of kind incremental.
+     * The same statement sets the lookup's trigram threshold for the transaction (one round trip less per call).
+     */
     private function liveRun(Connection $c): int
     {
-        $run = $c->fetchValue(sprintf("SELECT max(run_id) FROM %s WHERE tenant = :t AND status = 'done'", $this->x->t('runs')), ['t' => $this->x->tenantKey]);
+        $run = $c->fetchAll(
+            sprintf("SELECT max(run_id) AS run, set_config('pg_trgm.word_similarity_threshold', :s, true) AS threshold FROM %s WHERE tenant = :t AND status = 'done'", $this->x->t('runs')),
+            ['t' => $this->x->tenantKey, 's' => (string) Blocking::TEXT_SIMILARITY],
+        )[0]['run'] ?? null;
         if ($run !== null) {
             return Coerce::int($run);
         }
@@ -109,17 +114,20 @@ final class EventProcessor
                 $partners[] = $a === $key ? $b : $a;
             }
         }
-        // a same decision pulls its other end in too, even when the pair has no match edge (a review-band pair someone decided)
-        foreach ($c->fetchAll(
-            sprintf("SELECT CAST(CASE WHEN a = %2\$s THEN b ELSE a END AS text) AS k FROM %1\$s WHERE tenant = :t AND decision = 's' AND (a = %2\$s OR b = %2\$s)", $this->x->t('decisions'), $this->tables->keyExpr('k')),
-            ['t' => $this->x->tenantKey, 'k' => $key],
-        ) as $r) {
-            $partners[] = Coerce::str($r['k']);
-        }
+        // a same decision pulls its other end in too, even when the pair has no match edge (a review-band pair someone decided); one statement
+        // returns those ends and the rows of every cluster the key, its match partners and those ends are in
         $members = [$key, ...$partners];
         foreach ($c->fetchAll(
-            sprintf('SELECT CAST(id AS text) AS k FROM %1$s WHERE tenant = :t AND cluster_id IN (SELECT cluster_id FROM %1$s WHERE tenant = :u AND id = ANY(CAST(:ids AS %2$s[])))', $this->x->t('clusters'), $this->tables->keyType()),
-            ['t' => $this->x->tenantKey, 'u' => $this->x->tenantKey, 'ids' => PgArray::of($members)],
+            sprintf(
+                "WITH d AS (SELECT CAST(CASE WHEN a = %3\$s THEN b ELSE a END AS text) AS k FROM %4\$s WHERE tenant = :t AND decision = 's' AND (a = %3\$s OR b = %3\$s)),
+                 c AS (SELECT cluster_id FROM %1\$s WHERE tenant = :u AND id = ANY(CAST(:ids AS %2\$s[]) || ARRAY(SELECT CAST(d.k AS %2\$s) FROM d)))
+                 SELECT k FROM d UNION SELECT CAST(id AS text) FROM %1\$s WHERE tenant = :v AND cluster_id IN (SELECT cluster_id FROM c)",
+                $this->x->t('clusters'),
+                $this->tables->keyType(),
+                $this->tables->keyExpr('k'),
+                $this->x->t('decisions'),
+            ),
+            ['t' => $this->x->tenantKey, 'u' => $this->x->tenantKey, 'v' => $this->x->tenantKey, 'k' => $key, 'ids' => PgArray::of($members)],
         ) as $r) {
             $members[] = Coerce::str($r['k']);
         }
