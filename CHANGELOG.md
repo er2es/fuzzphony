@@ -11,6 +11,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+- **Record linkage accuracy on public benchmark data (experimental, dev tooling):** `tools/linkage/real/bench.php` measures the opt-in linkage on NC Voters (real names, synthetic duplicates), MusicBrainz and Affiliations (CC BY 4.0, downloaded locally, never in CI); first numbers and the weak spots are in [docs/linkage-accuracy.md](docs/linkage-accuracy.md). No change to search or to the package.
+
 ## [1.1.3] - 2026-12-07
 
 A release of the experimental record linkage (scale, parallel scoring, incremental clustering, golden record) and the demo; there is no change to search. Record linkage stays opt-in and experimental.

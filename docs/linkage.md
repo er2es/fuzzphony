@@ -6,7 +6,7 @@
 
 Record linkage answers "is this row the same person or company as that one?" for data that is messy: nicknames and married names, typos, swapped
 day and month, missing fields, a company renamed or re-formed. It scores a pair of rows with a Fellegi-Sunter model, field by field, in bits, so
-every result explains itself. It uses the sidecar index of your search index to find candidates, so a lookup costs about as much as a search.
+every result explains itself. Measured accuracy on public benchmark data, and where it is weak: [linkage-accuracy.md](linkage-accuracy.md). It uses the sidecar index of your search index to find candidates, so a lookup costs about as much as a search.
 
 ## A profile
 

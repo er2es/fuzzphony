@@ -35,7 +35,7 @@ service to add, feed or keep in step.
   ([measured](docs/benchmarks.md), [what each option costs in disk](docs/benchmarks.md#what-each-option-costs-in-disk)).
 - **Optional: record linkage (experimental).** "Is this record already in the register?" Lookup, batch deduplication, a review queue
   with decisions and an audit log, and erasure tools, every verdict explained per field in bits. It is opt-in: without a linkage
-  profile nothing changes in your search. It has no backward-compatibility promise yet and is shown on synthetic data, so measure it
+  profile nothing changes in your search. It has no backward-compatibility promise yet and is shown on synthetic data and [public benchmark data](docs/linkage-accuracy.md) (real names, synthetic duplicates; weak spots listed), so measure it
   on yours ([record linkage](#record-linkage-experimental), [recipe](docs/recipes/record-linkage.md)).
 
 ```php

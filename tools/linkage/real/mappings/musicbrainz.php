@@ -32,7 +32,7 @@ return [
     ],
     'profile' => [
         'locales' => ['en'],
-        'compare' => ['title' => 'string', 'artist' => 'string', 'album' => 'string', 'year' => 'exact', 'language' => 'exact', 'number' => 'exact', 'length' => 'string'],
-        'block' => ['title', 'artist'],
+        'compare' => ['title' => 'string', 'artist' => 'string', 'album' => 'string', 'year' => 'exact', 'language' => 'exact', 'number' => 'exact'],
+        'block' => ['title'],
     ],
 ];

@@ -702,3 +702,9 @@ docker rm -fv fz-scale-pg && docker volume rm fz-scale-pgdata                   
 * Generator scale mode: `psql -v rows=1000000 -v seed=42 -v scale=1 [-v unlogged=1] -f tools/linkage/generate.sql` turns autovacuum off for the load and writes `lk_scale_stats` (top 20 family
   names, full names and company base names with counts and shares, the share of the top 10 families, the share of one-word company names). Without `scale` the output is byte-identical to before.
 * Limits: synthetic data (the real-data benchmark comes later), one run on a shared machine, warm cache only, the trigger sync measured (not the queue), no chunked generation (not needed at 1M).
+
+## Real-data benchmark (experimental, local only)
+
+`real/bench.php <ncvoters|musicbrainz|affiliations>` measures the linkage on public CC BY 4.0 benchmark data (downloaded to a cache dir outside
+the repo, never in CI; refuses to run when `CI` is set). Setup, method, numbers and weak spots: [docs/linkage-accuracy.md](../../docs/linkage-accuracy.md);
+sources, checksums, dropped candidates: [real/DATASETS.md](real/DATASETS.md).
