@@ -1,7 +1,6 @@
 # Record linkage and data protection (experimental)
 
-Record linkage connects records of the same person or company. That is useful (duplicates, a customer seen through many systems) and
-it is also how dossiers get built. This page lists what linkage stores, what the library guarantees, what stays your job as the
+Record linkage connects records of the same person or company: useful for duplicates, and also how dossiers get built. This page lists what linkage stores, what the library guarantees, what stays your job as the
 controller, and the commands and API for erasure, subject access, retention and backups. It is not legal advice: the library gives you
 mechanisms; the legal basis, the DPIA and the answer to the data subject are yours.
 
@@ -33,13 +32,15 @@ with the decision and never copied to the audit log.
 
 ## What we process (for your record of processing)
 
-| Processing | Data | Purpose | Retention | Recipients | Erasure |
-|---|---|---|---|---|---|
-| lookup | probe values in memory; a search-log row without values | find existing records of the same entity | `search_log.retention_days` | none | n/a |
-| training | aggregates and frequent values (k >= 50) | the model's weights | until the next training (5 versions kept) | none | tenant offboarding; `frequent_values: false` |
-| dedupe | keys, probabilities, field agreement levels, clusters | duplicate detection | until the next run | reviewers (`FUZZPHONY_LINK_REVIEW`) | `forget` |
-| review and decisions | keys, the decision, the reviewer's id, the note | human verification | while both rows exist; orphans 30 days | reviewers | `forget` |
-| audit | the reviewer's id, the action, the time, an unlinkable digest | accountability | 730 days | administrators | redaction on `forget` |
+| Processing | Purpose | Retention | Recipients |
+|---|---|---|---|
+| lookup | find existing records of the same entity (probe values stay in memory; the search-log row holds no values) | `search_log.retention_days` | none |
+| training | the model's weights (aggregates and frequent values, k >= 50) | until the next training (5 versions kept) | none |
+| dedupe | duplicate detection (keys, probabilities, agreement levels, clusters) | until the next run | reviewers (`FUZZPHONY_LINK_REVIEW`) |
+| review and decisions | human verification (keys, decision, reviewer's id, note) | while both rows exist; orphans 30 days | reviewers |
+| audit | accountability (reviewer's id, action, time, an unlinkable digest) | 730 days | administrators |
+
+Data and erasure per processing: see the table above (`forget`, tenant offboarding, `frequent_values: false`, redaction of the audit rows).
 
 ## Library guarantees and your duties
 
@@ -87,8 +88,8 @@ runs, the tenant's weights), redacts its audit rows and keeps its block list; it
 
 ## The pepper
 
-The salt of the digests is in the database, so with the salt alone a copy of the database would let anyone hash every small integer
-key and find who was erased (200 000 ids take a fraction of a second). The digests therefore also take a secret that is **not** in the
+The digests' salt is in the database, so a copy of the database alone would let anyone hash every small integer
+key and find who was erased (200 000 ids take a fraction of a second). The digests therefore also take a secret **outside** the
 database: `fuzzphony.linkage.pepper` (by default the kernel secret; plain PHP: `Linker::postgres(..., pepper: $secret)`, the same for
 `LinkagePrivacy` and `DedupeRun`). **Never change it once keys are erased**: the block list would no longer match and erased people would
 come back, so linkage refuses a pepper other than the one it was first used with (a check value in the meta table) and the doctor reports
@@ -96,7 +97,7 @@ it as an error; without a pepper the doctor warns. Set your own secret if you ev
 
 **The check value fails closed.** It is stored by `fuzzphony:schema --apply` (the admin role), by the first dedupe run or import, or by the
 first `forget` run as the admin. A `forget` while no check value exists and its role cannot store one (the worker role cannot write the
-meta table) is **refused** with a message that says so: otherwise two secrets could each list keys and the earlier entries would stop
+meta table) is **refused**, because otherwise two secrets could each list keys and the earlier entries would stop
 matching without a sign. Every path that reads the block list or compares erased digests (`decide`, the dedupe run, `forget`, `forget
 --undo`, the subject report, the export, the import, the doctors) checks the pepper first and refuses another one, so an erased key is never
 accepted again under a changed secret. Plain PHP without a pepper stores the salt-only check (and the doctor warns); pass a secret.
@@ -109,8 +110,8 @@ statements), and `auto_explain` may print a custom plan with the constants it fo
 parameter-length settings to `0` for the linkage roles (`ALTER ROLE ... SET log_parameter_max_length = 0`), keep `log_statement` off and
 `auto_explain` away from them, and treat database logs as personal data.
 
-**Rotation has no tool.** The block list holds one-way digests, so there is nothing to re-key: a new secret cannot be applied to the
-existing entries. The honest procedure, from your own erasure register of keys: pause the dedupe runs and the worker's purge, delete the
+**Rotation has no tool.** The block list holds one-way digests, so a new secret cannot be applied to the
+existing entries. Procedure, from your own erasure register of keys: pause the dedupe runs and the worker's purge, delete the
 `pepper_check` meta row and the block list's entries (export them first), set the new secret, and `forget` every key of the register
 again as the admin (the first one stores the new check value); then run the doctor. Until the last key is listed again a run could take an
 erased key in, so do it in a maintenance window. Exports and backups made under the old secret keep the old digests and cannot be imported
@@ -175,7 +176,7 @@ fuzzphony:
 ```
 
 The worker (`fuzzphony:worker`) purges at most once a day per process, inside the window; `bin/console fuzzphony:linkage:purge [profile]
-[--dry-run]` does it now. A decision is an orphan from the purge that first sees its row gone (`orphan_since`), so it is deleted
+[--dry-run]` does it now. A decision is an orphan from the purge that first sees its row gone (`orphan_since`) and is deleted
 `orphan_decisions_days` later, with a `purge` audit row each. Audit rows go as a prefix of the chain (every row up to the newest one past
 the cutoff), so the rest still verifies from its first row; a `purge` audit row records that it happened. The block list is never purged.
 Two guards keep the purge from deleting what is still wanted: decisions are marked orphan only while the index holds at least half the
@@ -196,7 +197,7 @@ the oldest rows by hand looks like a purge, except that no `purge` row follows.
 
 ## Backups and restore
 
-A restore brings the database back as of the backup, with an older block list: people erased since then would come back. So:
+A restore brings back an older block list: people erased since the backup would come back. So:
 
 1. Export the block list regularly and keep it with your erasure register, outside the database:
    `bin/console fuzzphony:linkage:erased person --export=erased-person.jsonl`. The file holds a versioned header, one line per entry
@@ -206,10 +207,10 @@ A restore brings the database back as of the backup, with an older block list: p
    is running filters them at its swap) and forgets every restored row of a listed key; then re-run your application's own erasure replay
    on the source tables, and `fuzzphony:linkage:dedupe`.
 
-The doctor detects a restore: it compares the identity of the block list (the cluster's system identifier, its timeline and the table)
-with the one stored at its creation or last import, and warns until you import. A failover or a recreated table (schema `--drop`, then
+The doctor detects a restore: it compares the block list's identity (the cluster's system identifier, its timeline and the table)
+with the one stored at creation or last import, and warns until you import. A failover or a recreated table (schema `--drop`, then
 `--apply`) warns too; importing again is harmless (idempotent). A **data-only** restore into the existing tables keeps the identity and
-is not detected that way: import after every restore all the same. The doctor also reports as an error every erased key that still has
+is not detected: import after every restore all the same. The doctor also reports as an error every erased key that still has
 linkage rows (a restore, or rows written around the block list) and warns about run-time tables of finished or crashed runs.
 
 ## Frequent values
@@ -221,6 +222,6 @@ fuzzphony:
       frequent_values: { enabled: true, floor: 50 }   # floor >= 20
 ```
 
-Common names get their own u (a match on "Nagy" is weaker evidence than one on "Bodrogközy"): these values, shared by at least `floor`
-rows of the tenant (the library refuses a floor below 20), are the one place linkage stores names. Erasing one person does not change whether a value 50 rows share stays.
+Common names get their own u (a match on "Nagy" is weaker evidence than one on "Bodrogközy"). These values, shared by at least `floor`
+rows of the tenant (a floor below 20 is refused), are the one place linkage stores names. Erasing one person does not change whether a value 50 rows share stays.
 `enabled: false` stores none (precision on common names drops); the doctor prints how many are stored, never which.

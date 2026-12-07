@@ -21,29 +21,30 @@ and some are things to do when you deploy. The statements here were checked agai
   [rate limit](#the-rate-limit-by-ip-is-loose-by-design-and-only-covers-requests), [authorization](#authorization-is-deny-by-default),
   [tenants](#tenant-isolation-is-enforced-by-the-library-not-the-database)
 
+
 ## Search quality
 
 ### Typo tolerance is trigram-based
 
 Typo tolerance is per word, and the similarity a word needs is proportional to its length (see [Typo tolerance](searching.md#typo-tolerance)). Trigrams
-compare letters, not meaning, so they cannot tell a typo from a different word that looks alike:
+compare letters, not meaning, so they cannot tell a typo from a look-alike word:
 
 - `cable` also finds `table` (similarity 0.50), and `mose` is as close to `monitor` and `mower` as to `mouse` (0.40 each): a search for `mose` lists all of
   them with the same score.
-- The threshold keeps a different word at the worst case of a typo out (`mouse` / `monitor`, 0.33), and that costs some real typos: a letter replaced in
+- The threshold keeps out a different word at the worst case of a typo (`mouse` / `monitor`, 0.33), which costs some real typos: a letter replaced in
   the middle of a 5 to 7 letter word is not tolerated in the results (`mpuse`; "did you mean" can still catch it). Two neighbouring letters swapped
-  (`mosue`) are found, ranked below exact hits. Not covered: letters swapped that are not neighbours (`muoes`), a swap together with another typo in a
+  (`mosue`) are found, ranked below exact hits. Not covered: swapped letters that are not neighbours (`muoes`), a swap together with another typo in a
   short word, a swap in a code with digits, and any word of a field that is not typo-tolerant.
 - It reaches only the words of fuzzy fields (`fuzzy: true`). Words shorter than `typo.min_length` (3) must match exactly.
 - By default (`typo.mode: fallback`) it runs only when exact matching finds fewer than `typo.fallback_below` (5) hits, so a typo next to enough exact
   hits is not corrected. `always` runs it every time, `never` switches it off.
 - The [zero-result rescue](searching.md#zero-result-rescue) reaches `mpuse` only when the search found nothing at all, the vocabulary has exactly one word one
-  edit away, the index is not tenant-scoped and the viewer is not restricted. A tie between two candidates, a word with two wrong letters, a code with
-  digits, a search-as-you-type text, a search that found something, and one whose corrected query finds something only because the relaxation drops a word
-  are not rescued. A rescued search is logged as a search that found hits ([details](#a-rescued-search-is-not-a-zero-result-search-in-the-log)).
+  edit away, the index is not tenant-scoped and the viewer is not restricted. Not rescued: a tie between two candidates, a word with two wrong letters, a code with
+  digits, a search-as-you-type text, a search that found something, and one whose corrected query finds something only because the relaxation drops a word.
+  A rescued search is logged as a search that found hits ([details](#a-rescued-search-is-not-a-zero-result-search-in-the-log)).
 
-What to do: set `typo.similarity` to a number to use one value for every word (it finds more typos and lists more look-alikes; the trade-off is in
-[Typo tolerance](searching.md#typo-tolerance)). Irregular word forms are not typos at all (see [languages](#stemming-covers-regular-forms-one-language-per-index)).
+What to do: set `typo.similarity` to a number to use one value for every word (it finds more typos and lists more look-alikes; see
+[Typo tolerance](searching.md#typo-tolerance)). Irregular word forms are not typos (see [languages](#stemming-covers-regular-forms-one-language-per-index)).
 
 ### A word is matched as a whole word
 
@@ -51,11 +52,11 @@ What to do: set `typo.similarity` to a number to use one value for every word (i
 from the middle of a word only through typo tolerance: `phone` finds `smartphone` that way, but only in a fuzzy field, only while exact matching finds
 fewer than `typo.fallback_below` hits, and as a look-alike, never as a guarantee.
 
-What to do: if one column needs a guaranteed substring match (a part-number fragment), keep a `LIKE` (with a trigram index) on that column next to Fuzzphony.
+What to do: if a column needs a guaranteed substring match (a part-number fragment), keep a `LIKE` (with a trigram index) on it next to Fuzzphony.
 
 ### Codes with a hyphen before digits, a dot or a slash
 
-`INV-001` is not found on a field that is not marked `code: true` and is not typo tolerant (`INV-2024-0042`, `AB-12/3`, `INV.007` likewise). The query is
+`INV-001` is not found on a field that is not `code: true` and not typo tolerant (`INV-2024-0042`, `AB-12/3`, `INV.007` likewise). The query is
 split at every character that is not a letter or a digit; PostgreSQL's parser indexes `INV-001` as `inv` and `-001` (a hyphen before digits is a sign),
 `INV.007` and `INV/008` as one token each. A fuzzy field finds the code through the trigram fallback, as a look-alike.
 
@@ -63,20 +64,20 @@ What to do: mark the field `code: true` ([Codes and numbers](searching.md#codes-
 
 ### Stop words are ignored, and only a query of nothing else finds them
 
-The stop words of the index language are removed from documents and from queries, so they never narrow a search (`mouse for gaming` is `mouse gaming`)
-and a document is not found through them. A query made of stop words only has nothing left for the full-text branch: with `english`, `the who` finds
+The index language's stop words are removed from documents and queries, so they never narrow a search (`mouse for gaming` is `mouse gaming`)
+and a document is not found through them. A query of stop words only leaves nothing for the full-text branch: with `english`, `the who` finds
 nothing there, not even a document titled "The Who". The typo-tolerant branch searches such a query anyway, because it works on the normalised text of
 the typo-tolerant fields, stop words included: `the who`, `who`, `title:who` and the quoted phrase `"to be or not to be"` find "The Who" and "To be or not
 to be". Its limits:
 
-- Only a query whose every word is a stop word, or a top-level AND of stop words with exclusions. One real word and the stop words around it are ignored
+- Only a query whose every word is a stop word, or a top-level AND of stop words with exclusions. One real word makes the stop words around it ignored
   as before. `the who -rock` and `the who -(rock OR roll)` search `the who` and leave out the documents that have `rock`. A query with an OR at the top
   level, or an OR or exclusion inside a positive group (`the OR -rock`, `(the -rock) OR who`), is as it always was. An excluded stop word (`the who -the`)
   is dropped. Where the stop-word search does not apply (no typo-tolerant search, more than three words, a word shorter than `typo.min_length`) such a
   query is as it always was: `the who -rock` with `typo.mode: never` is still "everything but rock".
 - Only with typo tolerance: the index has a typo-tolerant field and `typo.mode` is not `never` (the profile's `fuzzy` weight is not 0).
 - Only in the typo-tolerant fields, and as a look-alike (`who` ranks "Who" and "The Who" first and also lists `whole`). Each word must be at least
-  `typo.min_length` (3) letters: a shorter stop word has to match exactly, which a stop word never does, so `to be or not to be` without quotes finds
+  `typo.min_length` (3) letters: a shorter stop word must match exactly, which a stop word never does, so `to be or not to be` without quotes finds
   nothing (the quoted phrase is one word of 14 letters and finds it).
 - At most three stop words are searched; four or more find nothing. It costs a typo-tolerant search, one probe per word with at most `limits.candidates` candidates each, and every word that is in most documents keeps all its matches (five such words took 15 s for a restricted viewer, three 0.4 s). `limits.candidates` applies as always (the total is a lower bound).
 
@@ -96,15 +97,15 @@ when a word matches more documents (`totalIsLowerBound`, shown as `2000+`; so is
 matches by the page's own sort key (text rank, exact-title and prefix bonuses, boost, recency, then the id), not the first ones the index returns: among
 3 000 documents with the word `common`, the one titled exactly `common` comes first at any limit. Filters, tenant and field restrictions apply to the
 selection; a restricted viewer's selection is ordered by the fields the viewer may see only, so a hidden field never decides which documents are
-candidates or in which order ([Security](security.md)). A search whose word has fewer matches than the limit is not affected at all.
+candidates or in which order ([Security](security.md)). A search whose word has fewer matches than the limit is not affected.
 
 - **A page past the candidates is exact too.** The search selects the best `offset + limit` candidates when that is more than `limits.candidates`, up to
   10 000 hits (page 400 of 20 is the last that works). The total of such a page is `offset + limit` (`+`). `hasMore()` is **false at the last page of the
   candidates**: a pager that follows it stops at `limits.candidates` hits; a page asked for directly still works. `limits.candidates` is a lower bound of
   the window, not an upper one.
 - **The scan budget: 100 000 matches for a one-word query** (a constant of the library, not a setting). The ranking is exact among the first 100 000
-  matches in index order; a word with more matches is ranked among those only, so the document that would rank first can be missing when the word is
-  that common (`wireless` has 100 005 matches on the 1 000 000-row benchmark catalogue and the five beyond the budget are not found). The budget counts
+  matches in index order; a word with more matches is ranked among those only, so the document that would rank first can be missing (`wireless` has 100 005
+  matches on the 1 000 000-row benchmark catalogue and the five beyond the budget are not found). The budget counts
   work, not rows: it is divided by the number of words of the query (16 words scan the first 6 250 matches, never fewer than the candidates asked for), and
   excluded words are not looked up for the rank. A one-word query costs about 1 microsecond per scanned match, 290 ms for `wireless` (100 005 matches) at 1 000 000 rows ([Benchmarks](benchmarks.md#common-words)).
 - **A word under the limit costs what it did**; a word over it costs one more pass over its matches.
@@ -121,14 +122,14 @@ word the branch takes the documents the trigram index returns, at most `limits.c
 - **A restricted viewer gets the best candidates instead.** The first matches in physical order are shaped by the size of the fields the viewer cannot
   see, so its typo branch scores the matches it may see, up to a work budget, and keeps the best by the same sort key: exact up to **30 000 matches divided
   by the number of words of the query** when the typo-tolerant texts are short, fewer when they are long (about 1.5 MB of visible typo-tolerant text per
-  statement, 100 bytes counted per row, never fewer than the candidates asked for). A hidden field never moves the budget; the price is that a long hidden
+  statement, 100 bytes counted per row, never fewer than the candidates asked for). A hidden field never moves the budget; a long hidden
   text still costs its recheck time ([below](#a-restricted-viewers-very-common-word-in-a-hidden-typo-tolerant-field)). Beyond the budget the first matches
   in physical order are taken ([Security](security.md#the-limits-stated-honestly)).
 - **A page past the candidates** selects the window `offset + limit` in this branch too (up to 10 000).
 - **Cost.** One more selection for a restricted viewer ([Benchmarks](benchmarks.md#typo-words-and-facets-of-a-capped-search)).
 
 On the full-text branch and for a restricted viewer's typo branch the candidates are decided by rank, bonuses, similarity of the visible fields, the id and
-the filters, not by the physical order of the table; for everyone else's typo branch above the limit the physical order decides which matches are looked
+the filters, not by the table's physical order; for everyone else's typo branch above the limit the physical order decides which matches are looked
 at, and the sort key only orders them. `exactCounts()` counts everything the query matches, for the total and the facets, but the page of hits is still
 the ranked candidates ([Facets](searching.md#facets)).
 
@@ -138,22 +139,22 @@ you control (never wire it to request input): it can take seconds on a large ind
 
 ### Facet counts are over the candidates
 
-When the search hit its candidate limit the counts of `facets()` are taken over the very candidates the hits come from (the best `limits.candidates`
-documents of the strict branch and, with typo tolerance, the typo branch's candidates), so a facet shows the documents the page was chosen from and does
-not depend on the order of the table. They are lower bounds ("120+"; the Live Component prints the `+`) while `total` is, and a page past the limit does
+When the search hit its candidate limit, the counts of `facets()` are taken over the very candidates the hits come from (the best `limits.candidates`
+documents of the strict branch and, with typo tolerance, the typo branch's candidates), so they do not depend on the order of the table. They are lower bounds
+("120+"; the Live Component prints the `+`) while `total` is, and a page past the limit does
 not count more facet candidates. A facet that leaves a condition out (the disjunctive facet of an active filter) selects its own candidates, by the same
 rule. A filter-only listing with no text counts the first `limits.candidates` documents by id. With `exactCounts()` every match is counted. See [Facets](searching.md#facets).
 
 ### A restricted viewer's very common word in a hidden typo-tolerant field
 
-A restricted viewer's words are looked up in an index that also holds the text of the fields it may not see, and the rows that match only there are
+A restricted viewer's words are looked up in an index that also holds the text of the fields it may not see, and rows that match only there are
 rejected afterwards. A word that is in most documents' hidden field then makes a typo-tolerant search read every row.
 
 **What is fast now.** An index with at least one `granted` field has two more indexes over its open fields (the ones without `granted`): a trigram index
 over their typo-tolerant text (only when a granted field is typo-tolerant: otherwise it would copy `fz`) and a full-text index over their text
 (`fuzzphony:schema --apply` builds them, concurrently; the doctor reports a missing one). A restricted viewer who holds **none** of the granted fields
 looks its words up there, so a word the hidden fields are full of costs it nothing ([Benchmarks](benchmarks.md#a-restricted-viewer-whose-hidden-fields-are-full-of-the-words-searched)).
-The results are the same with or without them, and an index without a `granted` field has no extra index and no changed statement.
+Results are the same with or without them, and an index without a `granted` field has no extra index and no changed statement.
 
 **What stays slow.**
 
@@ -183,7 +184,7 @@ The rest is in [Synonyms](searching.md#synonyms).
 
 ### Highlights run the source query, and mark typo matches by word
 
-Highlighting runs your source query for the ids on the page, in the searching session: the role that searches needs `SELECT` on the source tables, and the
+Highlighting runs your source query for the ids on the page, in the searching session: the searching role needs `SELECT` on the source tables, and the
 snippet shows the row as the source has it now, which in `queue` mode can be newer than the index.
 
 A hit found only through typo tolerance has its mistyped words marked too (`hedphones` marks `Headphones`), by a simpler rule than the search's: each word
@@ -196,9 +197,9 @@ snippet. A hit that the strict full-text query also matches keeps the ts_headlin
 ### Very long texts limit where a phrase is found
 
 PostgreSQL keeps a word's position in a `tsvector` only up to 16 383: a later word gets position 16 383 too. Fuzzphony's whole-text vector (`tsv`) is the
-vectors of all fields joined, so after a field of more than about 16 000 words every word of the fields that follow it is at one position there, and where
+vectors of all fields joined, so after a field of more than about 16 000 words every word of the following fields is at one position there, and where
 several words share one position only the highest weight is kept. A phrase (`"usb receiver"`, `usb-c`) and a word scoped to a field (`secret:word`) are
-looked up by their words and decided by each field's own vector, which the cap does not reach, so this costs a normal document nothing.
+looked up by their words and decided by each field's own vector, which the cap does not reach, so a normal document loses nothing.
 
 What still does not work, because the data is not in the index in a usable form:
 
@@ -209,7 +210,7 @@ What still does not work, because the data is not in the index in a usable form:
 
 The sidecar column `tsv_capped` (added by `fuzzphony:schema --apply`, filled by `fuzzphony:reindex`) says whether a document's `tsv` was capped: true when a
 position reached 16 383, and also when a lexeme has 256 or more positions. The column is required: without it a search or refresh fails with one
-`SchemaNotApplied` exception ("missing: tsv_capped"; the doctor reports it too), and applying the schema is the whole remedy. For a document written
+`SchemaNotApplied` exception ("missing: tsv_capped"; the doctor reports it too); applying the schema is the whole remedy. For a document written
 before the column (NULL, "not known") the later fields are read for every candidate that `tsv` does not match as a phrase: the same results, slower on an
 index with many fields until the reindex. The doctor warns while the flag is NULL; after a downgrade to a release without the column and back, reindex.
 
@@ -232,11 +233,11 @@ Text longer than `limits.max_query_length` (256 characters, at most 1 024) is cu
 at most 64) are ignored; parentheses nested deeper than 8 are flattened. Every cut is a warning in `$result->warnings`, and the search runs on what is
 left (a pasted sentence is searched by its first 16 words).
 
-What to do: limit the length of the input box, show the warnings, or raise the limits within the caps ([thresholds](ranking.md#thresholds)).
+What to do: limit the input box length, show the warnings, or raise the limits within the caps ([thresholds](ranking.md#thresholds)).
 
 ### "Did you mean" and completions come from a vocabulary that ages
 
-The suggestions of `didYouMean` and `complete()` come from a vocabulary of the words of the typo-tolerant fields, filled by a full reindex and not
+`didYouMean` and `complete()` suggest from a vocabulary of the typo-tolerant fields' words, filled by a full reindex and not
 touched by single-document changes: a new word is not suggested yet. A tenant-scoped index never suggests anything, and neither does a viewer restricted
 to some fields. Words with a digit, prefixes, excluded words and words a synonym expands are not corrected.
 
@@ -254,7 +255,7 @@ variants of one word (`林檎`, `りんご`, `リンゴ`). An opt-in CJK analyze
 ## Record linkage (experimental)
 
 Record linkage (is this row the same person or company as that one?) is experimental: its types, configuration and commands are public and documented,
-but carry no backward-compatibility promise until a later release declares them stable. What to know before relying on it:
+but carry no backward-compatibility promise until a later release declares them stable. Before relying on it:
 
 - **Quality is shown on synthetic data only.** The numbers in the linkage tools README come from a generated data set with known ground truth; measure
   precision and recall on your own labelled pairs with `fuzzphony:linkage:evaluate`.
@@ -266,13 +267,12 @@ but carry no backward-compatibility promise until a later release declares them 
   afterwards waits for the next run, or is handled within seconds by the worker with `dedupe.incremental: true` (experimental; arrival order can differ from
   the batch's order near the size cap, a batch run reconciles it, [details](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)). The golden record (`dedupe.golden`, experimental) is computed one cluster at a time on read; there is no bulk export or search over golden values yet ([how it works](linkage.md#golden-record-experimental-opt-in)).
 - **Hard cases need care:** twins, namesakes and companies with the same name look alike; a person whose name changed completely is only found by a
-  blocking pass that does not use the name, and a company renamed without an identifier is hard to find. The profile rules and the numbers per case are in
+  blocking pass that does not use the name, and a company renamed without an identifier is hard to find. Profile rules and numbers per case are in
   the tools README.
 - **Places are compared by name** (with a region level), not by distance, and without aliases or historical names.
-- **Erasure covers what linkage stores** (pairs, clusters, decisions, the review queue, its audit log); the source row and the search index of the
-  application's data are the application's to delete.
+- **Erasure covers what linkage stores** (pairs, clusters, decisions, the review queue, its audit log); the source row and the application's search index are the application's to delete.
 - **Measured scale:** lookups up to 1 million rows and deduplication up to 500 thousand rows per profile; beyond that, measure first.
-- **Parallel scoring is a console feature:** `fuzzphony:linkage:dedupe --workers=N` scores in N child processes of the command (N + 1 connections); the PHP API runs the scoring in its one process. See [operating it](linkage.md#operating-it).
+- **Parallel scoring is a console feature:** `fuzzphony:linkage:dedupe --workers=N` scores in N child processes of the command (N + 1 connections); the PHP API scores in its one process. See [operating it](linkage.md#operating-it).
 - **Very large registers can lower `dedupe.block_cap`:** the default 500 is kept for quality; 100 cuts the candidate pairs by 35 % and the run time by 30 % on 150,000 persons for 0.12 point of recall ceiling (99.45 to 99.33 %), 50 by 53 % / 48 % for 0.28 point; sets of 20,000 rows are unaffected. See [operating it](linkage.md#operating-it).
 - **Profiles above about 250,000 rows need the trigram index** (`trigram_index: true`, the default with a name pass): at 1 million generated persons the lookup
   p95 is 211 ms without it and 63 ms with it. The doctor warns about a profile that turned it off on a larger index (indexes scoped by tenant are not checked).
@@ -283,8 +283,7 @@ but carry no backward-compatibility promise until a later release declares them 
 
 `ALTER TABLE … ATTACH PARTITION` and `DETACH PARTITION` fire no triggers (a PostgreSQL rule): attached rows are not indexed and detached rows stay in the
 index, until the next full reindex. What to do: run `fuzzphony:reindex <index>` afterwards; it also removes the orphaned documents. See
-[partitioned tables](sync.md#partitioned-tables). The doctor cannot tell that a partition was attached or detached since the last reindex (PostgreSQL records no attach time), so for now there
-is no doctor note either; tracking such events may come later.
+[partitioned tables](sync.md#partitioned-tables). PostgreSQL records no attach time, so the doctor cannot tell that a partition was attached or detached since the last reindex and has no note for it.
 
 ### What each sync mode sees
 
@@ -330,7 +329,7 @@ things take more writing than with one entity per index.
 
 ### Several values per document
 
-A field or filter declared [`many`](configuration.md#several-values-per-document-many) is indexed from a child table. Things to know:
+A field or filter declared [`many`](configuration.md#several-values-per-document-many) is indexed from a child table.
 
 - **By default it ranks by the whole field, not the best value.** The values are indexed together as one text, so a customer with the matching word in
   one of many values ranks like one matching a longer text; one combined vector keeps every search exactly as fast as for a plain field. Declare the field
@@ -369,7 +368,7 @@ refresh functions of the old id type stay in the database unused; `DROP FUNCTION
 
 ### One unreadable document does not stop its index's queue
 
-What happens: a document the source cannot read (a cast that fails on one row, a value too big for the index) makes the batch it is in fail. The worker
+A document the source cannot read (a cast that fails on one row, a value too big for the index) makes its batch fail. The worker
 retries the batch in halves down to single ids, refreshes everything else and keeps only the failing ids queued, each with its attempt count and the error
 class and SQLSTATE; a failing id is tried again after a back-off (60 s, doubling to an hour). The doctor's "Sync queue" check names the failing ids (up to
 five, never the row values) and the worker prints only the exception class and SQLSTATE, because the driver's message can carry the source row (treat worker
@@ -378,7 +377,7 @@ the cast; the id leaves the queue at its next try (`fuzzphony:reindex <index>` r
 
 ### A long writing transaction delays the sync of every index
 
-What happens: with `queue` sync the triggers append to a shared change log, and an index reads an entry only once its transaction and every older one have
+With `queue` sync the triggers append to a shared change log, and an index reads an entry only once its transaction and every older one have
 ended (so a transaction that commits late is never skipped). A transaction that wrote something and stays open (a long import in one transaction, a
 forgotten `BEGIN` after a write) holds back the processing of changes committed after it, for every index, until it ends; nothing is lost. What to do: keep
 writing transactions short, import in batches; the doctor shows the waiting entries and their age. `sync: trigger` is not affected.
@@ -408,13 +407,13 @@ to `#[Searchable]`, `#[SearchField]` or `#[SearchFilter]`, or to a `synonyms_fil
 `cache:clear`. The console (`fuzzphony:schema --apply`, `fuzzphony:reindex`, `fuzzphony:doctor`, the worker, a Messenger consumer) always discovers fresh
 and never reads or writes the pool. In debug mode nothing is cached, and YAML indexes are never cached.
 
-What to do: `cache:clear` as part of every deploy, so that web requests see the same definitions the schema was applied with. See [Attributes](configuration.md#attributes).
+What to do: `cache:clear` in every deploy, so web requests see the definitions the schema was applied with. See [Attributes](configuration.md#attributes).
 
 ### Text search configuration caches assume the configuration does not change in a process
 
 The engine remembers, per process, which words the text search configuration reduces to nothing (stop words), the stems of the synonym words and the
 synonym lookup tables built from them (about 5 000 entries per configuration, then it starts over). A long-lived worker (FrankenPHP, RoadRunner, a
-Messenger consumer) keeps them on purpose. It is right as long as the configuration and its dictionaries do not change while the process runs.
+Messenger consumer) keeps them on purpose. That is right as long as the configuration and its dictionaries do not change while the process runs.
 
 What to do: after an `ALTER TEXT SEARCH CONFIGURATION` or a changed dictionary, restart the long-running processes that search, or call
 `Fuzzphony::resetCaches()`. A PHP-FPM request starts clean.
@@ -429,7 +428,7 @@ labels with the prefix `rescue: `) and the plan lines change between releases. D
 
 The [zero-result rescue](searching.md#zero-result-rescue) answers a search that found nothing with the results of its corrected spelling, and the
 [search log](analytics.md#what-is-logged) records the text the visitor typed with the hits of the answer it got. So a typo such as `mpuse` is no longer in
-the zero-result report (`SearchAnalytics::zeroResultQueries()`, `fuzzphony:analytics --zero`) while the rescue is on. The log has no flag for a rescued
+the zero-result report (`SearchAnalytics::zeroResultQueries()`, `fuzzphony:analytics --zero`) while the rescue is on, and the log has no flag for a rescued
 search. Typos the rescue cannot answer still appear there. To see every text that found nothing on its own, set `rescue.correct_when_empty: false`; the
 counter `fuzzphony.search.rescued` ([Observability](observability.md#instrumentation-points)) counts the rescued searches without their text.
 
@@ -506,7 +505,7 @@ needs the index attribute granted. See [Authorization](security.md#authorization
 ### Tenant isolation is enforced by the library, not the database
 
 A tenant-scoped index is filtered by Fuzzphony's API on every search; a raw SQL query on the sidecar table is not. A `tenant()` added to an existing index
-leaves the column empty until `fuzzphony:reindex` (the tenant searches find nothing for those rows: it fails closed). The vocabulary has no tenant column,
+leaves the column empty until `fuzzphony:reindex` (the tenant's searches find nothing for those rows: it fails closed). The vocabulary has no tenant column,
 so a tenant-scoped index gives no "did you mean" and no completions.
 
 What to do: add a PostgreSQL row-level security policy on the sidecar table for defense in depth. See [Multi-tenancy](multi-tenancy.md#what-it-guarantees).

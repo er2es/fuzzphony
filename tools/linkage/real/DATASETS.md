@@ -24,3 +24,8 @@ strings (tiny).
 * `historical_50k` (Splink): licence not confirmed. Dropped.
 * OpenSanctions (CC BY-NC 4.0, no ground-truth pairs), Companies House (contradictory licence notes, no duplicates), raw NCSBE voter files
   (personal data, no gain over the derivative), Hungarian data (no open source): not used.
+
+## Tools around the benchmark
+
+`real/show-errors.php` prints the worst false merges, missed duplicates and a sample of the review band of the last run (keys only; `--show-values` adds personal values, local only).
+`real/baseline.json` holds the committed aggregate numbers; `bench.php ... --check` compares a new run to it (tolerance 0.5 points), `--update-baseline` records one.
