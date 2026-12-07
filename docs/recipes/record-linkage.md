@@ -1,22 +1,19 @@
 # Recipe: find the duplicates in an ERP customer table
 
-An ERP has the same customer twice: "Alfa Kft." and "Alfa Kereskedelmi Kft.", one with a tax number and one without, one
-typed with a typo. This recipe finds them: it looks a customer up before you create it, groups the whole table into
-clusters of the same company, and gives the uncertain pairs to a person to decide. Back to the
+An ERP has the same customer twice: "Alfa Kft." and "Alfa Kereskedelmi Kft.", one with a tax number, one without, one
+with a typo. This recipe looks a customer up before you create it, groups the table into clusters of the same company, and gives uncertain pairs to a person. Back to the
 [documentation](../README.md).
 
-> **Record linkage is optional and experimental.** Plain search needs none of this, and nothing of it is built or
-> registered unless you configure `linkage:`. Its types, the `fuzzphony.linkage.*` configuration and the
-> `fuzzphony:linkage:*` commands may change in a minor release. The [guide](../linkage.md) has the full picture.
+> **Record linkage is optional and experimental.** Plain search needs none of this; nothing is built unless you configure `linkage:`. Its types, the `fuzzphony.linkage.*` configuration and the
+> `fuzzphony:linkage:*` commands may change in a minor release. See the [guide](../linkage.md).
 
-The tables are the ones of the demo's ERP data set ([demo/sql/erp.sql](../../demo/sql/erp.sql)): `erp_customer`
-(name, tax number, email, kind) and `erp_address` (billing and shipping addresses). We work on the customers of
-kind `company`.
+The tables are the demo's ERP data set ([demo/sql/erp.sql](../../demo/sql/erp.sql)): `erp_customer`
+(name, tax number, email, kind) and `erp_address` (billing and shipping). We use customers of kind `company`.
 
 ## 1. Define the index
 
-Linkage reads the sidecar index of an ordinary search index, so you first define one. The query puts everything that
-identifies a company in one row: the name, the tax number cleaned to digits, the email and the billing city.
+Linkage reads the sidecar index of an ordinary index, so define one first. One row holds everything that
+identifies a company: name, tax number cleaned to digits, email and billing city.
 
 <!-- tested: tests/Recipes/RecordLinkage/config/indexes.yaml -->
 ```yaml
@@ -44,15 +41,13 @@ Then `bin/console fuzzphony:schema --apply` and `bin/console fuzzphony:reindex e
 
 ## 2. Get a profile from the wizard
 
-The wizard drafts the profile. It is opt-in: `--linkage` answers yes to "Set up record linkage for this index?"
-(without it the wizard asks, and the default is no).
+The wizard drafts the profile; `--linkage` answers yes to "Set up record linkage for this index?" (otherwise it asks, default no).
 
 ```bash
 bin/console fuzzphony:wizard erp_customer --name=erp_dupes --linkage
 ```
 
-It proposes a comparator for each field it recognises, one blocking pass, and prints a profile checked by the real
-validator. It is a starting point, so review it. For this table the reviewed result is:
+It proposes a comparator per recognised field and one blocking pass, and prints a profile checked by the real validator. Review it; for this table the result is:
 
 <!-- tested: tests/Recipes/RecordLinkage/config/linkage.yaml -->
 ```yaml
@@ -74,9 +69,8 @@ fuzzphony:
           tax_conflict: { any: { tax_no: disagree }, none: { tax_no: agree }, cap: review }
 ```
 
-The two rules say: a matching valid tax number is a match, and two different tax numbers are never more than a
-review. The demo's company profile in
-[demo/config/packages/fuzzphony.yaml](../../demo/config/packages/fuzzphony.yaml) uses the same rule keys.
+The rules: a matching valid tax number is a match; two different tax numbers are never more than a review. The demo's company profile in
+[demo/config/packages/fuzzphony.yaml](../../demo/config/packages/fuzzphony.yaml) uses the same keys.
 
 ## 3. Train
 
@@ -84,8 +78,7 @@ review. The demo's company profile in
 bin/console fuzzphony:linkage:train erp_company
 ```
 
-No labels are needed: the weights are learned from the table itself and activated. A profile that is not trained
-refuses lookups. In production the worker retrains by itself when the table has drifted
+No labels are needed: the weights are learned from the table and activated. An untrained profile refuses lookups. In production the worker retrains when the table has drifted
 ([keeping it fresh](../linkage-freshness.md)); `fuzzphony:linkage:train erp_company --if-stale` does the same from cron.
 
 ## 4. Look a customer up
@@ -117,9 +110,8 @@ rate-limit token. Add `->unlogged()` if the lookup must not reach the search log
 
 ## 5. A worked example: what a result looks like
 
-`fuzzphony:linkage:match` prints a header and, for each candidate, a table with the evidence of every compared
-field. This is a real output of the demo's `person` profile for a typo in the given name (the numbers come from the demo's
-synthetic data and its trained weights, so yours will differ; the debug metric lines and the second candidate are left out):
+`fuzzphony:linkage:match` prints, per candidate, a table with the evidence of every compared field. This is real output of the demo's `person` profile for a typo in the given name (numbers from the demo's
+synthetic data and trained weights, so yours differ; debug metric lines and the second candidate omitted):
 
 ```
 php bin/console fuzzphony:linkage:match person -s name="Kovacs Janso" -s birth_date=1976-06-19 -s birth_place=Polgardi --limit 1
@@ -142,9 +134,7 @@ php bin/console fuzzphony:linkage:match person -s name="Kovacs Janso" -s birth_d
 - `verdict` follows two thresholds of the probability (`--match` and `--review` change them for one run). With
   `--json` you get the same data as `candidates[].fields[]`.
 
-The measured numbers (precision and recall per kind of corruption) are in the
-[linkage tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md). They come from synthetic
-data, so measure your own (step 8).
+Measured precision and recall per kind of corruption: [linkage tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) (synthetic data; measure your own, step 8).
 
 ## 6. Dedupe the whole table
 
@@ -153,8 +143,7 @@ bin/console fuzzphony:linkage:dedupe erp_company --dry-run    # every phase but 
 bin/console fuzzphony:linkage:dedupe erp_company
 ```
 
-The run scores the candidate pairs of the whole index and groups the rows into clusters of one company. It is a batch
-snapshot. An unfinished run continues with `--resume` and is thrown away with `--restart`. From PHP,
+The run scores the candidate pairs of the whole index and groups rows into clusters (a batch snapshot). `--resume` continues an unfinished run, `--restart` discards it. From PHP,
 `$linker->profile('erp_company')->asActor($actor)->clusterOf($id)` returns the cluster of one customer.
 
 ## 7. Review and decide
@@ -186,9 +175,7 @@ key_a,key_b,label
 bin/console fuzzphony:linkage:evaluate erp_company pairs.csv --errors=5
 ```
 
-You get precision, recall and F1, a threshold sweep, and with `--what-if=match:0.97,review:0.7` what would happen if you
-moved the thresholds. `--errors=5` lists the worst false positives and negatives with their per-field levels, which is
-where you find a missing rule. Do this before you trust the verdicts.
+You get precision, recall and F1, a threshold sweep, and with `--what-if=match:0.97,review:0.7` the effect of moved thresholds. `--errors=5` lists the worst false positives and negatives with per-field levels, where you find a missing rule. Do this before you trust the verdicts.
 
 ## 9. Privacy and production
 
