@@ -104,7 +104,7 @@ if (!$child) {
             $zip->extractTo($extract);
             $zip->close();
         } else {
-            (new PharData($archive))->extractTo($extract);
+            (new PharData($archive))->extractTo($extract, null, true);
         }
     }
     $timings['download_extract_s'] = round(microtime(true) - $started, 1);
@@ -313,11 +313,37 @@ $md = sprintf(
     . "| metric | value |\n|---|---|\n| pairwise precision / recall / F1 | %.2f / %.2f / **%.2f** |\n| B-cubed P / R / F1 | %.2f / %.2f / %.2f |\n| purity / inverse purity | %.2f / %.2f |\n"
     . "| predicted / true clusters | %d / %d |\n| over-merged clusters, largest cluster | %d, %d |\n| pairs completeness / reduction ratio | %.2f %% / %.4f %% |\n"
     . "| review pairs (truly same), share of true pairs | %d (%d), %.2f %% |\n| F1 if review = all different / all same | %.2f / %.2f |\n| time: index / train / dedupe | %s s / %s s / %s s (%d worker(s)) |\n\n%s\n",
-    $map['title'], $n, $seed, $map['truth'], $map['synthetic'], $thresholds['match'], $thresholds['review'],
-    $c['pairwise_precision'], $c['pairwise_recall'], $c['pairwise_f1'], $c['bcubed_precision'], $c['bcubed_recall'], $c['bcubed_f1'], $c['purity'], $c['inverse_purity'],
-    $c['predicted_clusters'], $c['true_clusters'], $c['over_merged_clusters'], $c['largest_cluster'], $blocking['pairs_completeness_pct'], $blocking['reduction_ratio_pct'],
-    $reviewBand['review_pairs'], $reviewBand['review_truly_same'], $reviewBand['review_share_of_true_pairs_pct'], $reviewBand['f1_if_review_all_different'], $reviewBand['f1_if_review_all_same'],
-    $timings['index_s'], $timings['train_s'], $timings['dedupe_s'], $workers, 'Credit: ' . $map['attribution'],
+    $map['title'],
+    $n,
+    $seed,
+    $map['truth'],
+    $map['synthetic'],
+    $thresholds['match'],
+    $thresholds['review'],
+    $c['pairwise_precision'],
+    $c['pairwise_recall'],
+    $c['pairwise_f1'],
+    $c['bcubed_precision'],
+    $c['bcubed_recall'],
+    $c['bcubed_f1'],
+    $c['purity'],
+    $c['inverse_purity'],
+    $c['predicted_clusters'],
+    $c['true_clusters'],
+    $c['over_merged_clusters'],
+    $c['largest_cluster'],
+    $blocking['pairs_completeness_pct'],
+    $blocking['reduction_ratio_pct'],
+    $reviewBand['review_pairs'],
+    $reviewBand['review_truly_same'],
+    $reviewBand['review_share_of_true_pairs_pct'],
+    $reviewBand['f1_if_review_all_different'],
+    $reviewBand['f1_if_review_all_same'],
+    $timings['index_s'],
+    $timings['train_s'],
+    $timings['dedupe_s'],
+    $workers,
+    'Credit: ' . $map['attribution'],
 );
 file_put_contents($base . '.md', $md);
 echo $md;

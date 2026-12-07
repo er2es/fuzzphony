@@ -46,7 +46,15 @@ final class ClusterScorer
             $over += count($byEntity) > 1 ? 1 : 0;
             $largest = max($largest, $predicted[$c]);
         }
-        $pairs = static fn(array $sizes): int => array_sum(array_map(static fn(int $n): int => intdiv($n * ($n - 1), 2), $sizes));
+        /** @param array<int|string, int> $sizes */
+        $pairs = static function (array $sizes): int {
+            $sum = 0;
+            foreach ($sizes as $n) {
+                $sum += intdiv($n * ($n - 1), 2);
+            }
+
+            return $sum;
+        };
         $p = $correct / max(1, $pairs($predicted));
         $r = $correct / max(1, $pairs($actual));
         $q = $b3p / max(1, $total);

@@ -10,4 +10,6 @@ parameters:
         - tools/linkage/refactor-diff.php
         - tools/linkage/scale-bench.php
         - tools/linkage/incremental-bench.php
+        - tools/linkage/real/bench.php
+        - tools/linkage/real/mappings
     treatPhpDocTypesAsCertain: false
