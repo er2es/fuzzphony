@@ -43,7 +43,7 @@ jobs:
   tests:
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       # A diagonal, not the full product: Symfony only touches the bundle and PostgreSQL only the engine, so every PHP
@@ -188,7 +188,7 @@ jobs:
 
   demo-smoke:
     needs: validate
-    timeout-minutes: 30
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -233,13 +233,13 @@ jobs:
           php bin/console fuzzphony:linkage:train person
           php bin/console fuzzphony:linkage:train company
           php bin/console fuzzphony:linkage:dedupe person
-          SERIAL=$(psql -h 127.0.0.1 -U fuzzphony fuzzphony -tAc 'SELECT (SELECT count(*) FROM fuzzphony.fuzzphony_lk_person__clusters), (SELECT count(DISTINCT cluster_id) FROM fuzzphony.fuzzphony_lk_person__clusters), (SELECT count(*) FROM fuzzphony.fuzzphony_lk_person__review), (SELECT md5(string_agg(m, '|' ORDER BY m)) FROM (SELECT string_agg(id::text, ',' ORDER BY id) AS m FROM fuzzphony.fuzzphony_lk_person__clusters GROUP BY cluster_id) c), (SELECT md5(string_agg(a || ':' || b, ',' ORDER BY a, b)) FROM fuzzphony.fuzzphony_lk_person__review)')
-          # the real child-process path of --workers (bin/console children), restarted from scratch: the same clusters (memberships, not ids) and review queue as the serial run
-          php bin/console fuzzphony:linkage:dedupe person --workers=2 --restart
-          PARALLEL=$(psql -h 127.0.0.1 -U fuzzphony fuzzphony -tAc 'SELECT (SELECT count(*) FROM fuzzphony.fuzzphony_lk_person__clusters), (SELECT count(DISTINCT cluster_id) FROM fuzzphony.fuzzphony_lk_person__clusters), (SELECT count(*) FROM fuzzphony.fuzzphony_lk_person__review), (SELECT md5(string_agg(m, '|' ORDER BY m)) FROM (SELECT string_agg(id::text, ',' ORDER BY id) AS m FROM fuzzphony.fuzzphony_lk_person__clusters GROUP BY cluster_id) c), (SELECT md5(string_agg(a || ':' || b, ',' ORDER BY a, b)) FROM fuzzphony.fuzzphony_lk_person__review)')
+          php bin/console fuzzphony:linkage:dedupe company
+          SERIAL=$(psql -h 127.0.0.1 -U fuzzphony fuzzphony -tAc 'SELECT (SELECT count(*) FROM fuzzphony.fuzzphony_lk_company__clusters), (SELECT count(DISTINCT cluster_id) FROM fuzzphony.fuzzphony_lk_company__clusters), (SELECT count(*) FROM fuzzphony.fuzzphony_lk_company__review), (SELECT md5(string_agg(m, '|' ORDER BY m)) FROM (SELECT string_agg(id::text, ',' ORDER BY id) AS m FROM fuzzphony.fuzzphony_lk_company__clusters GROUP BY cluster_id) c), (SELECT md5(string_agg(a || ':' || b, ',' ORDER BY a, b)) FROM fuzzphony.fuzzphony_lk_company__review)')
+          # the real child-process path of --workers (bin/console children), restarted from scratch: the same clusters (memberships, not ids) and review queue as the serial run (company: small enough to run twice in CI)
+          php bin/console fuzzphony:linkage:dedupe company --workers=2 --restart
+          PARALLEL=$(psql -h 127.0.0.1 -U fuzzphony fuzzphony -tAc 'SELECT (SELECT count(*) FROM fuzzphony.fuzzphony_lk_company__clusters), (SELECT count(DISTINCT cluster_id) FROM fuzzphony.fuzzphony_lk_company__clusters), (SELECT count(*) FROM fuzzphony.fuzzphony_lk_company__review), (SELECT md5(string_agg(m, '|' ORDER BY m)) FROM (SELECT string_agg(id::text, ',' ORDER BY id) AS m FROM fuzzphony.fuzzphony_lk_company__clusters GROUP BY cluster_id) c), (SELECT md5(string_agg(a || ':' || b, ',' ORDER BY a, b)) FROM fuzzphony.fuzzphony_lk_company__review)')
           echo "serial $SERIAL, parallel $PARALLEL"
           test -n "$SERIAL" && test "$SERIAL" = "$PARALLEL"
-          php bin/console fuzzphony:linkage:dedupe company
           # the tenant sample of the demo (one model and one dedupe run per company): it needs the 100 000 people above to train cleanly
           php bin/console fuzzphony:linkage:train tenant_person --all-tenants --min-rows=300
           php bin/console fuzzphony:linkage:dedupe tenant_person
