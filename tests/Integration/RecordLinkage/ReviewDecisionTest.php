@@ -733,13 +733,14 @@ final class ReviewDecisionTest extends TestCase
             self::assertSame($before, self::decided());
             $mark = count(self::$records);
 
+            $bulkRows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'decide' AND has_note", $log)); // other tests of this class may have left bulk rows in the same log
             $done = $a->decideWhere($criteria, Decision::Different, 'top of the band', 5000, true);
             self::assertTrue($done->applied);
             self::assertSame([count($expected), count($expected), 0], [$done->selected, $done->changed, $done->skipped]);
             self::assertSame($expected, array_values(array_diff(self::decided(), $before)), 'exactly the selected pairs');
             self::assertSame([], self::decided('rvp', 'b'), 'tenant b is untouched');
             self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND note = 'bulk: top of the band' AND actor = 'system:api'", self::t('rvp', 'decisions'))));
-            self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'decide' AND has_note", $log)), 'one audit row per pair');
+            self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'decide' AND has_note", $log)) - $bulkRows, 'one audit row per pair');
             self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
             self::assertCount(1, array_slice(self::$records, $mark), 'one gated call: one search-log row, one rate-limit token');
             self::assertSame(0, count(self::openPairs()) - (count($open) - count($expected)), 'decided pairs left the queue');
