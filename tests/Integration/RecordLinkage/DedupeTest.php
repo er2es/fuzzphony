@@ -339,10 +339,14 @@ final class DedupeTest extends TestCase
     }
 
     /** The child of the parallel scoring tests: scores one partition of ddp_par (or dies at once, to fail the run). */
-    public static function partChild(string $spec, bool $fail): void
+    public static function partChild(string $spec, bool $fail, bool $hang = false): void
     {
         if ($fail) {
             exit(3);
+        }
+        if ($hang) {
+            sleep(120);
+            exit(0);
         }
         self::$connection = PostgresTestCase::connect();
         self::$names = new Names();
@@ -351,12 +355,12 @@ final class DedupeTest extends TestCase
     }
 
     /** @return \Closure(int, int): list<string> the argv of the child scoring a partition; $failing: the partition (0-based) whose child dies */
-    private static function worker(?int $failing = null, int &$started = 0): \Closure
+    private static function worker(?int $failing = null, int &$started = 0, ?int $hanging = null): \Closure
     {
-        return static function (int $part, int $of) use ($failing, &$started): array {
+        return static function (int $part, int $of) use ($failing, $hanging, &$started): array {
             ++$started;
 
-            return array_values(array_filter([\PHP_BINARY, __DIR__ . '/dedupe_part_child.php', ($part + 1) . '/' . $of, $part === $failing ? 'fail' : null]));
+            return array_values(array_filter([\PHP_BINARY, __DIR__ . '/dedupe_part_child.php', ($part + 1) . '/' . $of, $part === $failing ? 'fail' : ($part === $hanging ? 'hang' : null)]));
         };
     }
 
@@ -407,6 +411,24 @@ final class DedupeTest extends TestCase
         self::assertSame(3 - $done, $started, 'only the unfinished partitions are scored again');
         self::assertSame($reference, self::clusters('ddp_par'));
         self::assertSame(self::stored('ddp'), self::stored('ddp_par'));
+    }
+
+    public function testAHungWorkerPastTheTimeoutFailsTheRunReleasesTheLockAndSwapsNothing(): void
+    {
+        $reference = self::reference();
+        $start = microtime(true);
+        try {
+            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(null, hanging: 1), workerTimeout: 8));
+            self::fail('a worker hung');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('worker timeout of 8 seconds', $e->getMessage());
+        }
+        self::assertLessThan(60, microtime(true) - $start);
+        self::assertSame('failed', self::$connection->fetchValue(sprintf('SELECT status FROM %s', self::$names->linkageDedupe('ddp_par', 'runs'))));
+        self::assertSame([], self::clusters('ddp_par'), 'nothing is visible before the swap');
+        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 3, workerCommand: self::worker()));
+        self::assertGreaterThan(0, $result->runId, 'the lock was released: the resume runs');
+        self::assertSame($reference, self::clusters('ddp_par'));
     }
 
     public function testAResumeWithAnotherWorkerCountOrSerialScoresAgainCleanAndTheOutputIsTheSame(): void
