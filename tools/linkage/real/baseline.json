@@ -1,0 +1,13 @@
+{
+    "tolerance": 0.5,
+    "runs": {
+        "ncvoters-100000-42": {
+            "pairwise_precision": 81.47,
+            "pairwise_recall": 85.29,
+            "pairwise_f1": 83.33,
+            "bcubed_f1": 95.15,
+            "purity": 95.33,
+            "profile_hash": "571d72a08f7a"
+        }
+    }
+}

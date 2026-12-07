@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  *   FUZZPHONY_BENCH_DSN='pgsql:host=127.0.0.1;port=55448;dbname=fz_bench;user=postgres;password=pw' \
  *   php tools/linkage/real/bench.php <ncvoters|musicbrainz|affiliations> [--rows=100000] [--seed=42] [--workers=1] [--cache=DIR] [--file=ARCHIVE]
- *        [--sample=20000] [--random-pairs=200000] [--match=0.95] [--review=0.5] [--out=DIR] [--allow-ci] [--purge]
+ *        [--sample=20000] [--random-pairs=200000] [--match=0.95] [--review=0.5] [--out=DIR] [--allow-ci] [--purge] [--check] [--update-baseline] [--skip-sweep] [--skip-pc]
  *
  * Downloads the dataset into a cache dir outside the repo (FUZZPHONY_BENCH_CACHE, default var/bench-cache, git-ignored), checks its sha256,
  * subsamples whole true clusters (seeded), loads them into the schema of the DSN's database (ALL of `public` is dropped: the database name
@@ -18,6 +18,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../../../vendor/autoload.php';
 require __DIR__ . '/ClusterScorer.php';
+require __DIR__ . '/Baseline.php';
 
 use Fuzzphony\Core\Database\PdoConnection;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -247,9 +248,10 @@ $reviewBand = [
 ];
 
 // the sweep of the match threshold over the stored edges (an oracle view: components of the edges at or above t, without the cluster-size guards)
+$big = (int) $pdo->query('SELECT count(*) FROM rb_data')->fetchColumn() > 300000; // the sweep and the key completeness hold every pair in PHP memory
 $sweep = [];
-$stored = $connection->fetchAll(sprintf("SELECT a, b, probability FROM %s WHERE verdict <> 'v'", $names->linkageDedupe('bench', 'pairs')));
-foreach ([0.5, 0.7, 0.8, 0.9, 0.95, 0.99] as $t) {
+$stored = isset($options['skip-sweep']) || $big ? [] : $connection->fetchAll(sprintf("SELECT a, b, probability FROM %s WHERE verdict <> 'v'", $names->linkageDedupe('bench', 'pairs')));
+foreach ($stored === [] ? [] : [0.5, 0.7, 0.8, 0.9, 0.95, 0.99] as $t) {
     $e = [];
     foreach ($stored as $row) {
         if (Coerce::float($row['probability']) >= $t) {
@@ -267,7 +269,7 @@ $candidates = Coerce::int($stats['candidates'] ?? 0);
 $keys = new BlockKeys($definition, PackLoader::load($definition->locales));
 $blocks = [];
 $text = static fn(mixed $v): ?string => $v === null || trim(Coerce::str($v)) === '' ? null : trim(Coerce::str($v));
-foreach ($connection->fetchAll(sprintf('SELECT %s FROM %s s', $select, $names->sidecar($fuzzphony->definition('rb_data')))) as $row) {
+foreach (isset($options['skip-pc']) || $big ? [] : $connection->fetchAll(sprintf('SELECT %s FROM %s s', $select, $names->sidecar($fuzzphony->definition('rb_data')))) as $row) {
     $id = Coerce::int($row['k']);
     foreach ($keys->of(array_map(static fn(string $c): ?string => $text($row[$c]), $columns), array_map(static fn(string $c): ?string => $text($row[$c]), $alt)) as [$kind, $key, $sub]) {
         $blocks[$kind . '|' . $key][$sub][] = $id;
@@ -295,7 +297,7 @@ foreach ($blocks as $block) {
 unset($blocks);
 $allPairs = $n * ($n - 1) / 2;
 $blocking = [
-    'candidate_pairs' => $candidates, 'pairs_completeness_pct' => round(100 * count($covered) / max(1, (int) $metrics['true_pairs']), 2),
+    'candidate_pairs' => $candidates, 'pairs_completeness_pct' => isset($options['skip-pc']) || $big ? null : round(100 * count($covered) / max(1, (int) $metrics['true_pairs']), 2),
     'reduction_ratio_pct' => round(100 * (1 - $candidates / max(1.0, $allPairs)), 4), 'true_pairs_in_keys' => count($covered),
     'giant_blocks' => Coerce::int($stats['giant_blocks'] ?? 0), 'giant_blocks_skipped' => Coerce::int($stats['giant_blocks_skipped'] ?? 0),
 ];
@@ -356,3 +358,23 @@ $md = sprintf(
 file_put_contents($base . '.md', $md);
 echo $md;
 echo "written: $base.json\n";
+
+// the committed aggregate numbers (spec D9): --update-baseline records this run, --check compares it (tolerance in percentage points)
+$baselineFile = __DIR__ . '/baseline.json';
+$all = is_file($baselineFile) ? json_decode((string) file_get_contents($baselineFile), true, 512, \JSON_THROW_ON_ERROR) : ['tolerance' => 0.5, 'runs' => []];
+$runKey = Baseline::key($dataset, $n, $seed);
+if (isset($options['update-baseline'])) {
+    $all['runs'][$runKey] = Baseline::entry($metrics) + ['profile_hash' => $report['config_hash']];
+    ksort($all['runs']);
+    file_put_contents($baselineFile, json_encode($all, \JSON_PRETTY_PRINT | \JSON_PRESERVE_ZERO_FRACTION | \JSON_THROW_ON_ERROR) . "\n");
+    echo "baseline updated: $runKey\n";
+}
+if (isset($options['check'])) {
+    if (!isset($all['runs'][$runKey])) {
+        fwrite(\STDERR, "no baseline for $runKey\n");
+        exit(2);
+    }
+    $diff = Baseline::compare($metrics, $all['runs'][$runKey], (float) ($all['tolerance'] ?? 0.5));
+    echo $diff === [] ? "baseline check: OK ($runKey)\n" : "baseline check FAILED:\n  " . implode("\n  ", $diff) . "\n";
+    exit($diff === [] ? 0 : 1);
+}
