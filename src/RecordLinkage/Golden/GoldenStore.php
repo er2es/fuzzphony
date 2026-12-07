@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\RecordLinkage\Golden;
+
+use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\InvalidQuery;
+use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Schema\Types;
+use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
+use Fuzzphony\Engine\Postgres\Sql\Sql;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
+use Fuzzphony\RecordLinkage\Definition\Golden;
+use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Review\AuditChain;
+use Fuzzphony\RecordLinkage\Review\DecisionStore;
+use Fuzzphony\RecordLinkage\Store\LinkageTables;
+
+/**
+ * @internal (experimental) The golden record of one profile and tenant (spec 6, G3): computed at read time from the cluster's members' own values
+ * (the index's document SQL, original values, current), field by field by Survivorship. Nothing is stored but the manual overrides
+ * (`__golden_override`: a member wins a field; no typed value). The gate has run before: the visible index fields arrive as `$allowed` (null = all);
+ * a hidden field is never read from the source and never decided, only counted. The members come from the tenant's own cluster rows, so a
+ * cluster never crosses tenants.
+ */
+final readonly class GoldenStore
+{
+    public function __construct(
+        private Connection $read,
+        private Connection $write,
+        private Names $names,
+        private ProfileDefinition $profile,
+        private Golden $golden,
+        private IndexDefinition $index,
+        private string $tenantKey,
+        private string $auditChainTable,
+        private bool $auditChain,
+    ) {}
+
+    /**
+     * The golden record of the cluster the row is in; null when it is in none.
+     *
+     * @param list<string>|null $fields  the fields asked for (null = every index field)
+     * @param list<string>|null $allowed the index fields the viewer may see (null = every one)
+     *
+     * @throws InvalidQuery a field the index does not have
+     */
+    public function of(mixed $key, ?array $fields, ?array $allowed): ?GoldenRecord
+    {
+        $tables = $this->tables();
+        $rows = $this->read->fetchAll(
+            sprintf('SELECT c.cluster_id, CAST(m.id AS text) AS id FROM %1$s c JOIN %1$s m ON m.tenant = c.tenant AND m.cluster_id = c.cluster_id WHERE c.tenant = :t AND c.id = %2$s ORDER BY m.id', $tables->t('clusters'), $tables->keyExpr('k')),
+            ['t' => $this->tenantKey, 'k' => DecisionStore::key($this->index, $key)],
+        );
+        $all = array_map(static fn($f): string => $f->name, $this->index->fields);
+        $want = $fields ?? $all;
+        foreach ($want as $name) {
+            if (!in_array($name, $all, true)) {
+                throw new InvalidQuery(sprintf('Index "%s" has no field "%s" for a golden record.', $this->index->name, $name));
+            }
+        }
+        $visible = array_values(array_filter($want, static fn(string $f): bool => $allowed === null || in_array($f, $allowed, true)));
+        if ($rows === []) {
+            return null;
+        }
+        $members = array_map(static fn(array $r): string => Coerce::str($r['id']), $rows);
+        $values = $this->values($members, $visible);
+        $overrides = $this->overrides($members);
+        $kinds = $this->index->isMultiSource() ? array_map(static fn($s): string => $s->name, $this->index->activeSources()) : [];
+        $golden = [];
+        foreach ($visible as $field) {
+            $candidates = [];
+            foreach ($members as $m) {
+                $v = $values[$m] ?? null;
+                $candidates[] = ['key' => $tables->typed($m), 'value' => $v['fields'][$field] ?? null, 'kind' => $v['kind'] ?? null, 'recency' => $v['recency'] ?? null, 'at' => $v['at'] ?? null];
+            }
+            /** @var non-empty-list<array{key: int|string, value: ?string, kind: ?string, recency: ?float, at: ?string}> $candidates */
+            $golden[$field] = Survivorship::decide($candidates, $this->golden->chain($field), $kinds, $overrides[$field] ?? null);
+        }
+
+        return new GoldenRecord(Coerce::int($rows[0]['cluster_id']), count($members), $golden, count($want) - count($visible));
+    }
+
+    /**
+     * Makes the member win a field of its cluster (replacing another member's override of that field). Idempotent: false when it already does.
+     * An override follows its member (a merge or split moves it with the member); one whose member left every cluster is ignored.
+     *
+     * @param list<string>|null $allowed the index fields the viewer may see (null = every one)
+     *
+     * @throws InvalidQuery a field that is not an index field or that the viewer may not see, a row in no cluster
+     */
+    public function override(mixed $key, string $field, ?array $allowed, string $actor, string $via): bool
+    {
+        if (!array_any($this->index->fields, static fn($f): bool => $f->name === $field)) {
+            throw new InvalidQuery(sprintf('Index "%s" has no field "%s" for a golden override.', $this->index->name, $field));
+        }
+        if ($allowed !== null && !in_array($field, $allowed, true)) {
+            throw new InvalidQuery(sprintf('Index "%s" has no field "%s" for a golden override.', $this->index->name, $field)); // the message of an unknown field: a hidden one is not confirmed
+        }
+        $canonical = DecisionStore::key($this->index, $key);
+        $tables = $this->tables();
+
+        return $this->write->transactional(function (Connection $c) use ($canonical, $field, $actor, $via, $tables): bool {
+            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($this->profile->name, $this->tenantKey)]);
+            $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $tables->t('clusters'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical]);
+            if ($cluster === null || $cluster === false) {
+                throw new InvalidQuery('That row is in no cluster of the last completed run: nothing to override.');
+            }
+            $same = '(SELECT id FROM ' . $tables->t('clusters') . ' WHERE tenant = :t2 AND cluster_id = :c)';
+            $current = $c->fetchValue(sprintf('SELECT CAST(member AS text) FROM %s WHERE tenant = :t AND field = :f AND member IN %s', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
+            if ($current === $canonical) {
+                return false;
+            }
+            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND field = :f AND member IN %s', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
+            $c->execute(sprintf('INSERT INTO %s (tenant, member, field, actor) VALUES (:t, %s, :f, :a)', $tables->t('golden_override'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical, 'f' => $field, 'a' => $actor]);
+            AuditChain::append($c, $this->auditChainTable, $this->auditChain, $this->tenantKey, 'golden', $canonical, null, $tables->keyType(), null, null, null, $actor, $via, false);
+
+            return true;
+        });
+    }
+
+    /**
+     * The members' values of the fields, read with the index's own document SQL for exactly these keys.
+     *
+     * @param list<string> $members canonical keys
+     * @param list<string> $fields  the visible fields: only their columns are selected
+     *
+     * @return array<string, array{kind: ?string, recency: ?float, at: ?string, fields: array<string, ?string>}>
+     */
+    private function values(array $members, array $fields): array
+    {
+        if ($fields === []) {
+            return [];
+        }
+        $columns = ['CAST(d.fz_id AS text) AS k'];
+        foreach ($fields as $i => $field) {
+            $columns[] = sprintf('CAST(d.%s AS text) AS v%d', Sql::ident('fld_' . $field), $i);
+        }
+        if ($this->index->isMultiSource()) {
+            $columns[] = 'd.fz_kind AS kind';
+        }
+        if ($this->index->recencyColumn !== null) {
+            $columns[] = 'EXTRACT(EPOCH FROM CAST(d.fz_recency AS timestamptz)) AS rs';
+            $columns[] = "to_char(CAST(d.fz_recency AS timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at";
+        }
+        $text = $this->index->isMultiSource() || $this->index->hasCompositeKey();
+        $sql = sprintf(
+            'SELECT %s FROM (%s) AS d WHERE d.fz_id = ANY(CAST(:ids2 AS %s[]))',
+            implode(', ', $columns),
+            DocumentSql::select($this->index, $text ? 'CAST(:ids1 AS text[])' : null),
+            $text ? 'text' : Types::id($this->index->idType),
+        );
+        $literal = Sql::arrayLiteral($members);
+        $found = [];
+        foreach ($this->read->fetchAll($sql, ['ids1' => $literal, 'ids2' => $literal]) as $row) {
+            $values = [];
+            foreach ($fields as $i => $field) {
+                $v = $row['v' . $i] ?? null;
+                $values[$field] = $v === null ? null : Coerce::str($v);
+            }
+            $found[Coerce::str($row['k'])] = [
+                'kind' => isset($row['kind']) ? Coerce::str($row['kind']) : null,
+                'recency' => isset($row['rs']) ? Coerce::float($row['rs']) : null,
+                'at' => isset($row['at']) ? Coerce::str($row['at']) : null,
+                'fields' => $values,
+            ];
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param list<string> $members
+     *
+     * @return array<string, string> field => the key of the member that wins it (the newest override when two members name the field)
+     */
+    private function overrides(array $members): array
+    {
+        $tables = $this->tables();
+        $out = [];
+        foreach ($this->read->fetchAll(
+            sprintf('SELECT field, CAST(member AS text) AS member FROM %s WHERE tenant = :t AND member = ANY(CAST(:ids AS %s[])) ORDER BY at, member', $tables->t('golden_override'), $tables->keyType()),
+            ['t' => $this->tenantKey, 'ids' => Sql::arrayLiteral($members)],
+        ) as $row) {
+            $out[Coerce::str($row['field'])] = Coerce::str($row['member']);
+        }
+
+        return $out;
+    }
+
+    private function tables(): LinkageTables
+    {
+        return new LinkageTables($this->names, $this->profile, $this->index);
+    }
+}

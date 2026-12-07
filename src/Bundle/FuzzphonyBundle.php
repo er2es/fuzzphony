@@ -20,6 +20,7 @@ use Fuzzphony\Bundle\Command\LinkageDedupeCommand;
 use Fuzzphony\Bundle\Command\LinkageErasedCommand;
 use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
+use Fuzzphony\Bundle\Command\LinkageGoldenCommand;
 use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
@@ -592,6 +593,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set(LinkageReviewCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageDecideCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageWhyCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkageGoldenCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
         $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
         $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
@@ -859,10 +861,10 @@ final class FuzzphonyBundle extends AbstractBundle
         $admin = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.admin', 'fuzzphony');
         $adminConnection = self::roleService($settings->hasSeparateAdmin(), 'fuzzphony.connection.admin', 'fuzzphony.connection');
         $commands = [
-            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true])] : [])])],
+            SchemaCommand::class => [service($admin), service($adminConnection), inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), false, true])] : [])])],
             DoctorCommand::class => [service($admin), $applicationSchemaFilter, $settings->names->schema, $settings->authorizationEnabled, inline_service(PrivilegeCheck::class)->args([
                 service($adminConnection),
-                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true])] : [])]),
+                inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), false, true])] : [])]),
                 // the roles in use: the application's, the worker's, and the admin's only when it is a user of its own (an admin that is the application user is not asked for DDL)
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
             ])],

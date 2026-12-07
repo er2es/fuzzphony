@@ -155,6 +155,10 @@ final class DedupeSchema
             array_push($sql, ...self::incremental($t, $i, $key));
         }
 
+        if ($profile->dedupe?->golden !== null) {
+            array_push($sql, ...self::golden($t, $i, $key));
+        }
+
         return new SchemaPlan(array_map(static fn(array $s): Statement => new Statement($s[0], sprintf('Linkage "%s" dedupe: %s', $profile->name, $s[1])), $sql));
     }
 
@@ -198,6 +202,33 @@ final class DedupeSchema
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, id)', $i('membership_log_id'), $t('membership_log')), 'membership log by row'],
             [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, other)', $i('membership_log_other'), $t('membership_log')), 'membership log by the deciding row'],
         ];
+    }
+
+    /**
+     * The manual overrides of `dedupe.golden`: (tenant, member, field) -> the member whose value wins the field. It names a member, never a typed
+     * value (no new personal data), follows the member through merges and splits, and goes with the member's erasure.
+     *
+     * @param \Closure(string): string $t
+     * @param \Closure(string): string $i
+     *
+     * @return list<array{string, string}>
+     */
+    private static function golden(\Closure $t, \Closure $i, string $key): array
+    {
+        return [
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('golden_override')} (
+                  tenant text NOT NULL DEFAULT '', member {$key} NOT NULL, field text NOT NULL, actor text NOT NULL,
+                  at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (tenant, member, field)
+                )
+                SQL, 'golden record: the manual overrides (a member wins a field)'],
+        ];
+    }
+
+    /** @return list<string> the objects `dedupe.golden` adds (the doctor checks them) */
+    public static function goldenObjects(): array
+    {
+        return ['golden_override'];
     }
 
     /** @return list<string> the objects `dedupe.incremental` adds (the doctor checks them) */

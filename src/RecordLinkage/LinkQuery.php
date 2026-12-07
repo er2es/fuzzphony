@@ -18,6 +18,7 @@ use Fuzzphony\RecordLinkage\Evaluate\Evaluator;
 use Fuzzphony\RecordLinkage\Evaluate\PairScorer;
 use Fuzzphony\RecordLinkage\Evaluate\PairsFile;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
+use Fuzzphony\RecordLinkage\Golden\GoldenRecord;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
@@ -148,6 +149,43 @@ final class LinkQuery
     }
 
     /**
+     * The golden record of the cluster a row is in (opt-in: `dedupe.golden`), null when the row is in none: the surviving value of every index
+     * field the viewer may see, each with its provenance (source member, deciding rule), computed now from the members' own values. A field the
+     * viewer may not see is left out and only counted. Needs FUZZPHONY_LINK; gated, rate limited and logged (`golden:<profile>`, never a value)
+     * like clusterOf().
+     *
+     * @param int|string|array<array-key, mixed> $key    a member's key
+     * @param list<string>|null                  $fields the index fields wanted (null = all)
+     *
+     * @throws InvalidQuery a profile without golden, a key that is not one of the index's type, a field the index does not have
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function golden(int|string|array $key, ?array $fields = null): ?GoldenRecord
+    {
+        $this->requireGolden();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): ?GoldenRecord => $s->golden()->of($key, $fields, $allowed));
+    }
+
+    /**
+     * Makes a member's value win a field of its cluster's golden record (a manual override: it names the member, never a typed value; replaces
+     * another member's override of the field; follows the member through merges and splits; audit-logged as `golden`). Idempotent: false when
+     * it already wins. Needs FUZZPHONY_LINK_DECIDE and an identified actor.
+     *
+     * @param int|string|array<array-key, mixed> $key
+     *
+     * @throws InvalidQuery a profile without golden, a field the index does not have (or the viewer may not see), a row in no cluster
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function overrideGolden(int|string|array $key, string $field): bool
+    {
+        $this->requireGolden();
+        $via = $this->via();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): bool => $s->golden()->override($key, $field, $allowed, $actor, $via));
+    }
+
+    /**
      * Why a row is in its cluster (incremental profiles): the steps of its membership, oldest first, each with the deciding edge (the other row, its
      * probability, the weights version). Empty for a row that only ever was in batch clusters. Keys and numbers only. Needs FUZZPHONY_LINK.
      *
@@ -269,6 +307,13 @@ final class LinkQuery
         $next->label = $command;
 
         return $next;
+    }
+
+    private function requireGolden(): void
+    {
+        if ($this->profile->dedupe?->golden === null) {
+            throw new InvalidQuery(sprintf('Linkage profile "%s" has no golden record: add `golden: true` to its dedupe.', $this->profile->name));
+        }
     }
 
     private function via(): string

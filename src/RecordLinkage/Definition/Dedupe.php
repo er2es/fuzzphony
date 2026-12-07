@@ -19,7 +19,7 @@ final readonly class Dedupe
     public const float VETO = 0.5;
     public const string KEEP = 'keep';
     public const string SUSPEND = 'suspend';
-    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain', 'workers', 'incremental'];
+    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain', 'workers', 'incremental', 'golden'];
 
     public function __construct(
         public int $maxClusterSize = 50,
@@ -32,6 +32,8 @@ final readonly class Dedupe
         public int $workers = 1,
         /** opt-in incremental linkage (the worker keeps clusters current between batch runs); null = off */
         public ?Incremental $incremental = null,
+        /** opt-in golden record (survivorship rules, manual overrides; computed at read time); null = off */
+        public ?Golden $golden = null,
     ) {
         $problems = [];
         if ($maxClusterSize < 2) {

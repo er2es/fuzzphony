@@ -31,6 +31,7 @@ use Fuzzphony\RecordLinkage\Lookup\Blocking;
 use Fuzzphony\RecordLinkage\Lookup\Explain;
 use Fuzzphony\RecordLinkage\Lookup\Lookup;
 use Fuzzphony\RecordLinkage\Lookup\Probe;
+use Fuzzphony\RecordLinkage\Golden\GoldenRecord;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
@@ -228,10 +229,10 @@ final class Linker
      * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(), forget(), subjectReport(): one gated call on the
      * profile's dedupe output
      *
-     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|ErasureReport|SubjectReport|MembershipTrail|bool|null
+     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|bool|null
      *
-     * @param 'cluster'|'review'|'decide'|'forget'|'subject'    $action
-     * @param \Closure(DecisionStore, list<string>, string): T  $work   the store, the visible compared fields, the actor's audit id
+     * @param 'cluster'|'golden'|'review'|'decide'|'forget'|'subject' $action
+     * @param \Closure(DecisionStore, list<string>, string, list<string>|null): T $work the store, the visible compared fields, the actor's audit id, the index fields the viewer may see (null = all)
      *
      * @return T
      */
@@ -243,7 +244,7 @@ final class Linker
         $index = $this->index($profile);
         [, , $pack, $comparators] = $this->built($profile, $index);
         $attribute = match ($action) {
-            'cluster' => LinkAuthorizer::LINK,
+            'cluster', 'golden' => LinkAuthorizer::LINK,
             'review' => LinkAuthorizer::REVIEW,
             'decide' => LinkAuthorizer::DECIDE,
             'forget', 'subject' => LinkAuthorizer::ERASE,
@@ -276,7 +277,7 @@ final class Linker
             $names = $this->engine->names();
             $store = new DecisionStore($connection, $writer, $names, $profile, $dedupe, $index, $comparators, new RowFingerprints($names, $profile, $index, $pack, $tenant), Weights::tenantKey($tenant), $this->pepper);
             $actor = $q->system ? 'system:' . $label : 'user:' . ($q->actor->user ?? '');
-            $result = $work($store, $visible, $actor);
+            $result = $work($store, $visible, $actor, $allowed);
             $took = (hrtime(true) - $started) / 1e6;
 
             return $result;
@@ -286,6 +287,7 @@ final class Linker
             $hits = match (true) {
                 $r instanceof ReviewPage => count($r->pairs),
                 $r instanceof ClusterInfo => $r->size(),
+                $r instanceof GoldenRecord => count($r->fields),
                 $r instanceof MembershipTrail => count($r->steps),
                 $r instanceof DecisionOutcome, $r instanceof ErasureReport => $r->changed ? 1 : 0,
                 $r instanceof SubjectReport, $r === true => 1,

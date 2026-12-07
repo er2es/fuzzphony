@@ -27,6 +27,8 @@ final readonly class Grants
         private iterable $dedupe = [],
         /** @var iterable<string> the profiles with dedupe.incremental: the ledger, the state and the membership log tables */
         private iterable $incremental = [],
+        /** @var iterable<string> the profiles with dedupe.golden: the manual overrides table */
+        private iterable $golden = [],
     ) {}
 
     /**
@@ -56,6 +58,10 @@ final readonly class Grants
         }
         foreach ($this->linkage ? $this->incremental : [] as $profile) {
             array_push($grants, ...$this->incrementalGrants($role, $profile));
+        }
+
+        foreach ($this->linkage ? $this->golden : [] as $profile) {
+            array_push($grants, ...$this->goldenGrants($role, $profile));
         }
 
         return $grants;
@@ -99,6 +105,10 @@ final readonly class Grants
             }
         }
 
+        foreach ($this->linkage ? $this->golden : [] as $profile) { // the overrides are written by the worker, owned by the admin
+            $tables[] = $this->names->linkageDedupe($profile, 'golden_override');
+        }
+
         return array_values(array_unique($tables));
     }
 
@@ -138,6 +148,24 @@ final readonly class Grants
                 new Grant(Grant::TABLE, $t('cluster_seq'), ['UPDATE'], $why('forget(): a new id for a split part (nextval)')),
                 new Grant(Grant::TABLE, $t('erased'), ['SELECT', 'INSERT'], $why('forget() lists a key on the block list (taking one off is the admin\'s: fuzzphony:linkage:forget --undo)')),
             ],
+            GrantRole::Admin => [],
+        };
+    }
+
+    /**
+     * The manual overrides of `dedupe.golden`: the application reads them (golden() decides the fields with them), the worker's overrideGolden()
+     * writes them and forget() takes a key's overrides out. The admin owns the table.
+     *
+     * @return list<Grant>
+     */
+    private function goldenGrants(GrantRole $role, string $profile): array
+    {
+        $table = $this->names->linkageDedupe($profile, 'golden_override');
+        $why = static fn(string $what): string => sprintf('linkage "%s" golden record: %s', $profile, $what);
+
+        return match ($role) {
+            GrantRole::Search => [new Grant(Grant::TABLE, $table, ['SELECT'], $why('golden() reads the manual overrides'))],
+            GrantRole::Worker => [new Grant(Grant::TABLE, $table, ['SELECT', 'INSERT', 'DELETE'], $why('overrideGolden() replaces an override; forget() takes the overrides of a key out'))],
             GrantRole::Admin => [],
         };
     }

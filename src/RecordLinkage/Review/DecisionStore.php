@@ -19,6 +19,7 @@ use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
+use Fuzzphony\RecordLinkage\Golden\GoldenStore;
 use Fuzzphony\RecordLinkage\Incremental\Ledger;
 use Fuzzphony\RecordLinkage\Privacy\Erasure;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
@@ -316,6 +317,14 @@ final readonly class DecisionStore
     public function erasure(): Erasure
     {
         return new Erasure($this->write, $this->names, $this->profile, $this->dedupe, $this->index, $this->fingerprints, $this->tenantKey, $this->pepper);
+    }
+
+    /** The golden record and its overrides of this profile and tenant (`dedupe.golden`); reads on the application's connection, overrides on the writer's. */
+    public function golden(): GoldenStore
+    {
+        $golden = $this->dedupe->golden ?? throw new InvalidQuery(sprintf('Linkage profile "%s" has no golden record: add `golden: true` to its dedupe.', $this->profile->name));
+
+        return new GoldenStore($this->read, $this->write, $this->names, $this->profile, $golden, $this->index, $this->tenantKey, $this->t('decision_log'), $this->dedupe->auditChain);
     }
 
     /**
