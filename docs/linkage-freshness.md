@@ -111,3 +111,10 @@ cheaper and better. A tenant without active weights is parked too. A busy lock (
 **Documented limits.** Constrained merging depends on the order near the size cap and the veto, so incremental (arrival order) and batch
 (probability order) can differ for clusters that hit the guard; the neighbourhood of an event sees only its own edges, and the lookup's blocking
 finds pairs the batch's blocking does not (and the other way round). The next batch run reconciles both.
+
+**Measured** (150 000 synthetic persons, one PostgreSQL 17 container reached over host TCP, about 1 ms per statement; the batch reference needs 806 s).
+Building the clusters from empty with 150 000 events (22 events/s) ends 0.46 points of F1 below the batch run, with 97.1 % of the clusters identical.
+Applying 5 000 new rows on top of a batch snapshot ends 0.54 points below, 99.4 % identical. Per event (p50 / p95): new row 32 / 106 ms,
+update 34 / 186 ms, delete 10 / 12 ms, unchanged 3 / 3 ms; a worker drains about 25 events/s per tenant. The tail of an event with many candidates
+is long (p99 330-830 ms), and the latency grows with the number of statements, so it is lower on a database next to the application. Plan a batch run
+for bulk changes; incremental is for the steady trickle between them.
