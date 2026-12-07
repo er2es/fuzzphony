@@ -24,28 +24,19 @@ One row per search in `fuzzphony_search_log` (in [Fuzzphony's schema](configurat
 | `status` | `ok`; `denied` (a refusal, for example an actor without a tenant on a tenant-scoped index); `rate_limited` |
 | `rescued` | `true` when the [zero-result rescue](searching.md#zero-result-rescue) answered the search; `false` otherwise. Added by `fuzzphony:schema --apply` |
 
-A search the rescue answered is one row like any other: `query` is what the visitor **typed** (`mpuse`), and `hits`, `used_fuzzy` and `took_ms` are those of
-the **rescued** search, with status `ok` and `rescued = true`. So the typo no longer appears in the zero-result report (`zeroResultQueries()`, `--zero`, the
-demo's "found nothing" list); it appears among the top queries with hits. Typos the rescue could not answer still show as zero-result searches. To keep
-the typos the catalogue could not answer on its own visible there, set `rescue.correct_when_empty: false`. To list the rescued searches read them with
-`recentSearches()` and keep those with `rescued`.
+A search the rescue answered is one row like any other: `query` is what the visitor **typed** (`mpuse`), and `hits`, `used_fuzzy` and `took_ms` are those of the **rescued** search, with status `ok` and `rescued = true`. So the typo leaves the zero-result report (`zeroResultQueries()`, `--zero`, the demo's "found nothing" list) and appears among the top queries with hits; typos the rescue could not answer still show as zero-result searches. To keep all unanswered typos visible there, set `rescue.correct_when_empty: false`. To list rescued searches, read `recentSearches()` and keep those with `rescued`.
 
-Indexes on `(index_name, at)` and `(index_name, query_norm)` keep the reports fast; the "who searched what" report needs none of its own (the window
-bounds the rows it looks at).
+Indexes on `(index_name, at)` and `(index_name, query_norm)` keep the reports fast; "who searched what" needs none (the window bounds its rows).
 
-A row is **personal data** as soon as it has a user, and the IP is too: read [Privacy](#privacy-the-log-is-personal-data) before you turn on the user, the
-IP or a report per user.
+A row is **personal data** as soon as it has a user, and the IP is too: read [Privacy](#privacy-the-log-is-personal-data) before you turn on the user, the IP or a report per user.
 
 What is recorded:
 
-- every `get()` of a search, through the [`SearchGate`](architecture.md) the bundle wires in (a plain PHP setup builds one, see [Without Symfony](#without-symfony)):
-  the console command, the API Platform filter, the Live Component and your own code alike. A [federated search](searching.md#federated-search) records
-  one row per index it searched.
-- the text **the visitor typed**: a search-as-you-type search is rewritten for the engine; the log keeps the original text.
-- a search with no text (a filter-only listing) with an empty query. Keep such a page out with [`unlogged()`](#keeping-a-search-out-of-the-log).
+- every `get()` of a search, through the [`SearchGate`](architecture.md) the bundle wires in (plain PHP builds one, see [Without Symfony](#without-symfony)): the console command, the API Platform filter, the Live Component and your own code alike. A [federated search](searching.md#federated-search) records one row per index searched.
+- the text **the visitor typed**: a search-as-you-type search is rewritten for the engine, the log keeps the original.
+- a search with no text (a filter-only listing) with an empty query; keep such a page out with [`unlogged()`](#keeping-a-search-out-of-the-log).
 - every refusal, as a `denied` row (also for an [unlogged](#keeping-a-search-out-of-the-log) search).
-- not recorded: a successful `explain()`, `complete()` and `facets()` on their own, and a search that failed in the engine. An `explain()` or a
-  `complete()` the guards refuse is a refusal like any other and is recorded as `denied`, with the typed text.
+- not recorded: a successful `explain()`, `complete()` and `facets()` on their own, and a search that failed in the engine. An `explain()` or `complete()` the guards refuse is recorded as `denied`, with the typed text.
 
 The reports count only the searches that ran (`status = ok`); the other rows are there for you to query.
 
@@ -112,13 +103,7 @@ A different redactor is any class implementing `Fuzzphony\Core\Analytics\QueryRe
 | `masked` | IPv4 with the last octet zeroed; IPv6 cut to its first 48 bits; an IPv4-mapped IPv6 address, and the IPv4 address a 6to4 address (`2002::/16`) embeds, are masked as that IPv4 address | `203.0.113.45` becomes `203.0.113.0`; `2001:db8:abcd:12::1` becomes `2001:db8:abcd::` |
 | `full` | the valid address in its canonical form | `203.0.113.45` |
 
-`masked` is the recommended mode: it keeps what is useful for "the same office keeps searching for this" and for spotting abuse, and drops the host part.
-It is **not anonymous**, and IPv6 is the weaker case: a `/24` of IPv4 is shared by up to 254 other addresses, but a `/48` of IPv6 is what a provider usually
-hands to **one customer site** (the `/48` rule is fixed; use `off` if that matters). An address is first cleaned the way the
-[rate limit](security.md#limiting-anonymous-visitors-by-ip) cleans it (whitespace, a port, brackets and a zone id go). In **both** modes anything that is
-still not a valid IP address (a host name, `unknown`, an address list) is **not stored** (null): the column never holds free text. The masking is a pure
-function (`Fuzzphony\Core\Analytics\IpMode::apply()`), applied by the `SearchGate` **before** anything is stored: in `masked` mode the full address is not
-kept in the buffer, the table or a report.
+`masked` is the recommended mode: it keeps what is useful for "the same office keeps searching for this" and for spotting abuse, and drops the host part. It is **not anonymous**, and IPv6 is the weaker case: an IPv4 `/24` is shared by up to 254 other addresses, but an IPv6 `/48` is what a provider usually hands to **one customer site** (the `/48` rule is fixed; use `off` if that matters). An address is first cleaned the way the [rate limit](security.md#limiting-anonymous-visitors-by-ip) cleans it (whitespace, port, brackets, zone id). In **both** modes anything still not a valid IP address (a host name, `unknown`, an address list) is **not stored** (null): the column never holds free text. Masking is a pure function (`Fuzzphony\Core\Analytics\IpMode::apply()`) applied by the `SearchGate` **before** anything is stored: in `masked` mode the full address is not kept in the buffer, the table or a report.
 
 ```yaml
 fuzzphony:
@@ -127,20 +112,9 @@ fuzzphony:
     ip: masked
 ```
 
-Then add the column, once (`bin/console fuzzphony:schema --apply`; nullable, runs the `ALTER TABLE ... ADD COLUMN` only when the column is missing, so it is
-safe to repeat and works on an existing table). The column is part of the log table whether `ip` is on or not, and the schema must be applied after an
-upgrade: a write or a report that finds no `actor_ip` column fails with one `SchemaNotApplied` exception; the log write is caught like any other log failure
-(counted in `fuzzphony.search_log.failed`, the search itself is never affected), and the doctor reports an **error**. The role that applies the schema must
-own the table. The [retention purge](#retention) deletes whole rows, so it covers the IP.
+Then add the column once with `bin/console fuzzphony:schema --apply` (nullable; runs `ALTER TABLE ... ADD COLUMN` only when the column is missing, so it is safe to repeat and works on an existing table). The column is part of the log table whether `ip` is on or not, and the schema must be applied after an upgrade: a write or report that finds no `actor_ip` column fails with one `SchemaNotApplied` exception; the log write is caught like any other log failure (counted in `fuzzphony.search_log.failed`, the search is never affected), and the doctor reports an **error**. The role that applies the schema must own the table. The [retention purge](#retention) deletes whole rows, so it covers the IP.
 
-**Where the address comes from.** The Core knows nothing of HTTP: the address belongs to the [`Actor`](multi-tenancy.md#the-actor-who-is-searching), whose third,
-optional argument is `ip` (`new Actor(tenant: 7, user: 'ada', ip: '203.0.113.45')`). The Symfony bundle fills it, when `ip` is not `off` (or when
-[`rate_limit.per`](security.md#limiting-anonymous-visitors-by-ip) is `ip`; the log still stores nothing while `ip` is `off`), with
-`Request::getClientIp()` of the main request, for every actor the configured resolver returns (an actor your resolver built with an `ip` keeps it).
-`getClientIp()` follows `framework.trusted_proxies`: behind a reverse proxy or load balancer **set `trusted_proxies` and `trusted_headers`**, or every search
-is logged with the proxy's address; the bundle never reads `X-Forwarded-For` itself. `fuzzphony:search` builds its own actor, stores no address and writes no
-row unless you pass `--log`. A visitor without a user is anonymous (`user` null); the log makes **no attempt** to tell anonymous visitors apart except
-through this address.
+**Where the address comes from.** The Core knows nothing of HTTP: the address belongs to the [`Actor`](multi-tenancy.md#the-actor-who-is-searching), whose optional third argument is `ip` (`new Actor(tenant: 7, user: 'ada', ip: '203.0.113.45')`). The Symfony bundle fills it, when `ip` is not `off` (or [`rate_limit.per`](security.md#limiting-anonymous-visitors-by-ip) is `ip`; the log still stores nothing while `ip` is `off`), with `Request::getClientIp()` of the main request for every actor the configured resolver returns (an actor your resolver built with an `ip` keeps it). `getClientIp()` follows `framework.trusted_proxies`: behind a reverse proxy or load balancer **set `trusted_proxies` and `trusted_headers`**, or every search is logged with the proxy's address; the bundle never reads `X-Forwarded-For` itself. `fuzzphony:search` builds its own actor, stores no address and writes no row unless you pass `--log`. A visitor without a user is anonymous (`user` null); the log makes **no attempt** to tell anonymous visitors apart except through this address.
 
 ## Retention
 
@@ -239,18 +213,13 @@ $analytics->recentSearches('tickets', $since, allTenants: true, user: 'ada');   
 ```
 
 `recentSearches(string $index, \DateTimeInterface $from, ?\DateTimeInterface $to = null, int $limit = 50, int|string|null $tenant = null, bool $allTenants = false,
-?string $user = null, bool $anonymousOnly = false, ?RecordStatus $status = null)` returns a `list<LoggedSearch>` (`Fuzzphony\Core\Analytics\LoggedSearch`, final,
-readonly):
+?string $user = null, bool $anonymousOnly = false, ?RecordStatus $status = null)` returns a `list<LoggedSearch>` (`Fuzzphony\Core\Analytics\LoggedSearch`, final, readonly):
 
-- the window and the limit work as in the other reports; newest first;
-- the text is the **stored** one (already redacted and cut at 255), never the normalised one;
-- rows with the status `denied` and `rate_limited` are included (a refusal is information, with the user who was refused); filter with `status:`;
-- `user:` keeps the searches of exactly that user (case-sensitive; an empty string is refused), `anonymousOnly: true` those without a user, and the two
-  together throw `InvalidArgument`;
-- the [tenant rules](#tenant-rules-for-reports) are those of the other reports, to the letter: a tenant-scoped index needs `tenant:` or `allTenants: true`,
-  naming both is refused, and a call that names a tenant never returns a row of another, whatever the user name. On an index that is **not** tenant-scoped,
-  a call without a tenant covers everyone (the log records the actor's tenant there too, so name it to get one customer's rows). The user, the tenant, the
-  status and the limit are bound parameters.
+- window and limit work as in the other reports; newest first;
+- the text is the **stored** one (redacted, cut at 255), never the normalised one;
+- `denied` and `rate_limited` rows are included (a refusal is information, with the user who was refused); filter with `status:`;
+- `user:` keeps the searches of exactly that user (case-sensitive; an empty string is refused), `anonymousOnly: true` those without a user; both together throw `InvalidArgument`;
+- the [tenant rules](#tenant-rules-for-reports) are those of the other reports, to the letter: a tenant-scoped index needs `tenant:` or `allTenants: true`, naming both is refused, and a call naming a tenant never returns a row of another, whatever the user name. On an index that is **not** tenant-scoped a call without a tenant covers everyone (the log records the actor's tenant there too: name it to get one customer's rows). User, tenant, status and limit are bound parameters.
 
 ### The command
 
@@ -263,13 +232,9 @@ bin/console fuzzphony:analytics products --recent --anonymous --since=24h
 bin/console fuzzphony:analytics tickets  --recent --tenant=42 --status=denied
 ```
 
-The table lists `query`, `searches`, `avg hits` and `last seen`; with `--recent` it is one search per line, newest first (`time`, `user`, `ip`, `status`, `hits`, `query`, and a `tenant` column when you did not name a tenant).
+The table lists `query`, `searches`, `avg hits` and `last seen`; with `--recent` one search per line, newest first (`time`, `user`, `ip`, `status`, `hits`, `query`, and a `tenant` column when no tenant was named).
 
-Options: `--top` (the default), `--zero` or `--recent`, one of them (`--recent` is not combined with `--top` or `--zero`); `--since=<n><h|d|w>` (`12h`, `7d`,
-`4w`; default `7d`); `--limit=N` (1 to 1000, default 20); `--tenant=ID` or `--all-tenants`; `--format=table|json`; and, with `--recent` only, `--user=NAME`
-(not empty), `--anonymous` (not with `--user`) and `--status=ok|denied|rate_limited`. The table shows "last seen" in PHP's default time zone, with its
-offset. In the table, control characters in the text, user, tenant and IP (a newline, an ANSI escape) are printed as `U+FFFD`, so what a visitor typed cannot
-fake a row or write to your terminal. `--format=json` is for scripts (ISO 8601; the text exactly as stored, never read as console markup; keys `query`, `searches`, `average_hits`, `last_seen`).
+Options: `--top` (default), `--zero` or `--recent`, one of them; `--since=<n><h|d|w>` (`12h`, `7d`, `4w`; default `7d`); `--limit=N` (1 to 1000, default 20); `--tenant=ID` or `--all-tenants`; `--format=table|json`; and, with `--recent` only, `--user=NAME` (not empty), `--anonymous` (not with `--user`) and `--status=ok|denied|rate_limited`. The table shows "last seen" in PHP's default time zone, with its offset. In the table, control characters in the text, user, tenant and IP (a newline, an ANSI escape) print as `U+FFFD`, so what a visitor typed cannot fake a row or write to your terminal. `--format=json` is for scripts (ISO 8601; text exactly as stored, never read as console markup; keys `query`, `searches`, `average_hits`, `last_seen`).
 
 With `--recent` the JSON lists `at`, `index`, `tenant`, `user` (null for anonymous), `ip`, `query`, `hits`, `took_ms`, `used_fuzzy` and `status`. An empty report
 prints `No searches in the last 7d.` (table) or `[]` (json). A bad option, or an engine that keeps no log, prints why and exits with a non-zero code.
