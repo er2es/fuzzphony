@@ -85,7 +85,7 @@ final class ProductAdminIndex
 }
 ```
 
-A legacy table has no entity: `#[AsIndexDefinition('orders')]` and `$b->fromTable('legacy_order', 'order_id')->field('customer', 'A')`.
+A legacy table has no entity: `#[AsIndexDefinition('orders')]` with `$b->fromTable('legacy_order', 'order_id')`.
 
 - **Symfony:** register the class as a service (`autoconfigure` in the default `App\` resource is enough); the attribute adds the tag
   `fuzzphony.index_definition`.
@@ -148,29 +148,7 @@ $fuzzphony = Fuzzphony::postgres($connection, indexes: [...$provider->definition
 Give `indexes:` several entries (with the builder: build several definitions and give them all to `Fuzzphony::postgres()`). Each index has its own
 sidecar table, triggers and queue rows, so indexes can share tables:
 
-<!-- fragment -->
-```yaml
-    companies:
-      source:
-        query: |
-          SELECT co.id, co.name, string_agg(cu.last_name, ' ') AS staff
-          FROM company co LEFT JOIN customer cu ON cu.company_id = co.id
-          GROUP BY co.id, co.name
-      fields: { name: { weight: A, fuzzy: true }, staff: C }
-      watch:
-        company: 'SELECT :id'
-        customer: { ids: 'SELECT :id', key: company_id }
-    invoices:
-      source:
-        query: |
-          SELECT i.id, i.number, cu.last_name AS customer, i.total
-          FROM invoice i JOIN customer cu ON cu.id = i.customer_id
-      fields: { number: A, customer: B }
-      filters: { total: int }
-      watch:
-        invoice: 'SELECT :id'
-        customer: 'SELECT id FROM invoice WHERE customer_id = :id'
-```
+Add `companies` and `invoices` indexes the same way, each with its own `source.query` and a `watch` for `customer` (`{ ids: 'SELECT :id', key: company_id }`, or `'SELECT id FROM invoice WHERE customer_id = :id'`):
 
 - `customer` is now watched by `people`, `companies` and `invoices`. With `queue` sync (the default) `fuzzphony:schema --apply` puts ONE set of four
   triggers on the table (`fuzzphony_watch__customer_<hash>__ins|upd|del|trn`) and the indexes read the one change log through their own positions
@@ -240,20 +218,9 @@ fuzzphony:
       tenant: account
 ```
 
-The same index with the builder, or in a [definition class](#definition-classes):
+The builder: `IndexDefinition::builder('site')->source('product', $sql, entity: Product::class, watch: [new Watch('product')])->source('article', $sql, watch: [new Watch('article')], idType: 'uuid')->sourceFromTable('note', 'note')` (a table whose columns already carry the field names; it watches itself), then `->field(...)`, `->filter(...)`, `->tenant('account')`, `->build()`; also usable in a [definition class](#definition-classes).
 
-```php
-IndexDefinition::builder('site')
-    ->source('product', 'SELECT id, name AS title, description AS body, account_id AS account FROM product', entity: Product::class, watch: [new Watch('product')])
-    ->source('article', 'SELECT id, headline AS title, text AS body, owner_id AS account FROM article', watch: [new Watch('article')], idType: 'uuid')
-    ->sourceFromTable('note', 'note')                // a table whose columns already carry the field names; it is watched by itself
-    ->field('title', 'A', fuzzy: true)
-    ->field('body', 'C')
-    ->filter('account', 'int')
-    ->tenant('account')
-    ->build();
-```
-
+What a source is:
 What a source is:
 
 - `query` / `query_file` / `table`: one of them. The `SELECT` must return `id` (or the column named by `id:`) and **every** field, filter, boost and
@@ -268,12 +235,7 @@ What a source is:
 `language`, `boost`, `recency`, `profiles`, `thresholds`, `tenant`, `sync`, ...) are declared once and apply to every source; a tenant filter column
 must come from every source. Results, filters, facets, highlights, did-you-mean, restricted viewers and tenants behave as for a single source.
 
-Loading the entities of mixed hits (one query per class, rank order kept):
-
-```php
-foreach ($entityLoader->loadHits($fuzzphony->in('site')->query('mouse')->get()) as $entity) {   // Product, Article, ...
-}
-```
+Load the entities of mixed hits with `$entityLoader->loadHits($result)` (one query per class, rank order kept).
 
 Storage: [architecture](architecture.md#multi-source-indexes-how-it-is-stored). Refresh one document by its key: `$fuzzphony->refresh('site', ['product:5'])`.
 Rebuild one source: `fuzzphony:reindex site --source=article` ([commands](commands.md#commands)). Limits: [limitations](limitations.md#several-sources-in-one-index).
