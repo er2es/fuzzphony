@@ -25,6 +25,8 @@ A bug-fix and tooling release of the experimental record linkage, with one defau
 
 ### Added
 
+- **Bulk decisions for review pairs (experimental linkage, opt-in):** `fuzzphony:linkage:decide-where profile --decision=same|different --p=">=0.97" [--field=tax_id:equal] [--max=N] [--yes] [--undo]` and `LinkQuery::decideWhere()` decide every open review pair a probability bound (required) and optional field relations select; a dry run unless `--yes`, all or nothing, the same gate and audit chain as `decide` ([docs](docs/linkage.md#bulk-decisions)).
+
 - **Timeout for parallel scoring children (experimental linkage):** `dedupe.worker_timeout` (seconds, default 21600, 0 = no limit) stops all score children and fails the run when they run past it, so a hung child cannot block the dedupe; `--resume` continues, nothing is swapped. Where `proc_open` is disabled, `--workers` above 1 is refused with a clear message (serial scoring is unaffected). See [docs/linkage.md](docs/linkage.md#operating-it).
 
 - **Record linkage accuracy on public benchmark data (experimental, dev tooling):** `tools/linkage/real/bench.php` measures the opt-in linkage on NC Voters (real names, synthetic duplicates), MusicBrainz and Affiliations (CC BY 4.0, downloaded locally, never in CI); first numbers (a 1-million-row NC Voters run, a match threshold study: 0.99 scores best, 0.95 is too eager) and the weak spots are in [docs/linkage-accuracy.md](docs/linkage-accuracy.md). No change to search or to the package.
