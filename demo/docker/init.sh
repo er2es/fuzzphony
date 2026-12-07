@@ -243,7 +243,7 @@ GRANT UPDATE (city) ON erp_address TO :"role";
 GRANT USAGE ON SCHEMA fuzzphony TO :"role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fuzzphony TO :"role";
 -- (the dedupe decisions of the /linkage review tab, DEMO_ALLOW_DECIDE=1, take the audit sequence)
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
+GRANT USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
 SQL
 
 php bin/console fuzzphony:doctor --no-interaction

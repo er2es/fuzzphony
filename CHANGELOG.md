@@ -37,6 +37,8 @@ A release of the experimental record linkage (scale, parallel scoring, increment
 
 ### Fixed
 
+- **Demo: the doctor passes for the application role:** init grants `UPDATE` as well as `USAGE` on the sequences of the `fuzzphony` schema, which the doctor's privilege check of the linkage `audit_seq` and `cluster_seq` asks for.
+
 - **Review fixes of the incremental linkage and the golden record:** a same-decision on a review pair now applies, failed events are retried, a swap keeps the dirty marks, an empty tenant list is quiet, and a manual golden override is idempotent per member (the oldest wins after a merge) and is erased with its key even when `dedupe.golden` is off.
 
 ### Changed
