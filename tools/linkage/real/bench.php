@@ -321,7 +321,7 @@ $c = $metrics;
 $md = sprintf(
     "### %s, %d rows, seed %d\n\nTruth: %s. Nature: %s. Training: unsupervised EM, no label read. Match %.2f, review %.2f.\n\n"
     . "| metric | value |\n|---|---|\n| pairwise precision / recall / F1 | %.2f / %.2f / **%.2f** |\n| B-cubed P / R / F1 | %.2f / %.2f / %.2f |\n| purity / inverse purity | %.2f / %.2f |\n"
-    . "| predicted / true clusters | %d / %d |\n| over-merged clusters, largest cluster | %d, %d |\n| pairs completeness / reduction ratio | %.2f %% / %.4f %% |\n"
+    . "| predicted / true clusters | %d / %d |\n| over-merged clusters, largest cluster | %d, %d |\n| pairs completeness / reduction ratio | %s %% / %.4f %% |\n"
     . "| review pairs (truly same), share of true pairs | %d (%d), %.2f %% |\n| F1 if review = all different / all same | %.2f / %.2f |\n| time: index / train / dedupe | %s s / %s s / %s s (%d worker(s)) |\n\n%s\n",
     $map['title'],
     $n,

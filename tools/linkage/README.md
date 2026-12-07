@@ -708,3 +708,6 @@ docker rm -fv fz-scale-pg && docker volume rm fz-scale-pgdata                   
 `real/bench.php <ncvoters|musicbrainz|affiliations>` measures the linkage on public CC BY 4.0 benchmark data (downloaded to a cache dir outside
 the repo, never in CI; refuses to run when `CI` is set). Setup, method, numbers and weak spots: [docs/linkage-accuracy.md](../../docs/linkage-accuracy.md);
 sources, checksums, dropped candidates: [real/DATASETS.md](real/DATASETS.md).
+
+`real/show-errors.php` prints the worst false merges, missed duplicates and a sample of the review band of the last run (keys only; `--show-values` adds personal values, local only).
+`real/baseline.json` holds the committed aggregate numbers; `bench.php ... --check` compares a new run to it (tolerance 0.5 points), `--update-baseline` records one.

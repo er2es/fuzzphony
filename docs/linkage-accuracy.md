@@ -31,6 +31,7 @@ Windows 11, PHP 8.4, PostgreSQL 17.12 in Docker (`shared_buffers` 2 GB), 4 score
 | dataset (nature) | rows | pairwise P / R / **F1** | B-cubed F1 | pairs completeness | review pairs (truly same) | time: train + dedupe |
 |---|---|---|---|---|---|---|
 | NC Voters, subsample (real names, synthetic duplicates) | 100 000 | 81.5 / 85.3 / **83.3** | 95.2 | 85.2 % | 12 334 (269) | 35 s + 9 s (4 workers), 2 100 rows/s end to end |
+| NC Voters, subsample (real names, synthetic duplicates) | 1 000 000 | 88.2 / 83.3 / **85.7** | 95.8 | not measured at this size | 70 585 (12 978) | 149 s + 270 s (4 workers), PHP peak 1.1 GB |
 | MusicBrainz 200K (real records and noise, not people) | 193 750 | 16.7 / 22.0 / **19.0** | 68.3 | 22.1 % | 332 775 (114) | 162 s + 43 s (4 workers) |
 | Affiliations (real organisation strings, tiny) | 2 260 | 90.5 / 5.1 / **9.6** | 33.6 | 32.1 % | 480 (392) | 20 s + 5 s |
 
@@ -54,6 +55,12 @@ range, not at 0.95. **The 0.95 default is too eager for these data**: it merges 
 two thresholds belong in the review queue. This is a report, not a change: the right threshold depends on your data and on what a false merge
 costs you; check it with `fuzzphony:linkage:evaluate` on your own labelled pairs. The generator rows come from `tools/linkage/dedupe-bench.php`
 (seed 42, 100 000 rows 3:1 persons:companies, its own trained weights).
+
+**1M rows (NC Voters):** the whole run (load of the 5M-row archive into a staging table, sample, index, train, dedupe, scoring) took 8.5 minutes
+on the machine above: load 59 s, key/sidecar build 29 s, train 149 s (a 20 000-pair sample, so training time hardly grows with size),
+dedupe 270 s (keys 35 s, pairs 47 s, score 156 s with 4 workers, cluster 24 s, swap 8 s), PHP peak 1.1 GB, database about 2 GB. Precision rises
+with size (88.2 against 81.5 at 100k: more people per name block is offset by a better trained model), recall falls a little (83.3 against 85.3); the
+sweep and the key completeness hold every pair in PHP memory and are skipped above 300 000 rows.
 
 ## Where it is weak (read this)
 
