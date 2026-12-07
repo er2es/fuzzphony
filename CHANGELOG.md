@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-07
+
+A bug-fix and tooling release of the experimental record linkage; there is no change to search and no default changes.
+
 ### Fixed
 
 - Record linkage: a blocking pass on a field without `also_against` (a bare `z_` column in its trigram GIN, for example a `place` or `artist` field) no longer fails the reindex and the schema apply on PostgreSQL 17 with `ALTER INDEX .. SET STATISTICS` (SQLSTATE 0A000, only an expression index column takes it); such an index is built without the statistics target.
@@ -19,7 +23,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - **Timeout for parallel scoring children (experimental linkage):** `dedupe.worker_timeout` (seconds, default 21600, 0 = no limit) stops all score children and fails the run when they run past it, so a hung child cannot block the dedupe; `--resume` continues, nothing is swapped. Where `proc_open` is disabled, `--workers` above 1 is refused with a clear message (serial scoring is unaffected). See [docs/linkage.md](docs/linkage.md#operating-it).
 
-- **Record linkage accuracy on public benchmark data (experimental, dev tooling):** `tools/linkage/real/bench.php` measures the opt-in linkage on NC Voters (real names, synthetic duplicates), MusicBrainz and Affiliations (CC BY 4.0, downloaded locally, never in CI); first numbers and the weak spots are in [docs/linkage-accuracy.md](docs/linkage-accuracy.md). No change to search or to the package.
+- **Record linkage accuracy on public benchmark data (experimental, dev tooling):** `tools/linkage/real/bench.php` measures the opt-in linkage on NC Voters (real names, synthetic duplicates), MusicBrainz and Affiliations (CC BY 4.0, downloaded locally, never in CI); first numbers (a 1-million-row NC Voters run, a match threshold study: 0.99 scores best, 0.95 is too eager) and the weak spots are in [docs/linkage-accuracy.md](docs/linkage-accuracy.md). No change to search or to the package.
 
 ### Changed
 
@@ -1582,7 +1586,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.3...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.4...HEAD
+[1.1.4]: https://github.com/er2es/fuzzphony/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/er2es/fuzzphony/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/er2es/fuzzphony/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/er2es/fuzzphony/compare/v1.1.0...v1.1.1
