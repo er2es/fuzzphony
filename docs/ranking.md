@@ -1,7 +1,6 @@
 # Ranking and thresholds
 
-How hits are scored, how to rank one index differently per use case, and the thresholds that
-decide what matches. Back to the [README](../README.md).
+How hits are scored, how to rank one index per use case, and the thresholds that decide what matches. Back to the [README](../README.md).
 
 ## Ranking
 
@@ -16,36 +15,17 @@ score     = relevance
           + recency × 2^(−age / half_life)
 ```
 
-The per-word similarity (`r_fuzzy`, `ScoreBreakdown::$fuzzySimilarity`) follows the query. A word
-scores 1.0 when it matches exactly, and its trigram `word_similarity` against the fuzzy fields
-otherwise. AND averages its words, OR takes the best one, negations do not score. So a document
-that matches both words of `wireles mouse` well outranks one that barely matches one of them. The
-fuzzy weight only applies when the typo-tolerant branch runs. With the by-length default of
-`typo.similarity` a word that does not reach the similarity of its own length scores 0, so it
-cannot lift an OR above the words that do match.
+The per-word similarity (`r_fuzzy`, `ScoreBreakdown::$fuzzySimilarity`) follows the query: a word scores 1.0 when it matches exactly, otherwise its trigram `word_similarity` against the fuzzy fields. AND averages its words, OR takes the best, negations do not score. So a document matching both words of `wireles mouse` well outranks one barely matching one. The fuzzy weight applies only when the typo-tolerant branch runs. With the by-length default of `typo.similarity`, a word that does not reach the similarity of its own length scores 0 and cannot lift an OR above words that match.
 
-The exact bonus is added when the whole title (the primary field) equals the typed words, ignoring case and accents; the prefix
-bonus when the title starts with them and is longer. The bonuses compare the typed words with the title also for a search made as you type (the word being typed is not compared as its `word | word*` expansion). `boost` is multiplied by the raw value of the boost column (the demo's
-`popularity`, a number up to 10), and the recency bonus is `recency` on the day a document is published, half of it after
-`recency_half_life_days`, a quarter after twice that.
+The exact bonus is added when the whole title (the primary field) equals the typed words, ignoring case and accents; the prefix bonus when the title starts with them and is longer. This holds for a search made as you type too (the word being typed is not compared as its `word | word*` expansion). `boost` is multiplied by the raw value of the boost column (the demo's `popularity`, up to 10); the recency bonus is `recency` on the publication day, half after `recency_half_life_days`, a quarter after twice that.
 
-`relevance.min_score` applies to relevance only. Boosts reorder relevant hits but can never pull an
-irrelevant document into the results ([ADR 0004](adr/0004-min-score-on-relevance.md)).
+`relevance.min_score` applies to relevance only: boosts reorder relevant hits but never pull an irrelevant document in ([ADR 0004](adr/0004-min-score-on-relevance.md)).
 
-Every hit carries a `ScoreBreakdown`, so "why is this first?" always has an answer.
-`fuzzphony:search` prints it as a table.
+Every hit carries a `ScoreBreakdown`, so "why is this first?" always has an answer; `fuzzphony:search` prints it as a table.
 
 ### Swapped letters
 
-A typed word of 4 to 15 letters on the typo-tolerant branch also matches its neighbour-swapped variants as whole words
-(`mosue` finds `mouse`; [Typo tolerance](searching.md#typo-tolerance)). Such a hit scores as the **weakest ordinary
-typo hit of that word**: the similarity the word's length needs (0.28 for 4 letters, 0.36 for 5, 0.43 for 6, 0.48 for
-7, 0.23 for 8, and so on, or the fixed `typo.similarity`) instead of the variant's own similarity of 1.0. So it ranks
-below every exact hit (1.0 for the word, plus its text rank and the bonuses) and never above an ordinary typo hit of the
-same word; two swap hits tie and are ordered by the other bonuses and by id. The penalty is the difference between 1.0 and
-that floor (0.64 for five letters). In `ScoreBreakdown` it shows as `fuzzySimilarity` at the floor and `textRank` 0.
-When the swapped word is the one the typo most likely meant ([did you mean](searching.md#did-you-mean): `peetr` -> `peter`), its hits score 0.95
-instead, above the look-alikes.
+A typed word of 4 to 15 letters on the typo-tolerant branch also matches its neighbour-swapped variants as whole words (`mosue` finds `mouse`; [Typo tolerance](searching.md#typo-tolerance)). Such a hit scores as the **weakest ordinary typo hit of that word**: the similarity the word's length needs (0.28 for 4 letters, 0.36 for 5, 0.43 for 6, 0.48 for 7, 0.23 for 8, and so on, or the fixed `typo.similarity`) instead of the variant's own 1.0. So it ranks below every exact hit and never above an ordinary typo hit of the same word; two swap hits tie and are ordered by the other bonuses and id. The penalty is 1.0 minus that floor (0.64 for five letters). In `ScoreBreakdown` it shows as `fuzzySimilarity` at the floor and `textRank` 0. When the swapped word is the one the typo most likely meant ([did you mean](searching.md#did-you-mean): `peetr` -> `peter`), its hits score 0.95 instead, above the look-alikes.
 
 ## Profiles
 
@@ -78,8 +58,7 @@ $fuzzphony->in('products')->query('mouse')->profile('popular')->ranking(['boost'
 
 ## Thresholds
 
-Four groups: `relevance`, `typo`, `rescue`, `limits`. In YAML and in a per-query array an option is `group: { key: value }`, in the builder a `Thresholds` of
-`RelevanceThresholds`, `TypoThresholds`, `RescueThresholds` and `LimitThresholds` (named arguments in camelCase: `new TypoThresholds(mode: FuzzyMode::Always)`).
+Four groups: `relevance`, `typo`, `rescue`, `limits`. In YAML and per-query arrays an option is `group: { key: value }`; in the builder a `Thresholds` of `RelevanceThresholds`, `TypoThresholds`, `RescueThresholds` and `LimitThresholds` (camelCase named arguments: `new TypoThresholds(mode: FuzzyMode::Always)`).
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -102,8 +81,7 @@ Set them per index (YAML `thresholds:`) or per query:
 ->thresholds(['relevance' => ['min_score' => 0.1], 'typo' => ['mode' => 'always']])
 ```
 
-Invalid keys fail immediately with the list of allowed ones of their group, one error per group. `rescue.correct_when_empty` needs `rescue.did_you_mean`: switching
-the latter off means switching both off. On the command line: `fuzzphony:search products mouse --threshold typo.mode=always`.
+Invalid keys fail immediately with the allowed keys of their group, one error per group. `rescue.correct_when_empty` needs `rescue.did_you_mean`: switching the latter off switches both off. Command line: `fuzzphony:search products mouse --threshold typo.mode=always`.
 
 The cost limits have hard caps that no setting can exceed:
 
@@ -113,31 +91,17 @@ The cost limits have hard caps that no setting can exceed:
 | `limits.max_query_length` | 1 024 | `Thresholds::MAX_QUERY_LENGTH` |
 | `limits.max_terms` | 64 | `Thresholds::MAX_TERMS` |
 
-Larger values, and an unknown `typo.mode`, throw `InvalidDefinition`. Thresholds taken from a
-request can tighten the limits but never remove them.
+Larger values and an unknown `typo.mode` throw `InvalidDefinition`. Thresholds taken from a request can tighten the limits, never remove them.
 
 ### Which candidates are ranked
 
-Every branch collects at most `limits.candidates` candidates before it scores them, so the cost of a search does not
-depend on how common its words are. A word with fewer matches than that costs what it always did. A word with more:
+Every branch collects at most `limits.candidates` candidates before scoring, so a search's cost does not depend on how common its words are. A word with fewer matches costs what it always did. A word with more:
 
-- **Full-text branch:** the candidates are the best matches by the same key the page is ordered by: the text rank
-  (of the fields the viewer may see), the exact-title and prefix bonuses, the boost and recency bonuses, then the
-  id. One cheap selection runs first; only when it hits the limit a second one scores the matches (the first
-  100 000 of them in index order, fewer for a query of several words: the scan budget, an internal constant) and keeps the best `limits.candidates`. The
-  second selection has the same lookup, filter, tenant and field-recheck conditions and, with `relevance.min_score`, leaves the
-  documents under it out. So `Wireless` (an exact title) comes before 20 000 other `wireless` documents.
-- **A page past the candidates** selects the best `offset + limit` instead (at most 10 000), so deep pages are exact;
-  `SearchResult::hasMore()` is false at the last page of the candidates.
-- **Typo-tolerant branch:** the first `limits.candidates` matches the trigram index returns (the window of the page when that is
-  larger), cheap and a lower bound for a word with more matches than that. A document the full-text branch finds keeps its typo
-  score, so an exact word never ranks below its look-alikes for missing those first matches. A restricted viewer's typo branch
-  selects the best by the same key as the full-text branch instead, among the first matches of a work budget (30 000 divided by the
-  number of words for short texts, fewer for long ones), so that a field the viewer cannot see never decides the candidates. Ties are
-  broken by the id.
+- **Full-text branch:** the candidates are the best matches by the key the page is ordered by: text rank (of the fields the viewer may see), exact-title and prefix bonuses, boost and recency bonuses, then id. One cheap selection runs first; only when it hits the limit a second one scores the matches (the first 100 000 in index order, fewer for a multi-word query: the scan budget, an internal constant) and keeps the best `limits.candidates`. The second selection has the same lookup, filter, tenant and field-recheck conditions and, with `relevance.min_score`, leaves out documents under it. So `Wireless` (an exact title) comes before 20 000 other `wireless` documents.
+- **A page past the candidates** selects the best `offset + limit` instead (at most 10 000), so deep pages are exact; `SearchResult::hasMore()` is false at the last page of the candidates.
+- **Typo-tolerant branch:** the first `limits.candidates` matches the trigram index returns (the page's window when larger): cheap, and a lower bound for a word with more matches. A document the full-text branch finds keeps its typo score, so an exact word never ranks below its look-alikes for missing those first matches. A restricted viewer's typo branch instead selects the best by the full-text key among the first matches of a work budget (30 000 divided by the number of words for short texts, fewer for long ones), so a field the viewer cannot see never decides the candidates. Ties are broken by id.
 - **Facets** of a capped search count the very candidates the hits come from (lower bounds); **`exactCounts()`** counts every match.
 
 Texts of thousands of words in a typo-tolerant field make the default expensive: [Tuning `limits.candidates`](tuning-candidate-limit.md).
 
-See also [ADR 0005](adr/0005-candidate-limit.md) on the candidate limit, and the
-[known limitations](limitations.md#ranking-of-very-common-words) of typo tolerance and `limits.candidates`.
+See also [ADR 0005](adr/0005-candidate-limit.md) and the [known limitations](limitations.md#ranking-of-very-common-words).
