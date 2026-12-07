@@ -1,7 +1,6 @@
 # Architecture
 
-How the code is organised into layers, and where design decisions are recorded. Back to the
-[README](../README.md).
+The layers, the public API and how the data is stored. Back to the [README](../README.md).
 
 ## Layers
 
@@ -15,8 +14,7 @@ src/Bundle           configuration, autowiring, console commands, Messenger, API
                      filter, Live Component
 ```
 
-These are layers (namespaces and directories) of ONE Composer package, `fuzzphony/fuzzphony`; there are
-no separate packages and no split repositories. The layering is a rule of the code, not of Composer:
+These are layers (namespaces and directories) of ONE Composer package, `fuzzphony/fuzzphony`, not separate packages. The layering is a rule of the code, not of Composer:
 `Core` knows nothing of the others, the engine and the bridge depend on `Core`, the bundle on all three.
 
 ## Layer rules (checked by Deptrac)
@@ -31,17 +29,15 @@ no separate packages and no split repositories. The layering is a rule of the co
 | `RecordLinkage` | `Core`, `Engine` |
 | `Bundle` | all of them |
 
-Record linkage is opt-in: `Core`, `Engine` and `Bridge` never depend on `RecordLinkage`, and only the bundle's linkage commands and wiring
-reference it. There is one intentional exception, written into `deptrac.yaml` (`skip_violations`): the public entry point `Core\Fuzzphony` builds the
-PostgreSQL engine in `Fuzzphony::postgres()` (a composition root; separating it is a BC break for 2.0). Every other violation fails. Run it locally with `composer global require deptrac/deptrac`, then
-`deptrac analyse --config-file=deptrac.yaml` (or in a throwaway `php:8.4-cli` container with the repository copied in).
+`Core`, `Engine` and `Bridge` never depend on `RecordLinkage`; only the bundle's linkage commands and wiring reference it. One intentional exception is in `deptrac.yaml` (`skip_violations`): the entry point `Core\Fuzzphony` builds the
+PostgreSQL engine in `Fuzzphony::postgres()` (a composition root; separating it is a BC break for 2.0). Every other violation fails. Run locally: `composer global require deptrac/deptrac`, then
+`deptrac analyse --config-file=deptrac.yaml`.
 
 ## Engine
 
-Everything dialect-specific lives behind `Fuzzphony\Core\Engine\Engine`, validated by a
-conformance test suite (`tests/Conformance`). PostgreSQL is the only engine. A full
-reindex is driven through the engine too (`beginRebuild()`, `refreshShadow()`, `finishRebuild()`,
-`abortRebuild()`, `discardLeftoverRebuild()`), so `Reindexer` stays engine-agnostic; the PostgreSQL engine builds next to the
+Everything dialect-specific lives behind `Fuzzphony\Core\Engine\Engine`, validated by `tests/Conformance`. PostgreSQL is the only engine. A full
+reindex goes through the engine too (`beginRebuild()`, `refreshShadow()`, `finishRebuild()`,
+`abortRebuild()`, `discardLeftoverRebuild()`), so `Reindexer` stays engine-agnostic; PostgreSQL builds next to the
 live table and swaps it in ([ADR 0008](adr/0008-shadow-rebuild-with-a-change-log.md)).
 
 `PostgresEngine` is a thin facade (all of these are `@internal`): `Search\SearchRunner` runs a search (validation, the strict
@@ -55,11 +51,10 @@ reads `pg_trgm.word_similarity_threshold`; the SQL builders (`Sql\SearchSqlBuild
 ## Public API
 
 The backward-compatibility promise covers exactly these 83 classes, interfaces and enums, plus the 22 record-linkage types listed under "Record linkage", which are
-**experimental** (public and tagged `@experimental`, but with no BC promise until a minor release declares them stable);
-everything else in
-`src/` is marked `@internal` and may change in any release. The engine contract (`Core\Engine\Engine`), the wizard's
-building blocks, the index registry, the search gate and the other container types are `@internal`: build the service
-with `Fuzzphony::postgres()` (or the bundle) and read the wizard through `Fuzzphony::wizard()`; `Fuzzphony::indexes()` and `Fuzzphony::definition()` list and read the registered indexes. The constructor of an
+**experimental** (public and tagged `@experimental`, no BC promise until a minor release declares them stable).
+Everything else in `src/` is `@internal` and may change in any release, including the engine contract (`Core\Engine\Engine`), the wizard's
+building blocks, the index registry, the search gate and the other container types: build the service
+with `Fuzzphony::postgres()` (or the bundle), read the wizard through `Fuzzphony::wizard()`, and list or read indexes with `Fuzzphony::indexes()` and `Fuzzphony::definition()`. The constructor of an
 output type (`SearchResult`, `ScoreBreakdown`, `SearchAnalytics`, `ReindexResult`, ...) is `@internal` too: a field
 added to a result is not a breaking change.
 
@@ -120,10 +115,7 @@ Added to these classes in 0.11 (no new class): `SearchBuilder::with(string ...$f
 ## Sidecar table
 
 Fuzzphony never alters your tables. Each index lives in its own table, `fuzzphony_<index>`, in
-Fuzzphony's schema (`public` unless configured, see
-[Fuzzphony's schema](configuration.md#fuzzphonys-schema))
-([ADR 0001](adr/0001-sidecar-table.md)); see [Index definitions](configuration.md#concepts) for
-what it contains.
+[Fuzzphony's schema](configuration.md#fuzzphonys-schema) (`public` unless configured; [ADR 0001](adr/0001-sidecar-table.md)); see [Index definitions](configuration.md#concepts) for its contents.
 
 Its columns: `tsv` (all fields' weighted vectors joined), `fz` (the fuzzy fields' normalised text), `exact` (the primary field's normalised
 text), one `t_<field>` per field (its own vector: field scoping, restricted viewers), one `z_<field>` per fuzzy field (its own normalised
@@ -139,10 +131,8 @@ in place of an open field's column. A change that keeps the map (a weight, `code
 checks the one in the database: if it writes no `field_map` (an earlier release after a downgrade), every map is marked stale
 (`!z_name=exact`): read from the row's own columns until a reindex. `field_map` is never dropped: a later definition still has to know which columns of a row are empty.
 
-A fuzzy index also has `fuzzphony_<index>__vocab` (same schema): its words and in how many documents
-each occurs, created by `fuzzphony:schema --apply` and rebuilt after every full reindex, for "did you
-mean" ([ADR 0009](adr/0009-vocabulary-rebuilt-after-a-full-reindex.md)). It is additive: the layout
-below does not change.
+A fuzzy index also has `fuzzphony_<index>__vocab` (same schema): its words and their document counts, created by `fuzzphony:schema --apply` and rebuilt after every full reindex, for "did you
+mean" ([ADR 0009](adr/0009-vocabulary-rebuilt-after-a-full-reindex.md)). It is additive.
 
 An index with a `granted` field has two more indexes over the open (not granted) fields, `...__open_fz_<hash>` (trigram over their `z_`
 columns) and `...__open_tsv_<hash>` (full text over their `t_` columns). A restricted viewer who holds none of the granted fields looks its words
@@ -156,16 +146,12 @@ reindex, which the recheck removes) and its words in `open_tsv`. Statements neve
 process that still trusts a dropped one runs the same statement without it.
 
 `fuzzphony_meta` (same schema) records, per index, the sidecar layout version, a hash of the
-definition it was applied with and a hash of the definition its documents were built from;
-`fuzzphony:doctor` compares them with the current definition.
-
-The `*` row records the shared objects (queue, normaliser, text configurations); the doctor's "Shared objects"
-check compares it.
+definition it was applied with and a hash of the definition its documents were built from; `fuzzphony:doctor` compares them with the current definition.
+The `*` row records the shared objects (queue, normaliser, text configurations), compared by the doctor's "Shared objects" check.
 
 ## Multi-source indexes: how it is stored
 
-An index with `sources:` (several SELECTs that share one set of fields) keeps the layout above; only the key changes, and only for
-such an index. A single-source index (the vast majority) is untouched: same columns, same statements, no migration.
+An index with `sources:` (several SELECTs sharing one set of fields) keeps the layout above; only its key changes. A single-source index is untouched: same columns, same statements, no migration.
 
 - The sidecar key `id` is **text** and holds a composite `<kind>:<id>` (`product:42`, `article:0b1d...`). A source name is a lowercase
   identifier, so the first colon always ends the kind. Two plain columns, `kind` and `src_id` (the raw id as text), come with it, and a
@@ -182,8 +168,7 @@ such an index. A single-source index (the vast majority) is untouched: same colu
 
 ## One-to-many values: how they are stored and searched
 
-A field or a filter can take its values from a child table (`many: { from, key, column, limit }`: a customer with several addresses).
-Only an index that declares one pays for it; every other index keeps its layout, statements and results byte for byte.
+A field or filter can take its values from a child table (`many: { from, key, column, limit }`: a customer with several addresses). Only an index that declares one pays for it; every other index is byte for byte unchanged.
 
 - The document SELECT (`DocumentSql`) reads the values of a many field as one text, the first `limit` values by `ORDER BY column, id` joined
   with a space (no value is silently dropped past the limit: the doctor names the documents over it). The sidecar columns (`t_<field>`, `tsv`,
@@ -222,12 +207,9 @@ Only an index that declares one pays for it; every other index keeps its layout,
 
 ## Why the combined vector is stored
 
-The sidecar row keeps the combined full-text vector `tsv` of all fields next to the per-field vectors (`t_<field>`). On the demo catalogue
-(499 978 rows) `tsv` is 151 bytes of a 530-byte heap row, about 28%, so it is the first thing one would drop. A variant that computes the combined vector from
-the per-field columns with a SQL function (no stored `tsv`, a function-based GIN index) was built and measured: the common searches
-became 25 to 49% slower. The stored vector stays: speed and exactness come first and storage is cheap. What each column and index costs is in
-[Benchmarks](benchmarks.md#what-each-option-costs-in-disk); an index that does not need a restricted viewer's per-field lookups does not
-pay for the ones that do (the open-class indexes exist only for indexes with a `granted` field).
+The sidecar row keeps the combined vector `tsv` of all fields next to the per-field vectors (`t_<field>`). On the demo catalogue
+(499 978 rows) `tsv` is 151 bytes of a 530-byte heap row (about 28%). A variant computing it from the per-field columns with a SQL function (no stored `tsv`, a function-based GIN index) was measured: common searches
+became 25 to 49% slower. The stored vector stays: speed and exactness come first and storage is cheap. Per-column and per-index costs: [Benchmarks](benchmarks.md#what-each-option-costs-in-disk); the open-class indexes exist only for indexes with a `granted` field.
 
 ## Design decisions
 
