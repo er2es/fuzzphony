@@ -13,7 +13,11 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [1.1.4] - 2026-12-07
 
-A bug-fix and tooling release of the experimental record linkage; there is no change to search and no default changes.
+A bug-fix and tooling release of the experimental record linkage, with one default change (the match threshold); there is no change to search.
+
+### Changed
+
+- **Record linkage: the default match threshold is 0.99 (was 0.95).** Fewer pairs merge automatically, more land in the review queue (documented as experimental, no BC promise). It is the better default on the measured sets (best F1 on NC voters 100k and the synthetic persons and companies, the gain is precision, see [docs/linkage-accuracy.md](docs/linkage-accuracy.md#does-the-099-match-threshold-fit-threshold-study)). An explicit `thresholds.match` is untouched; set `match: 0.95` to keep the old behaviour. See [UPGRADE.md](UPGRADE.md#114).
 
 ### Fixed
 

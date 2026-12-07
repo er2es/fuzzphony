@@ -51,7 +51,7 @@ final class LinkProfile
         return $this;
     }
 
-    public function thresholds(float $match = 0.95, float $review = 0.50): self
+    public function thresholds(float $match = Thresholds::DEFAULT_MATCH, float $review = 0.50): self
     {
         $this->thresholds = new Thresholds($match, $review);
 

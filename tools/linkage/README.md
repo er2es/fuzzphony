@@ -536,7 +536,7 @@ least two compared fields present, vetoes P < `veto` kept only inside a componen
 carried over by the largest overlap, live members and review queue replaced). Each batch commits with the cursor; `--resume` continues.
 
 Seed 42, trained weights (default samples), throwaway postgres:17, Windows PHP 8.4 without opcache; defaults `max_cluster_size` 50,
-`veto` 0.5, `block_cap` 500, thresholds match 0.95 / review 0.5. All rows count (a row outside every cluster is a cluster of one):
+`veto` 0.5, `block_cap` 500, thresholds match 0.95 / review 0.5 (the match default is 0.99 since 1.1.4; these tables were measured at 0.95). All rows count (a row outside every cluster is a cluster of one):
 
 | rows | profile | pairwise P / R / F1 | B-cubed P / R / F1 | clusters > cap | largest (truth max 4) | candidate pairs | run s (keys / pairs / score / cluster / swap) | key completeness (all / of lookup's) |
 |---|---|---|---|---|---|---|---|---|

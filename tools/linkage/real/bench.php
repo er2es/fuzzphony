@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  *   FUZZPHONY_BENCH_DSN='pgsql:host=127.0.0.1;port=55448;dbname=fz_bench;user=postgres;password=pw' \
  *   php tools/linkage/real/bench.php <ncvoters|musicbrainz|affiliations> [--rows=100000] [--seed=42] [--workers=1] [--cache=DIR] [--file=ARCHIVE]
- *        [--sample=20000] [--random-pairs=200000] [--match=0.95] [--review=0.5] [--out=DIR] [--allow-ci] [--purge] [--check] [--update-baseline] [--skip-sweep] [--skip-pc]
+ *        [--sample=20000] [--random-pairs=200000] [--match=0.99] [--review=0.5] [--out=DIR] [--allow-ci] [--purge] [--check] [--update-baseline] [--skip-sweep] [--skip-pc]
  *
  * Downloads the dataset into a cache dir outside the repo (FUZZPHONY_BENCH_CACHE, default var/bench-cache, git-ignored), checks its sha256,
  * subsamples whole true clusters (seeded), loads them into the schema of the DSN's database (ALL of `public` is dropped: the database name
@@ -172,7 +172,7 @@ foreach ($spec['filters'] as $filter => $type) {
     $builder->filter($filter, $type);
 }
 $index = $builder->language('simple')->sync('manual')->build();
-$thresholds = ['match' => (float) $opt('match', '0.95'), 'review' => (float) $opt('review', '0.5')];
+$thresholds = ['match' => (float) $opt('match', '0.99'), 'review' => (float) $opt('review', '0.5')];
 $dedupe = ['max_cluster_size' => 50, 'veto' => 0.5, 'block_cap' => 500];
 $config = ['index' => 'rb_data', ...$map['profile'], 'thresholds' => $thresholds, 'dedupe' => $dedupe];
 $definition = ProfileLoader::fromArray('bench', $config);

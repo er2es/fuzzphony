@@ -53,7 +53,7 @@ final class ProfileLoader
         }
         $thresholds = self::guard(static function () use ($config, &$problems): Thresholds {
             $t = self::map($config['thresholds'] ?? [], 'thresholds', $problems);
-            $match = $t['match'] ?? 0.95;
+            $match = $t['match'] ?? Thresholds::DEFAULT_MATCH;
             $review = $t['review'] ?? 0.50;
             if (!(is_int($match) || is_float($match)) || !(is_int($review) || is_float($review))) {
                 throw new InvalidDefinition('', ['thresholds: match and review must be numbers']);
