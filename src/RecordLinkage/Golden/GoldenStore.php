@@ -155,7 +155,7 @@ final readonly class GoldenStore
         );
         $literal = Sql::arrayLiteral($members);
         $found = [];
-        foreach ($this->read->fetchAll($sql, ['ids1' => $literal, 'ids2' => $literal]) as $row) {
+        foreach ($this->read->fetchAll($sql, ['ids2' => $literal] + ($text ? ['ids1' => $literal] : [])) as $row) {
             $values = [];
             foreach ($fields as $i => $field) {
                 $v = $row['v' . $i] ?? null;

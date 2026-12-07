@@ -94,8 +94,9 @@ final class GoldenTest extends TestCase
         self::assertNull(ProfileLoader::fromArray('p', self::BASE + ['dedupe' => ['golden' => false]])->dedupe?->golden);
         self::assertSame(Golden::DEFAULT_CHAIN, ProfileLoader::fromArray('p', self::BASE + ['dedupe' => ['golden' => true]])->dedupe?->golden?->chain('name'));
         $golden = ProfileLoader::fromArray('p', self::BASE + ['dedupe' => ['golden' => ['fields' => ['name' => ['manual', 'longest']]]]])->dedupe?->golden;
-        self::assertSame(['manual', 'longest'], $golden?->chain('name'));
-        self::assertSame(Golden::DEFAULT_CHAIN, $golden?->chain('other'));
+        self::assertNotNull($golden);
+        self::assertSame(['manual', 'longest'], $golden->chain('name'));
+        self::assertSame(Golden::DEFAULT_CHAIN, $golden->chain('other'));
     }
 
     /** @return iterable<string, array{mixed, string}> */
