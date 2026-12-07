@@ -30,7 +30,8 @@ final class SchemaFilterTest extends TestCase
         $this->connection = PostgresTestCase::connect();
         PostgresTestCase::createFixtures($this->connection, EngineConformanceTestCase::fixtureRows());
         $this->connection->execute('DROP SCHEMA IF EXISTS ' . self::SCHEMA . ' CASCADE');
-        // leftovers of other tests (tsvector columns DBAL cannot map) must not decide this test
+        // leftovers of other tests (tsvector and text[] columns DBAL cannot map) must not decide this test
+        $this->connection->execute('DROP TABLE IF EXISTS lk_person, lk_company, lk_corruption_rates, lk_h CASCADE'); // the linkage generator's tables (text[] flags)
         foreach ($this->connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'fuzzphony\\_%'") as $row) {
             $this->connection->execute('DROP TABLE ' . Sql::ident('public.' . Coerce::str($row['tablename'])) . ' CASCADE');
         }
