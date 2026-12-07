@@ -2,10 +2,7 @@
 
 Which database user may do what. Back to the [README](../README.md).
 
-Fuzzphony works with **one database user** out of the box: the user of the Symfony `connection` (or the `Connection` you give the plain-PHP
-facade) searches, runs the worker, applies the schema and reindexes. That is the simplest setup, and it is a good one for a small site. For a
-production database the usual advice is the opposite: the application should be able to read and not much more, and DDL belongs to the user who deploys.
-Fuzzphony supports that with **three roles** and prints the exact `GRANT` statements for your tables.
+Out of the box Fuzzphony works with **one database user**: the user of the Symfony `connection` (or the `Connection` you give the plain-PHP facade) searches, runs the worker, applies the schema and reindexes. That suits a small site. For a production database the usual advice is the opposite: the application reads and not much more, and DDL belongs to the user who deploys. Fuzzphony supports that with **three roles** and prints the exact `GRANT` statements for your tables.
 
 | Role | Does | Privileges (summary) |
 |---|---|---|
@@ -15,9 +12,7 @@ Fuzzphony supports that with **three roles** and prints the exact `GRANT` statem
 
 ## The matrix
 
-`S` = `SELECT`, `I` = `INSERT`, `U` = `UPDATE`, `D` = `DELETE`. A dash is no privilege at all. "Sidecar" is `fuzzphony_<index>`; the schema is the
-`schema` setting (default `public`). Every row is proved by a test that creates real roles, runs the role's operations with exactly the statements
-`--dump-grants` prints, and checks that everything else is refused (`tests/Integration/RoleGrantsTest.php`).
+`S` = `SELECT`, `I` = `INSERT`, `U` = `UPDATE`, `D` = `DELETE`; a dash is no privilege. "Sidecar" is `fuzzphony_<index>`; the schema is the `schema` setting (default `public`). Every row is proved by a test that creates real roles, runs their operations with exactly the statements `--dump-grants` prints, and checks that everything else is refused (`tests/Integration/RoleGrantsTest.php`).
 
 | Object | search | worker | admin | Why |
 |---|---|---|---|---|
@@ -39,32 +34,16 @@ Fuzzphony supports that with **three roles** and prints the exact `GRANT` statem
 
 Notes that follow from the code:
 
-- **Every Fuzzphony function is `SECURITY INVOKER`**, including the drain function ([sync](sync.md#one-trigger-per-table-one-change-log)) and the shared trigger
-  functions. Nothing runs with its owner's rights: a role needs the privileges on the objects a function touches, and none gets more through it.
-  There is no `SECURITY DEFINER` anywhere.
-- **Identity columns need no sequence privilege.** The search log's `id` and the other generated columns are `GENERATED ... AS IDENTITY`; inserting
-  needs `INSERT` on the table only, which is why no sequence appears above.
-- **The role that writes a watched table is the application.** With `sync: queue` (statement level, the default) it needs `INSERT` on
-  `fuzzphony_watch_log`; with `trigger_level: row`, or for an index with a composite id (its own statement-level triggers queue directly), it needs
-  `INSERT, UPDATE` on `fuzzphony_queue` and `SELECT (index_name, doc_id)` for the trigger's `ON CONFLICT`: a column privilege, so it still cannot read
-  `queued_at` nor `DELETE` from the queue; with `sync: trigger` the refresh runs in its statement, so it needs the sidecar write and the source `SELECT`
-  too. `--dump-grants` adds exactly these to the search role for the indexes that use them.
-- **A `TRUNCATE` that empties the index's own table** (a `table` source) under `sync: queue` with `trigger_level: row` or a composite id empties the
-  index inside the truncating statement: that role needs the worker's `DELETE` on the sidecar, values table and queue, which the search grants do not
-  give. Truncate such a table as the worker or admin role (a `TRUNCATE` of any other watched table only queues a full rebuild and needs nothing more).
-- **A refresh in the request** (`orm_sync` without `async`, a call of `refresh()`) writes the sidecar as the application user. Give that user the
-  worker's grants as well (`--role=worker --to=<the application user>`), or use `orm_sync: { async: true }` so the worker connection does it.
-- **No DDL for the worker.** A full rebuild a `TRUNCATE` queued then runs in place (the worker cannot build next to the live table, which needs `CREATE`
-  on the schema and ownership); see [sync](sync.md#reindexing-and-orphan-pruning).
-- **Ownership cannot be granted.** The admin must own the objects (or be a member of their owner): run `fuzzphony:schema --apply` as the admin role and
-  it owns what it creates; for objects that exist already `--dump-grants --role=admin` prints the `ALTER TABLE ... OWNER TO` lines as comments.
-- **`CREATE EXTENSION`** needs a superuser, or, from PostgreSQL 13, `CREATE` on the database for the trusted `pg_trgm` and `unaccent`. If the extensions
-  exist, `CREATE EXTENSION IF NOT EXISTS` needs nothing.
-- **Returned fields.** An index that declares `returnable` columns ([Searching](searching.md#returning-source-fields-with)) makes the search role read the source: `--dump-grants --role=search`
-  then prints `SELECT` on the source tables (the table of a `table` source and the watched tables), and only for such indexes. A table the query reads without watching it is yours to grant.
-  A `returnable` **many field** also makes it print `SELECT` on the field's child table (`many.from`), and the values table of any index with a `many` field is granted `SELECT` too. Both grants are on the **whole table**: every column and the rows of every tenant, because the search role cannot be limited to the rows of one document or tenant in PostgreSQL's grants; the library's statements select the value column, `doc` and the key only, and repeat the tenant condition. If that is too much for the search role, expose a view of the child table to it instead.
-- **A custom query source** (`source: { query: ... }`, or each of `sources`) lists its tables in `watch`; the grants cover the watched tables and the table of a `table` source. A table the query reads
-  without watching it is yours to grant `SELECT` on.
+- **Every Fuzzphony function is `SECURITY INVOKER`**, the drain function ([sync](sync.md#one-trigger-per-table-one-change-log)) and the shared trigger functions included; there is no `SECURITY DEFINER`. A role needs the privileges on the objects a function touches, and none gets more through it.
+- **Identity columns need no sequence privilege.** The search log's `id` and other generated columns are `GENERATED ... AS IDENTITY`; inserting needs `INSERT` on the table only.
+- **The role that writes a watched table is the application.** With `sync: queue` (statement level, the default) it needs `INSERT` on `fuzzphony_watch_log`; with `trigger_level: row`, or for an index with a composite id (its own statement-level triggers queue directly), it needs `INSERT, UPDATE` on `fuzzphony_queue` and `SELECT (index_name, doc_id)` for the trigger's `ON CONFLICT` (a column privilege: it still cannot read `queued_at` or `DELETE` from the queue); with `sync: trigger` the refresh runs in its statement, so it also needs the sidecar write and the source `SELECT`. `--dump-grants` adds exactly these to the search role for the indexes that use them.
+- **A `TRUNCATE` that empties the index's own table** (a `table` source) under `sync: queue` with `trigger_level: row` or a composite id empties the index inside the truncating statement: that role needs the worker's `DELETE` on the sidecar, values table and queue, which the search grants do not give. Truncate such a table as the worker or admin role (a `TRUNCATE` of any other watched table only queues a full rebuild and needs nothing more).
+- **A refresh in the request** (`orm_sync` without `async`, a `refresh()` call) writes the sidecar as the application user: give it the worker's grants too (`--role=worker --to=<the application user>`), or use `orm_sync: { async: true }` so the worker connection does it.
+- **No DDL for the worker.** A full rebuild a `TRUNCATE` queued then runs in place (building next to the live table needs `CREATE` on the schema and ownership); see [sync](sync.md#reindexing-and-orphan-pruning).
+- **Ownership cannot be granted.** The admin must own the objects (or be a member of their owner): run `fuzzphony:schema --apply` as the admin role and it owns what it creates; for existing objects `--dump-grants --role=admin` prints the `ALTER TABLE ... OWNER TO` lines as comments.
+- **`CREATE EXTENSION`** needs a superuser, or, from PostgreSQL 13, `CREATE` on the database for the trusted `pg_trgm` and `unaccent`. If the extensions exist, `CREATE EXTENSION IF NOT EXISTS` needs nothing.
+- **Returned fields.** An index that declares `returnable` columns ([Searching](searching.md#returning-source-fields-with)) makes the search role read the source: `--dump-grants --role=search` then prints `SELECT` on the source tables (the table of a `table` source and the watched tables), only for such indexes. A table the query reads without watching it is yours to grant. A `returnable` **many field** also prints `SELECT` on the field's child table (`many.from`), and the values table of any index with a `many` field is granted `SELECT` too. Both grants are on the **whole table**, every column and every tenant's rows, because PostgreSQL grants cannot limit the search role to one document or tenant; the library's statements select the value column, `doc` and the key only, and repeat the tenant condition. If that is too much, expose a view of the child table to the search role instead.
+- **A custom query source** (`source: { query: ... }`, or each of `sources`) lists its tables in `watch`; the grants cover the watched tables and the table of a `table` source. A table the query reads without watching it is yours to grant `SELECT` on.
 
 ## Record linkage tables (experimental)
 
