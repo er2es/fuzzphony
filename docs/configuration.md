@@ -15,10 +15,7 @@ An index definition has:
 
 You can write a definition three ways: attributes on an entity (the main way), YAML (overrides, or indexes defined only in YAML), or the fluent builder.
 
-Fuzzphony stores each index in a sidecar table, `fuzzphony_<index>` in Fuzzphony's schema (see [Fuzzphony's schema](#fuzzphonys-schema)). It holds
-a weighted `tsvector`, a normalised text for trigram matching, the same two per field (for field-scoped words), a `tsv_capped` flag (see
-[limitations](limitations.md#very-long-texts-limit-where-a-phrase-is-found)), typed filter columns and the ranking inputs, each with the right
-index (GIN, GIN trigram, btree). Your schema is untouched. Dropping the index is one command.
+Each index lives in a sidecar table, `fuzzphony_<index>`, in Fuzzphony's schema ([schema](#fuzzphonys-schema)): a weighted `tsvector`, a normalised text for trigram matching, the same two per field (for field-scoped words), a `tsv_capped` flag ([limitations](limitations.md#very-long-texts-limit-where-a-phrase-is-found)), typed filter columns and ranking inputs, each with the right index (GIN, GIN trigram, btree). Your schema is untouched; dropping the index is one command.
 
 ## Joins, several tables and several indexes
 
@@ -33,10 +30,7 @@ index (GIN, GIN trigram, btree). Your schema is untouched. Dropping the index is
 | Fields, weights or filters that depend on code, not on a table | a [definition class](#definition-classes) (`#[AsIndexDefinition]`) |
 | An attribute index whose `sync`, `language`, `boost`, `watch`, ... differ per environment | a YAML entry with the same name overrides those keys (see [YAML](#yaml)) |
 
-**A join goes in the source query.** Attributes only name a table, so for a join use YAML (`source.query`) or the builder (`fromQuery()`). The
-query returns one row per document, with the id in a column (`id` by default; `source.id`, or the second argument of `fromQuery()`, names another).
-A one-to-many join (a customer's addresses) is best declared as [several values per document](#several-values-per-document-many); folding it into the
-row (`string_agg(...)` and `GROUP BY`) also works when you never need the matched value, a per-value filter or a limit.
+**A join goes in the source query.** Attributes only name a table, so use YAML (`source.query`) or the builder (`fromQuery()`). The query returns one row per document, with the id in a column (`id` by default; `source.id`, or the second argument of `fromQuery()`, names another). Declare a one-to-many join (a customer's addresses) as [several values per document](#several-values-per-document-many); folding it with `string_agg(...)` and `GROUP BY` also works when you need no matched value, per-value filter or limit.
 
 **List every joined table in `watch`**, or a change in it is not followed. A watch answers "when a row of this table changes, which document ids
 are affected": `SELECT :id` for the table the documents are keyed on, a query for a joined table (`:id` is the changed row's key, see
@@ -69,9 +63,7 @@ fuzzphony:
       sync: trigger
 ```
 
-One change in each of these tables queues exactly these documents: a customer change its own, a company change its customers', an address or contact
-change (insert, update or delete) its customer. A watch without `columns` refreshes on every `UPDATE` of its table, also of a column the index does
-not use (see [Column-aware filtering](sync.md#column-aware-filtering)).
+One change in each table queues exactly these documents (a customer change its own, a company change its customers', an address or contact change its customer, also on delete). A watch without `columns` refreshes on every `UPDATE` of its table ([Column-aware filtering](sync.md#column-aware-filtering)).
 
 ### Definition classes
 
@@ -198,10 +190,6 @@ sidecar table, triggers and queue rows, so indexes can share tables:
       language: simple
 ```
 
-Two independent indexes over overlapping tables (an `items` index with item + category + location, a `people` index with person + organisation +
-the organisation's location) each declare their own joins and a `watch` for every joined table, as above. Renaming a shared `location` changes both
-indexes in the same statement; renaming a category only `items`. With `sync: trigger` the shared table carries four triggers for each index.
-
 ### Searching several indexes together
 
 One search box over several kinds of things is a [federated search](searching.md#federated-search):
@@ -310,53 +298,19 @@ fuzzphony:
         city: { type: string, many: { from: address, key: customer_id, column: city } }
 ```
 
-The builder: `->field('city', 'C', fuzzy: true, many: ['from' => 'address', 'key' => 'customer_id', 'column' => 'city'])` (or a `ManyValues` object) and
-`->filter('city', 'string', many: [...])`. `from` is the child table, `key` its column that holds the customer's id, `column` the value, `limit` how many
-values of one document are indexed (default 50) and `id` the child's primary key column (default `id`, the tie-breaker of the order). A bad option is
-refused with a hint, and `fuzzphony:schema` reads the child table without a row to check that it and its columns exist. **Index the child table's `key`
-column** (`CREATE INDEX ON address (customer_id)`; PostgreSQL does not create one for a foreign key): every refresh and reindex batch looks values up by
-it, and the doctor warns when there is none.
+The builder: `->field('city', 'C', fuzzy: true, many: ['from' => 'address', 'key' => 'customer_id', 'column' => 'city'])` (or a `ManyValues` object) and `->filter('city', 'string', many: [...])`. `from` is the child table, `key` its column holding the customer's id, `column` the value, `limit` how many values per document are indexed (default 50), `id` the child's primary key column (default `id`, the order's tie-breaker). A bad option is refused with a hint; `fuzzphony:schema` checks the child table and columns without reading a row. **Index the child table's `key` column** (`CREATE INDEX ON address (customer_id)`; PostgreSQL creates none for a foreign key): every refresh and reindex batch looks values up by it, and the doctor warns when there is none.
 
-- **A search finds a customer by any of its values** (`budapest`, `szged` by typo, `city:vienna` scoped to the field). The field ranks as one field with
-  the weight you gave it (see `rank`).
-- **`rank: best` ranks by the best single value.** `many: { ..., rank: best }` (builder: `many: [..., 'rank' => 'best']` or
-  `new ManyValues(..., rank: ManyRank::Best)`; `rank: whole` is the default: the values ranked as one text). The field contributes through its best
-  value, never the sum, and a search can ask [`manyMatch('single')`](searching.md#several-values-one-address-manymatch) (one value must hold every
-  word the document needs from the field). Fields only. It adds a partial GIN index on the values table and a count column `n_<field>` to the index
-  table: `fuzzphony:schema --apply` creates them (and drops both when you turn the option off; the doctor warns if one is left). Results are right at
-  once; **run a reindex** so the counts are written (a document with one value then skips the per-value ranking; until then its values are read and the
-  doctor warns). Several `rank: best` fields each rank through their own best value, the best of them counts.
-- **A many filter matches when any value does.** `->where('city', 'Budapest')` finds the customers with at least one Budapest address (counted once).
-  `=`, `IN` and the null checks work; ranges do not, and neither do `!=` and `NOT IN` (only the first `limit` values are stored, so a customer whose
-  value lies past it would pass the negation: refused with an `InvalidQuery`; exclude with a single-valued filter instead). Only `string` filters can be
-  many. A facet over it counts **documents** per value.
-- **`same_row_as` holds a filter to the address that holds the words.** `city: { type: string, many: { from: address, key: customer_id, column: city,
-  same_row_as: address } }` (builder: `many: [..., 'same_row_as' => 'address']`) declares that the filter's values sit on the same child rows as the many
-  field `address` (same `from`, `key`, `id`; the field must be `rank: best`). In a search with `manyMatch('single')` over `address`,
-  `where('city', 'Eger')` (and `whereIn`) holds for the **same** address whose value holds the words; otherwise, and for a viewer who may not see
-  `address`, the filter is the document-level one. Filters only. `fuzzphony:schema --apply` adds one nullable `text[]` column to the values table
-  (`fr_<filter>_<hash>`, no rewrite) and **a reindex fills it**: until then rows written before the option match the city of any address (the doctor
-  counts them). Removing the option, or changing its column, field or child table, drops the column at the next apply. In a rolling deploy a coupled
-  search whose column is missing keeps the document-level filter instead of failing. Refused with a fix:
-  a name that is not a field, a single-valued field, a `rank: whole` field, a field that reads other child rows, the option on a field.
-- **The hit says which value matched**: with `explainMatches()` every `MatchedWord` of a many field carries `valueOrd` (from 0) and `value`.
-  `highlight('city')` shows the value that matches best, not the whole list.
-- **The limit is never silent.** Values are taken in the order of the column value, then of the child's primary key; only the first `limit` per
-  document are indexed. `fuzzphony:doctor` reports how many documents have more (a count, never an id or a value).
-- **Sync is derived.** The child table is watched for you (its `key` column, and the value column for updates). All sync modes work; a `TRUNCATE` of the
-  child table queues a rebuild of the index. A watch you declare yourself on the child table replaces the derived one.
-- **A [composite id](#tables-with-a-composite-key)** links the child rows by one column per id part, paired by position:
-  `many: { from: order_line, key: [tenant_id, order_no], column: description, id: [tenant_id, order_no, line_no] }` (the `key` names as many columns
-  as the id has parts; `id`, the tie-breaker, may be a list too). The child table is then watched by those columns (`SELECT :tenant_id, :order_no`);
-  index them together (`CREATE INDEX ON order_line (tenant_id, order_no)`).
-- **Roles**: the worker (and the role that writes the child table under `sync: trigger`) needs the child table and the values table in its grants
-  (`fuzzphony:schema --dump-grants` prints them; the doctor checks them).
+- **A search finds a customer by any value** (`budapest`, `szged` by typo, `city:vienna` field-scoped). The field ranks as one field with its weight.
+- **`rank: best` ranks by the best single value** (`many: { ..., rank: best }`; builder `'rank' => 'best'` or `new ManyValues(..., rank: ManyRank::Best)`; default `rank: whole`: all values ranked as one text). The field contributes through its best value, never the sum, and a search can ask [`manyMatch('single')`](searching.md#several-values-one-address-manymatch) (one value must hold every word the document needs from the field). Fields only. It adds a partial GIN index on the values table and a count column `n_<field>` to the index table; `fuzzphony:schema --apply` creates them (and drops both when the option goes; the doctor warns about leftovers). Results are right at once; **run a reindex** to write the counts (until then values are read per document and the doctor warns). With several `rank: best` fields, each ranks through its own best value and the best of them counts.
+- **A many filter matches when any value does.** `->where('city', 'Budapest')` finds customers with at least one Budapest address (counted once). `=`, `IN` and null checks work; ranges, `!=` and `NOT IN` do not (only the first `limit` values are stored, so a value past it would pass the negation): refused with `InvalidQuery`; exclude with a single-valued filter. Only `string` filters can be many. A facet over it counts **documents** per value.
+- **`same_row_as` ties a filter to the address that holds the words.** `city: { type: string, many: { from: address, key: customer_id, column: city, same_row_as: address } }` (builder `'same_row_as' => 'address'`) declares that the filter's values sit on the same child rows as the many field `address` (same `from`, `key`, `id`; the field must be `rank: best`). With `manyMatch('single')` over `address`, `where('city', 'Eger')` (and `whereIn`) holds for the **same** address whose value holds the words; otherwise, and for a viewer who may not see `address`, the filter is document-level. Filters only. `fuzzphony:schema --apply` adds one nullable `text[]` column to the values table (`fr_<filter>_<hash>`, no rewrite) and **a reindex fills it**: until then rows written before the option match the city of any address (the doctor counts them). Removing the option, or changing its column, field or child table, drops the column at the next apply. In a rolling deploy a coupled search whose column is missing keeps the document-level filter instead of failing. Refused with a fix: a name that is not a field, a single-valued or `rank: whole` field, a field that reads other child rows, the option on a field.
+- **The hit says which value matched:** with `explainMatches()` every `MatchedWord` of a many field carries `valueOrd` (from 0) and `value`; `highlight('city')` shows the best-matching value, not the list.
+- **The limit is never silent.** Values are taken in order of column value, then child primary key; only the first `limit` per document are indexed. `fuzzphony:doctor` reports how many documents have more (a count, never an id or value).
+- **Sync is derived.** The child table is watched for you (its `key` column, and the value column for updates). All sync modes work; a `TRUNCATE` of the child table queues an index rebuild. A watch you declare on the child table replaces the derived one.
+- **A [composite id](#tables-with-a-composite-key)** links child rows by one column per id part, paired by position: `many: { from: order_line, key: [tenant_id, order_no], column: description, id: [tenant_id, order_no, line_no] }` (`key` names as many columns as the id has parts; `id` may be a list too). The child table is then watched by those columns (`SELECT :tenant_id, :order_no`); index them together (`CREATE INDEX ON order_line (tenant_id, order_no)`).
+- **Roles:** the worker (and the role writing the child table under `sync: trigger`) needs the child and values tables in its grants (`fuzzphony:schema --dump-grants` prints them; the doctor checks).
 
-Storage: [architecture](architecture.md#one-to-many-values-how-they-are-stored-and-searched). Not supported (refused with a fix): a
-[multi-source](#several-sources-in-one-index) index, a `code` field, the primary field (the first A-weighted field), a many tenant filter; a many field
-cannot also name a `column` (the values column is `many.column`). Changing an existing field or filter to many needs `fuzzphony:schema --apply` and a
-`fuzzphony:reindex`; a filter that was single-valued has a different column type, so give the many filter a new name. What it does not do:
-[ranks by the whole field, not the best value](limitations.md#several-values-per-document) (unless `rank: best`).
+Storage: [architecture](architecture.md#one-to-many-values-how-they-are-stored-and-searched). Refused with a fix: a [multi-source](#several-sources-in-one-index) index, a `code` field, the primary field (first A-weighted), a many tenant filter, a many field that also names a `column` (the values column is `many.column`). Changing an existing field or filter to many needs `fuzzphony:schema --apply` and `fuzzphony:reindex`; a formerly single-valued filter has a different column type, so give the many filter a new name. Not done: [ranking by the best value instead of the whole field](limitations.md#several-values-per-document) (unless `rank: best`).
 
 ### Tables with a composite key
 
@@ -382,26 +336,12 @@ parts by column name (`['order_id' => 10, 'line_no' => 2]`; `null` for a single-
 The builder takes the same as `fromTable('order_line', ['order_id', 'line_no'])->idType([...])` and
 `watch('order_line_tag', 'SELECT :order_id, :line_no', ['order_id', 'line_no'])`, an entity `#[Searchable(id: [...])]`.
 
-- **A watch query returns one column per id part**, in the order of the id. A query that only selects placeholders is checked when the definition loads;
-  a longer one by the doctor (too few columns fail every write of the watched table).
-- **A composite watch `key` binds each key column by name** (`:order_id`), case-sensitively; a `:name` inside a string literal is text. A watch
-  keyed on one column binds `:id` as before.
-- **Passing a key in:** `refresh('order_lines', ['10|2', ['order_id' => 10, 'line_no' => 2]])` takes the key text or an array of every part (any order);
-  both resolve to the canonical key, so `'10|2'` and `['line_no' => '2', 'order_id' => 10]` are one document. A wrong key (wrong number of parts, a
-  missing, unknown or NULL part, a value that is not of its part's type, `acme|01`, an unescaped `%`, a key whose escaped text is longer than 8192
-  bytes, in either form) is an `InvalidArgument` that names the part, never
-  the value, and nothing is refreshed. `fuzzphony:reindex --from='10|2'` takes the escaped key (quote it: `|` is a shell pipe); the progress line prints
-  it quoted.
-- Every sync mode works; an update of a key part removes the old document and adds the new one. At statement level in queue sync such an index keeps
-  its own triggers that queue the changed rows (the [shared change log](sync.md#one-trigger-per-table-one-change-log) stays for single-column keys);
-  see [the write cost](sync.md#the-write-cost-of-a-composite-key).
-- **Several values per document** ([`many`](#several-values-per-document-many)) work: `many.key` lists one child column per id part, in the order of the
-  id (`key: [tenant_id, order_no]`), and `many.id` may be a list.
-- **In a multi-source index** a source can have a composite id too: `sources: { line: { table: order_line, id: [order_id, line_no], id_type: int } }`
-  stores `line:10|2`, the hit's `kind` is `line`, its `id` the canonical key `10|2` and `idParts` its typed parts (`null` for a single-id source).
-  Pass `refresh('site', ['line:10|2'])` (the key text after the kind; an array of parts is refused, it has no kind). The index then keeps its own
-  triggers per watched table, as a single-source composite index does; `kinds()`, `with()`, federated searches and the
-  [`EntityLoader`](integrations.md#loading-mixed-results) work as for any source.
+- **A watch query returns one column per id part**, in id order. A query that only selects placeholders is checked at load; a longer one by the doctor (too few columns fail every write of the watched table).
+- **A composite watch `key` binds each key column by name** (`:order_id`), case-sensitively; a `:name` inside a string literal is text. A watch keyed on one column binds `:id` as before.
+- **Passing a key in:** `refresh('order_lines', ['10|2', ['order_id' => 10, 'line_no' => 2]])` takes the key text or an array of every part (any order); both resolve to the canonical key (`'10|2'` and `['line_no' => '2', 'order_id' => 10]` are one document). A wrong key (wrong part count, a missing, unknown or NULL part, a value not of its part's type, `acme|01`, an unescaped `%`, an escaped key over 8192 bytes) is an `InvalidArgument` naming the part, never the value; nothing is refreshed. `fuzzphony:reindex --from='10|2'` takes the escaped key (quote it: `|` is a shell pipe); the progress line prints it quoted.
+- Every sync mode works; an update of a key part removes the old document and adds the new one. At statement level in queue sync such an index keeps its own triggers that queue the changed rows (the [shared change log](sync.md#one-trigger-per-table-one-change-log) stays for single-column keys); see [the write cost](sync.md#the-write-cost-of-a-composite-key).
+- **Several values per document** ([`many`](#several-values-per-document-many)) work: `many.key` lists one child column per id part, in id order (`key: [tenant_id, order_no]`), and `many.id` may be a list.
+- **In a multi-source index** a source can have a composite id too: `sources: { line: { table: order_line, id: [order_id, line_no], id_type: int } }` stores `line:10|2`; the hit's `kind` is `line`, its `id` the canonical key `10|2`, `idParts` its typed parts (`null` for a single-id source). Pass `refresh('site', ['line:10|2'])` (key text after the kind; an array of parts is refused, it has no kind). The index keeps its own triggers per watched table, as a single-source composite index does; `kinds()`, `with()`, federated searches and the [`EntityLoader`](integrations.md#loading-mixed-results) work as for any source.
 
 ### A database where Fuzzphony may not create triggers
 
@@ -455,11 +395,7 @@ index (`fuzzphony_<index>__tsv`, `__fz`, `__f_<filter>`, `__pkey`, `__open_...`,
 
 Filter and field names are always snake_case, even on a camelCase property: `bool $inStock` becomes the filter `in_stock`.
 
-The Symfony bundle registers every Doctrine entity with `#[Searchable]` (`discover_entities: false` turns this off). Finding them loads the metadata of
-every mapped entity, so with `kernel.debug` off the discovered definitions are kept in the `cache.system` pool: a change to an attribute (or to a
-`synonyms_file` it names) shows up after `cache:clear`. Only web requests use the cache: a console command, worker or Messenger consumer always
-discovers fresh, so `fuzzphony:schema --apply` and `fuzzphony:reindex` see current attributes before `cache:clear`. In debug mode nothing is cached.
-YAML indexes are never cached.
+The Symfony bundle registers every Doctrine entity with `#[Searchable]` (`discover_entities: false` turns this off). Discovery loads the metadata of every mapped entity, so with `kernel.debug` off the definitions are kept in the `cache.system` pool: a change to an attribute (or to a `synonyms_file` it names) shows after `cache:clear`. Only web requests use the cache; console commands, the worker and Messenger consumers always discover fresh, so `fuzzphony:schema --apply` and `fuzzphony:reindex` see current attributes. In debug mode nothing is cached; YAML indexes never are.
 
 ## YAML
 
@@ -496,18 +432,9 @@ fuzzphony:
 
 Other keys: `sync`, `trigger_level`, `unaccent`, `tenant`, `synonyms`, `id_type`, and `source: { table: … }` for a table source.
 
-The configuration is checked as a whole before anything is built, and every problem is listed at once: an unknown key at any level (with a "did you
-mean": `wieght` for `weight`), a list where a map belongs (`fields: [name, body]`), a string where a boolean belongs (`fuzzy: "false"` is refused, not
-read as true), a `class` that does not exist. An override of an attribute-defined index may set `sync`, `trigger_level`, `language`, `unaccent`,
-`boost`, `recency`, `tenant`, `synonyms`, `log`, `profiles`, `thresholds`, `watch` and `returnable`; `fields`, `filters`, `source`, `id_type` and `class`
-describe the index itself and are refused with a message that names the index (change the attributes).
+The configuration is checked as a whole and every problem is listed at once: an unknown key at any level (with a "did you mean": `wieght` for `weight`), a list where a map belongs (`fields: [name, body]`), a string where a boolean belongs (`fuzzy: "false"` is refused), a `class` that does not exist. An override of an attribute-defined index may set `sync`, `trigger_level`, `language`, `unaccent`, `boost`, `recency`, `tenant`, `synonyms`, `log`, `profiles`, `thresholds`, `watch` and `returnable`; `fields`, `filters`, `source`, `id_type` and `class` describe the index itself and are refused with a message naming the index (change the attributes).
 
-`thresholds` takes the four groups of [Ranking and thresholds](ranking.md#thresholds): `relevance`, `typo`, `rescue` and `limits` (an unknown group or
-option is refused with a "did you mean", one error per group). Two `rescue` options are switches, both on by default: `rescue.did_you_mean` (a
-suggestion next to the result, [Did you mean](searching.md#did-you-mean)) and `rescue.correct_when_empty` (a search that found nothing and has a word
-with exactly one one-edit correction is run again with it and says so, [Zero-result rescue](searching.md#zero-result-rescue)).
-`rescue.correct_when_empty: false` keeps the suggestion and drops the second search; `rescue.did_you_mean: false` turns both off (so
-`correct_when_empty` must be `false` too):
+`thresholds` takes the four groups of [Ranking and thresholds](ranking.md#thresholds) (`relevance`, `typo`, `rescue`, `limits`; an unknown group or option is refused with a "did you mean"). Two `rescue` options are switches, on by default: `rescue.did_you_mean` ([Did you mean](searching.md#did-you-mean)) and `rescue.correct_when_empty` ([Zero-result rescue](searching.md#zero-result-rescue)). `correct_when_empty: false` keeps the suggestion and drops the second search; `did_you_mean: false` turns both off (so `correct_when_empty` must be `false` too):
 
 <!-- fragment -->
 ```yaml
@@ -518,11 +445,7 @@ with exactly one one-edit correction is run again with it and says so, [Zero-res
 
 ### The source query from a file
 
-A long query can live in an SQL file: `source: { query_file: sql/catalog.sql }` (YAML) or `->fromQueryFile('sql/catalog.sql', $baseDir)` (builder). The
-path is relative to the project root (`kernel.project_dir`) or to `$baseDir` (default the working directory) and must stay inside it: a `..` that leaves
-it, an absolute path elsewhere (symlinks are resolved), a missing, unreadable or empty file is refused. `query` and `query_file` (or `table`) together
-are refused. The file is read when the definition loads and is part of the definition fingerprint: after an edit the doctor reports "definition
-changed"; run `fuzzphony:schema --apply` and `fuzzphony:reindex`. The same rules as for `query` apply (a trusted file, no `$fuzzphony$`).
+A long query can live in an SQL file: `source: { query_file: sql/catalog.sql }` (YAML) or `->fromQueryFile('sql/catalog.sql', $baseDir)` (builder). The path is relative to the project root (`kernel.project_dir`) or `$baseDir` (default the working directory) and must stay inside it (symlinks are resolved); a `..` that leaves it, an absolute path elsewhere, a missing, unreadable or empty file is refused, as is `query` plus `query_file` (or `table`). The file is read when the definition loads and is part of the definition fingerprint: after an edit the doctor reports "definition changed"; run `fuzzphony:schema --apply` and `fuzzphony:reindex`. Same rules as `query` (trusted file, no `$fuzzphony$`).
 
 ## Synonyms
 
@@ -582,8 +505,7 @@ application loads is validated by the same rules (`->violations()`), so a page c
 
 ### A long list: store per entry, cache the prepared list
 
-Reading, validating and stemming a list costs about 20 microseconds per entry on **every request** under PHP-FPM (1 000 entries about 25 ms, 20 000 about
-600 ms, on a development machine). With a few dozen entries it does not matter; with thousands:
+Reading, validating and stemming a list costs about 20 microseconds per entry on **every request** under PHP-FPM (1 000 entries about 25 ms, 20 000 about 600 ms, development machine). Irrelevant for a few dozen entries; for thousands:
 
 1. **Store one row per entry** and a **version** per index that every save bumps.
 2. **Prepare the list once per version** and keep the result in your cache (PSR-6, APCu, Redis...); a prepared list is plain data and serializes:
@@ -598,10 +520,7 @@ Reading, validating and stemming a list costs about 20 microseconds per entry on
    $fuzzphony->useSynonyms('products', unserialize($cache->get("synonyms.products.$version")));
    ```
 
-A search then stems only the query's words; the prepared list also carries the lookup table the expansion works from (for 20 000 entries: about 45 ms
-to unserialise, 8 MB serialized, against about 780 ms unprepared). A long-lived worker (FrankenPHP, RoadRunner) pays the cost once. A list prepared by
-an older version builds its table as before: prepare it again. A custom engine that cannot prepare synonyms throws `InvalidArgument` from
-`stemSynonyms()`: skip that step. The demo's Synonyms page does exactly this (`demo/src/Service/SynonymStore.php`, `demo/sql/demo_synonym.sql`).
+A search then stems only the query's words; the prepared list also carries the lookup table (20 000 entries: about 45 ms to unserialise, 8 MB serialized, against about 780 ms unprepared). A long-lived worker (FrankenPHP, RoadRunner) pays once. A list prepared by an older version builds its table as before: prepare it again. A custom engine that cannot prepare synonyms throws `InvalidArgument` from `stemSynonyms()`: skip that step. The demo's Synonyms page does this (`demo/src/Service/SynonymStore.php`, `demo/sql/demo_synonym.sql`).
 
 Validation: a group needs two different members (at most 32), every member is plain words (up to 16 words, no quotes, operators, `*` or `:`: a member is
 split like a query), a word may be in one group only, a rule needs a source and a target (at most 32) with one `=>`, and a source may have one rule. A
@@ -641,13 +560,7 @@ dictionaries) lives in one schema, `public` by default. `Fuzzphony::postgres($co
 puts them in their own schema; `fuzzphony:schema --apply` creates it. Triggers stay on your tables (PostgreSQL attaches a trigger to its table) and call
 the schema-qualified sync function.
 
-Every statement names its objects with their schema, so neither Fuzzphony's schema nor the extensions' schema has to be on the `search_path`. The
-generated functions are pinned too: the normaliser runs with `search_path = pg_catalog, pg_temp`, the refresh and sync functions with the `search_path`
-of the session that ran `schema --apply` (`SET search_path FROM CURRENT`), so your source query and watch SQL resolve their tables through that setting.
-The setting is kept as written: with the default `"$user", public`, `$user` is evaluated each time, as the role that wrote the row (the functions are
-`SECURITY INVOKER`), so a role with a schema of its own name can shadow an unqualified source table. Qualify your source tables, or apply with an
-explicit `search_path`, if that matters. Only highlighting and `fuzzphony:reindex` run your source query in the calling session, so that session must
-see your source tables.
+Every statement names its objects with their schema, so neither Fuzzphony's schema nor the extensions' schema has to be on the `search_path`. The generated functions are pinned: the normaliser runs with `search_path = pg_catalog, pg_temp`, the refresh and sync functions with the `search_path` of the session that ran `schema --apply` (`SET search_path FROM CURRENT`), so your source query and watch SQL resolve their tables through it. The setting is kept as written: with the default `"$user", public`, `$user` is evaluated each time as the role that wrote the row (the functions are `SECURITY INVOKER`), so a role with a schema of its own name can shadow an unqualified source table. Qualify your source tables, or apply with an explicit `search_path`, if that matters. Only highlighting and `fuzzphony:reindex` run your source query in the calling session, which must see your source tables.
 
 With a dedicated schema, grant the application role what it needs there (the doctor and `schema --apply` need more; run those as the owner):
 
