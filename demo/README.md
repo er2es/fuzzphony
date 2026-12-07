@@ -396,27 +396,7 @@ ports and volume; torn down afterwards): 16 cores, Docker Desktop assigned
 
 ### Load test (200 000 rows)
 
-Same machine (16 cores, Docker Desktop, 2 GB assigned), 200 000-row catalogue, containerized `ab`
-(`httpd:2.4-alpine`) against the published port, 3 concurrency levels, 12-15 s per point. "Before" is
-the previous `php -S` stack on its own commit/ports/project; "After" is this stack. Latencies in ms.
-
-| Endpoint | Concurrency | Before rps / p50 / p95 | After rps / p50 / p95 |
-|---|---:|---|---|
-| `/` (compare, no query) | 1 | 8.6 / 106 / 125 | 685 / 1 / 2 |
-| | 8 | 22.8 / 264 / 478 | 2748 / 2 / 3 |
-| | 32 | 23.5 / 1240 / 1361 | 2510 / 5 / 66 |
-| `/?q=wireles+mice` (ILIKE + Fuzzphony, both run) | 1 | 0.61 / 1585 / 2179 | 0.78 / 1293 / 1326 |
-| | 8 | 2.1 / 1854 / 7293 | 2.1 / 3293 / 3746 |
-| | 32 | 1.7 / 5619 / 11233 | 1.1 / 8100 / 13192 |
-| `/playground` | 1 | 4.5 / 200 / 235 | 12.4 / 65 / 154 |
-| | 8 | 13.8 / 448 / 820 | 52.4 / 141 / 208 |
-| | 32 | 12.7 / 2210 / 2405 | 41.6 / 778 / 901 |
-| Live Component (`/_components/Playground`) | 1 | 4.7 / 191 / 259 | 19.4 / 49 / 61 |
-| | 8 | 18.9 / 360 / 553 | 71.0 / 106 / 160 |
-| | 32 | 14.8 / 1958 / 2405 | 54.5 / 585 / 788 |
-| `/doctor` | 1 | 5.2 / 175 / 259 | 68.0 / 14 / 17 |
-| | 8 | 18.0 / 312 / 618 | 322.2 / 21 / 37 |
-| | 32 | 18.9 / 1510 / 1730 | 330.5 / 96 / 128 |
+Same machine (16 cores, Docker Desktop, 2 GB assigned), 200 000-row catalogue, containerized `ab` (`httpd:2.4-alpine`) against the published port, 3 concurrency levels (1 / 8 / 32), 12-15 s per point. Current stack, requests per second (p50 ms at 1 / 8 / 32): `/` (no query) 685 / 2748 / 2510 (1 / 2 / 5); `/?q=wireles+mice` (ILIKE + Fuzzphony, both run) 0.78 / 2.1 / 1.1 (1293 / 3293 / 8100); `/playground` 12.4 / 52.4 / 41.6 (65 / 141 / 778); Live Component (`/_components/Playground`) 19.4 / 71.0 / 54.5 (49 / 106 / 585); `/doctor` 68.0 / 322.2 / 330.5 (14 / 21 / 96). The previous `php -S` stack managed 8.6-23.5 rps on `/` and 5.2-18.9 on `/doctor`.
 
 No errors / non-2xx responses in either run. `/` (no query) and `/doctor`
 gained the most (php-fpm pool + opcache preload vs a single-threaded `php -S`): 100-300x the

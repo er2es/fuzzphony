@@ -153,7 +153,7 @@ per-field trigram index, Windows PHP 8.4 without opcache; training person 105 s,
 | (any row) | 400 | 400 | 99.0 | 98.8 | 99.0 | 98.8 | 50.1 | 92.1 | 40.2 | 6.2 |
 | (any row), tax_number + reg_number hidden | 400 | 400 | 85.8 | 70.2 | 81.2 | 85.8 | 11.4 | 52.9 | 79.5 | 34.8 |
 
-Only the `(any row)` rows are kept here; the per-flag baseline is the "before" side of the tables of the next section.
+Only the `(any row)` rows are kept here. The per-flag baseline is the "before" side of the tables of the next section (a single value there means unchanged); the `probes`, `with true`, `top5` and `review hit` columns of the per-flag rows are not kept.
 
 What the baseline says (percent; trained | priors where they differ):
 
@@ -609,12 +609,7 @@ review queue and from the matches is a better yardstick than random pairs, which
 3 : 1). A dev tool: nothing here runs or changes anything for an install without a `linkage:` profile, and the tool refuses a database whose name does not start with
 `fz_scale` or `lk_`. The method is in `.superpowers/v099/spec-scale-1.1.3.md`, the numbers in `docs/benchmarks.md`.
 
-### Where the dedupe candidates come from (1M persons, key table of 5.54M keys, 89,017,904 candidate pairs, P phase 1225 s, cand table 8.9 GB)
-
-The 267 name blocks above `block_cap` 500 are NOT the cost: after the year sub-split they add about 1.7M of the roughly 144M pair upper bound (1.2 %), so a better sub-key for them
-cannot cut the candidates by more than that. 98.8 % come from blocks of at most 500 keys (blocks of 100..500 keys: 95M of the 144M); the lever is the `block_cap` option (it changes results),
-not the sub-key. The 99 % of pairs that end as vetoes are decided by the trained score (the PHP comparators' levels plus the weights), stored with their levels and probability
-(the chaining guard reads them), so no SQL pre-filter can reproduce them exactly; none was built.
+The dedupe candidate analysis at 1M persons (89,017,904 candidate pairs; why `block_cap` is the lever) is in [docs/benchmarks.md](../../docs/benchmarks.md#where-the-1m-dedupe-candidates-come-from).
 
 ```bash
 # a throwaway PostgreSQL: own NAMED volume (a bind mount hangs on Windows), 2 GB shared_buffers (a 7.75 GiB Docker host)
@@ -637,9 +632,5 @@ docker rm -fv fz-scale-pg && docker volume rm fz-scale-pgdata                   
 
 ## Real-data benchmark (experimental, local only)
 
-`real/bench.php <ncvoters|musicbrainz|affiliations>` measures the linkage on public CC BY 4.0 benchmark data (downloaded to a cache dir outside
-the repo, never in CI; refuses to run when `CI` is set). Setup, method, numbers and weak spots: [docs/linkage-accuracy.md](../../docs/linkage-accuracy.md);
-sources, checksums, dropped candidates: [real/DATASETS.md](real/DATASETS.md).
-
-`real/show-errors.php` prints the worst false merges, missed duplicates and a sample of the review band of the last run (keys only; `--show-values` adds personal values, local only).
-`real/baseline.json` holds the committed aggregate numbers; `bench.php ... --check` compares a new run to it (tolerance 0.5 points), `--update-baseline` records one.
+`real/bench.php <ncvoters|musicbrainz|affiliations>` measures the linkage on public CC BY 4.0 benchmark data (local only; refuses to run when `CI` is set). Setup, method, numbers and weak spots: [docs/linkage-accuracy.md](../../docs/linkage-accuracy.md).
+Sources, checksums, dropped candidates, `real/show-errors.php` and the baseline check: [real/DATASETS.md](real/DATASETS.md).

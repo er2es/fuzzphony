@@ -32,13 +32,15 @@ with the decision and never copied to the audit log.
 
 ## What we process (for your record of processing)
 
-| Processing | Data | Purpose | Retention | Recipients | Erasure |
-|---|---|---|---|---|---|
-| lookup | probe values in memory; a search-log row without values | find existing records of the same entity | `search_log.retention_days` | none | n/a |
-| training | aggregates and frequent values (k >= 50) | the model's weights | until the next training (5 versions kept) | none | tenant offboarding; `frequent_values: false` |
-| dedupe | keys, probabilities, field agreement levels, clusters | duplicate detection | until the next run | reviewers (`FUZZPHONY_LINK_REVIEW`) | `forget` |
-| review and decisions | keys, the decision, the reviewer's id, the note | human verification | while both rows exist; orphans 30 days | reviewers | `forget` |
-| audit | the reviewer's id, the action, the time, an unlinkable digest | accountability | 730 days | administrators | redaction on `forget` |
+| Processing | Purpose | Retention | Recipients |
+|---|---|---|---|
+| lookup | find existing records of the same entity (probe values stay in memory; the search-log row holds no values) | `search_log.retention_days` | none |
+| training | the model's weights (aggregates and frequent values, k >= 50) | until the next training (5 versions kept) | none |
+| dedupe | duplicate detection (keys, probabilities, agreement levels, clusters) | until the next run | reviewers (`FUZZPHONY_LINK_REVIEW`) |
+| review and decisions | human verification (keys, decision, reviewer's id, note) | while both rows exist; orphans 30 days | reviewers |
+| audit | accountability (reviewer's id, action, time, an unlinkable digest) | 730 days | administrators |
+
+Data and erasure per processing: see the table above (`forget`, tenant offboarding, `frequent_values: false`, redaction of the audit rows).
 
 ## Library guarantees and your duties
 
