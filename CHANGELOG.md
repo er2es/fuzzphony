@@ -19,6 +19,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - **Timeout for parallel scoring children (experimental linkage):** `dedupe.worker_timeout` (seconds, default 21600, 0 = no limit) stops all score children and fails the run when they run past it, so a hung child cannot block the dedupe; `--resume` continues, nothing is swapped. Where `proc_open` is disabled, `--workers` above 1 is refused with a clear message (serial scoring is unaffected). See [docs/linkage.md](docs/linkage.md#operating-it).
 
+- **Record linkage accuracy on public benchmark data (experimental, dev tooling):** `tools/linkage/real/bench.php` measures the opt-in linkage on NC Voters (real names, synthetic duplicates), MusicBrainz and Affiliations (CC BY 4.0, downloaded locally, never in CI); first numbers and the weak spots are in [docs/linkage-accuracy.md](docs/linkage-accuracy.md). No change to search or to the package.
+
 ### Changed
 
 - **Mutation workflow:** the dead `full` job is gone; CI mutates the changed lines of pull requests, the full run and the badge edit are manual ([CONTRIBUTING](CONTRIBUTING.md#mutation-testing)).
