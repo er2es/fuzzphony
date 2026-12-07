@@ -46,7 +46,7 @@ The config wizard can draft a profile for you: `fuzzphony:wizard` asks "Set up r
 bin/console fuzzphony:schema --apply                   # the linkage tables (only when `linkage:` is configured)
 bin/console fuzzphony:linkage:train person             # learn the weights from your data (per tenant with --tenant / --all-tenants)
 bin/console fuzzphony:linkage:match person -s name='Kovács Jánosné' -s birth_date=1975-03-12
-bin/console fuzzphony:linkage:dedupe person            # cluster the whole index (a batch snapshot)
+bin/console fuzzphony:linkage:dedupe person            # cluster the whole index (a batch snapshot); --workers=4 scores in 4 processes
 bin/console fuzzphony:linkage:review person            # the open pairs, most uncertain first
 bin/console fuzzphony:linkage:decide person 12 40 same --note='checked'
 bin/console fuzzphony:linkage:evaluate person pairs.csv   # precision, recall and F1 on YOUR labelled pairs, with a threshold sweep
@@ -63,13 +63,62 @@ the tenant-scoped variant; the package requires none of it.
 
 A worked example from index to review queue: the [ERP duplicates recipe](recipes/record-linkage.md).
 
+## Golden record (experimental, opt-in)
+
+A cluster of rows that are the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a
+cluster **when you ask for it**, from the members' current values, by a chain of survivorship rules per field; each field comes with where its value
+is from. Nothing is copied or stored but the manual overrides, so there is nothing stale and nothing extra to erase.
+
+```yaml
+dedupe:
+  golden:
+    fields:
+      name: [manual, most_frequent, most_recent]
+      birth_date: [manual, most_frequent]
+      # a field that is not listed uses [manual, most_frequent, most_complete, most_recent]
+```
+
+The rules narrow the candidates left to right, the next one breaks the ties: `manual` (an override), `source_priority` (the order of the sources of a
+multi-source index), `most_recent` (the index's recency column), `most_complete` (most words, then most characters of this field), `most_frequent`
+(the most common value, ignoring case and spaces), `longest`; the lowest key breaks what is left. An empty value never wins unless all are empty.
+
+```php
+$golden = $linker->profile('person')->asActor($actor)->forTenant($tenant)->golden($key);   // any member's key; null when the row is in no cluster
+$golden->fields['name']->value;      // the surviving value
+$golden->fields['name']->sourceKey;  // the member it comes from
+$golden->fields['name']->rule;       // the rule that decided (also: single, agreed, key)
+$golden->hiddenFields;               // fields left out because this viewer may not see them (counted, never named)
+$linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden($key, 'name');  // this member's value wins `name` from now on
+```
+
+`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--json]` is the operator view (it runs as system, so it shows every field).
+
+- **Gate and cost.** `golden()` is gated like `clusterOf()` (`FUZZPHONY_LINK`, the tenant, one rate-limit token, `golden:<profile>` in the search log, never a
+  value); `overrideGolden()` needs `FUZZPHONY_LINK_DECIDE` and an identified actor. A viewer from whom a compared field is hidden is refused, as for every
+  dedupe output. A read selects the members' rows once (at most the cluster size cap) and decides in PHP.
+- **Fields you may not see.** A field the viewer may not see is neither read nor decided. The winner of a field depends only on that field's values, the
+  members' source and recency column (visible to everyone, so a granted field cannot be the recency column) and the overrides, never on another
+  field, so a restricted viewer's golden record does not change with what a granted field holds.
+- **Overrides.** An override stores the member and the field, never a typed value (no new personal data); one per field and cluster, replaced by the next;
+  it follows the member through merges and splits and is ignored (the doctor counts it) once the member is in no cluster. Every override is an audit
+  row (`golden`, the actor, the member). A forget of a key and the offboarding of a tenant delete their overrides.
+- **Not included.** A bulk export, golden-value search and a demo panel are not there yet; `golden()` is one cluster at a time.
+
 ## Operating it
 
 - **Training and freshness:** the weights are learned from your rows and retrained by the worker when they are out of date
   ([keeping it fresh](linkage-freshness.md)). A profile that is not trained, or whose comparators changed, refuses lookups.
+- **Incremental clustering (opt-in):** `dedupe.incremental: true` keeps clusters, pairs and the review queue current between batch runs; the worker
+  pulls what changed in the sidecar ([how it works, limits, when to run a batch](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)).
+- **Golden record (opt-in):** `dedupe.golden` computes the best value per field of a cluster on read ([how](#golden-record-experimental-opt-in)); run `fuzzphony:schema --apply` once.
 - **Review and audit:** decisions are stored with salted fingerprints of the rows and a hash-chained audit log.
 - **Personal data:** erasure, subject access, retention and backup restores are covered in [linkage-privacy.md](linkage-privacy.md); roles and
   grants in [roles.md](roles.md).
+- **Sizing:** a profile above about 250,000 rows needs its trigram index (`trigram_index: true`, the default for a profile with a name pass; run
+  `fuzzphony:schema --apply`). On 1 million generated persons the lookup p95 was 211 ms without it and 63 ms with it (p99 529 and 116 ms, same recall);
+  `fuzzphony:doctor` warns about a profile that switched it off on a larger index. The check does not look at tenant-scoped indexes.
+- **Large registers (`dedupe.block_cap`):** the batch dedupe compares rows that share a blocking key; a key block of more than `block_cap` rows (default 500) is split by the birth year. On a 150,000-person set, `block_cap: 100` gave 35 % fewer candidate pairs and a 30 % shorter run for 0.12 point less recall ceiling (99.45 to 99.33 %), with the F1 slightly up; `50` gave 53 % fewer pairs and 48 % less time for 0.28 point. A 20,000-row set is unaffected. Keep 500 by default and consider 100 for registers of several hundred thousand rows; results change slightly, so it is a profile option, not a default.
+- **Parallel scoring (`--workers`, `dedupe.workers`):** scoring the candidate pairs is the longest phase of a dedupe of a large register (about 12,700 pairs per second in one process: 89 million candidate pairs at 750,000 persons take about two hours). `bin/console fuzzphony:linkage:dedupe person --workers=4` (or `dedupe: { workers: 4 }` in the profile as the default of the command) splits the candidate pairs into 4 fixed partitions by a hash of the first row's id and scores each in a child process of the same console command (no `pcntl`, it also runs on Windows). The clusters, ids, review queue and counts are the same as with one process. It costs 4 + 1 database connections and the memory of one run per process; leave it at 1 on a small register. A run interrupted in the scoring continues with `--resume`, which scores only the unfinished partitions (another worker count starts the scoring again); a failed child fails the run with a message naming it. The PHP API (`Linker`, `DedupeRun::run`) scores serially: `dedupe.workers` is ignored there, and `DedupeOptions(workers: 2)` without the command's child launcher is refused.
 - **Quality:** measure on your own data with `fuzzphony:linkage:evaluate`. The numbers in the
   [tools README](https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md) come from a synthetic data set with known ground truth.
 - **Limits:** [known limitations](limitations.md#record-linkage-experimental).

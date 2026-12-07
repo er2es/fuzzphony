@@ -18,7 +18,7 @@ php tools/linkage/verify-ids.php [pgsql-dsn]                    # PHP checksum c
 psql -v rows=100000 -v seed=42 -f tools/linkage/verify.sql      # determinism, counts, histogram, observed vs configured rates
 ```
 
-* `rows` = persons + companies together (default 100000, the demo default; dev 20000; benchmarks 1M / 10M). Persons : companies = 3 : 1.
+* `rows` = persons + companies together (default 100000, the demo default; dev 20000; benchmarks 1M). Persons : companies = 3 : 1.
 * `seed` = integer; the same seed gives byte-identical tables (`setseed`, no parallel plan: `random()` is parallel restricted).
 * One `INSERT .. SELECT` per table, no PL loop. Measured on a throwaway `postgres:17` container: 100k rows 6.6 s, 500k 17.6 s, 1M 31.7 s
   before the hard cases; with them (window functions for the look-alike pairs, more columns per variant) 100k rows take about 10 s on the same kind of container.
@@ -502,8 +502,22 @@ monotone in the bits but saturates at 1, and a 100 % similarity over one field m
 
 ```bash
 php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.1] [--block-cap=500] [--match=0.95] [--review=0.5]
-     [--batch=20000] [--weights=<file prefix>] [--priors] [--lookup=1000] [--json]
+     [--batch=20000] [--weights=<file prefix>] [--priors] [--lookup=1000] [--json] [--workers=N]
 ```
+
+`--workers=N` scores in N child processes of this script (the `dedupe.workers` of the console command). Measured on the 150,000-person set (200,000 rows, seed 42,
+block_cap 500, PostgreSQL 17, 16 CPUs, single runs, a shared machine; the serial run overlapped a lint run and was slower than the 431 s of the block_cap study):
+
+| workers | score phase | whole run | speed-up of the score phase | PHP peak per process |
+|---|---|---|---|---|
+| 1 | 563 s | 616 s | 1.0 | 462 MB |
+| 2 | 296 s | 344 s | 1.9 | 434 MB |
+| 4 | 177 s | 226 s | 3.2 | 434 MB |
+| 8 | 99 s | 148 s | 5.7 | 434 MB |
+
+The output is identical in all four (101,423 edges, 5,333,462 vetoes, 51,480 review pairs, largest cluster 17, the same P/R/F1); `refactor-diff.php --workers=N` proves it on
+20,000 rows (every file of the harness equal to the serial run, but the snapshot of a deliberately failed run). A child killed during the scoring fails the run; `--resume` scores only the
+unfinished partitions and gave the same counts.
 
 Trains the profile (or reads the model cached by `--weights`), runs `DedupeRun` (`fuzzphony:linkage:dedupe`) with `--restart`, and
 measures the live clusters against `entity_id` (read only here): pairwise precision / recall / F1 (pairs inside a predicted cluster vs
@@ -656,3 +670,35 @@ review queue and from the matches is a better yardstick than random pairs, which
 ## Refactor harness
 
 `php tools/linkage/refactor-diff.php --phase=setup|all|lookup|dedupe|evaluate --dsn=... --out=<dir> [--weights=<dir>]` records the lookup, explain, dedupe (clean run, mutated second run, crash and resume), review, cluster, subject and evaluate output on this generator's tables; run it before and after an internal change on copies of one prepared database and `diff -r` the two output directories (the weights come from files, so training never hides a scoring change).
+
+## Scale benchmark (1 million rows)
+
+`scale-bench.php` measures the lookup, the training, the batch dedupe, the write cost of the trigger and the doctor on the generator's data at **1M rows** (persons + companies,
+3 : 1). A dev tool: nothing here runs or changes anything for an install without a `linkage:` profile, and the tool refuses a database whose name does not start with
+`fz_scale` or `lk_`. The method is in `.superpowers/v099/spec-scale-1.1.3.md`, the numbers in `docs/benchmarks.md`.
+
+### Where the dedupe candidates come from (1M persons, key table of 5.54M keys, 89,017,904 candidate pairs, P phase 1225 s, cand table 8.9 GB)
+
+The 267 name blocks above `block_cap` 500 are NOT the cost: after the year sub-split they add about 1.7M of the roughly 144M pair upper bound (1.2 %), so a better sub-key for them
+cannot cut the candidates by more than that. 98.8 % come from blocks of at most 500 keys (blocks of 100..500 keys: 95M of the 144M); the lever is the `block_cap` option (it changes results),
+not the sub-key. The 99 % of pairs that end as vetoes are decided by the trained score (the PHP comparators' levels plus the weights), stored with their levels and probability
+(the chaining guard reads them), so no SQL pre-filter can reproduce them exactly; none was built.
+
+```bash
+# a throwaway PostgreSQL: own NAMED volume (a bind mount hangs on Windows), 2 GB shared_buffers (a 7.75 GiB Docker host)
+docker volume create fz-scale-pgdata
+docker run -d --name fz-scale-pg -v fz-scale-pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=fz_scale -p 127.0.0.1:55440:5432 --shm-size=1g postgres:17   -c shared_buffers=2GB -c effective_cache_size=5GB -c work_mem=64MB -c maintenance_work_mem=1GB -c max_wal_size=16GB -c min_wal_size=2GB -c checkpoint_timeout=30min   -c wal_compression=on -c log_temp_files=0 -c track_io_timing=on -c max_parallel_workers_per_gather=4 -c jit=off
+php tools/linkage/scale-bench.php --rows=1000000 --out=build/scale/1000000.json            # all steps, in the background with a log file
+php tools/linkage/scale-bench.php --rows=1000000 --resume --steps=dedupe,writes,doctor      # an interrupted run continues: finished steps are skipped
+docker rm -fv fz-scale-pg && docker volume rm fz-scale-pgdata                                # when done
+```
+
+* Steps (`--steps`, in this order): `gen` (the generator in scale mode), `verify`, `index` (schema apply + reindex, sizes), `lookup` (`lookup-bench.php`: p50/p95/p99, recall, the plan of the most
+  frequent name with the Seq Scan check), `train` (twice: time and weights hash), `dedupe` (the real `DedupeRun`: time per phase, block statistics, clusters against the truth, run-table sizes),
+  `writes` (a trigger-synced copy against an index-free control: latency and WAL of indexed and non-indexed updates, a bulk 1 % update, 1000 inserts, the sidecar's `n_tup_upd`),
+  `doctor` (plain and `--deep`, the orphan query's plan), `lookup_trigram` (trigram GINs, then the lookup again).
+* Every step writes its result into the JSON when it ends (`--resume` skips finished steps); a markdown summary with the decision gates (G1-G11 of the spec, fired or not) is written next to it.
+  The long steps run as child processes, polled every 5 s for the container (`docker stats`) and the process memory and the run-table sizes.
+* Generator scale mode: `psql -v rows=1000000 -v seed=42 -v scale=1 [-v unlogged=1] -f tools/linkage/generate.sql` turns autovacuum off for the load and writes `lk_scale_stats` (top 20 family
+  names, full names and company base names with counts and shares, the share of the top 10 families, the share of one-word company names). Without `scale` the output is byte-identical to before.
+* Limits: synthetic data (the real-data benchmark comes later), one run on a shared machine, warm cache only, the trigger sync measured (not the queue), no chunked generation (not needed at 1M).

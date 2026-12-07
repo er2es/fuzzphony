@@ -25,6 +25,10 @@ final readonly class Grants
         private bool $linkage = false,
         /** @var iterable<string> the linkage profiles with dedupe: their clusters and review queue (read by the application), decisions (written by the worker) */
         private iterable $dedupe = [],
+        /** @var iterable<string> the profiles with dedupe.incremental: the ledger, the state and the membership log tables */
+        private iterable $incremental = [],
+        /** @var iterable<string> the profiles with dedupe.golden: the manual overrides table */
+        private iterable $golden = [],
     ) {}
 
     /**
@@ -51,6 +55,13 @@ final readonly class Grants
         }
         foreach ($this->linkage ? $this->dedupe : [] as $profile) {
             array_push($grants, ...$this->dedupeGrants($role, $profile));
+        }
+        foreach ($this->linkage ? $this->incremental : [] as $profile) {
+            array_push($grants, ...$this->incrementalGrants($role, $profile));
+        }
+
+        foreach ($this->linkage ? $this->golden : [] as $key => $value) { // profile => index name (a plain list of profiles: no source grant)
+            array_push($grants, ...$this->goldenGrants($role, is_string($key) ? $key : $value, is_string($key) ? $this->indexNamed($indexes, $value) : null));
         }
 
         return $grants;
@@ -87,6 +98,15 @@ final readonly class Grants
                     $tables[] = $this->names->linkageDedupe($profile, $object);
                 }
             }
+            foreach ($this->incremental as $profile) { // the worker's incremental job writes them as the admin
+                foreach (['rows', 'rows_next', 'state', 'membership_log'] as $object) {
+                    $tables[] = $this->names->linkageDedupe($profile, $object);
+                }
+            }
+        }
+
+        foreach ($this->linkage ? $this->golden : [] as $profile) { // the overrides are written by the worker, owned by the admin
+            $tables[] = $this->names->linkageDedupe($profile, 'golden_override');
         }
 
         return array_values(array_unique($tables));
@@ -132,6 +152,70 @@ final readonly class Grants
         };
     }
 
+    /**
+     * The manual overrides of `dedupe.golden`: the application reads them (golden() decides the fields with them), the worker's overrideGolden()
+     * writes them and forget() takes a key's overrides out. The admin owns the table.
+     *
+     * @return list<Grant>
+     */
+    private function goldenGrants(GrantRole $role, string $profile, ?IndexDefinition $index = null): array
+    {
+        $table = $this->names->linkageDedupe($profile, 'golden_override');
+        $why = static fn(string $what): string => sprintf('linkage "%s" golden record: %s', $profile, $what);
+
+        return match ($role) {
+            GrantRole::Search => [
+                new Grant(Grant::TABLE, $table, ['SELECT'], $why('golden() reads the manual overrides')),
+                ...($index === null ? [] : $this->goldenSourceGrants($index, $why)),
+            ],
+            GrantRole::Worker => [new Grant(Grant::TABLE, $table, ['SELECT', 'INSERT', 'DELETE'], $why('overrideGolden() replaces an override; forget() takes the overrides of a key out'))],
+            GrantRole::Admin => [],
+        };
+    }
+
+    /**
+     * golden() reads the member values with the index's document query (the source tables and the child tables of many fields) as the search role.
+     *
+     * @return list<Grant>
+     */
+    private function goldenSourceGrants(IndexDefinition $index, \Closure $why): array
+    {
+        /** @var \Closure(string): string $why */
+        $tables = $this->sourceTables($index);
+        foreach ($index->manyFields() as $field) {
+            $tables[] = Sql::ident($field->many->from ?? '');
+        }
+
+        return array_map(static fn(string $table): Grant => new Grant(Grant::TABLE, $table, ['SELECT'], $why(sprintf('golden() reads the field values of "%s" from its source', $index->name)), true), array_values(array_unique($tables)));
+    }
+
+    /** @param list<IndexDefinition> $indexes */
+    private function indexNamed(array $indexes, string $name): ?IndexDefinition
+    {
+        return array_find($indexes, static fn(IndexDefinition $i): bool => $i->name === $name);
+    }
+
+    /**
+     * The tables of `dedupe.incremental`: the worker's decide() marks both rows of a decision to be processed again (the ledger's fingerprint) and
+     * forget() takes a key out of the ledger and the membership log; the application reads the log (why a row is in its cluster). The admin owns them.
+     *
+     * @return list<Grant>
+     */
+    private function incrementalGrants(GrantRole $role, string $profile): array
+    {
+        $t = fn(string $object): string => $this->names->linkageDedupe($profile, $object);
+        $why = static fn(string $what): string => sprintf('linkage "%s" incremental: %s', $profile, $what);
+
+        return match ($role) {
+            GrantRole::Search => [new Grant(Grant::TABLE, $t('membership_log'), ['SELECT'], $why('whyClustered() reads the membership log'))],
+            GrantRole::Worker => [
+                new Grant(Grant::TABLE, $t('rows'), ['SELECT', 'INSERT', 'DELETE'], $why('forget() takes a key out of the ledger; decide() and forget --undo mark rows to be processed again')),
+                new Grant(Grant::TABLE, $t('rows'), ['UPDATE'], $why('decide() marks the two rows to be processed again'), false, ['fp']),
+                new Grant(Grant::TABLE, $t('membership_log'), ['SELECT', 'DELETE'], $why('forget() takes a key out of the membership log')),
+            ],
+            GrantRole::Admin => [],
+        };
+    }
     /**
      * SEARCH: reads the sidecar tables and the vocabulary; its writes to the source tables fire the shared trigger, which runs
      * as the writer and appends to the watch log; the search log is written by the search itself.

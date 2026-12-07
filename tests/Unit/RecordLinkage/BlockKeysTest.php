@@ -77,13 +77,11 @@ final class BlockKeysTest extends TestCase
         self::assertSame($swapped->of(['d' => '1975-12-03']), $swapped->of(['d' => '1975-03-12']));
     }
 
-    public function testTheLaterReleasesNamesAreReserved(): void
+    public function testTheDedupeObjectNamesAreBuiltAndShortened(): void
     {
         $names = new Names();
         self::assertSame('fuzzphony_lk_person__pairs', $names->linkageDedupeName('person', 'pairs'));
         self::assertSame('"public"."fuzzphony_lk_person__pairs"', $names->linkageDedupe('person', 'pairs'));
         self::assertLessThanOrEqual(63, strlen($names->linkageDedupeName(str_repeat('a', 41), 'decision_log')));
-        $this->expectException(\LogicException::class);
-        $names->linkageDedupeName('person', 'membership_log');
     }
 }

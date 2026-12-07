@@ -23,6 +23,7 @@
 /phpunit.xml.dist export-ignore
 /phpstan.neon.dist export-ignore
 /.php-cs-fixer.dist.php export-ignore
+/deptrac.yaml export-ignore
 /infection.json5 export-ignore
 /infection-dashboard.json5 export-ignore
 /.gitattributes export-ignore

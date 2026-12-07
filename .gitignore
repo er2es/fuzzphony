@@ -19,3 +19,4 @@ demo/assets/vendor/
 /demo/tools/package*.json
 /build/shots/
 /phpstan/
+.deptrac.cache

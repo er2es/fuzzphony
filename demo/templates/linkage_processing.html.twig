@@ -1,0 +1,114 @@
+{% extends 'base.html.twig' %}
+{% block title %}Linkage processing · Fuzzphony{% endblock %}
+
+{% macro secs(v) %}{% if v is null %}<span class="muted">not recorded</span>{% else %}{{ v|number_format(v < 10 ? 1 : 0) }} s{% endif %}{% endmacro %}
+
+{% macro record(row, names) %}
+    {% for f in names %}{% if row[f] is defined and row[f] is not null and row[f] != '' %}{{ loop.first ? '' : ' · ' }}{{ row[f] }}{% endif %}{% endfor %}
+{% endmacro %}
+
+{% block body %}
+{% import _self as t %}
+{% set total = 0 %}
+{% for p in profiles %}{% set total = total + p.rows %}{% endfor %}
+<div class="page stack">
+    <div class="hero">
+        <p class="crumb">Linkage <span class="badge experimental">Experimental</span></p>
+        <h1>Processing</h1>
+        <p class="lede">The linkage of this demo runs on <strong>{{ total|number_format }} rows</strong>{% for n, p in profiles %}{{ loop.first ? ' (' : ' + ' }}{{ p.rows|number_format }} {{ n == 'person' ? 'persons' : 'companies' }}{% if loop.last %}){% endif %}{% endfor %}: it was trained, then the whole register was deduplicated in one batch run. This page shows how, from what those runs stored. <code>DEMO_ROWS</code> only sets the size of the search catalogue; the linkage size is <code>DEMO_LINKAGE_ROWS</code>.</p>
+    </div>
+
+    {% for name, p in profiles %}
+        {% set run = p.run %}
+        {% set st = run.stats ?? {} %}
+        <section class="stack" aria-labelledby="proc-{{ name }}">
+            <h2 id="proc-{{ name }}" class="list-title">{{ p.label }} profile <span class="badge">{{ p.rows|number_format }} rows</span></h2>
+
+            <h3>Training</h3>
+            {% if p.train is null %}
+                <p class="callout" role="status">No trained weights yet for this profile.</p>
+            {% else %}
+                <ul class="lk-run" aria-label="Training of the {{ name }} profile">
+                    <li><strong>{{ t.secs(p.train.seconds) }}</strong><span>training time</span></li>
+                    <li><strong>v{{ p.train.version }}</strong><span>weights version</span></li>
+                    <li><strong>{{ p.train.rows|number_format }}</strong><span>rows at training</span></li>
+                    <li><strong>{{ p.train.iterations }}</strong><span>EM iterations{{ p.train.converged ? ', converged' : ', not converged' }}</span></li>
+                </ul>
+            {% endif %}
+
+            <h3>Dedupe run</h3>
+            {% if run is null %}
+                <p class="callout" role="status">No batch dedupe run is stored for this profile: this stack was started with <code>DEMO_LINKAGE_DEDUPE=0</code>, or the run did not finish.</p>
+            {% else %}
+                <p class="muted">Run {{ run.id }}, finished {{ run.finished|slice(0, 19) }} UTC, scored with <strong>{{ run.workers is null ? 'an unrecorded number of' : run.workers }} worker{{ run.workers == 1 ? '' : 's' }}</strong>{% if run.wall is not null %}; wall time of the command {{ t.secs(run.wall) }}{% endif %}.</p>
+                <ul class="lk-run" aria-label="The dedupe run of the {{ name }} profile">
+                    <li><strong>{{ (st.keys ?? 0)|number_format }}</strong><span>block keys</span></li>
+                    <li><strong>{{ (st.candidates ?? 0)|number_format }}</strong><span>candidate pairs</span></li>
+                    <li><strong>{{ (st.pairs_stored ?? st.candidates ?? 0)|number_format }}</strong><span>pairs stored</span></li>
+                    <li><strong>{{ (st.edges ?? 0)|number_format }}</strong><span>match edges</span></li>
+                    <li><strong>{{ (st.vetoes ?? 0)|number_format }}</strong><span>vetoes</span></li>
+                    <li><strong>{{ (st.review ?? 0)|number_format }}</strong><span>review pairs</span></li>
+                    <li><strong>{{ (st.clusters ?? 0)|number_format }}</strong><span>clusters (2+ rows)</span></li>
+                    <li><strong>{{ (st.largest_cluster ?? 0)|number_format }}</strong><span>largest cluster</span></li>
+                </ul>
+
+                <div class="table-scroll">
+                <table class="erp-table lk-weights">
+                    <caption class="sr-only">Seconds per phase of the {{ name }} run</caption>
+                    <thead><tr><th scope="col">Phase</th><th scope="col">Seconds</th></tr></thead>
+                    <tbody>
+                        {% set sum = 0 %}
+                        {% for phase in ['keys', 'pairs', 'score', 'cluster', 'swap'] %}
+                            {% set sec = run.seconds[phase] ?? null %}
+                            {% set sum = sum + (sec ?? 0) %}
+                            <tr><th scope="row">{{ phase }}</th><td>{{ t.secs(sec) }}</td></tr>
+                        {% endfor %}
+                        <tr><th scope="row">all phases</th><td>{{ t.secs(sum) }}</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Cluster sizes <small class="muted">(rows per cluster; bars on a log scale)</small></h3>
+                <ul class="lk-hist" aria-label="Cluster size histogram of the {{ name }} run">
+                    {% for l, h in run.histogram %}
+                        <li><span class="lk-h-label">{{ l }}</span>
+                            <span class="lk-h-bars"><span class="lk-h-bar"><i class="found" style="width: {{ h.pct }}%"></i><b>{{ h.count|number_format }}</b></span></span></li>
+                    {% endfor %}
+                </ul>
+
+                {% set sample = p.sample %}
+                {% if sample is not null %}
+                    <h3>A small sample</h3>
+                    {% if sample.cluster %}
+                        <p class="muted">One cluster of three rows (cluster {{ sample.cluster_id }}): the run decided they are the same {{ name == 'person' ? 'person' : 'company' }}.</p>
+                        <ul class="list">
+                            {% for m in sample.cluster %}
+                                <li class="row no-lead"><div class="row-body"><div class="row-title">{{ t.record(m, fields[name]) }}</div><div class="muted">id {{ m.id }} · {{ m.locale }}</div></div></li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if sample.pair %}
+                        <p class="muted">The most uncertain pair of the review queue ({{ (st.review ?? 0)|number_format }} pairs wait there): probability {{ sample.pair.probability is null ? 'n/a' : (sample.pair.probability * 100)|number_format(1) ~ ' %' }}.</p>
+                        <ul class="list">
+                            <li class="row no-lead"><div class="row-body"><div class="row-title">{{ t.record(sample.pair.a, fields[name]) }}</div><div class="muted">id {{ sample.pair.a.id }}</div></div></li>
+                            <li class="row no-lead"><div class="row-body"><div class="row-title">{{ t.record(sample.pair.b, fields[name]) }}</div><div class="muted">id {{ sample.pair.b.id }}</div></div></li>
+                        </ul>
+                    {% endif %}
+                {% endif %}
+            {% endif %}
+        </section>
+    {% endfor %}
+
+    <section class="stack" aria-labelledby="proc-measured">
+        <h2 id="proc-measured" class="list-title">Measured at 1 million rows <span class="badge">dev machine</span></h2>
+        <p class="muted">Numbers from the repository's own benchmarks (synthetic data of the same generator, PostgreSQL 17 on a shared dev machine, single runs); not a promise for other hardware.</p>
+        <ul class="lk-run" aria-label="Measured at 1 million rows">
+            <li><strong>13.7 ms</strong><span>person lookup p50 (p95 42.4 ms, recall 99.68 %)</span></li>
+            <li><strong>7.0 ms</strong><span>company lookup p50 (p95 15.8 ms, recall 98.89 %)</span></li>
+            <li><strong>89,017,904</strong><span>dedupe candidate pairs</span></li>
+            <li><strong>~12,700 / s</strong><span>pairs scored per process</span></li>
+        </ul>
+        <p class="muted">The serial dedupe of that register takes about two hours; <code>--workers=N</code> scores in N processes. On the 200,000-row set of this page (150,000 persons) the whole person run took 616 s with 1 worker, 226 s with 4 and 148 s with 8, with identical output and a PHP peak of about 434 MB per process. Details: <a href="https://github.com/er2es/fuzzphony/blob/main/docs/benchmarks.md#linkage-experimental">docs/benchmarks.md</a>, <a href="https://github.com/er2es/fuzzphony/blob/main/tools/linkage/README.md#scale-benchmark-1-million-rows">the scale benchmark</a>, <a href="https://github.com/er2es/fuzzphony/blob/main/docs/linkage.md#operating-it">operating it</a>.</p>
+    </section>
+</div>
+{% endblock %}

@@ -151,7 +151,90 @@ final class DedupeSchema
             [sprintf("INSERT INTO %s (name, value) VALUES (%s, convert_to(%s, 'UTF8')) ON CONFLICT (name) DO NOTHING", $names->linkageMeta(), Sql::string(self::identityName($profile->name)), self::identitySql($t('erased'))), 'the identity of the erasure block list (restore detection)'],
         ];
 
+        if ($profile->dedupe?->incremental !== null) {
+            array_push($sql, ...self::incremental($t, $i, $key));
+        }
+
+        if ($profile->dedupe?->golden !== null) {
+            array_push($sql, ...self::golden($t, $i, $key));
+        }
+
         return new SchemaPlan(array_map(static fn(array $s): Statement => new Statement($s[0], sprintf('Linkage "%s" dedupe: %s', $profile->name, $s[1])), $sql));
+    }
+
+    /**
+     * The objects of `dedupe.incremental` (incremental spec 2, 3): the ledger of every row (fingerprint, NULL = dirty), the batch run's ledger
+     * before the swap, the per-tenant watermark and the membership log of the incremental events.
+     *
+     * @param \Closure(string): string $t
+     * @param \Closure(string): string $i
+     *
+     * @return list<array{string, string}>
+     */
+    private static function incremental(\Closure $t, \Closure $i, string $key): array
+    {
+        return [
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('rows')} (
+                  tenant text NOT NULL DEFAULT '', id {$key} NOT NULL, fp bytea, fp_version smallint NOT NULL DEFAULT 1,
+                  seen_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (tenant, id)
+                )
+                SQL, 'incremental: the fingerprint of every row (NULL = to be processed again)'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, id) WHERE fp IS NULL', $i('rows_dirty'), $t('rows')), 'incremental: rows waiting to be processed'],
+            [<<<SQL
+                CREATE UNLOGGED TABLE IF NOT EXISTS {$t('rows_next')} (
+                  tenant text NOT NULL DEFAULT '', run_id bigint NOT NULL, id {$key} NOT NULL, fp bytea, PRIMARY KEY (tenant, run_id, id)
+                )
+                SQL, 'incremental: the rows a batch run saw (fingerprints), swapped in with the run'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('state')} (
+                  tenant text NOT NULL DEFAULT '' PRIMARY KEY, watermark timestamptz, reindexed_seen timestamptz, deletes_at timestamptz,
+                  parked text, backlog int NOT NULL DEFAULT 0, cycle_at timestamptz, stats jsonb NOT NULL DEFAULT '{}'
+                )
+                SQL, 'incremental: the watermark and state per tenant'],
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('membership_log')} (
+                  tenant text NOT NULL DEFAULT '', seq bigint GENERATED ALWAYS AS IDENTITY, at timestamptz NOT NULL DEFAULT now(), id {$key} NOT NULL,
+                  cluster_id bigint, action text NOT NULL, other {$key}, probability real, weights_version int, levels smallint[], origin char(1) NOT NULL DEFAULT 'i',
+                  event text NOT NULL, PRIMARY KEY (tenant, seq)
+                )
+                SQL, 'incremental: why a row joined, left, split or merged'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, id)', $i('membership_log_id'), $t('membership_log')), 'membership log by row'],
+            [sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tenant, other)', $i('membership_log_other'), $t('membership_log')), 'membership log by the deciding row'],
+        ];
+    }
+
+    /**
+     * The manual overrides of `dedupe.golden`: (tenant, member, field) -> the member whose value wins the field. It names a member, never a typed
+     * value (no new personal data), follows the member through merges and splits, and goes with the member's erasure.
+     *
+     * @param \Closure(string): string $t
+     * @param \Closure(string): string $i
+     *
+     * @return list<array{string, string}>
+     */
+    private static function golden(\Closure $t, \Closure $i, string $key): array
+    {
+        return [
+            [<<<SQL
+                CREATE TABLE IF NOT EXISTS {$t('golden_override')} (
+                  tenant text NOT NULL DEFAULT '', member {$key} NOT NULL, field text NOT NULL, actor text NOT NULL,
+                  at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (tenant, member, field)
+                )
+                SQL, 'golden record: the manual overrides (a member wins a field)'],
+        ];
+    }
+
+    /** @return list<string> the objects `dedupe.golden` adds (the doctor checks them) */
+    public static function goldenObjects(): array
+    {
+        return ['golden_override'];
+    }
+
+    /** @return list<string> the objects `dedupe.incremental` adds (the doctor checks them) */
+    public static function incrementalObjects(): array
+    {
+        return ['rows', 'rows_next', 'state', 'membership_log'];
     }
 
     /** The meta row holding the identity of a profile's block list. */

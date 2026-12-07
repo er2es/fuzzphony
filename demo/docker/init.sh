@@ -12,8 +12,9 @@ cd /app/demo
 : "${DEMO_ROWS:=500000}"
 : "${DEMO_REINDEX:=auto}"   # auto | always | never
 : "${DEMO_ERP:=1}"            # 1 seeds the ERP data set (about 520 000 rows), 0 creates its tables empty (a fast stack)
-: "${DEMO_LINKAGE:=1}"        # 1 seeds the record-linkage data set (DEMO_LINKAGE_ROWS persons + companies) and trains it, 0 creates its tables empty
-: "${DEMO_LINKAGE_ROWS:=100000}"
+: "${DEMO_LINKAGE:=1}"        # 1 seeds the record-linkage data set (DEMO_LINKAGE_ROWS persons + companies), trains and dedupes it; 0 = no linkage at all (no tables, no pages)
+: "${DEMO_LINKAGE_ROWS:=200000}" # the linkage data (about 150 000 persons + 50 000 companies); DEMO_ROWS is the search catalogue only
+: "${DEMO_LINKAGE_WORKERS:=4}"   # parallel scoring processes of the dedupe (--workers=N); 1 = serial
 : "${DEMO_LINKAGE_DEDUPE:=1}"      # 1 runs the batch dedupe of both linkage profiles after training (the Clusters / Review / Quality tabs), 0 skips it
 log() { printf '[init] %s\n' "$*"; }
 APP_ROLE=fuzzphony_app
@@ -115,31 +116,33 @@ if [ "$(psql -tAc "SELECT to_regclass('public.erp_address') IS NOT NULL AND NOT 
     erp_seeded=1
 fi
 
-# The record-linkage data set of the /linkage page (tools/linkage/generate.sql: persons and companies, 3:1, hu + en, with known duplicates
-# and the truth column entity_id), fixed seed. DEMO_LINKAGE=0 creates the tables with no rows (the generator needs a few to build the
-# shape; they are truncated), so the indexes stay valid.
+# The record-linkage data set of the /linkage pages (tools/linkage/generate.sql: persons and companies, 3:1, hu + en, with known duplicates
+# and the truth column entity_id), fixed seed. DEMO_LINKAGE=0 creates nothing of it: no tables, no indexes, no profiles (the Kernel loads
+# config/linkage/ only when it is on).
 lk_seeded=0
-# search_path=public: on a volume that already has the schema `fuzzphony` (the owner role is called so) an unqualified CREATE TABLE would land there, out of the sources' sight (42P01 on the lk_people reindex)
-if [ "$(psql -tAc "SELECT to_regclass('public.lk_person') IS NOT NULL")" = t ]; then
-    log "linkage data set present, not seeding"
-else
-    rows=$DEMO_LINKAGE_ROWS
-    [ "$DEMO_LINKAGE" = 0 ] && rows=8
-    log "seeding the linkage data set ($rows rows, tools/linkage/generate.sql)"
-    (cd /app && PGOPTIONS='-c client_min_messages=warning -c search_path=public' psql -q -v ON_ERROR_STOP=1 -v rows="$rows" -v seed=42 -f tools/linkage/generate.sql >/dev/null)
-    [ "$DEMO_LINKAGE" = 0 ] && psql -q -v ON_ERROR_STOP=1 -c 'TRUNCATE public.lk_person, public.lk_company'
-    lk_seeded=1
-fi
-
-# The tenant sample of the Linkage dropdown (/linkage/security): a fifth of the people split into two companies (sql/lk_tenant.sql), in
-# the same search_path=public way as the data set above.
 lkt_seeded=0
-if [ "$(psql -tAc "SELECT to_regclass('public.lk_tenant_person') IS NOT NULL")" = t ]; then
-    log "linkage tenant sample present, not seeding"
+if [ "$DEMO_LINKAGE" != 0 ]; then
+    # search_path=public: on a volume that already has the schema `fuzzphony` (the owner role is called so) an unqualified CREATE TABLE would land there, out of the sources' sight (42P01 on the lk_people reindex)
+    if [ "$(psql -tAc "SELECT to_regclass('public.lk_person') IS NOT NULL")" = t ]; then
+        log "linkage data set present, not seeding"
+    else
+        log "seeding the linkage data set ($DEMO_LINKAGE_ROWS rows, tools/linkage/generate.sql)"
+        (cd /app && PGOPTIONS='-c client_min_messages=warning -c search_path=public' psql -q -v ON_ERROR_STOP=1 -v rows="$DEMO_LINKAGE_ROWS" -v seed=42 -f tools/linkage/generate.sql >/dev/null)
+        lk_seeded=1
+    fi
+    # The tenant sample of the Linkage dropdown (/linkage/security): a fifth of the people split into two companies (sql/lk_tenant.sql), in
+    # the same search_path=public way as the data set above.
+    if [ "$(psql -tAc "SELECT to_regclass('public.lk_tenant_person') IS NOT NULL")" = t ]; then
+        log "linkage tenant sample present, not seeding"
+    else
+        log "seeding the linkage tenant sample (sql/lk_tenant.sql)"
+        PGOPTIONS='-c client_min_messages=warning -c search_path=public' psql -q -v ON_ERROR_STOP=1 -f sql/lk_tenant.sql
+        lkt_seeded=1
+    fi
+    # what the Processing page shows besides the run ledger: the time of each step and the workers used (the library records neither)
+    psql -q -v ON_ERROR_STOP=1 -c "CREATE TABLE IF NOT EXISTS public.demo_lk_processing (step text NOT NULL, profile text NOT NULL, seconds numeric NOT NULL, workers int NOT NULL DEFAULT 1, rows_in bigint NOT NULL DEFAULT 0, recorded_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (step, profile))"
 else
-    log "seeding the linkage tenant sample (sql/lk_tenant.sql)"
-    PGOPTIONS='-c client_min_messages=warning -c search_path=public' psql -q -v ON_ERROR_STOP=1 -f sql/lk_tenant.sql
-    lkt_seeded=1
+    log "record linkage is off (DEMO_LINKAGE=0): no linkage tables, indexes or pages"
 fi
 
 log "applying the schema"
@@ -154,7 +157,9 @@ needs_reindex() { # <index> <its source was just seeded: 0|1>
     case "$DEMO_REINDEX" in always) return 0 ;; never) return 1 ;; esac
     [ "$2" = 1 ] || [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_$1)")" != t ]
 }
-for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies lk_tenant_people; do
+indexes='catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site'
+[ "$DEMO_LINKAGE" != 0 ] && indexes="$indexes lk_people lk_companies lk_tenant_people"
+for index in $indexes; do
     case "$index" in catalog) fresh=$seeded ;; lk_people|lk_companies) fresh=$lk_seeded ;; lk_tenant_people) fresh=$lkt_seeded ;; intranet) fresh=$note_seeded ;; people|people_whole|companies|orders|site) fresh=$erp_seeded ;; *) fresh=$lang_seeded ;; esac
     if needs_reindex "$index" "$fresh"; then
         log "reindexing $index"
@@ -166,7 +171,7 @@ done
 
 # A full reindex fills the vocabulary ("did you mean"); an index that already existed (an upgraded demo volume) has an
 # empty one, because the table is new: fill just that.
-for index in catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site lk_people lk_companies lk_tenant_people; do
+for index in $indexes; do
     if [ "$(psql -tAc "SELECT NOT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_${index}__vocab)")" = t ]; then
         log "building the vocabulary of $index"
         php bin/console fuzzphony:reindex "$index" --vocabulary --no-interaction
@@ -175,11 +180,23 @@ done
 
 # The trained weights of the two link profiles (Fellegi-Sunter, learned from the index itself, no labels). `--if-stale` trains only when
 # there are no weights yet, the profile changed or the row count is 25 % off, so a restart costs nothing; the worker keeps them fresh.
-# An empty data set (DEMO_LINKAGE=0) has nothing to learn from: the page then says so.
+# With DEMO_LINKAGE=0 none of this runs and the demo has no linkage at all.
 if [ "$DEMO_LINKAGE" != 0 ]; then
+    now() { psql -tAc "SELECT extract(epoch FROM clock_timestamp())"; }
+    rec() { # <step> <profile> <start epoch> <workers> <rows>: one row per step for the Processing page
+        psql -q -v ON_ERROR_STOP=1 -c "INSERT INTO public.demo_lk_processing (step, profile, seconds, workers, rows_in) VALUES ('$1', '$2', extract(epoch FROM clock_timestamp()) - $3, $4, $5) ON CONFLICT (step, profile) DO UPDATE SET seconds = EXCLUDED.seconds, workers = EXCLUDED.workers, rows_in = EXCLUDED.rows_in, recorded_at = now()"
+    }
+    weights="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%linkage_weights' ORDER BY schemaname LIMIT 1")"
+    workers_opt=""
+    [ "$DEMO_LINKAGE_WORKERS" -gt 1 ] && workers_opt="--workers=$DEMO_LINKAGE_WORKERS"
     for profile in person company; do
         log "training the linkage profile $profile"
+        t0="$(now)"
         php bin/console fuzzphony:linkage:train "$profile" --if-stale --no-interaction
+        # recorded only when this start trained (a restart that found fresh weights leaves the first measurement)
+        if [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM $weights WHERE profile = '$profile' AND tenant = '' AND active AND trained_at >= to_timestamp($t0))")" = t ]; then
+            rec train "$profile" "$t0" 1 "$(psql -tAc "SELECT count(*) FROM public.lk_${profile}")"
+        fi
     done
     log "training the linkage profile tenant_person (one model per company)"
     php bin/console fuzzphony:linkage:train tenant_person --all-tenants --if-stale --min-rows=300 --no-interaction || log "the training of tenant_person failed, skipped (the /linkage/security page says so)"
@@ -193,7 +210,12 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
                 continue
             fi
             log "deduplicating the linkage profile $profile"
-            php bin/console fuzzphony:linkage:dedupe "$profile" --resume --no-interaction                 || php bin/console fuzzphony:linkage:dedupe "$profile" --restart --no-interaction                 || log "the dedupe of $profile failed, skipped"
+            t0="$(now)"
+            if php bin/console fuzzphony:linkage:dedupe "$profile" --resume --no-interaction $workers_opt || php bin/console fuzzphony:linkage:dedupe "$profile" --restart --no-interaction $workers_opt; then
+                rec dedupe "$profile" "$t0" "$DEMO_LINKAGE_WORKERS" "$(psql -tAc "SELECT count(*) FROM public.lk_${profile}")"
+            else
+                log "the dedupe of $profile failed, skipped"
+            fi
         done
         # the tenant sample: one run per company
         runs="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%lk\_tenant\_person\_\_runs' ORDER BY schemaname LIMIT 1")"
@@ -221,7 +243,7 @@ GRANT UPDATE (city) ON erp_address TO :"role";
 GRANT USAGE ON SCHEMA fuzzphony TO :"role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fuzzphony TO :"role";
 -- (the dedupe decisions of the /linkage review tab, DEMO_ALLOW_DECIDE=1, take the audit sequence)
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
+GRANT USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
 SQL
 
 php bin/console fuzzphony:doctor --no-interaction

@@ -18,6 +18,8 @@ use Fuzzphony\RecordLinkage\Dedupe\DedupeOptions;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
 use Fuzzphony\RecordLinkage\Dedupe\Fingerprint;
+use Fuzzphony\RecordLinkage\Dedupe\RunContext;
+use Fuzzphony\RecordLinkage\Dedupe\ScorePartition;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
@@ -66,6 +68,12 @@ final class DedupeTest extends TestCase
     {
         self::$connection = PostgresTestCase::connect();
         LinkageGenerator::run(self::$connection, 8000, 42);
+        self::wire(true);
+    }
+
+    /** The registry, profiles and weights; $setup also applies the schema, reindexes and creates the dedupe tables (the child process of a parallel run only reads). */
+    private static function wire(bool $setup): void
+    {
         $build = static function (string $name, bool $tenant = false, bool $secret = false): IndexDefinition {
             $b = IndexDefinition::builder($name)->fromQuery(self::SOURCE)
                 ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('mother_name', 'C', fuzzy: true)->field('birth_place', 'C', fuzzy: true)
@@ -81,13 +89,16 @@ final class DedupeTest extends TestCase
         };
         $indexes = [$build('lkdd_people'), $build('lkdd_tenants', tenant: true), $build('lkdd_secret', secret: true)];
         self::$fuzzphony = new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry($indexes));
-        self::$fuzzphony->schema()->apply(self::$connection);
-        foreach ($indexes as $index) {
-            self::$fuzzphony->reindex($index->name);
+        if ($setup) {
+            self::$fuzzphony->schema()->apply(self::$connection);
+            foreach ($indexes as $index) {
+                self::$fuzzphony->reindex($index->name);
+            }
         }
         self::$profiles = new ProfileRegistry(self::$fuzzphony->registry());
         self::$profiles->register(ProfileLoader::fromArray('ddp', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_resume', self::PERSON), 'test');
+        self::$profiles->register(ProfileLoader::fromArray('ddp_par', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_keys', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_tenant', ['index' => 'lkdd_tenants'] + self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_secret', ['index' => 'lkdd_secret'] + self::PERSON), 'test');
@@ -99,12 +110,14 @@ final class DedupeTest extends TestCase
         self::$profiles->register(ProfileLoader::fromArray('ddp_rules', self::PERSON), 'test');
         self::$profiles->register(ProfileLoader::fromArray('ddp_off', array_diff_key(self::PERSON, ['dedupe' => true])), 'test');
         self::$names = new Names();
-        DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony)->apply(self::$connection);
-        DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony)->apply(self::$connection); // idempotent
+        if ($setup) {
+            DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony)->apply(self::$connection);
+            DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony)->apply(self::$connection); // idempotent
+        }
         self::$weights = new InMemoryWeights();
         $definition = self::$profiles->get('ddp');
         $weights = new Weights(1, Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.2));
-        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
+        foreach (['ddp', 'ddp_resume', 'ddp_par', 'ddp_keys', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
             self::$weights->set($profile, null, $weights);
         }
         self::$weights->set('ddp_tenant', 'hu', $weights)->set('ddp_tenant', 'en', $weights);
@@ -113,10 +126,10 @@ final class DedupeTest extends TestCase
     /** Every test starts from no run, no decision and no erasure of any profile (the index and the generated people stay: they are what the tests read): none depends on what another one left. */
     protected function setUp(): void
     {
-        foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename ~ '^fuzzphony_lk_ddp.*__(keys|cand|veto)_'") as $row) {
+        foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename ~ '^fuzzphony_lk_ddp.*__(keys|cand|veto|parts)_'") as $row) {
             self::$connection->execute('DROP TABLE IF EXISTS ' . Coerce::str($row['tablename']));
         }
-        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
+        foreach (['ddp', 'ddp_resume', 'ddp_par', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
             self::$connection->execute('TRUNCATE ' . implode(', ', array_map(static fn(string $o): string => self::$names->linkageDedupe($profile, $o), DedupeSchema::objects())) . ' RESTART IDENTITY');
             self::$connection->execute(sprintf('ALTER SEQUENCE %s RESTART', self::$names->linkageDedupe($profile, 'cluster_seq')));
         }
@@ -125,11 +138,11 @@ final class DedupeTest extends TestCase
     public static function tearDownAfterClass(): void
     {
         $tables = ['lk_person', 'lk_company', 'lk_corruption_rates', 'lk_h'];
-        foreach (['ddp', 'ddp_resume', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
+        foreach (['ddp', 'ddp_resume', 'ddp_par', 'ddp_keys', 'ddp_tenant', 'ddp_secret', 'ddp_suspend', 'ddp_cap', 'ddp_floor', 'ddp_rules'] as $profile) {
             foreach (DedupeSchema::objects() as $object) {
                 $tables[] = self::$names->linkageDedupe($profile, $object);
             }
-            foreach (['keys', 'cand', 'veto'] as $runtime) { // the run-time tables a failed run left
+            foreach (['keys', 'cand', 'veto', 'parts'] as $runtime) { // the run-time tables a failed run left
                 foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE :p", ['p' => 'fuzzphony_lk_' . $profile . '\_\_' . $runtime . '\_%']) as $row) {
                     $tables[] = Coerce::str($row['tablename']);
                 }
@@ -323,6 +336,105 @@ final class DedupeTest extends TestCase
         self::assertSame(self::reference(), self::clusters('ddp_resume'), 'byte-identical clusters (ids from a fresh sequence in the same order)');
         $pairs = static fn(string $p): array => self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability, verdict, CAST(levels AS text) AS l FROM %s ORDER BY a, b', self::$names->linkageDedupe($p, 'pairs')));
         self::assertSame($pairs('ddp'), $pairs('ddp_resume'));
+    }
+
+    /** The child of the parallel scoring tests: scores one partition of ddp_par (or dies at once, to fail the run). */
+    public static function partChild(string $spec, bool $fail): void
+    {
+        if ($fail) {
+            exit(3);
+        }
+        self::$connection = PostgresTestCase::connect();
+        self::$names = new Names();
+        self::wire(false);
+        self::runner()->scorePart('ddp_par', null, ScorePartition::parse($spec), new DedupeOptions(batch: 1500));
+    }
+
+    /** @return \Closure(int, int): list<string> the argv of the child scoring a partition; $failing: the partition (0-based) whose child dies */
+    private static function worker(?int $failing = null, int &$started = 0): \Closure
+    {
+        return static function (int $part, int $of) use ($failing, &$started): array {
+            ++$started;
+
+            return array_values(array_filter([\PHP_BINARY, __DIR__ . '/dedupe_part_child.php', ($part + 1) . '/' . $of, $part === $failing ? 'fail' : null]));
+        };
+    }
+
+    /** @return array{list<array<string, mixed>>, list<array<string, mixed>>, array<string, mixed>} the stored pairs, the review queue and the run's stats (without the timings), ordered */
+    private static function stored(string $profile): array
+    {
+        $pairs = self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability, verdict, CAST(levels AS text) AS l, weights_version FROM %s ORDER BY a, b', self::$names->linkageDedupe($profile, 'pairs')));
+        $review = self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b, probability, CAST(levels AS text) AS l, guard_cut, previous FROM %s ORDER BY a, b', self::$names->linkageDedupe($profile, 'review')));
+        $stats = RunContext::decode(Coerce::str(self::$connection->fetchValue(sprintf("SELECT CAST(stats AS text) FROM %s WHERE status = 'done'", self::$names->linkageDedupe($profile, 'runs')))));
+        unset($stats['seconds'], $stats['error']); // the timings, and the class of an earlier failure a resumed run keeps
+
+        return [$pairs, $review, $stats];
+    }
+
+    public function testParallelScoringGivesTheSerialOutput(): void
+    {
+        $reference = self::reference();
+        $started = 0;
+        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(null, $started)));
+        self::assertSame('done', $result->status);
+        self::assertSame(3, $started);
+        self::assertSame($reference, self::clusters('ddp_par'));
+        self::assertSame(self::stored('ddp'), self::stored('ddp_par'), 'pairs, review queue and stats are the serial ones');
+        self::assertGreaterThan(0, Coerce::int(self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE verdict = 'm'", self::$names->linkageDedupe('ddp_par', 'pairs')))));
+    }
+
+    public function testAFailedWorkerFailsTheRunAndAResumeScoresOnlyTheUnfinishedPartitions(): void
+    {
+        $reference = self::reference();
+        $started = 0;
+        try {
+            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(1, $started)));
+            self::fail('a worker died');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('worker 2 of 3 failed', $e->getMessage());
+            self::assertStringContainsString('--resume', $e->getMessage());
+        }
+        $runs = self::$names->linkageDedupe('ddp_par', 'runs');
+        self::assertSame('failed', self::$connection->fetchValue(sprintf('SELECT status FROM %s', $runs)));
+        $run = Coerce::int(self::$connection->fetchValue(sprintf('SELECT run_id FROM %s', $runs)));
+        $parts = self::$names->linkageDedupe('ddp_par', 'parts_' . $run);
+        $done = Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE done', $parts)));
+        self::assertLessThan(3, $done);
+        self::assertSame([], self::clusters('ddp_par'), 'nothing is visible before the swap');
+        $started = 0;
+        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 3, workerCommand: self::worker(null, $started)));
+        self::assertSame($run, $result->runId);
+        self::assertSame(3 - $done, $started, 'only the unfinished partitions are scored again');
+        self::assertSame($reference, self::clusters('ddp_par'));
+        self::assertSame(self::stored('ddp'), self::stored('ddp_par'));
+    }
+
+    public function testAResumeWithAnotherWorkerCountOrSerialScoresAgainCleanAndTheOutputIsTheSame(): void
+    {
+        $reference = self::reference();
+        try {
+            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(2)));
+            self::fail('a worker died');
+        } catch (DedupeRefused) {
+        }
+        $started = 0;
+        try {
+            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 2, workerCommand: self::worker(0, $started)));
+            self::fail('a worker died again');
+        } catch (DedupeRefused) {
+            self::assertSame(2, $started, 'another worker count: every partition of the new split');
+        }
+        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true)); // serial now
+        self::assertSame('done', $result->status);
+        self::assertSame($reference, self::clusters('ddp_par'));
+        self::assertSame(self::stored('ddp'), self::stored('ddp_par'));
+    }
+
+    public function testTheApiRefusesWorkersWithoutAWorkerCommand(): void
+    {
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
+        $this->expectExceptionMessage('serially');
+        new DedupeOptions(workers: 2);
     }
 
     public function testACrashInTheKeyPhaseRedoesThePhaseOnResume(): void
@@ -653,6 +765,11 @@ final class DedupeTest extends TestCase
         self::assertSame(1, $tester->execute(['profile' => 'ddp', '--resume' => true, '--restart' => true]));
         self::assertStringContainsString('exclude each other', $tester->getDisplay());
         self::assertSame(1, $tester->execute(['profile' => 'ddp_off']));
+        self::assertSame(2, $tester->execute(['profile' => 'ddp', '--workers' => '0']));
+        self::assertSame(2, $tester->execute(['profile' => 'ddp', '--workers' => 'x']));
+        self::assertSame(1, $tester->execute(['profile' => 'ddp', '--score-part' => '9/2']));
+        self::assertSame(1, $tester->execute(['profile' => 'ddp', '--score-part' => '1/2']), 'no running run to score a partition of');
+        self::assertStringContainsString('No running dedupe run', $tester->getDisplay());
 
         $completion = new CommandCompletionTester(new LinkageDedupeCommand(self::runner(), self::$profiles));
         $suggested = $completion->complete(['']);

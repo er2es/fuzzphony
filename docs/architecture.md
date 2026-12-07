@@ -19,6 +19,23 @@ These are layers (namespaces and directories) of ONE Composer package, `fuzzphon
 no separate packages and no split repositories. The layering is a rule of the code, not of Composer:
 `Core` knows nothing of the others, the engine and the bridge depend on `Core`, the bundle on all three.
 
+## Layer rules (checked by Deptrac)
+
+`deptrac.yaml` states which layer may depend on which, and the `architecture` workflow fails a pull request that breaks it:
+
+| Layer | May depend on |
+| --- | --- |
+| `Core` | nothing of ours |
+| `Engine` | `Core` |
+| `Bridge` | `Core`, `Engine` |
+| `RecordLinkage` | `Core`, `Engine` |
+| `Bundle` | all of them |
+
+Record linkage is opt-in: `Core`, `Engine` and `Bridge` never depend on `RecordLinkage`, and only the bundle's linkage commands and wiring
+reference it. There is one intentional exception, written into `deptrac.yaml` (`skip_violations`): the public entry point `Core\Fuzzphony` builds the
+PostgreSQL engine in `Fuzzphony::postgres()` (a composition root; separating it is a BC break for 2.0). Every other violation fails. Run it locally with `composer global require deptrac/deptrac`, then
+`deptrac analyse --config-file=deptrac.yaml` (or in a throwaway `php:8.4-cli` container with the repository copied in).
+
 ## Engine
 
 Everything dialect-specific lives behind `Fuzzphony\Core\Engine\Engine`, validated by a
@@ -80,7 +97,8 @@ added to a result is not a breaking change.
   `Fuzzphony\RecordLinkage\LinkExplanation`, `Fuzzphony\RecordLinkage\LinkWeights`, `Fuzzphony\RecordLinkage\Exception\LinkageNotTrained`,
   `Fuzzphony\RecordLinkage\Security\LinkAuthorizer`, `Fuzzphony\RecordLinkage\Weights\WeightsProvider`,
   `Fuzzphony\RecordLinkage\Review\ClusterInfo`, `Fuzzphony\RecordLinkage\Review\Decision`, `Fuzzphony\RecordLinkage\Review\DecisionOutcome`,
-  `Fuzzphony\RecordLinkage\Review\ReviewPage`, `Fuzzphony\RecordLinkage\Review\ReviewPair`,
+  `Fuzzphony\RecordLinkage\Review\MembershipStep`, `Fuzzphony\RecordLinkage\Review\MembershipTrail`, `Fuzzphony\RecordLinkage\Review\ReviewPage`, `Fuzzphony\RecordLinkage\Review\ReviewPair`,
+  `Fuzzphony\RecordLinkage\Golden\GoldenField`, `Fuzzphony\RecordLinkage\Golden\GoldenRecord`,
   `Fuzzphony\RecordLinkage\Privacy\ErasureReport`, `Fuzzphony\RecordLinkage\Privacy\SubjectReport`
 - Doctor: `Fuzzphony\Core\Inspection\InspectOptions`, `Fuzzphony\Core\Inspection\InspectionReport`,
   `Fuzzphony\Core\Inspection\Check`, `Fuzzphony\Core\Inspection\CheckStatus`

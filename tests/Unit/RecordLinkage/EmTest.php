@@ -20,7 +20,7 @@ final class EmTest extends TestCase
      * @param array<int, array<int, float>> $m
      * @param array<int, array<int, float>> $u
      *
-     * @return array<string, float>
+     * @return array<int|string, float>
      */
     private static function patterns(float $lambda, array $m, array $u, float $n = 1e6, float $missing = 0.0): array
     {
@@ -61,7 +61,7 @@ final class EmTest extends TestCase
         // comparator 1 is forced to agree by the blocking: every pair has level 0 there, which says nothing about matches
         $patterns = [];
         foreach (self::patterns(0.3, [self::M[0], self::M[2]], [self::U[0], self::U[2]]) as $pattern => $n) {
-            [$a, $c] = explode(',', $pattern);
+            [$a, $c] = explode(',', (string) $pattern);
             $patterns[$a . ',0,' . $c] = $n;
         }
         $fit = Em::fit($patterns, self::U, self::PRIOR, [true, false, true], [], 500);

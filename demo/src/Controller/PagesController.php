@@ -146,14 +146,15 @@ final class PagesController extends AbstractController
     public function doctor(
         Request $request,
         Fuzzphony $fuzzphony,
-        PrivacyDesk $linkage,
+        ?PrivacyDesk $linkage,
+        #[Autowire('%app.linkage%')] bool $enabled,
         #[Autowire('%env(bool:DEMO_ALLOW_DEEP_DOCTOR)%')] bool $deepAllowed,
     ): Response {
         $deep = $deepAllowed && $request->query->getBoolean('deep');
 
         return $this->render('doctor.html.twig', [
             'report' => $fuzzphony->inspect('catalog', new InspectOptions(deep: $deep)),
-            'linkage' => $linkage->doctorSection(),
+            'linkage' => $enabled ? $linkage?->doctorSection() : null,
             'deep' => $deep,
             'deep_allowed' => $deepAllowed,
             'deep_refused' => !$deepAllowed && $request->query->getBoolean('deep'),
@@ -161,7 +162,7 @@ final class PagesController extends AbstractController
     }
 
     #[Route('/under-the-hood/observability', name: 'observability')]
-    public function observability(Request $request, Fuzzphony $fuzzphony, PrivacyDesk $linkage): Response
+    public function observability(Request $request, Fuzzphony $fuzzphony, ?PrivacyDesk $linkage, #[Autowire('%app.linkage%')] bool $enabled): Response
     {
         $q = trim($request->query->getString('q'));
         $query = $q !== '' ? $q : Examples::TYPO;
@@ -187,7 +188,7 @@ final class PagesController extends AbstractController
             'interpreted' => $explanation->result->interpretedAs,
             'statements' => count($explanation->statements),
             'queue' => $queueCheck,
-            'linkage' => $linkage->doctorSection(),
+            'linkage' => $enabled ? $linkage?->doctorSection() : null,
         ]);
     }
 }

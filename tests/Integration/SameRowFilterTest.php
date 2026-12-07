@@ -356,6 +356,7 @@ final class SameRowFilterTest extends TestCase
         ];
         $restricted = [];
         $pairings = [];
+        $swappedPairings = [];
         foreach ([false, true] as $swapped) {
             $this->drop();
             $this->setUp();
@@ -390,15 +391,19 @@ final class SameRowFilterTest extends TestCase
                                 // across the states (the restricted outcome never depends on the definition's same_row_as) ...
                                 $restricted[$case][$state . ($swapped ? ' (swapped)' : '')] = $outcome;
                                 // ... and across the pairings within a state, the statements too
-                                $pairings[$case . ' | ' . $state][$swapped ? 'swapped' : 'plain'] = [$outcome, $statements];
+                                if ($swapped) {
+                                    $swappedPairings[$case . ' | ' . $state] = [$outcome, $statements];
+                                } else {
+                                    $pairings[$case . ' | ' . $state] = [$outcome, $statements];
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        foreach ($pairings as $case => $byPairing) {
-            self::assertSame($byPairing['plain'] ?? null, $byPairing['swapped'], sprintf('%s: which address holds which city changed what a viewer without the address finds', $case));
+        foreach ($pairings as $case => $plain) {
+            self::assertSame($plain, $swappedPairings[$case] ?? null, sprintf('%s: which address holds which city changed what a viewer without the address finds', $case));
         }
         foreach ($restricted as $case => $byState) {
             $first = reset($byState);

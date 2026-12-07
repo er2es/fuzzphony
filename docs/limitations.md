@@ -262,8 +262,9 @@ but carry no backward-compatibility promise until a later release declares them 
   languages and countries need a locale pack and identifier schemes of their own.
 - **Weights are trained on your data per tenant.** A tenant with too few rows cannot be trained, and a lookup of an untrained or out-of-date profile is
   refused rather than answered with guesses.
-- **Deduplication is a batch snapshot.** A run clusters the rows as of its start; a row that changes afterwards waits for the next run (an incremental
-  mode and a golden record are on the [roadmap](roadmap.md)).
+- **Deduplication is a batch snapshot unless a profile opts in to incremental clustering.** A run clusters the rows as of its start; a row that changes
+  afterwards waits for the next run, or is handled within seconds by the worker with `dedupe.incremental: true` (experimental; arrival order can differ from
+  the batch's order near the size cap, a batch run reconciles it, [details](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)). The golden record (`dedupe.golden`, experimental) is computed one cluster at a time on read; there is no bulk export or search over golden values yet ([how it works](linkage.md#golden-record-experimental-opt-in)).
 - **Hard cases need care:** twins, namesakes and companies with the same name look alike; a person whose name changed completely is only found by a
   blocking pass that does not use the name, and a company renamed without an identifier is hard to find. The profile rules and the numbers per case are in
   the tools README.
@@ -271,6 +272,10 @@ but carry no backward-compatibility promise until a later release declares them 
 - **Erasure covers what linkage stores** (pairs, clusters, decisions, the review queue, its audit log); the source row and the search index of the
   application's data are the application's to delete.
 - **Measured scale:** lookups up to 1 million rows and deduplication up to 500 thousand rows per profile; beyond that, measure first.
+- **Parallel scoring is a console feature:** `fuzzphony:linkage:dedupe --workers=N` scores in N child processes of the command (N + 1 connections); the PHP API runs the scoring in its one process. See [operating it](linkage.md#operating-it).
+- **Very large registers can lower `dedupe.block_cap`:** the default 500 is kept for quality; 100 cuts the candidate pairs by 35 % and the run time by 30 % on 150,000 persons for 0.12 point of recall ceiling (99.45 to 99.33 %), 50 by 53 % / 48 % for 0.28 point; sets of 20,000 rows are unaffected. See [operating it](linkage.md#operating-it).
+- **Profiles above about 250,000 rows need the trigram index** (`trigram_index: true`, the default with a name pass): at 1 million generated persons the lookup
+  p95 is 211 ms without it and 63 ms with it. The doctor warns about a profile that turned it off on a larger index (indexes scoped by tenant are not checked).
 
 ## Data and sync
 

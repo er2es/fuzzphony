@@ -281,7 +281,7 @@ foreach ($sets as $profile => [$table, $columns]) {
             $sample = $connection->fetchAll(sprintf('SELECT %s FROM %s t WHERE t.name = :n LIMIT 1', implode(', ', array_map(static fn(string $c): string => 't.' . $c . ($c === 'birth_date' ? '::text' : ''), $columns)), $table), ['n' => $options['explain-name']])[0] ?? $sample;
         }
         $input = [];
-        foreach ($columns as $c) {
+        foreach (array_intersect($columns, $definition->fields()) as $c) {
             $input[$c] = is_string($sample[$c]) ? $sample[$c] : null;
         }
         $statement = (new Blocking($index, $engine->names(), $definition, $pack))->statement(Probe::of($definition, $definition->fields(), $pack, $input), $definition->fields(), null, null, $definition->candidates);

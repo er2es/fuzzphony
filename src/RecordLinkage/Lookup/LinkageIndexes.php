@@ -7,6 +7,7 @@ namespace Fuzzphony\RecordLinkage\Lookup;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Engine\Postgres\Schema\IndexRequirements;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 
@@ -31,6 +32,11 @@ final class LinkageIndexes implements IndexRequirements
     {
         $indexes = [];
         foreach ($this->profiles() as $profile) {
+            if ($profile->index === $index->name && $profile->dedupe?->incremental !== null) {
+                // the pull of incremental linkage: the changes of a tenant in time order (survives the shadow rebuild like the other ones)
+                $definition = sprintf('USING btree (%sindexed_at, id)', $index->tenant === null ? '' : FilterCompiler::column($index->tenant) . ', ');
+                $indexes['link_fz_' . hash('crc32b', $definition)] = $definition;
+            }
             if ($profile->index !== $index->name || !$profile->trigramIndex) {
                 continue;
             }

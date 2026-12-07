@@ -4,6 +4,17 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.3
+
+The golden record (`dedupe.golden`) is new, experimental and opt-in; a profile without it is unchanged. If you turn it on, run `bin/console fuzzphony:schema --apply` (one table, the manual
+overrides) and, with separate database roles, apply `fuzzphony:schema --dump-grants` again for the search role (reads the overrides) and the worker role (writes them); see
+[docs/linkage.md](docs/linkage.md#golden-record-experimental-opt-in). The reserved table name `__golden_override` is now a real table.
+
+Incremental linkage (`dedupe.incremental`) is new, experimental and opt-in; a profile without it is unchanged. If you turn it on, run `bin/console fuzzphony:schema --apply`
+(four tables and one btree on the sidecar's `indexed_at`) and one batch dedupe run, which gives the profile its ledger; see
+[docs/linkage-freshness.md](docs/linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in). With separate database roles, apply
+`fuzzphony:schema --dump-grants --role=worker` again (the worker's `decide` and `forget` touch the ledger).
+
 ## 1.1.2
 
 Interactive `fuzzphony:wizard` runs now ask one extra question ("Set up record linkage for this index?", default no). A script that pipes

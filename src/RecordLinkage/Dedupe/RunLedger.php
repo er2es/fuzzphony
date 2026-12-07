@@ -69,12 +69,19 @@ final class RunLedger
             $this->x->cursor = ['phase' => 'keys', 'last' => null, 'rows' => 0, 'keys' => 0, 'rules' => $this->x->rulesHash()];
         } elseif ($phase === 'score' && $this->x->count($this->x->t('cand_' . $this->x->run)) !== Coerce::int($this->x->cursor['cand'] ?? 0)) {
             $this->x->cursor['phase'] = 'pairs';
-        } elseif (in_array($phase, ['score', 'cluster', 'swap'], true) && $this->x->count($this->x->t('veto_' . $this->x->run)) !== Coerce::int($this->x->cursor['vetoed'] ?? 0)) {
+        } elseif (in_array($phase, ['score', 'cluster', 'swap'], true) && $this->x->count($this->x->t('veto_' . $this->x->run)) !== $this->expectedVetoes()) {
             $this->x->cursor['phase'] = 'score'; // the vetoes are gone: score again from the first pair (the candidates are intact, checked above)
             $this->x->resetScoring();
+            $this->x->dropParts();
         } elseif ($phase === 'swap') {
             $this->x->cursor['phase'] = 'cluster'; // its tables are UNLOGGED too; clustering is cheap and deterministic
         }
+    }
+
+    /** The vetoes the run's committed batches hold: the cursor's count, or the sum over the score partitions of a parallel scoring. */
+    private function expectedVetoes(): int
+    {
+        return $this->x->count($this->x->t('parts_' . $this->x->run)) >= 0 ? $this->x->partsSum('vetoed') : Coerce::int($this->x->cursor['vetoed'] ?? 0);
     }
 
     private function abort(int $run): void

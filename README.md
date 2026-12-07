@@ -3,6 +3,7 @@
 # Fuzzphony
 
 [![CI](https://github.com/er2es/fuzzphony/actions/workflows/ci.yml/badge.svg)](https://github.com/er2es/fuzzphony/actions/workflows/ci.yml)
+[![architecture](https://github.com/er2es/fuzzphony/actions/workflows/architecture.yml/badge.svg)](https://github.com/er2es/fuzzphony/actions/workflows/architecture.yml)
 [![codecov](https://codecov.io/gh/er2es/fuzzphony/graph/badge.svg)](https://codecov.io/gh/er2es/fuzzphony)
 [![PHPStan level max](https://img.shields.io/badge/PHPStan-level%20max-brightgreen)](https://github.com/er2es/fuzzphony/blob/main/phpstan.neon.dist)
 [![Mutation score](https://img.shields.io/endpoint?style=flat&url=https%3A%2F%2Fraw.githubusercontent.com%2Fer2es%2Ffuzzphony%2Fbadges%2Fmutation.json)](https://github.com/er2es/fuzzphony/actions/workflows/mutation.yml)
@@ -50,7 +51,7 @@ foreach ($result as $hit) {
 }
 ```
 
-Status: stable (v1.1.2; record linkage is experimental). The public API follows [Semantic Versioning](https://semver.org/) ([what is covered](https://github.com/er2es/fuzzphony/blob/main/CONTRIBUTING.md#backward-compatibility));
+Status: stable (v1.1.3; record linkage is experimental). The public API follows [Semantic Versioning](https://semver.org/) ([what is covered](https://github.com/er2es/fuzzphony/blob/main/CONTRIBUTING.md#backward-compatibility));
 changes are listed in the [CHANGELOG](https://github.com/er2es/fuzzphony/blob/main/CHANGELOG.md).
 
 ## Try the demo

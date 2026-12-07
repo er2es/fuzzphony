@@ -9,6 +9,7 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
@@ -35,7 +36,12 @@ final readonly class LinkageDoctor
         private Names $names,
         /** the retention check (null: only the block list and restore checks) */
         private ?LinkagePrivacy $privacy = null,
+        /** the sidecar row count above which a profile without a trigram index is warned about (docs/linkage.md, sizing) */
+        private int $trigramRows = self::TRIGRAM_ROWS,
     ) {}
+
+    /** Measured at 1M rows: the person lookup p95 is 211 ms without and 63 ms with the trigram index; the advice starts here. */
+    public const int TRIGRAM_ROWS = 250_000;
 
     /** @return list<Check> */
     public function checks(IndexDefinition $index): array
@@ -64,7 +70,13 @@ final readonly class LinkageDoctor
                     $checks[] = $auto;
                 }
             }
+            $size = $this->trigramSize($profile, $index);
+            if ($size !== null) {
+                $checks[] = $size;
+            }
             array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
+            array_push($checks, ...(new IncrementalDoctor($this->connection, $this->names))->checks($profile));
+            array_push($checks, ...(new GoldenDoctor($this->connection, $this->names))->checks($profile));
             if ($profile->dedupe !== null) {
                 array_push($checks, ...(new DecisionDoctor($this->connection, $this->names, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths())));
                 array_push($checks, ...(new PrivacyDoctor($this->connection, $this->names, $this->privacy, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index));
@@ -72,6 +84,20 @@ final readonly class LinkageDoctor
         }
 
         return $checks;
+    }
+
+    /** A profile that switched the trigram index off on a large (not tenant-scoped) index: its lookups slow down (the count stops at the limit). */
+    private function trigramSize(ProfileDefinition $profile, IndexDefinition $index): ?Check
+    {
+        if ($profile->trigramIndex || $index->tenant !== null) {
+            return null;
+        }
+        $rows = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM (SELECT 1 FROM %s LIMIT %d) s', $this->names->sidecar($index), $this->trigramRows + 1)));
+        if ($rows <= $this->trigramRows) {
+            return null;
+        }
+
+        return Check::warning(sprintf('Linkage "%s" trigram index', $profile->name), sprintf('the index has more than %d rows and the profile has no trigram index (trigram_index: false): lookups get slower (about 3x at 1M rows)', $this->trigramRows), 'set trigram_index: true (or remove the line) and run bin/console fuzzphony:schema --apply');
     }
 
     private function weights(ProfileDefinition $profile, IndexDefinition $index, WeightsStore $store): Check

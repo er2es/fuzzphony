@@ -8,7 +8,9 @@ declare(strict_types=1);
  * --phase=setup, once BEFORE and once AFTER a change, then `diff -r before after` must be empty.
  *
  *   php tools/linkage/refactor-diff.php --phase=setup  --dsn=<pgsql dsn> --out=<dir>     (schema, reindex, trains, writes <dir>/weights-*.json)
- *   php tools/linkage/refactor-diff.php --phase=all|lookup|dedupe|evaluate --dsn=<pgsql dsn> --out=<dir> --weights=<dir>
+ *   php tools/linkage/refactor-diff.php --phase=all|lookup|dedupe|evaluate --dsn=<pgsql dsn> --out=<dir> --weights=<dir> [--workers=N]
+ *
+ * --workers=N runs every dedupe with the score phase in N child processes of this script (phase score-part); the output must be identical.
  *
  * Weights are loaded from files, so a scoring diff is never hidden by training. entity_id is read only to build the truth file.
  */
@@ -24,6 +26,7 @@ use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeOptions;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
+use Fuzzphony\RecordLinkage\Dedupe\ScorePartition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Linker;
@@ -37,7 +40,8 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 ini_set('memory_limit', '2G');
 ini_set('serialize_precision', '-1');
-$o = getopt('', ['phase:', 'dsn:', 'out:', 'weights:']);
+$o = getopt('', ['phase:', 'dsn:', 'out:', 'weights:', 'workers:', 'profile:', 'part:']);
+$workers = max(1, (int) ($o['workers'] ?? 1));
 $phase = (string) ($o['phase'] ?? 'all');
 $out = rtrim((string) ($o['out'] ?? ''), '/\\');
 $weightsDir = rtrim((string) ($o['weights'] ?? $out), '/\\');
@@ -108,6 +112,18 @@ foreach ($profiles as $name => [$config, $file]) {
 }
 $linker = new Linker($fuzzphony, $registry, $weights, connection: $connection, writer: $connection);
 $run = new DedupeRun($fuzzphony, $connection, $registry, $weights);
+if ($phase === 'score-part') { // a child of --workers
+    $run->scorePart((string) $o['profile'], null, ScorePartition::parse((string) $o['part']), new DedupeOptions(batch: 4000));
+    exit(0);
+}
+$options = static fn(int $batch, bool $restart = false, bool $resume = false, string $profile = ''): DedupeOptions => new DedupeOptions(
+    $batch,
+    $resume,
+    $restart,
+    false,
+    $workers,
+    $workers > 1 ? static fn(int $p, int $of): array => [\PHP_BINARY, __FILE__, '--phase=score-part', '--dsn=' . $o['dsn'], '--out=' . $o['out'], '--weights=' . $weightsDir, '--profile=' . $profile, '--part=' . ($p + 1) . '/' . $of] : null,
+);
 $rows = static fn(string $sql, array $p = []): array => $connection->fetchAll($sql, $p);
 $strip = static function (mixed $v): mixed {
     if (is_array($v) && isset($v["stats"])) {
@@ -186,6 +202,9 @@ $dump = static function (string $profile, string $file) use ($connection, $rows,
             continue;
         }
         $suffix = substr($tn, strlen($names->linkageDedupeName($profile, '')));
+        if (str_starts_with($suffix, 'parts_')) {
+            continue; // the score partitions of a --workers run: bookkeeping of the parallel scoring, no output
+        }
         foreach ($rows(sprintf('SELECT %s FROM "%s"', implode(', ', $sel), $tn)) as $r) {
             foreach (['stats', 'cursor'] as $k) {
                 if (isset($r[$k]) && is_string($r[$k])) {
@@ -214,15 +233,15 @@ $dump = static function (string $profile, string $file) use ($connection, $rows,
 if (in_array($phase, ['all', 'dedupe'], true)) {
     DedupeSchema::plan($names, $registry, $fuzzphony)->apply($connection);
     foreach (['person', 'person_plain', 'person_susp', 'company'] as $profile) {
-        $res = $run->run($profile, null, new DedupeOptions(batch: 4000, restart: true));
+        $res = $run->run($profile, null, $options(4000, true, false, $profile));
         $write("dedupe/$profile-1-result.json", [$strip(["s" => $res->status, "id" => $res->runId, "stats" => $res->stats])]);
         $dump($profile, "dedupe/$profile-1.ndjson");
     }
     // crash on the second score batch, then resume
     $n = 0;
     try {
-        $run->run('person_crash', null, new DedupeOptions(batch: 3000, restart: true), static function (string $ph, int $c) use (&$n): void {
-            if ($ph === 'score' && ++$n === 2) {
+        $run->run('person_crash', null, $options(3000, true, false, 'person_crash'), static function (string $ph, int $c) use (&$n, $workers): void {
+            if ($ph === 'score' && ++$n === ($workers > 1 ? 1 : 2)) {
                 throw new \RuntimeException('harness crash');
             }
         });
@@ -230,7 +249,7 @@ if (in_array($phase, ['all', 'dedupe'], true)) {
         echo "crash ok: ", $e->getMessage(), "\n";
     }
     $dump('person_crash', 'dedupe/person_crash-failed.ndjson');
-    $res = $run->run('person_crash', null, new DedupeOptions(batch: 3000, resume: true));
+    $res = $run->run('person_crash', null, $options(3000, false, true, 'person_crash'));
     $write('dedupe/person_crash-result.json', [$strip(["s" => $res->status, "id" => $res->runId, "stats" => $res->stats])]);
     $dump('person_crash', 'dedupe/person_crash-resumed.ndjson');
 
@@ -276,7 +295,7 @@ if (in_array($phase, ['all', 'dedupe'], true)) {
     $connection->execute("DELETE FROM lk_person WHERE id IN (SELECT id FROM lk_person ORDER BY md5(id::text || 'd') LIMIT 10)");
     $fuzzphony->reindex('lk_people');
     foreach (['person', 'person_susp'] as $profile) {
-        $res = $run->run($profile, null, new DedupeOptions(batch: 4000));
+        $res = $run->run($profile, null, $options(4000, false, false, $profile));
         $write("dedupe/$profile-2-result.json", [$strip(["s" => $res->status, "id" => $res->runId, "stats" => $res->stats])]);
         $dump($profile, "dedupe/$profile-2.ndjson");
     }

@@ -27,6 +27,32 @@ const go = async (page, url) => {
     }
 };
 
+// DEMO_LINKAGE=0 stack (LINKAGE_OFF=1): the demo has no linkage anywhere; nothing else is checked then.
+if (process.env.LINKAGE_OFF) {
+    const ctx = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 900 } });
+    const pg = await ctx.newPage();
+    pg.setDefaultTimeout(15000);
+    await go(pg, BASE + '/');
+    check('linkage off: the menu has no Linkage dropdown and no separator before it', (await pg.locator('.menu-linkage').count()) === 0 && (await pg.locator('.nav .nav-sep').count()) === 0);
+    check('linkage off: no link to a linkage page anywhere in the menu', (await pg.locator('.toolbar a[href*="/linkage"]').count()) === 0);
+    for (const path of ['/linkage', '/linkage?view=clusters', '/linkage/processing', '/linkage/security']) {
+        const res = await pg.goto(BASE + path);
+        check(`linkage off: ${path} is a plain "linkage is off" page (200, no error, no table)`, res?.status() === 200 && /Linkage is off in this demo/.test(await pg.locator('h1').innerText()) && (await pg.locator('main table').count()) === 0, String(res?.status()));
+    }
+    await go(pg, BASE + '/under-the-hood/analytics');
+    check('linkage off: the Analytics index filter has no Linkage chip', !(/Linkage/.test(await pg.locator('main').innerText())));
+    await go(pg, BASE + '/under-the-hood/analytics?index=linkage');
+    check('linkage off: ?index=linkage falls back to all (no error)', (await pg.locator('h1').count()) === 1 && !(/Linkage/.test(await pg.locator('main').innerText())));
+    await go(pg, BASE + '/under-the-hood/doctor');
+    check('linkage off: the Doctor page says nothing about linkage', !(/linkage/i.test(await pg.locator('main').innerText())));
+    await go(pg, BASE + '/under-the-hood/observability');
+    check('linkage off: the Observability page says nothing about linkage', !(/linkage/i.test(await pg.locator('main').innerText())));
+    await browser.close();
+    const bad = results.filter((ok) => !ok).length;
+    console.log(bad === 0 ? `all ${results.length} checks passed` : `${bad} of ${results.length} checks failed`);
+    process.exit(bad === 0 ? 0 : 1);
+}
+
 // The Analytics tables list the top 15 of a log that other visitors and earlier runs share, so a word searched three times can be outranked on a used stack.
 // `outrank` makes a check independent of that: it searches the word again (a plain request to /?q=, which the page logs like any deliberate search) in rounds of ten
 // until the given table of the Analytics page (0 = most searched, 1 = found nothing) lists it, at most 25 rounds.
@@ -1596,7 +1622,7 @@ await secContext.close();
     const errors = [];
     lk.on('pageerror', (e) => errors.push(e.message));
     await go(lk, BASE + '/linkage');
-    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy|Security' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
+    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy|Processing|Security' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
     const chipCount = await lk.locator('.lk-examples .chip').count();
     check('linkage: the examples show the Hungarian chips first (a Hungarian | English switch, switch at the top beside Person | Company, above the form)', chipCount >= 5 && (await lk.evaluate(() => { const sw = document.querySelector('[aria-label="Language of the examples"]'); return sw.getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top; })) && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'Hungarian' && !new URL(lk.url()).searchParams.has('lang'), String(chipCount));
     const huChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
@@ -1779,6 +1805,36 @@ await secContext.close();
     await go(ts, BASE + '/linkage/security?as=bob&reset=1');
     check('linkage security: Bob sees only his own company (Globex)', /Bob works at Globex \(tenant 2\)/.test(await ts.locator('main').innerText()) && (await ts.locator('[data-testid=isolation]').count()) >= 5);
     await ts.context().close();
+}
+
+// ---- the Processing page of the Linkage dropdown: rows per profile, training, the dedupe run per phase, the sample, the measured block
+{
+    const ctx = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    const pp = await ctx.newPage();
+    pp.setDefaultTimeout(15000);
+    await go(pp, BASE + '/linkage/processing');
+    const text = await pp.locator('main').innerText();
+    check('linkage processing: the Processing entry of the Linkage dropdown is the current page', (await pp.locator('.menu-linkage .menu-panel a[aria-current=page]').allTextContents()).map((t) => t.trim()).join() === 'Processing');
+    check('linkage processing: both profiles show their rows, the training time with the weights version and the workers of the dedupe', /Person profile/.test(text) && /Company profile/.test(text) && (text.match(/weights version/g) ?? []).length === 2 && (text.match(/training time/g) ?? []).length === 2 && /scored with \d+ workers?/.test(text));
+    check('linkage processing: the dedupe run lists keys, candidate pairs, pairs stored, vetoes, review pairs and clusters, and the five phases', ['block keys', 'candidate pairs', 'pairs stored', 'vetoes', 'review pairs', 'clusters'].every((w) => text.includes(w)) && ['keys', 'pairs', 'score', 'cluster', 'swap'].every((ph) => new RegExp('(^|\\n)' + ph + '\\s').test(text)));
+    check('linkage processing: a cluster of three rows and the most uncertain review pair are shown as a sample', (await pp.locator('.list .row').count()) >= 10 && /A small sample/.test(text));
+    check('linkage processing: the static block says "Measured at 1 million rows" and links the benchmarks', /Measured at 1 million rows/.test(text) && (await pp.locator('a[href$="docs/benchmarks.md#linkage-experimental"]').count()) === 1);
+    await ctx.close();
+    for (const [w, h] of [[390, 800], [1280, 900]]) {
+        const c2 = await browser.newContext({ bypassCSP, viewport: { width: w, height: h } });
+        const q = await c2.newPage();
+        await go(q, BASE + '/linkage/processing');
+        check(`linkage processing: at ${w} px nothing overflows`, await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+        await c2.close();
+    }
+    for (const theme of ['light', 'dark']) {
+        const c3 = await browser.newContext({ bypassCSP, colorScheme: theme });
+        const q = await c3.newPage();
+        await go(q, BASE + '/linkage/processing');
+        const axe = await new AxeBuilder({ page: q }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        check(`linkage processing: no AA contrast violation (${theme})`, !axe.violations.some((v) => v.id === 'color-contrast'), axe.violations.map((v) => v.id).join());
+        await c3.close();
+    }
 }
 
 await browser.close();

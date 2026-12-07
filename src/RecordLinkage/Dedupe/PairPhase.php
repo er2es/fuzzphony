@@ -52,5 +52,6 @@ final class PairPhase
         $this->x->stats['giant_blocks_skipped'] = Coerce::int($giant['skipped']);
         $this->x->cursor['phase'] = 'score';
         $this->x->resetScoring();
+        $this->x->dropParts(); // a partitioned scoring of earlier candidates
     }
 }

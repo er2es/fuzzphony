@@ -134,7 +134,7 @@ final class ApplyFaultInjectionTest extends TestCase
             $this->c->execute('RESET ALL');
             self::assertFalse($this->c->inTransaction(), "statement {$k}: no transaction left open");
             [$g] = $this->install($this->c, $sync, $schema);
-            self::assertTrue($failed || $k >= $statements, "statement {$k}: the fault surfaced");
+            self::assertTrue($failed, "statement {$k}: the fault surfaced");
             if ($tx) {
                 self::assertSame($empty, Harness::catalog($this->c), "statement {$k} ({$plan[$k]}): the transaction rolled back whole");
             }

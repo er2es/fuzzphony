@@ -74,7 +74,7 @@ final readonly class Probe
             $value = self::value($profile, $field, $type, $input[$field]);
             $reason = $value === null ? 'empty' : self::unusable($profile, $field, $type, $pack, $value);
             if ($value === null || $reason !== null) {
-                $ignored[$field] = $reason ?? 'empty';
+                $ignored[$field] = $reason;
             } elseif (in_array($field, $also, true)) {
                 $alternatives[$field] = self::text($value);
             } else {

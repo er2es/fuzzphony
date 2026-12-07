@@ -38,6 +38,9 @@ final class SwapPhase
             $ek = ['e' => $this->x->tenantKey, 'f' => $this->x->tenantKey] + $this->x->erasureParams;
             $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->x->t('review_next'), $erased('n.a'), $erased('n.b')), ['t' => $this->x->tenantKey, 'r' => $this->x->run] + $ek);
             $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND (%s OR %s)', $this->x->t('pairs'), $erased('n.a'), $erased('n.b')), ['t' => $this->x->tenantKey, 'r' => $this->x->run] + $ek);
+            if ($this->x->dedupe->incremental !== null) {
+                $c->execute(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s', $this->x->t('rows_next'), $erased('n.id')), ['t' => $this->x->tenantKey, 'r' => $this->x->run] + $ek);
+            }
             $gone = $c->fetchAll(sprintf('DELETE FROM %s n WHERE n.tenant = :t AND n.run_id = :r AND %s RETURNING n.local', $next, $erased('n.id')), ['t' => $this->x->tenantKey, 'r' => $this->x->run] + $ek);
             if ($gone !== []) {
                 // the clusters that held an erased key are merged again without it (a link through the erased person must not survive: H2)
@@ -65,6 +68,9 @@ final class SwapPhase
             );
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $next), ['t' => $this->x->tenantKey, 'r' => $this->x->run]);
             $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $this->x->t('review_next')), ['t' => $this->x->tenantKey, 'r' => $this->x->run]);
+            if ($this->x->dedupe->incremental !== null) {
+                $this->swapLedger($c);
+            }
             $c->execute(sprintf("UPDATE %s SET status = 'done', finished_at = now(), cursor = '{}', stats = CAST(:s AS jsonb) WHERE tenant = :t AND run_id = :r", $this->x->t('runs')), ['s' => RunContext::encode($this->x->stats), 't' => $this->x->tenantKey, 'r' => $this->x->run]);
         });
         // after the commit: the runtime tables, the pairs of older runs and old run rows go (readers never needed them)
@@ -77,6 +83,27 @@ final class SwapPhase
         $this->x->cursor = ['phase' => 'done'];
     }
 
+    /**
+     * Incremental linkage (opt-in): the rows the run saw (their fingerprints as the key phase read them) become the ledger, and the tenant's watermark is
+     * reset to the run's own (start minus the overlap): every change since the run read the sidecar is replayed on top of this snapshot (idempotent).
+     * A reindex during the run leaves reindexed_seen behind, so the next cycle compares every row.
+     */
+    private function swapLedger(Connection $c): void
+    {
+        $t = ['t' => $this->x->tenantKey, 'r' => $this->x->run];
+        // a dirty mark (fp NULL: a decision or an unforget that landed while the run read its snapshot) survives the swap
+        $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND fp IS NOT NULL', $this->x->t('rows')), ['t' => $this->x->tenantKey]);
+        $c->execute(sprintf('INSERT INTO %s (tenant, id, fp, fp_version, seen_at) SELECT tenant, id, fp, %d, now() FROM %s WHERE tenant = :t AND run_id = :r ON CONFLICT (tenant, id) DO NOTHING', $this->x->t('rows'), Fingerprint::VERSION, $this->x->t('rows_next')), $t);
+        $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $this->x->t('rows_next')), $t);
+        $c->execute(
+            sprintf('INSERT INTO %1$s (tenant, watermark, parked, backlog, deletes_at) SELECT :t, watermark, NULL, 0, NULL FROM %2$s WHERE tenant = :u AND run_id = :r ON CONFLICT (tenant) DO UPDATE SET watermark = EXCLUDED.watermark, parked = NULL, backlog = 0, deletes_at = NULL', $this->x->t('state'), $this->x->t('runs')),
+            $t + ['u' => $this->x->tenantKey],
+        );
+        $c->execute(
+            sprintf('UPDATE %1$s s SET reindexed_seen = m.reindexed_at FROM %2$s m, %3$s r WHERE s.tenant = :t AND m.index_name = :i AND r.tenant = :u AND r.run_id = :r AND m.reindexed_at <= r.started_at', $this->x->t('state'), $this->x->names->meta(), $this->x->t('runs')),
+            $t + ['u' => $this->x->tenantKey, 'i' => $this->x->index->name],
+        );
+    }
     /**
      * The run's numbers again from what the swap puts live: the erasure filter and the re-clustering at the swap (and a pair decided since)
      * changed clusters, edges and the open queue after the cluster phase counted them (GDPR review LOW).

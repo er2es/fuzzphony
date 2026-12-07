@@ -22,6 +22,7 @@ composer test:db              # the whole suite against that database (FUZZPHONY
 composer test:db -- --exclude-group slow   # the quick run: skips the slow sweep tests (the CI runs them on one leg)
 composer test:parallel        # the quick run on 4 processes (paratest, each with its own database {dbname}_t1 ..., so the role needs CREATEDB)
 composer qa                   # php-cs-fixer (PER-CS 2.0), PHPStan (level max + strict rules), unit tests
+deptrac analyse --config-file=deptrac.yaml   # the layer rules (see docs/architecture.md); install once: composer global require deptrac/deptrac
 ```
 
 `composer test` and `composer qa` run the unit tests only. Without `FUZZPHONY_TEST_DSN` (which `composer test:db` builds for you
@@ -89,7 +90,7 @@ Fuzzphony follows [Semantic Versioning](https://semver.org/) from 1.0. Before 1.
   outside this promise until a minor release declares it stable; it may change in any minor. Exactly these types are public and tagged
   `@experimental` (listed under "Record linkage" in [docs/architecture.md](docs/architecture.md#public-api)): `AsLinkProfile`, `LinkProfile`,
   `Definition\Comparator`, `ProfileDefinition`, `Definition\Rule`, `Linker` (with `explain()` and `activeWeights()`), `LinkQuery`, `LinkResult`, `Candidate`,
-  `FieldComparison`, `Verdict`, `Thresholds`, `LinkExplanation`, `LinkWeights`, `LinkageNotTrained`, `LinkAuthorizer`, `WeightsProvider` and the review types `ClusterInfo`, `Decision`, `DecisionOutcome`, `ReviewPage`, `ReviewPair` and the data-protection results `ErasureReport`, `SubjectReport`.
+  `FieldComparison`, `Verdict`, `Thresholds`, `LinkExplanation`, `LinkWeights`, `LinkageNotTrained`, `LinkAuthorizer`, `WeightsProvider` and the review types `ClusterInfo`, `Decision`, `DecisionOutcome`, `MembershipStep`, `MembershipTrail`, `ReviewPage`, `ReviewPair` and the data-protection results `ErasureReport`, `SubjectReport`.
   Everything else in `Fuzzphony\RecordLinkage` (training, weights storage, dedupe, parsing, comparators) stays `@internal`.
 
 ## Releasing

@@ -26,6 +26,7 @@
         </div>
     </section>
 
+    {% if linkage_enabled %}
     <section aria-labelledby="linkage-metrics">
         <h2 id="linkage-metrics" class="list-title">Linkage <span class="badge">opt-in</span></h2>
         <p class="muted">Record linkage reports through the same <code>MetricsCollector</code>; a lookup on the <a href="{{ path('linkage') }}">Linkage page</a> is counted here and logged on the Analytics page under <a href="{{ path('analytics', {index: 'linkage', _fragment: 'who'}) }}">Linkage</a>. Profile and outcome are labels; no key or value is ever one.</p>
@@ -46,6 +47,7 @@
             </ul>
         {% endif %}
     </section>
+    {% endif %}
 
     <section aria-labelledby="other-half">
         <h2 id="other-half" class="list-title">The other half</h2>

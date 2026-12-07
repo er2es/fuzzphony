@@ -43,7 +43,7 @@ jobs:
   tests:
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       # A diagonal, not the full product: Symfony only touches the bundle and PostgreSQL only the engine, so every PHP
@@ -188,7 +188,7 @@ jobs:
 
   demo-smoke:
     needs: validate
-    timeout-minutes: 30
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -204,6 +204,8 @@ jobs:
     env:
       DATABASE_URL: "postgresql://fuzzphony:fuzzphony@127.0.0.1:5432/fuzzphony?serverVersion=18&charset=utf8"
       PGPASSWORD: fuzzphony
+      # the demo logs every SQL statement at debug level; 100 000 rows of linkage would fill (and truncate) the job log
+      DEMO_METRICS_LOG_LEVEL: warning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -232,8 +234,17 @@ jobs:
           php bin/console fuzzphony:reindex --batch=1000
           php bin/console fuzzphony:linkage:train person
           php bin/console fuzzphony:linkage:train company
+          snapshot() {
+            psql -h 127.0.0.1 -U fuzzphony fuzzphony -tAc "SELECT (SELECT count(*) FROM fuzzphony.fuzzphony_lk_company__clusters), (SELECT count(DISTINCT cluster_id) FROM fuzzphony.fuzzphony_lk_company__clusters), (SELECT count(*) FROM fuzzphony.fuzzphony_lk_company__review), (SELECT md5(string_agg(m, '|' ORDER BY m)) FROM (SELECT string_agg(id::text, ',' ORDER BY id) AS m FROM fuzzphony.fuzzphony_lk_company__clusters GROUP BY cluster_id) c), (SELECT md5(string_agg(a || ':' || b, ',' ORDER BY a, b)) FROM fuzzphony.fuzzphony_lk_company__review)"
+          }
           php bin/console fuzzphony:linkage:dedupe person
           php bin/console fuzzphony:linkage:dedupe company
+          SERIAL=$(snapshot)
+          # the real child-process path of --workers (bin/console children), restarted from scratch: the same clusters (memberships, not ids) and review queue as the serial run (company: small enough to run twice in CI)
+          php bin/console fuzzphony:linkage:dedupe company --workers=2 --restart
+          PARALLEL=$(snapshot)
+          echo "serial $SERIAL, parallel $PARALLEL"
+          test -n "$SERIAL" && test "$SERIAL" = "$PARALLEL"
           # the tenant sample of the demo (one model and one dedupe run per company): it needs the 100 000 people above to train cleanly
           php bin/console fuzzphony:linkage:train tenant_person --all-tenants --min-rows=300
           php bin/console fuzzphony:linkage:dedupe tenant_person
@@ -249,10 +260,23 @@ jobs:
         run: php bin/console fuzzphony:doctor --strict
 
   # The one required status check of the main branch: green only when every job above passed.
+  # Layer rules (deptrac.yaml). Same check as the `architecture` workflow, which feeds the README badge; here it gates `ci-ok`.
+  deptrac:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer global require --no-progress deptrac/deptrac:4.7.2
+      - run: ~/.composer/vendor/bin/deptrac analyse --config-file=deptrac.yaml --no-progress
+
   ci-ok:
     timeout-minutes: 5
     if: always()
-    needs: [validate, quality, tests, prefer-lowest, demo-smoke, source-hygiene]
+    needs: [validate, quality, tests, prefer-lowest, demo-smoke, source-hygiene, deptrac]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false

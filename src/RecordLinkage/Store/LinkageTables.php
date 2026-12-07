@@ -31,6 +31,12 @@ final readonly class LinkageTables
         return $this->index->hasCompositeKey() ? sprintf('CAST(:%s AS text) COLLATE "C"', $param) : sprintf('CAST(:%s AS %s)', $param, Types::id($this->index->idType));
     }
 
+    /** An SQL expression of text (a bound or selected key) cast like the key column, to compare or order it as the column is. */
+    public function cast(string $expr): string
+    {
+        return $this->index->hasCompositeKey() ? sprintf('CAST(%s AS text) COLLATE "C"', $expr) : sprintf('CAST(%s AS %s)', $expr, Types::id($this->index->idType));
+    }
+
     public function keyType(): string
     {
         return $this->index->hasCompositeKey() ? 'text' : Types::id($this->index->idType);

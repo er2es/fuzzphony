@@ -137,6 +137,41 @@ final class ProfileValidator
             }
         }
 
+        array_push($problems, ...self::goldenProblems($profile, $index));
+
+        return $problems;
+    }
+
+    /**
+     * The golden record reads one field's own values per rule (spec 6.6): a rule of a field needs what it reads (a recency column, several
+     * sources) and nothing a restricted viewer may not see, so the golden record of such a viewer is a function of visible data only.
+     *
+     * @return list<string>
+     */
+    private static function goldenProblems(ProfileDefinition $profile, IndexDefinition $index): array
+    {
+        $golden = $profile->dedupe?->golden;
+        if ($golden === null) {
+            return [];
+        }
+        $problems = [];
+        foreach ($golden->fields as $name => $chain) {
+            $where = sprintf('dedupe.golden.fields.%s', $name);
+            if ($index->field($name) === null) {
+                $problems[] = sprintf('%s: "%s" is not a field of index "%s"%s', $where, $name, $index->name, ProfileDefinition::hint($name, array_map(static fn(FieldDefinition $f): string => $f->name, $index->fields)));
+            }
+            if (in_array(Golden::SOURCE_PRIORITY, $chain, true) && !$index->isMultiSource()) {
+                $problems[] = sprintf('%s: source_priority needs a multi-source index (it orders the sources)', $where);
+            }
+            if (in_array(Golden::MOST_RECENT, $chain, true) && $index->recencyColumn === null) {
+                $problems[] = sprintf('%s: most_recent needs a recency column on index "%s"', $where, $index->name);
+            }
+        }
+        // the recency column decides for every viewer: it must not be a column a field restricts
+        if ($index->recencyColumn !== null && array_any($index->fields, static fn(FieldDefinition $f): bool => $f->granted !== null && $f->column() === $index->recencyColumn)) {
+            $problems[] = sprintf('dedupe.golden: the recency column "%s" of index "%s" is also a granted field: the golden record would reveal it', $index->recencyColumn, $index->name);
+        }
+
         return $problems;
     }
 
