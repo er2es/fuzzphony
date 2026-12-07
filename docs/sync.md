@@ -47,42 +47,21 @@ see [Partitioned tables](#partitioned-tables).
 
 ## One trigger per table, one change log
 
-With the defaults (`sync: queue`, statement-level triggers) a watched table has ONE set of triggers (`fuzzphony_watch__<table>_<hash>__ins|upd|del|trn`; the
-hash keeps `public.x` and `public_x` apart), however many indexes watch it. A statement appends the key of every changed row to one shared log
-(`fuzzphony_watch_log`; for an `UPDATE` also which of the watched columns changed), so the write costs one `INSERT` whatever the number of indexes. Each
-index keeps its own position in the log (`fuzzphony_watches`) and turns the entries after it into queue rows with its own watch query when the worker takes
-a batch (`fuzzphony_drain_<index>()`): changes are neither lost nor processed twice, an index whose worker is stopped reads on from where it was, and a new
-index starts at the end of the log (it needs the first `fuzzphony:reindex` as before).
+With the defaults (`sync: queue`, statement-level triggers) a watched table has ONE set of triggers (`fuzzphony_watch__<table>_<hash>__ins|upd|del|trn`; the hash keeps `public.x` and `public_x` apart), however many indexes watch it. A statement appends the key of every changed row to one shared log (`fuzzphony_watch_log`; for an `UPDATE` also which watched columns changed), so the write costs one `INSERT` whatever the number of indexes. Each index keeps its own position in the log (`fuzzphony_watches`) and turns the entries after it into queue rows with its own watch query when the worker takes a batch (`fuzzphony_drain_<index>()`): changes are neither lost nor processed twice, an index whose worker is stopped reads on from where it was, and a new index starts at the end of the log (it needs the first `fuzzphony:reindex` as before).
 
-- An entry is read once its transaction has ended and no writing transaction that started earlier is still open, so a transaction that commits late is
-  never skipped. Any open writing transaction of the **cluster** (an import in one transaction, a forgotten `BEGIN` after a write, a prepared transaction
-  nobody committed: see `pg_prepared_xacts`) holds the drain back, and with it the sync of every index, until it ends.
-- `INSERT` on `fuzzphony_watch_log` is a trust boundary: the role that writes the watched tables must be trusted with it (any role that can insert there can
-  write keys and TRUNCATE entries). A key that does not fit the source key cannot stop the sync: the drain retries the batch key by key, skips the unusable
-  keys and counts them per watch in `fuzzphony_watches.bad_rows`; the doctor says "N log row(s) for <table> could not be applied" (never the value). Forged
-  TRUNCATE entries queue one full rebuild per index at most (the queue holds a single `*` row per index).
-- Dropping an index (`fuzzphony:schema <index> --drop --apply`) removes its part only; the triggers and the log entries of a table go with the last index
-  that watches it.
-- The role that writes to a watched table needs `INSERT` on `fuzzphony_watch_log` (the trigger runs as that role); the worker's role needs `SELECT`, `UPDATE`,
-  `DELETE` on it (`DELETE ... FOR UPDATE SKIP LOCKED` needs `UPDATE` too), `SELECT` and `UPDATE (cur_xid)` on `fuzzphony_watches`, and the usual rights on the
-  queue. `fuzzphony:schema --dump-grants` prints all of them ([Database roles](roles.md)); every function, the drain function included, is `SECURITY INVOKER`.
-- `sync: trigger` and `trigger_level: row` keep a trigger set of their own per index and table: their refresh must run inside the writing statement.
-  So does an index with a [composite id](configuration.md#tables-with-a-composite-key), or a multi-source index with a composite source (next section).
-- A `TRUNCATE` is logged like a change and acted on when the worker drains the log (see [TRUNCATE](#truncate)).
+- An entry is read once its transaction has ended and no earlier-started writing transaction is still open, so a transaction that commits late is never skipped. Any open writing transaction of the **cluster** (an import in one transaction, a forgotten `BEGIN` after a write, a prepared transaction nobody committed: see `pg_prepared_xacts`) holds the drain back, and with it the sync of every index, until it ends.
+- `INSERT` on `fuzzphony_watch_log` is a trust boundary: the role that writes the watched tables must be trusted with it (any role that can insert there can write keys and TRUNCATE entries). A key that does not fit the source key cannot stop the sync: the drain retries the batch key by key, skips unusable keys and counts them per watch in `fuzzphony_watches.bad_rows`; the doctor says "N log row(s) for <table> could not be applied" (never the value). Forged TRUNCATE entries queue at most one full rebuild per index (the queue holds a single `*` row per index).
+- Dropping an index (`fuzzphony:schema <index> --drop --apply`) removes its part only; the triggers and log entries of a table go with the last index that watches it.
+- The role that writes a watched table needs `INSERT` on `fuzzphony_watch_log` (the trigger runs as that role); the worker's role needs `SELECT`, `UPDATE`, `DELETE` on it (`DELETE ... FOR UPDATE SKIP LOCKED` needs `UPDATE` too), `SELECT` and `UPDATE (cur_xid)` on `fuzzphony_watches`, and the usual rights on the queue. `fuzzphony:schema --dump-grants` prints all ([Database roles](roles.md)); every function, the drain function included, is `SECURITY INVOKER`.
+- `sync: trigger` and `trigger_level: row` keep a trigger set of their own per index and table: their refresh must run inside the writing statement. So does an index with a [composite id](configuration.md#tables-with-a-composite-key), or a multi-source index with a composite source (next section).
+- A `TRUNCATE` is logged like a change and acted on when the worker drains the log ([TRUNCATE](#truncate)).
 
 ### The write cost of a composite key
 
-An index identified by several columns does not use the shared log: at statement level in queue sync its own triggers run its watch query over the
-changed rows and `INSERT` the document keys into `fuzzphony_queue` (`ON CONFLICT (index_name, doc_id) DO NOTHING`) inside the writing statement, like
-`trigger_level: row` does for a single id today, but once per statement. The write pays for that query and one queue row per affected document
-(one per index that watches the table, where the shared log pays one row per changed row).
+An index identified by several columns does not use the shared log: at statement level in queue sync its own triggers run its watch query over the changed rows and `INSERT` the document keys into `fuzzphony_queue` (`ON CONFLICT (index_name, doc_id) DO NOTHING`) inside the writing statement, like `trigger_level: row` for a single id, but once per statement. The write pays for that query and one queue row per affected document (one per index that watches the table; the shared log pays one row per changed row).
 
-- **Two writers that touch different rows of the same document wait for each other.** The queue's primary key `(index_name, doc_id)` is the lock: the
-  second insert of the same key waits until the first transaction ends (two tag rows of one order line, two lines of one order an `orders` watch maps
-  to the same documents). Writers that queue the same documents in opposite order can deadlock; PostgreSQL aborts one of them with `deadlock detected`
-  and the application retries it. Row-level queue triggers (`trigger_level: row`) behave the same today.
-- Keep such transactions short, or write rows that share a document in a fixed order (by key). `sync: trigger` takes the sidecar row's lock instead,
-  which waits the same way.
+- **Two writers that touch different rows of the same document wait for each other.** The queue's primary key `(index_name, doc_id)` is the lock: the second insert of the same key waits until the first transaction ends (two tag rows of one order line, two lines of one order an `orders` watch maps to the same documents). Writers that queue the same documents in opposite order can deadlock; PostgreSQL aborts one with `deadlock detected` and the application retries it. Row-level queue triggers (`trigger_level: row`) behave the same.
+- Keep such transactions short, or write rows that share a document in a fixed order (by key). `sync: trigger` takes the sidecar row's lock instead, which waits the same way.
 
 ## A database where you cannot create triggers
 
@@ -188,53 +167,25 @@ a detached one stay in the index. Run `fuzzphony:reindex <index>` afterwards; it
 
 `fuzzphony:reindex` rebuilds every document, in batches, with progress, resumable.
 
-A full run builds the new index next to the live one (`fuzzphony_<index>__next`) and swaps it in at the end: searches read the complete old index until
-then, never a half-built one. Changes made meanwhile reach the live index as usual and are logged; the reindex catches up with them, then swaps inside one
-short transaction that holds an `ACCESS EXCLUSIVE` lock on the live table (writers and searches wait for the last few logged changes and the renames).
-Documents the source no longer returns (orphans) go with the old table. The index keeps its grants and owner.
+A full run builds the new index next to the live one (`fuzzphony_<index>__next`) and swaps it in at the end: searches read the complete old index until then, never a half-built one. Changes made meanwhile reach the live index as usual and are logged; the reindex catches up, then swaps inside one short transaction holding an `ACCESS EXCLUSIVE` lock on the live table (writers and searches wait for the last logged changes and the renames). Documents the source no longer returns (orphans) go with the old table. The index keeps its grants and owner.
 
-A full run needs room for a second copy of the index, a role that can create tables in Fuzzphony's schema and owns the index table (or is a member of its
-owner), and a session connection (it holds an advisory lock: not a transaction-pooling PgBouncer, where the lock can be released on another server
-connection: PostgreSQL only warns, the lock stays held there, and later reindexes fail with "already running", and `fuzzphony:schema --apply` refuses, until
-the pooler closes that connection; reindex with `--in-place` there). One rebuild per index runs at a time; a second one fails right away. A role without
-those rights, or an install where `fuzzphony:schema --apply` has not run since the upgrade, reindexes in place, and `fuzzphony:reindex` says so.
+A full run needs room for a second copy of the index, a role that can create tables in Fuzzphony's schema and owns the index table (or is a member of its owner), and a session connection: it holds an advisory lock, so not a transaction-pooling PgBouncer, where the lock can be released on another server connection (PostgreSQL only warns, the lock stays held there, later reindexes fail with "already running" and `fuzzphony:schema --apply` refuses until the pooler closes that connection; reindex with `--in-place` there). One rebuild per index runs at a time; a second fails right away. A role without those rights, or an install where `fuzzphony:schema --apply` has not run since the upgrade, reindexes in place, and `fuzzphony:reindex` says so.
 
-After a full run, a fuzzy index's vocabulary (its words and in how many documents each occurs, which ["did you mean"](searching.md#did-you-mean) reads) is
-rebuilt from the new index: one transaction deletes the old words and inserts the new ones, so a reader keeps the old words until it commits (rebuilds of
-one index take turns through an advisory lock). A vocabulary that cannot be rebuilt (a missing privilege or table) does not undo the reindex: the command
-says so, and `fuzzphony:reindex --vocabulary` (or `Fuzzphony::rebuildVocabulary()`) repeats just that step. A resumed in-place run, an empty source and
-`ReindexOptions(vocabulary: false)` leave it alone. Nothing else keeps it current: single document changes never touch it. Schedule
-`fuzzphony:reindex --vocabulary` (a nightly cron job is plenty) for an index whose words change, see [Did you mean](searching.md#did-you-mean).
+After a full run, a fuzzy index's vocabulary (its words with document counts, read by ["did you mean"](searching.md#did-you-mean)) is rebuilt from the new index in one transaction (a reader keeps the old words until it commits; rebuilds of one index take turns through an advisory lock). A vocabulary that cannot be rebuilt (missing privilege or table) does not undo the reindex: the command says so, and `fuzzphony:reindex --vocabulary` (or `Fuzzphony::rebuildVocabulary()`) repeats just that step. A resumed in-place run, an empty source and `ReindexOptions(vocabulary: false)` leave it alone. Nothing else keeps it current (single document changes never touch it): schedule `fuzzphony:reindex --vocabulary` (nightly is plenty) for an index whose words change, see [Did you mean](searching.md#did-you-mean).
 
-`--in-place` (`new ReindexOptions(inPlace: true)`) writes the live index directly: no second copy, but searches see a mix of old and new documents while it
-runs. It finishes by removing orphans in batches and reports how many. A full `--in-place` run first discards a rebuild a failed run left behind (in one
-transaction, without a session lock, so it works behind PgBouncer; a running rebuild is left alone), and a failed in-place run is resumed in place: the hints
-it prints read `--in-place --from=…` (or `--no-prune --from=…`).
+`--in-place` (`new ReindexOptions(inPlace: true)`) writes the live index directly: no second copy, but searches see a mix of old and new documents while it runs. It ends by removing orphans in batches and reports how many. A full `--in-place` run first discards a rebuild a failed run left behind (in one transaction, without a session lock, so it works behind PgBouncer; a running rebuild is left alone), and a failed in-place run is resumed in place: the printed hints read `--in-place --from=…` (or `--no-prune --from=…`).
 
-A run that fails or is killed leaves its rebuild behind, and every change to the live index is logged for it: `fuzzphony:doctor` warns ("a rebuild of … did
-not finish"). Resume it with `--from` (the last id it printed), or run a full reindex, which starts over. `--from` without a leftover rebuild writes in
-place and covers only part of the source, so it never removes anything.
+A run that fails or is killed leaves its rebuild behind, and every change to the live index is logged for it: `fuzzphony:doctor` warns ("a rebuild of … did not finish"). Resume with `--from` (the last id printed), or run a full reindex, which starts over. `--from` without a leftover rebuild writes in place, covers only part of the source and never removes anything.
 
-What a full run drops is relative to what the reindexing session can see. When that session sees fewer rows than your application (row-level security on
-the source, a query source using `current_setting(...)`, a different `search_path` for the CLI user), the difference disappears from the index. Pass
-`--no-prune` (or `new ReindexOptions(prune: false)`) there; it always writes in place.
+What a full run drops is relative to what the reindexing session can see. When that session sees fewer rows than your application (row-level security on the source, a query source using `current_setting(...)`, a different `search_path` for the CLI user), the difference disappears from the index. Pass `--no-prune` (or `new ReindexOptions(prune: false)`) there; it always writes in place.
 
-A full run whose source returns no row at all keeps the index, and says so (`ReindexResult::$pruneSkippedEmptySource`): that is far more likely a
-visibility problem than intent (a real `TRUNCATE` is handled by its trigger). `--prune-empty` (`new ReindexOptions(pruneEmpty: true)`) empties the index
-anyway: the command explains and asks for confirmation (default no); `--force` skips the question and is required non-interactively. The PHP API never asks.
+A full run whose source returns no row at all keeps the index and says so (`ReindexResult::$pruneSkippedEmptySource`): that is far more likely a visibility problem than intent (a real `TRUNCATE` is handled by its trigger). `--prune-empty` (`new ReindexOptions(pruneEmpty: true)`) empties the index anyway: the command explains and asks for confirmation (default no); `--force` skips the question and is required non-interactively. The PHP API never asks.
 
-Call `Fuzzphony::reindex()` outside a transaction: the run commits batch by batch and swaps in a short transaction of its own. Inside your transaction the
-batches and the swap's lock would join it (searches blocked until you commit), so there it writes in place (`ReindexResult::$swapped` is false).
+Call `Fuzzphony::reindex()` outside a transaction: the run commits batch by batch and swaps in a short transaction of its own. Inside your transaction the batches and the swap's lock would join it (searches blocked until you commit), so it writes in place (`ReindexResult::$swapped` is false).
 
-`fuzzphony:schema --apply` (and `--drop --apply`) refuses to run while a full rebuild of an index in its plan is building (a `fuzzphony:reindex` or the
-worker's rebuild of a job a `TRUNCATE` queued; it would replace the functions the rebuild uses): run it again when the rebuild has finished (a deploy
-pipeline should retry). A reindex started while an apply runs fails right away with "already running". A `--dump-migration` migration contains the same
-guard, but it is not transactional, so it only refuses while a rebuild is running at the guard statement.
+`fuzzphony:schema --apply` (and `--drop --apply`) refuses to run while a full rebuild of an index in its plan is building (a `fuzzphony:reindex` or the worker's rebuild of a job a `TRUNCATE` queued; it would replace the functions the rebuild uses): run it again afterwards (a deploy pipeline should retry). A reindex started while an apply runs fails right away with "already running". A `--dump-migration` migration contains the same guard but is not transactional, so it only refuses while a rebuild is running at the guard statement.
 
-When the swap cannot lock the live table (long transactions or autovacuum hold it) it retries 5 times, 3 s each; then the run fails, keeps its rebuild, and
-`fuzzphony:reindex` exits with code 1 and prints the `--from` to resume with. Starting a rebuild and discarding one wait at most 3 s too, so they never queue
-the index's writes or searches behind a long transaction: a start that times out fails and changes nothing (run it again); a discard that times out fails
-and leaves the rebuild behind (the doctor reports it, the next full run replaces it).
+When the swap cannot lock the live table (long transactions or autovacuum hold it) it retries 5 times, 3 s each; then the run fails, keeps its rebuild, and `fuzzphony:reindex` exits with code 1 and prints the `--from` to resume with. Starting and discarding a rebuild wait at most 3 s too, so they never queue the index's writes or searches behind a long transaction: a start that times out fails and changes nothing (run it again); a discard that times out fails and leaves the rebuild behind (the doctor reports it, the next full run replaces it).
 
 ## Messenger (orm mode)
 
