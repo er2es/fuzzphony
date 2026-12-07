@@ -76,7 +76,7 @@ final class ScorePhase
             $this->x->connection->fetchAll(sprintf('SELECT part FROM %s WHERE NOT done ORDER BY part', $parts)),
         );
         if ($open !== []) {
-            ScoreWorkers::run($open, $of, $command, fn() => $this->x->tick('score', $this->x->partsSum('scored')));
+            ScoreWorkers::run($open, $of, $command, fn() => $this->x->tick('score', $this->x->partsSum('scored')), $this->x->options->workerTimeout);
         }
         if (Coerce::int($this->x->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE NOT done', $parts))) !== 0) {
             throw new DedupeRefused('A scoring worker ended without finishing its partition.');

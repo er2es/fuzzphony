@@ -10,6 +10,7 @@ use Fuzzphony\RecordLinkage\Dedupe\DedupeOptions;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeResult;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\ScorePartition;
+use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -112,6 +113,7 @@ final class LinkageDedupeCommand extends Command
                         \PHP_BINARY, $script, 'fuzzphony:linkage:dedupe', $profile, ...($each === null ? [] : ['--tenant=' . $each]),
                         '--batch=' . $batch, '--score-part=' . ($p + 1) . '/' . $of, '--no-interaction',
                     ] : null,
+                    $configured === null ? Dedupe::WORKER_TIMEOUT : $configured->workerTimeout,
                 );
                 $this->report($io, $this->dedupe->run($profile, $each, $options, $progress), $each);
             }

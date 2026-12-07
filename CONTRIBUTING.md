@@ -47,8 +47,12 @@ line coverage means the tests run the code but don't assert on it. It runs multi
 (`TEST_TOKEN=1, 2, ...`) gets its own `{dbname}_t{TEST_TOKEN}` database, created on first use
 (`tests/Integration/PostgresTestCase::dsn()`) — without `TEST_TOKEN` (a normal `composer test`
 run) nothing changes. Without pcov in your local PHP (the Windows builds have none), run it in a `php:8.4-cli` container
-with `pdo_pgsql` and `pcov` installed, next to the test database. There is no CI gate on the MSI yet (the full run in CI scores 96% covered-code MSI, and the README badge shows it); see
-[docs/roadmap.md](docs/roadmap.md#mutation-testing).
+with `pdo_pgsql` and `pcov` installed, next to the test database. There is no CI gate on the MSI yet; see [docs/roadmap.md](docs/roadmap.md#mutation-testing).
+
+CI mutates only the changed lines of a pull request (`.github/workflows/mutation.yml`). The full run over `src/` (about 23,600 mutants,
+about 2.7 hours locally) is done by the maintainer locally, once per release. The README badge reads `mutation.json` on the `badges`
+branch, a [shields.io endpoint file](https://shields.io/badges/endpoint-badge) `{"schemaVersion":1,"label":"mutation score","message":"96%","color":"brightgreen"}`
+(MSI = killed / (killed + escaped) of the run's `summary-log.txt`; green from 90%); to refresh the badge, commit the new value to that branch.
 
 ## Pull requests
 

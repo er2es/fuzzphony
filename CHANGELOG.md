@@ -15,6 +15,14 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - Record linkage: a blocking pass on a field without `also_against` (a bare `z_` column in its trigram GIN, for example a `place` or `artist` field) no longer fails the reindex and the schema apply on PostgreSQL 17 with `ALTER INDEX .. SET STATISTICS` (SQLSTATE 0A000, only an expression index column takes it); such an index is built without the statistics target.
 
+### Added
+
+- **Timeout for parallel scoring children (experimental linkage):** `dedupe.worker_timeout` (seconds, default 21600, 0 = no limit) stops all score children and fails the run when they run past it, so a hung child cannot block the dedupe; `--resume` continues, nothing is swapped. Where `proc_open` is disabled, `--workers` above 1 is refused with a clear message (serial scoring is unaffected). See [docs/linkage.md](docs/linkage.md#operating-it).
+
+### Changed
+
+- **Mutation workflow:** the dead `full` job is gone; CI mutates the changed lines of pull requests, the full run and the badge edit are manual ([CONTRIBUTING](CONTRIBUTING.md#mutation-testing)).
+
 ## [1.1.3] - 2026-12-07
 
 A release of the experimental record linkage (scale, parallel scoring, incremental clustering, golden record) and the demo; there is no change to search. Record linkage stays opt-in and experimental.
