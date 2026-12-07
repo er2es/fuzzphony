@@ -92,9 +92,10 @@ Symfony: Twig + Stimulus via AssetMapper (no Node build), Live Components, DBAL.
 | **Languages** (`/languages`) | One small catalogue in five languages, with the stem PostgreSQL made of every word and ILIKE's count next to Fuzzphony's. |
 | **ERP** (`/erp`) | The ERP data set: a search box each for people, companies and orders, a combined box (multi-source index against federated search) and a live sync demonstration ([below](#the-erp-page)). |
 | **Tune** (`/tune`) | Every ranking weight and threshold as a control, with a score breakdown per hit and the SQL. An info icon next to each label opens a tooltip: what the setting does and an example. It starts with `projector`, twelve products (added by `sql/demo_additions.sql`) that differ in title match, popularity, age, price and stock, so every ranking slider visibly reorders or shrinks the list; the chips under the field add `hedphones` (the typo settings) and `mouse` (the candidate limit shows in the total). |
-| **Linkage** (menu: the last dropdown, `/linkage?view=lookup\|clusters\|review\|quality\|privacy`, `/linkage/processing`, experimental, opt-in) | Record linkage: is this person or company already in the register? A probe form per profile (Person: name, birth date, birth place, mother's name, tax id; the name is also checked against the candidates' birth names, so there is no birth name field; Company: name, tax number, registration number, city) and example chips in Hungarian and English, each filled from a real corrupted row of the seeded data (typo, married name, nickname, day/month swapped, missing accents, other legal form, tax number typo, and a probe that matches nobody). The result lists the candidates with the probability, a similarity badge in six colour bands (the evidence of the fields present on both sides as a share of the probe's own, with "k/n fields" coverage; the list is ordered by bits), a match / review / non-match badge and one bar per field (comparator, level, weight in bits: green for, red against, grey when the value is missing), the timing split into blocking SQL and scoring, and a **Ground truth** badge on a candidate of the same real entity (the demo reads the generator's `entity_id`, which no index holds, for the badge only) with "true duplicates found k of n". Tabs: **SQL / EXPLAIN** (the blocking statement and its plan; ANALYZE with `DEMO_ALLOW_ANALYZE=1`), **Trained weights** (m, u and the weight per comparator level, lambda, version, training time) **Clusters** (the last batch dedupe run: seconds per phase, pairs scored, guard cuts; pairwise and B-cubed precision / recall against the generator's `entity_id`; the cluster-size histogram next to the truth; a paged list of clusters with the chips largest, guard cut, wrong merge and split entity, each expandable into its members), **Review** (20 open pairs of `reviewQueue()` with the per-field bars, `rule:<name>` lines in their own style and the similarity badge; a same / different button only with `DEMO_ALLOW_DECIDE=1`), **Quality** (`LinkQuery::evaluate()` on 2000 same and 2000 different pairs built from the truth: the threshold sweep and the best-F1 row) and **Privacy** (subject report, dry run, the real erasure only with `DEMO_ALLOW_FORGET=1`, the audit log with its hash-chain check, the status strip and what is processed). The example chips include the hard cases (second marriage, mother married form, place alias, twins, namesakes, company renamed); the profiles use the scoring rules and the three blocking passes of the hard-case bench. The lookups run as system (the data is synthetic and public), through the restricted `fuzzphony_app` role. The state is in the address: `/linkage?p=company&c=en-typo&name=...`; only values that differ from the default are written. || **Under the hood** (`/under-the-hood/...`) | The **Config wizard**, **Benchmark**, **Doctor**, **Observability**, the **Synonyms** editor, **Analytics** (what was searched, and who searched what) and **Security** (below). The **Security** entry (`/linkage/security`) is the Security page's story for linkage: two companies share a tenant-scoped linkage index (`lk_tenant_people`, profile `tenant_person`, seeded from a fifth of the people by `sql/lk_tenant.sql`), and the page shows with the five viewers that lookups, review queue, clusters and subject reports stay inside the viewer's company, that a granted field takes no part in a score, and that `explain()` is refused on a tenant-scoped index. The **Processing** entry (`/linkage/processing`) shows how the data was processed: rows per profile, training time and weights version, the dedupe run per phase (keys, pairs, score, cluster, swap seconds from the run ledger), the workers used, candidate pairs, pairs stored, vetoes, review pairs, clusters with their size histogram, one sample cluster and review pair, and a block with the numbers measured at 1 million rows (linked to the benchmarks); init records the wall times and the workers in `public.demo_lk_processing`. With `DEMO_LINKAGE=0` the dropdown and these pages are gone. |
+| **Linkage** (menu: the last dropdown, `/linkage?view=lookup\|clusters\|review\|quality\|privacy`, `/linkage/processing`, experimental, opt-in) | Record linkage: is this person or company already in the register? A probe form per profile (Person: name, birth date, birth place, mother's name, tax id; the name is also checked against the candidates' birth names, so there is no birth name field; Company: name, tax number, registration number, city) and example chips in Hungarian and English, each filled from a real corrupted row of the seeded data (typo, married name, nickname, day/month swapped, missing accents, other legal form, tax number typo, a probe that matches nobody, and the hard cases: second marriage, mother married form, place alias, twins, namesakes, company renamed). The result lists the candidates with the probability, a similarity badge in six colour bands (the evidence of the fields present on both sides as a share of the probe's own, with "k/n fields"; the list is ordered by bits), a match / review / non-match badge and one bar per field (comparator, level, weight in bits: green for, red against, grey when missing), the timing split into blocking SQL and scoring, and a **Ground truth** badge on a candidate of the same real entity (the demo reads the generator's `entity_id`, which no index holds, for the badge only) with "true duplicates found k of n". Tabs: **SQL / EXPLAIN** (the blocking statement and its plan; ANALYZE with `DEMO_ALLOW_ANALYZE=1`), **Trained weights** (m, u and weight per comparator level, lambda, version, training time), **Clusters** (the last batch dedupe run: seconds per phase, pairs scored, guard cuts; pairwise and B-cubed precision / recall against `entity_id`; the cluster-size histogram next to the truth; a paged cluster list with the chips largest, guard cut, wrong merge and split entity, each expandable into its members), **Review** (20 open pairs of `reviewQueue()` with the per-field bars, `rule:<name>` lines and the similarity badge; same / different buttons only with `DEMO_ALLOW_DECIDE=1`), **Quality** (`LinkQuery::evaluate()` on 2000 same and 2000 different pairs built from the truth: the threshold sweep and the best-F1 row) and **Privacy** (subject report, dry run, the real erasure only with `DEMO_ALLOW_FORGET=1`, the audit log with its hash-chain check, the status strip and what is processed). The profiles use the scoring rules and the three blocking passes of the hard-case bench. The lookups run as system (the data is synthetic and public), through the restricted `fuzzphony_app` role. The state is in the address: `/linkage?p=company&c=en-typo&name=...`; only values that differ from the default are written. |
+| **Under the hood** (`/under-the-hood/...`) | The **Config wizard**, **Benchmark**, **Doctor**, **Observability**, the **Synonyms** editor, **Analytics** (what was searched, and who searched what) and **Security** (below). The **Security** entry (`/linkage/security`) is the Security page's story for linkage: two companies share a tenant-scoped linkage index (`lk_tenant_people`, profile `tenant_person`, seeded from a fifth of the people by `sql/lk_tenant.sql`); with the five viewers it shows that lookups, review queue, clusters and subject reports stay inside the viewer's company, that a granted field takes no part in a score, and that `explain()` is refused on a tenant-scoped index. The **Processing** entry (`/linkage/processing`) shows how the data was processed: rows per profile, training time and weights version, the dedupe run per phase (keys, pairs, score, cluster, swap seconds from the run ledger), the workers used, candidate pairs, pairs stored, vetoes, review pairs, clusters with their size histogram, one sample cluster and review pair, and the numbers measured at 1 million rows (linked to the benchmarks); init records the wall times and workers in `public.demo_lk_processing`. With `DEMO_LINKAGE=0` the dropdown and these pages are gone. |
 
-The mechanics sit next to the code that does them: the search page's two steps and its logging in
+The mechanics sit next to the code: the search page's two steps and its logging in
 [`SearchController`](src/Controller/SearchController.php), the live results in
 [`live_search_controller.js`](assets/controllers/live_search_controller.js), the dropdown in
 [`suggest_controller.js`](assets/controllers/suggest_controller.js), the Analytics page in
@@ -117,10 +118,9 @@ The search boxes of the catalogue, the Languages, Relevance, Synonyms and Observ
 
 ### The interface
 
-The design follows Apple's Human Interface Guidelines as habits rather than as a look: one action per screen, one accent colour that only means
-"you can act on this", content before chrome, 44 px touch targets, text contrast of at least 4.5:1, light and dark (the system setting, or the switch in the
-toolbar, kept per visitor in `localStorage`), motion that stops under `prefers-reduced-motion`. It is native CSS, the system font stack and one inline SVG
-sprite ([`templates/_sprite.html.twig`](templates/_sprite.html.twig)); no font, image or script is downloaded for it.
+The design follows Apple's Human Interface Guidelines as habits, not a look: one action per screen, one accent colour that only means
+"you can act on this", content before chrome, 44 px touch targets, text contrast of at least 4.5:1, light and dark (the system setting, or the toolbar switch, kept per visitor in `localStorage`), motion that stops under `prefers-reduced-motion`. It is native CSS, the system font stack and one inline SVG
+sprite ([`templates/_sprite.html.twig`](templates/_sprite.html.twig)); nothing is downloaded for it.
 
 - **Footer.** It shows the Fuzzphony version and links to the documentation, GitHub, the changelog and the licence. The version is read at run time
   ([`src/Service/Version.php`](src/Service/Version.php)): Composer's pretty version when it is a release, otherwise (the demo installs the library from a
@@ -350,19 +350,17 @@ On Linux set `DEMO_UID` / `DEMO_GID` to your own ids so files written into the m
 * **PostgreSQL**: the flags under `db.command` in `docker-compose.yml` (`shared_buffers`, `effective_cache_size`, `work_mem`,
   `random_page_cost`, parallel workers, statements slower than 1 s are logged). They assume a small VM (Docker Desktop
   defaults to about 2 GB) and are sized for the `DEMO_ROWS=500000` default: `shared_buffers=384MB` (up from 256 MB),
-  `effective_cache_size=1200MB` (a planner hint, not a real allocation) and `maintenance_work_mem=256MB` (the larger
+  `effective_cache_size=1200MB` (a planner hint, not an allocation) and `maintenance_work_mem=256MB` (larger
   GIN indexes build faster with more of it; PostgreSQL does not parallelize a single GIN build, so this is one
-  process's budget, not `maintenance_work_mem` times `max_parallel_workers`). The `db` service's own memory limit
-  went from 1 GB to 1536 MB to match. Raise `shared_buffers`, `maintenance_work_mem` and the `db` memory limit
+  process's budget). The `db` memory limit is 1536 MB (was 1 GB). Raise `shared_buffers`, `maintenance_work_mem` and the `db` memory limit
   further for `DEMO_ROWS=1000000`. `pg_trgm` and `unaccent` are created by `fuzzphony:schema --apply`.
 * **A big catalogue on a big machine**: the defaults above are sized for a small VM (Docker Desktop often gives Docker only
   about 2 GB), where PostgreSQL cannot use more than ~1.5 GB however it is tuned. With 8 GB or more for Docker, the
   [`docker-compose.large.yml`](docker-compose.large.yml) override is the profile for `DEMO_ROWS=1000000`
   (`DEMO_ROWS=1000000 docker compose -f docker-compose.yml -f docker-compose.large.yml up --build`, after one `down -v`):
   `shared_buffers=2GB`, `effective_cache_size=5GB`, `work_mem=32MB`, `maintenance_work_mem=1GB`, `jit=off`, four parallel
-  workers per query, a 6 GB limit for the `db` service and 32 php-fpm children. The reasoning is in the file. It was not
-  measured at 1 000 000 rows: the machine this demo is developed on gives Docker 2 GB, so the profile is checked to
-  compose (`docker compose config`), not run.
+  workers per query, a 6 GB limit for the `db` service and 32 php-fpm children (reasoning in the file). It was not
+  measured at 1 000 000 rows (the development machine gives Docker 2 GB): the profile is checked to compose (`docker compose config`), not run.
 * **CPU** is deliberately not limited: a `cpus:` cap fails on hosts with fewer cores than the cap, and the database is the
   CPU-bound part of a search demo.
 
@@ -370,18 +368,17 @@ On Linux set `DEMO_UID` / `DEMO_GID` to your own ids so files written into the m
 
 ### Proven on 500 000 rows
 
-The reindex timings below were measured with 0.4, which reindexed in place; since 0.5 a full
+The reindex timings were measured with 0.4, which reindexed in place; since 0.5 a full
 reindex builds next to the live index and swaps it in, and has not been measured again.
 
-The numbers below were measured on PostgreSQL 17.11. On PostgreSQL 18.6, the current default, the
-same stack came up in 46 s from an empty volume, and every page returned 200.
+Measured on PostgreSQL 17.11. On PostgreSQL 18.6, the current default, the
+same stack came up in 46 s from an empty volume and every page returned 200.
 On the 0.4 layout (`schema: fuzzphony`, PostgreSQL 18.6, same machine) the catalogue reindexed in
-23.9 s and the Fuzzphony warm timings on `/benchmark` stayed within noise of the table below
-(9.7-33.1 ms).
+23.9 s and the Fuzzphony warm timings on `/benchmark` stayed within noise (9.7-33.1 ms).
 
-Verified end to end in an isolated `docker compose -p` project of its own (its own image names, host
-ports and volume; torn down afterwards) on the same machine as below: 16 cores, Docker Desktop assigned
-~1.9 GB. Empty `pgdata` volume, `DEMO_ROWS` at its default (500000).
+Verified end to end in an isolated `docker compose -p` project (own image names, host
+ports and volume; torn down afterwards): 16 cores, Docker Desktop assigned
+~1.9 GB, empty `pgdata` volume, `DEMO_ROWS` at its default (500000).
 
 - **Cold start** (`docker compose up -d` on the empty volume to the first `200` from `/`): 54 s and 57 s
   measured on two separate runs. Breakdown from the `init` container's own log on the 54 s run: seeding
@@ -392,10 +389,9 @@ ports and volume; torn down afterwards) on the same machine as below: 16 cores, 
   `Orphaned documents: none` — every seeded row made it into the index.
 - **`db` memory** right after seeding and indexing (`docker stats`, one-off, no load yet): 406 MiB of its
   1536 MiB limit (26%) — the tuning below leaves comfortable headroom on a ~1.9 GB VM.
-- **ILIKE vs Fuzzphony**: the table that stood here (PostgreSQL 17.11, an older typo selection) is gone, because a typo on a common word such as
-  `hedphones` is no longer the 30 ms it showed. Run the page's own **Benchmark** (`/under-the-hood/benchmark`) for the nine queries on your machine,
-  `php benchmarks/run.php --markdown` outside the browser, and see [`docs/benchmarks.md`](../docs/benchmarks.md) for the figures of the current
-  build. `ILIKE '%…%'` finds 0 for `creme`, `hedphones` and `drills` (they need accent folding, typo tolerance or stemming), and `category:kitchen kettle`
+- **ILIKE vs Fuzzphony**: run the page's own **Benchmark** (`/under-the-hood/benchmark`) for the nine queries on your machine,
+  `php benchmarks/run.php --markdown` outside the browser, and see [`docs/benchmarks.md`](../docs/benchmarks.md) for the current
+  figures. `ILIKE '%…%'` finds 0 for `creme`, `hedphones` and `drills` (they need accent folding, typo tolerance or stemming), and `category:kitchen kettle`
   and `ergono*` are Fuzzphony's own syntax, which ILIKE treats as a literal substring.
 
 ### Load test (200 000 rows)
@@ -422,17 +418,14 @@ the previous `php -S` stack on its own commit/ports/project; "After" is this sta
 | | 8 | 18.0 / 312 / 618 | 322.2 / 21 / 37 |
 | | 32 | 18.9 / 1510 / 1730 | 330.5 / 96 / 128 |
 
-No errors / non-2xx responses in either run. `/` (static-ish compare page with no query) and `/doctor`
-gained the most (php-fpm pool + opcache preload vs a single-threaded `php -S`): 100-300x higher
+No errors / non-2xx responses in either run. `/` (no query) and `/doctor`
+gained the most (php-fpm pool + opcache preload vs a single-threaded `php -S`): 100-300x the
 throughput, single-digit-ms p50 for `/`. `/?q=...` and `/playground` run real Fuzzphony/ILIKE queries
-against Postgres on the same small container and are dominated by that query cost, not the web tier,
-so they improved less (and `/?q=...` regressed slightly at concurrency 32, most likely Postgres CPU
-contention on this 16-core-but-2GB-RAM box under `ab`'s hammering, not a regression in the web tier
-itself — the `/` and `/doctor` numbers on the same run show the tier is faster). This table (and the cold
-start and idle-memory figures below) were measured on the 200 000-row catalogue, the demo's default at
-the time; the web tier's own throughput does not depend on catalogue size, only the query cost inside it
-does, so it has not been re-run since `DEMO_ROWS` defaulted to 500 000 — see "Proven on 500 000 rows"
-above for that catalogue size instead. Cold start (`docker compose up --build` on an empty volume,
+against Postgres on the same small container and are dominated by that query cost, so they improved less
+(`/?q=...` regressed slightly at concurrency 32, most likely Postgres CPU contention on this 16-core-but-2GB-RAM box
+under `ab`, not the web tier). This table and the cold
+start and idle-memory figures below were measured on the 200 000-row catalogue, the demo's default at
+the time; the web tier's throughput does not depend on catalogue size, so it was not re-run for the 500 000 default (see "Proven on 500 000 rows"). Cold start (`docker compose up --build` on an empty volume,
 `DEMO_ROWS=200000`) to first 200 on `/`: ~30 s (was ~91 s, dominated by `composer install` + cache
 warmup happening on every start). Image size: `fuzzphony-demo/php`
 115 MB, `fuzzphony-demo/web` 54 MB (total 169 MB) vs. the old single `demo-app` image at 604 MB.
