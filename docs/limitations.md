@@ -264,7 +264,7 @@ but carry no backward-compatibility promise until a later release declares them 
   refused rather than answered with guesses.
 - **Deduplication is a batch snapshot unless a profile opts in to incremental clustering.** A run clusters the rows as of its start; a row that changes
   afterwards waits for the next run, or is handled within seconds by the worker with `dedupe.incremental: true` (experimental; arrival order can differ from
-  the batch's order near the size cap, a batch run reconciles it, [details](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)). A golden record is on the [roadmap](roadmap.md).
+  the batch's order near the size cap, a batch run reconciles it, [details](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)). The golden record (`dedupe.golden`, experimental) is computed one cluster at a time on read; there is no bulk export or search over golden values yet ([how it works](linkage.md#golden-record-experimental-opt-in)).
 - **Hard cases need care:** twins, namesakes and companies with the same name look alike; a person whose name changed completely is only found by a
   blocking pass that does not use the name, and a company renamed without an identifier is hard to find. The profile rules and the numbers per case are in
   the tools README.

@@ -19,6 +19,7 @@ Nothing on this page exists unless `fuzzphony.linkage` is configured; the dedupe
 | `__clusters`, `__cluster_ids` | tenant, key, cluster id, fingerprint; the id history | pseudonymous | `forget` (the rest of the cluster is re-clustered) |
 | `__review` | open pairs: keys, probability, levels | pseudonymous | `forget`; retention `review_days` |
 | `__decisions` | keys, same/different, who (an actor id), when, the note, what the reviewer saw, fingerprints | yes (the note is free text) | `forget`; retention for orphan decisions |
+| `__golden_override` (`dedupe.golden` only) | tenant, the member's key, the field name, who (an actor id), when; never a value | pseudonymous ("this row wins this field") | `forget` (and the offboarding of a tenant) |
 | `__decision_log` (audit) | who, when, via what, the action and the decision; an unlinkable digest of the subject | an employee id; the subject only until erased | `forget` redacts the keys; retention `audit_days` |
 | `__erased` (block list) | tenant, digest of the key (salt in the database, pepper outside it), when, who, why | a digest that cannot be reversed without the salt, the pepper and the key | never purged: it is the erasure itself |
 | explanations | rebuilt from the stored levels and the weights when read | no values stored | - |

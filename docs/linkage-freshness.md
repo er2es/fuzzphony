@@ -53,8 +53,7 @@ Duplicate clusters (`fuzzphony:linkage:dedupe <profile>`) are a batch snapshot o
 changes and after a retraining (the doctor says when the clusters use an older weights version). A run reads the index with plain
 SELECTs (searches, the sync and a reindex keep running), readers keep the last completed run until the new one is swapped in (one
 transaction per tenant), and an interrupted run continues with `--resume`. Cluster ids survive reruns (each new cluster takes the id of
-the old one it shares most rows with). A scheduled run (`linkage.dedupe.schedule`, default off because it is heavy) and incremental
-dedupe with a golden record are roadmap.
+the old one it shares most rows with). A scheduled run (`linkage.dedupe.schedule`, default off because it is heavy) is roadmap.
 
 ## Incremental clustering between batch runs (experimental, opt-in)
 

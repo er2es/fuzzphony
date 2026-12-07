@@ -63,12 +63,54 @@ the tenant-scoped variant; the package requires none of it.
 
 A worked example from index to review queue: the [ERP duplicates recipe](recipes/record-linkage.md).
 
+## Golden record (experimental, opt-in)
+
+A cluster of rows that are the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a
+cluster **when you ask for it**, from the members' current values, by a chain of survivorship rules per field; each field comes with where its value
+is from. Nothing is copied or stored but the manual overrides, so there is nothing stale and nothing extra to erase.
+
+```yaml
+dedupe:
+  golden:
+    fields:
+      name: [manual, most_frequent, most_recent]
+      birth_date: [manual, most_frequent]
+      # a field that is not listed uses [manual, most_frequent, most_complete, most_recent]
+```
+
+The rules narrow the candidates left to right, the next one breaks the ties: `manual` (an override), `source_priority` (the order of the sources of a
+multi-source index), `most_recent` (the index's recency column), `most_complete` (most words, then most characters of this field), `most_frequent`
+(the most common value, ignoring case and spaces), `longest`; the lowest key breaks what is left. An empty value never wins unless all are empty.
+
+```php
+$golden = $linker->profile('person')->asActor($actor)->forTenant($tenant)->golden($key);   // any member's key; null when the row is in no cluster
+$golden->fields['name']->value;      // the surviving value
+$golden->fields['name']->sourceKey;  // the member it comes from
+$golden->fields['name']->rule;       // the rule that decided (also: single, agreed, key)
+$golden->hiddenFields;               // fields left out because this viewer may not see them (counted, never named)
+$linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden($key, 'name');  // this member's value wins `name` from now on
+```
+
+`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--json]` is the operator view (it runs as system, so it shows every field).
+
+- **Gate and cost.** `golden()` is gated like `clusterOf()` (`FUZZPHONY_LINK`, the tenant, one rate-limit token, `golden:<profile>` in the search log, never a
+  value); `overrideGolden()` needs `FUZZPHONY_LINK_DECIDE` and an identified actor. A viewer from whom a compared field is hidden is refused, as for every
+  dedupe output. A read selects the members' rows once (at most the cluster size cap) and decides in PHP.
+- **Fields you may not see.** A field the viewer may not see is neither read nor decided. The winner of a field depends only on that field's values, the
+  members' source and recency column (visible to everyone, so a granted field cannot be the recency column) and the overrides, never on another
+  field, so a restricted viewer's golden record does not change with what a granted field holds.
+- **Overrides.** An override stores the member and the field, never a typed value (no new personal data); one per field and cluster, replaced by the next;
+  it follows the member through merges and splits and is ignored (the doctor counts it) once the member is in no cluster. Every override is an audit
+  row (`golden`, the actor, the member). A forget of a key and the offboarding of a tenant delete their overrides.
+- **Not included.** A bulk export, golden-value search and a demo panel are not there yet; `golden()` is one cluster at a time.
+
 ## Operating it
 
 - **Training and freshness:** the weights are learned from your rows and retrained by the worker when they are out of date
   ([keeping it fresh](linkage-freshness.md)). A profile that is not trained, or whose comparators changed, refuses lookups.
 - **Incremental clustering (opt-in):** `dedupe.incremental: true` keeps clusters, pairs and the review queue current between batch runs; the worker
   pulls what changed in the sidecar ([how it works, limits, when to run a batch](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)).
+- **Golden record (opt-in):** `dedupe.golden` computes the best value per field of a cluster on read ([how](#golden-record-experimental-opt-in)); run `fuzzphony:schema --apply` once.
 - **Review and audit:** decisions are stored with salted fingerprints of the rows and a hash-chained audit log.
 - **Personal data:** erasure, subject access, retention and backup restores are covered in [linkage-privacy.md](linkage-privacy.md); roles and
   grants in [roles.md](roles.md).
