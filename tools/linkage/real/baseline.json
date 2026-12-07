@@ -1,6 +1,14 @@
 {
     "tolerance": 0.5,
     "runs": {
+        "affiliations-2260-42": {
+            "pairwise_precision": 90.53,
+            "pairwise_recall": 5.07,
+            "pairwise_f1": 9.6,
+            "bcubed_f1": 33.6,
+            "purity": 98.14,
+            "profile_hash": "69fdc3881ca9"
+        },
         "ncvoters-100000-42": {
             "pairwise_precision": 81.47,
             "pairwise_recall": 85.29,

@@ -34,6 +34,27 @@ Windows 11, PHP 8.4, PostgreSQL 17.12 in Docker (`shared_buffers` 2 GB), 4 score
 | MusicBrainz 200K (real records and noise, not people) | 193 750 | 16.7 / 22.0 / **19.0** | 68.3 | 22.1 % | 332 775 (114) | 162 s + 43 s (4 workers) |
 | Affiliations (real organisation strings, tiny) | 2 260 | 90.5 / 5.1 / **9.6** | 33.6 | 32.1 % | 480 (392) | 20 s + 5 s |
 
+## Does the 0.95 match threshold fit? (threshold study)
+
+The same trained model, the full batch dedupe re-run at each match threshold (review threshold stays 0.50), pairwise precision / recall / F1 in
+percent. Nothing in `src/` was changed; this is a measurement, the default is not touched.
+
+| match threshold | NC Voters 100k (real names, synthetic duplicates) | generator, persons (75k rows) | generator, companies (25k rows) |
+|---|---|---|---|
+| 0.60 | 73.2 / 85.4 / 78.9 | 81.3 / 99.4 / 89.4 | 71.4 / 98.2 / 82.7 |
+| 0.70 | 76.8 / 85.4 / 80.9 | 82.3 / 99.4 / 90.0 | 74.5 / 98.1 / 84.7 |
+| 0.80 | 77.0 / 85.4 / 81.0 | 82.9 / 99.4 / 90.4 | 74.9 / 98.1 / 84.9 |
+| 0.90 | 77.0 / 85.3 / 81.0 | 85.1 / 99.3 / 91.7 | 79.0 / 97.9 / 87.4 |
+| **0.95 (default)** | 81.5 / 85.3 / **83.3** | 86.1 / 99.3 / **92.2** | 83.7 / 97.5 / **90.1** |
+| 0.99 | 98.8 / 83.5 / **90.5** | 89.7 / 99.2 / **94.2** | 89.5 / 97.2 / **93.2** |
+
+Reading: on all three sets precision keeps rising up to 0.99 while recall loses only 0.1 to 2 points, so the best F1 is at the top of the
+range, not at 0.95. **The 0.95 default is too eager for these data**: it merges pairs whose evidence is mostly a common name in the same place
+(NC) or a look-alike (the generator's twins, siblings and namesakes). A stricter threshold costs little recall here, and the pairs between the
+two thresholds belong in the review queue. This is a report, not a change: the right threshold depends on your data and on what a false merge
+costs you; check it with `fuzzphony:linkage:evaluate` on your own labelled pairs. The generator rows come from `tools/linkage/dedupe-bench.php`
+(seed 42, 100 000 rows 3:1 persons:companies, its own trained weights).
+
 ## Where it is weak (read this)
 
 * **MusicBrainz is a poor fit.** The profile uses the generic `string` comparator on titles, artists and albums; titles carry the artist and
