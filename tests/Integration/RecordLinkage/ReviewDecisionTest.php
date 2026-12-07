@@ -747,10 +747,11 @@ final class ReviewDecisionTest extends TestCase
 
             // the same call again changes nothing; the undo reverts the same selection
             self::assertSame(0, $a->decideWhere($criteria, Decision::Different, 'top of the band', 5000, true)->changed);
+            $undoRows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'undo'", $log));
             $undo = $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
             self::assertSame([count($expected), count($expected)], [$undo->selected, $undo->changed]);
             self::assertSame($before, self::decided());
-            self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'undo'", $log)));
+            self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'undo'", $log)) - $undoRows);
             self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
             self::assertSame(0, $a->decideWhere($criteria, Decision::Same, null, 5000, false, true)->selected, 'an undo selects only the decisions of the kind given');
         } finally {
