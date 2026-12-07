@@ -35,6 +35,7 @@ use Fuzzphony\RecordLinkage\Lookup\Probe;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
+use Fuzzphony\RecordLinkage\Review\BulkOutcome;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
 use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
@@ -229,7 +230,7 @@ final class Linker
      * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(), forget(), subjectReport(): one gated call on the
      * profile's dedupe output
      *
-     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|bool|null
+     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|BulkOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|bool|null
      *
      * @param 'cluster'|'golden'|'review'|'decide'|'forget'|'subject' $action
      * @param \Closure(DecisionStore, list<string>, string, list<string>|null): T $work the store, the visible compared fields, the actor's audit id, the index fields the viewer may see (null = all)
@@ -290,6 +291,7 @@ final class Linker
                 $r instanceof GoldenRecord => count($r->fields),
                 $r instanceof MembershipTrail => count($r->steps),
                 $r instanceof DecisionOutcome, $r instanceof ErasureReport => $r->changed ? 1 : 0,
+                $r instanceof BulkOutcome => $r->changed,
                 $r instanceof SubjectReport, $r === true => 1,
                 default => 0,
             };
