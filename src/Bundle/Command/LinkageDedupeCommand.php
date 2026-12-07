@@ -116,7 +116,8 @@ final class LinkageDedupeCommand extends Command
                 $this->report($io, $this->dedupe->run($profile, $each, $options, $progress), $each);
             }
         } catch (FuzzphonyException $e) {
-            $io->error($e->getMessage());
+            // a --score-part child's stdout is discarded by the parent: its refusal goes to stderr, which the parent shows
+            ($input->getOption('score-part') === null ? $io : $io->getErrorStyle())->error($e->getMessage());
 
             return Command::FAILURE;
         }
