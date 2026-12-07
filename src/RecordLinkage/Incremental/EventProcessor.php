@@ -109,6 +109,13 @@ final class EventProcessor
                 $partners[] = $a === $key ? $b : $a;
             }
         }
+        // a same decision pulls its other end in too, even when the pair has no match edge (a review-band pair someone decided)
+        foreach ($c->fetchAll(
+            sprintf("SELECT CAST(CASE WHEN a = %2\$s THEN b ELSE a END AS text) AS k FROM %1\$s WHERE tenant = :t AND decision = 's' AND (a = %2\$s OR b = %2\$s)", $this->x->t('decisions'), $this->tables->keyExpr('k')),
+            ['t' => $this->x->tenantKey, 'k' => $key],
+        ) as $r) {
+            $partners[] = Coerce::str($r['k']);
+        }
         $members = [$key, ...$partners];
         foreach ($c->fetchAll(
             sprintf('SELECT CAST(id AS text) AS k FROM %1$s WHERE tenant = :t AND cluster_id IN (SELECT cluster_id FROM %1$s WHERE tenant = :u AND id = ANY(CAST(:ids AS %2$s[])))', $this->x->t('clusters'), $this->tables->keyType()),

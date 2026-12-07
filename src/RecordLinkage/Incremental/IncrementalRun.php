@@ -23,6 +23,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
+use Fuzzphony\RecordLinkage\Store\LinkageTables;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 
@@ -65,6 +66,12 @@ final class IncrementalRun
     public function profiles(): array
     {
         return array_keys(array_filter($this->profiles->all(), static fn(ProfileDefinition $p): bool => $p->dedupe?->incremental !== null));
+    }
+
+    /** Whether the profile's index is tenant scoped (no tenants then means "nothing to do", not "the one unscoped run"). */
+    public function scoped(string $profile): bool
+    {
+        return $this->fuzzphony->definition($this->profiles->get($profile)->index)->tenant !== null;
     }
 
     public function config(string $profile): Incremental
@@ -286,6 +293,7 @@ final class IncrementalRun
             } catch (\Throwable $e) {
                 if (count($chunk) === 1) {
                     $result->failed($e);
+                    $this->retry($x, $chunk[0]);
                     continue;
                 }
                 $each = [];
@@ -298,6 +306,7 @@ final class IncrementalRun
                         $each[] = $one;
                     } catch (\Throwable $inner) {
                         $result->failed($inner);
+                        $this->retry($x, $key);
                     }
                 }
                 $counts = $this->merge($each);
@@ -309,6 +318,16 @@ final class IncrementalRun
         }
 
         return true;
+    }
+
+    /** A failed key is marked dirty (fp NULL), so the next cycle tries it again even when the change scan's watermark has passed it. */
+    private function retry(RunContext $x, string $key): void
+    {
+        try {
+            Ledger::markDirty($this->connection, new LinkageTables($x->names, $x->profile, $x->index), $x->tenantKey, [$key]);
+        } catch (\Throwable) {
+            // the mark is best effort: the failure itself is already counted
+        }
     }
 
     /**

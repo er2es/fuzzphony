@@ -502,4 +502,54 @@ final class IncrementalTest extends TestCase
         self::assertSame(1, $trail[0]->weightsVersion);
         self::assertSame('i', $trail[0]->origin);
     }
+
+    public function testASameDecisionOnAReviewPairMerges(): void
+    {
+        self::drain();
+        $clusters = self::$names->linkageDedupe('inp', 'clusters');
+        $pair = self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) a, CAST(b AS text) b FROM %s r WHERE NOT guard_cut AND NOT EXISTS (SELECT 1 FROM %s c WHERE c.id IN (r.a, r.b)) ORDER BY a, b LIMIT 1', self::$names->linkageDedupe('inp', 'review'), $clusters))[0] ?? null;
+        self::assertNotNull($pair, 'no review pair of two unclustered rows');
+        $linker = new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection);
+        $linker->profile('inp')->asSystem()->decide(Coerce::int($pair['a']), Coerce::int($pair['b']), Decision::Same);
+        self::drain();
+        $after = self::clusters('inp');
+        $a = Coerce::int($pair['a']);
+        self::assertArrayHasKey($a, $after, 'the same decision merges the pair');
+        self::assertSame($after[$a], $after[Coerce::int($pair['b'])] ?? -1);
+    }
+
+    public function testAFailedNewEventIsRetried(): void
+    {
+        $x = Coerce::int(self::$connection->fetchValue('SELECT min(id) FROM lk_person'));
+        self::$connection->execute(sprintf("UPDATE fuzzphony_lkin_people SET indexed_at = indexed_at - interval '1 hour' WHERE id = %d", $x));
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fail() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN IF NEW.id = $x AND NEW.fp IS NOT NULL THEN RAISE EXCEPTION 'once'; END IF; RETURN NEW; END \$\$");
+        self::$connection->execute("CREATE TRIGGER incfix_fail BEFORE INSERT OR UPDATE ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fail()");
+        try {
+            self::assertGreaterThan(0, self::inc()->cycle('inp', null, 3600.0)->failures);
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_fail ON $rows");
+            self::$connection->execute('DROP FUNCTION incfix_fail()');
+        }
+        self::drain();
+        self::assertSame(1, self::rows('inp', 'rows', "id = $x AND fp IS NOT NULL"), 'the failed row is processed by a later cycle');
+    }
+
+    public function testABatchSwapKeepsADirtyMark(): void
+    {
+        self::drain();
+        $x = Coerce::int(self::$connection->fetchValue('SELECT min(id) FROM lk_person'));
+        self::$connection->execute(sprintf('UPDATE %s SET fp = NULL WHERE id = %d', self::$names->linkageDedupe('inp', 'rows'), $x));
+        self::batch('inp');
+        self::assertSame(1, self::rows('inp', 'rows', 'fp IS NULL'), 'the mark made during the run survives the swap');
+        self::drain();
+        self::assertSame(0, self::rows('inp', 'rows', 'fp IS NULL'));
+    }
+
+    public function testATenantScopedProfileWithAnEmptyIndexIsSkippedQuietly(): void
+    {
+        self::$connection->execute('TRUNCATE fuzzphony_lkin_tenants');
+        $job = new LinkageIncrementalJob(self::inc(), clock: static fn(): float => 1000.0);
+        self::assertStringNotContainsString('failed', (string) $job->run());
+    }
 }

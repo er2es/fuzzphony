@@ -92,7 +92,7 @@ final class LinkageIncrementalJob implements MaintenanceJob
         [$at, $list] = $this->tenants[$name] ?? [0.0, []];
         if ($now - $at >= self::TENANTS_TTL || $list === []) {
             $list = $this->run->tenants($name);
-            $list = $list === [] ? [''] : $list;
+            $list = $list === [] && !$this->run->scoped($name) ? [''] : $list;
             $this->tenants[$name] = [$now, $list];
         }
 

@@ -91,8 +91,9 @@ final class SwapPhase
     private function swapLedger(Connection $c): void
     {
         $t = ['t' => $this->x->tenantKey, 'r' => $this->x->run];
-        $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t', $this->x->t('rows')), ['t' => $this->x->tenantKey]);
-        $c->execute(sprintf('INSERT INTO %s (tenant, id, fp, fp_version, seen_at) SELECT tenant, id, fp, %d, now() FROM %s WHERE tenant = :t AND run_id = :r', $this->x->t('rows'), Fingerprint::VERSION, $this->x->t('rows_next')), $t);
+        // a dirty mark (fp NULL: a decision or an unforget that landed while the run read its snapshot) survives the swap
+        $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND fp IS NOT NULL', $this->x->t('rows')), ['t' => $this->x->tenantKey]);
+        $c->execute(sprintf('INSERT INTO %s (tenant, id, fp, fp_version, seen_at) SELECT tenant, id, fp, %d, now() FROM %s WHERE tenant = :t AND run_id = :r ON CONFLICT (tenant, id) DO NOTHING', $this->x->t('rows'), Fingerprint::VERSION, $this->x->t('rows_next')), $t);
         $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $this->x->t('rows_next')), $t);
         $c->execute(
             sprintf('INSERT INTO %1$s (tenant, watermark, parked, backlog, deletes_at) SELECT :t, watermark, NULL, 0, NULL FROM %2$s WHERE tenant = :u AND run_id = :r ON CONFLICT (tenant) DO UPDATE SET watermark = EXCLUDED.watermark, parked = NULL, backlog = 0, deletes_at = NULL', $this->x->t('state'), $this->x->t('runs')),
