@@ -31,14 +31,18 @@ What is done and what may come next. No dates are promised. Back to the [README]
   **Experimental:** it is public and documented, but without the backward-compatibility promise until a later release declares it stable
   ([what is covered](../CONTRIBUTING.md#backward-compatibility)); expect changes in minor releases.
 
-## 1.1.1 and 1.1.2 (done)
+## 1.1.1 to 1.1.3 (done)
 
 - **1.1.1:** a bug-fix release (scoring rules in dedupe and evaluate, the queue trigger grant note, `refresh()` id validation, `Linker::activeWeights()`, demo fixes).
 - **1.1.2:** a code-health release of the experimental record linkage, the demo, the wizard and the tests: the linkage recipe ([ERP duplicates](recipes/record-linkage.md))
   with tested code, the wizard's opt-in linkage question, a linkage lookup, dedupe and scoring pipeline refactored into fewer parts, demo pages for the
   linkage views and a tenant sample, and a test round (order-independent tests, no PHPUnit notices). No change to search.
 
-## 1.1.3 (planned)
+- **1.1.3:** the experimental record linkage grows: a 1-million-row scale benchmark with numbers in the docs, the `dedupe.block_cap` study, parallel scoring (`--workers`),
+  incremental clustering and the golden record (both opt-in), Deptrac layer rules in CI, and a demo with opt-in linkage (`DEMO_LINKAGE`), 200,000 linkage rows and a Processing page.
+  The items below that are not marked as available stay planned.
+
+## Planned for 1.1.x and later
 
 New record-linkage features, in this order. Record linkage stays **opt-in and experimental** throughout: nothing is built unless `linkage:` is
 configured, and none of it is in the backward-compatibility promise yet.
@@ -54,7 +58,7 @@ configured, and none of it is in the backward-compatibility promise yet.
 4. **Active learning and a tuning advisor.** The review queue learns from the decisions made in it; a blocking advisor (`fuzzphony:linkage:tune`).
 5. **A place gazetteer** (aliases, historical names, districts).
 6. **A public-data benchmark runner, a simulator and a review screen.** A runner on public record-linkage data sets, more metrics, a review screen (Symfony UX),
-   a what-if threshold simulator and parallel scoring.
+   and a what-if threshold simulator (parallel scoring is done).
 7. **A CJK analyzer (Japanese, Chinese, Korean), opt-in, for the whole search and for linkage.** Plan only, the spec comes first: an `analyzer: cjk`
    per field (NFKC normalization, kana folding, unigram and bigram tokens built in SQL, the same split on the query side), and the same text handling in
    the comparators. What works today is in [languages](languages.md); a bigram match is noisy (`京都` also matches `東京都`), a real word segmenter is on

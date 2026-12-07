@@ -4,7 +4,7 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
-## Unreleased
+## 1.1.3
 
 The golden record (`dedupe.golden`) is new, experimental and opt-in; a profile without it is unchanged. If you turn it on, run `bin/console fuzzphony:schema --apply` (one table, the manual
 overrides) and, with separate database roles, apply `fuzzphony:schema --dump-grants` again for the search role (reads the overrides) and the worker role (writes them); see

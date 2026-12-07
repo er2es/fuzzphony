@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-07
+
+A release of the experimental record linkage (scale, parallel scoring, incremental clustering, golden record) and the demo; there is no change to search. Record linkage stays opt-in and experimental.
+
 ### Added
 
 - **Golden record (experimental, opt-in):** `dedupe.golden: true` (or `{fields: {name: [manual, most_frequent, most_recent]}}`) gives a cluster a best value per index field, computed when you ask from the members' own values by a chain of survivorship rules (`manual`, `source_priority`, `most_recent`, `most_complete`, `most_frequent`, `longest`; lowest key breaks ties), each field with its provenance (the member it comes from, the deciding rule). `$linker->profile('person')->golden($key)` and `fuzzphony:linkage:golden`; `overrideGolden($key, 'name')` makes a member win a field (audit-logged, names a member, never a typed value). Off by default; nothing but the overrides is stored; a viewer sees only the fields they may see, and a field's winner never depends on another field. Run `fuzzphony:schema --apply` to add the overrides table. See [docs/linkage.md](docs/linkage.md#golden-record-experimental-opt-in).
@@ -21,6 +25,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - **Parallel dedupe scoring (opt-in):** `fuzzphony:linkage:dedupe --workers=N` (or `dedupe.workers` in the profile) scores the candidate pairs in N child processes with the same clusters, ids and review queue; `--resume` redoes only the unfinished partitions. Default 1 (unchanged); the PHP API stays serial. See [docs/linkage.md](docs/linkage.md#operating-it).
 
+- **Docs: scale numbers at 1 million rows:** lookup latency, training, dedupe time and disk at 1M persons and companies are in [docs/benchmarks.md](docs/benchmarks.md) and [docs/limitations.md](docs/limitations.md), next to an honest sizing note (1M persons: about 2 hours of serial dedupe).
+
 - **Docs: `dedupe.block_cap` for large registers:** a note with the measured trade-off (100: 35 % fewer candidate pairs, 0.12 point of recall ceiling); the default stays 500. See [docs/linkage.md](docs/linkage.md#operating-it).
 
 - **Doctor warning for a large profile without a trigram index:** `fuzzphony:doctor` warns when a linkage profile with `trigram_index: false` sits on an index of more than 250,000 rows (lookups get about three times slower at 1 million); nothing changes for an install without a linkage profile. See [docs/linkage.md](docs/linkage.md#operating-it).
@@ -28,6 +34,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **Scale benchmark (dev tool):** `tools/linkage/scale-bench.php` measures the record-linkage lookup, training, dedupe, trigger write cost and doctor at 1 million rows, with decision gates; the generator gets an opt-in scale mode. Nothing changes for an install without a linkage profile; see [tools/linkage/README.md](tools/linkage/README.md).
 
 - **Demo: Processing page (opt-in):** a new entry of the Linkage dropdown shows how the linkage data was processed: rows per profile, training time and weights version, the dedupe run per phase, the workers used, candidate pairs, pairs stored, vetoes, review pairs, clusters with their size histogram, a small sample, and the 1M-row numbers of the benchmarks. See [demo/README.md](demo/README.md).
+
+### Fixed
+
+- **Review fixes of the incremental linkage and the golden record:** a same-decision on a review pair now applies, failed events are retried, a swap keeps the dirty marks, an empty tenant list is quiet, and a manual golden override is idempotent per member (the oldest wins after a merge) and is erased with its key even when `dedupe.golden` is off.
 
 ### Changed
 
@@ -1556,7 +1566,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.3...HEAD
+[1.1.3]: https://github.com/er2es/fuzzphony/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/er2es/fuzzphony/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/er2es/fuzzphony/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/er2es/fuzzphony/compare/v1.0.2...v1.1.0
