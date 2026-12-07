@@ -314,7 +314,7 @@ final readonly class PostgresSchemaGenerator
         foreach ($this->indexes($index) as $name => $definition) {
             array_push($statements, ...$this->concurrentIndex($name, $table, $definition, sprintf('Index %s', $name)));
         }
-        foreach ($this->requiredNames($index) as $name) {
+        foreach ($this->requiredNames($index, true) as $name) {
             $statements[] = new Statement(
                 sprintf('ALTER INDEX IF EXISTS %s ALTER COLUMN 1 SET STATISTICS %d', $this->names->index($name), IndexRequirements::STATISTICS),
                 sprintf('Statistics target of %s: cheap planning of its trigram conditions', $name),
@@ -617,11 +617,21 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         return $indexes;
     }
 
-    /** @return list<string> the names of the indexes the requirements add (none without requirements) */
-    private function requiredNames(IndexDefinition $index): array
+    /**
+     * The names of the indexes the requirements ask for; with $statistics only those whose column takes a statistics target: the trigram
+     * GINs over an expression. A btree of the incremental pull has none to set, and neither has a GIN on a bare column (a text pass on a
+     * field without also_against): ALTER INDEX .. ALTER COLUMN .. SET STATISTICS is SQLSTATE 0A000 for a plain column.
+     *
+     * @return list<string>
+     */
+    private function requiredNames(IndexDefinition $index, bool $statistics = false): array
     {
-        // only the expression indexes (the trigram GINs) take a statistics target; a plain btree of the incremental pull has none to set
-        return array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys(array_filter($this->requirements?->indexes($index, $this->names) ?? [], static fn(string $definition): bool => str_starts_with($definition, 'USING gin'))));
+        $definitions = $this->requirements?->indexes($index, $this->names) ?? [];
+        if ($statistics) {
+            $definitions = array_filter($definitions, static fn(string $definition): bool => str_starts_with($definition, 'USING gin') && preg_match('/^USING gin \(\("?\w+"?\) /', $definition) !== 1);
+        }
+
+        return array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys($definitions));
     }
 
     /**
@@ -1099,7 +1109,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         foreach ($this->indexes($index) as $name => $definition) {
             $statements[] = sprintf('CREATE INDEX IF NOT EXISTS %s ON %s %s', Sql::ident($this->names->shadowIndexName($name)), $this->names->shadow($index), $definition);
         }
-        foreach ($this->requiredNames($index) as $name) {
+        foreach ($this->requiredNames($index, true) as $name) {
             $statements[] = sprintf('ALTER INDEX %s ALTER COLUMN 1 SET STATISTICS %d', $this->names->index($this->names->shadowIndexName($name)), IndexRequirements::STATISTICS);
         }
         $statements[] = sprintf('ANALYZE %s', $this->names->shadow($index));

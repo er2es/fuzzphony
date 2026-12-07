@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Fixed
+
+- Record linkage: a blocking pass on a field without `also_against` (a bare `z_` column in its trigram GIN, for example a `place` or `artist` field) no longer fails the reindex and the schema apply on PostgreSQL 17 with `ALTER INDEX .. SET STATISTICS` (SQLSTATE 0A000, only an expression index column takes it); such an index is built without the statistics target.
+
 ## [1.1.3] - 2026-12-07
 
 A release of the experimental record linkage (scale, parallel scoring, incremental clustering, golden record) and the demo; there is no change to search. Record linkage stays opt-in and experimental.
