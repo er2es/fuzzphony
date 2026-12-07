@@ -77,12 +77,12 @@ bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" -
   probability bound the call is refused. `--field=NAME:equal|different|both-present` compares the two rows of a pair on one compared field
   (`equal` and `different` need the field filled on both rows; the values are the compared, normalised ones). A field that is unknown or that the viewer may not
   see is refused with the same message. A viewer from whom any compared field is hidden is refused as for `decide`, so a selection never depends on a field its caller cannot see.
-- **What is decided:** the open review pairs of the tenant (for `--undo`: its decisions of the kind given). `--max` (default 1000, at most 10 000 in the
+- **What is decided:** the open review pairs of the tenant (for `--undo`: its decisions of the kind given, **including those made by hand**: the dry run counts them, their notes are lost as with a single `undo`, the audit chain keeps the history). `--max` (default 1000, at most 10 000 in the
   library: `LinkQuery::bulkCeiling()`) is a limit, not a cut: more matching pairs than `--max` are refused, so the dry run is what is applied.
 - **Same path as `decide`:** every pair goes through the same code under the mutation lock, in one transaction; the audit chain gets one row per pair
   (`via` is `bulk-api` or `bulk-command`), the note is stored as `bulk: <note>` (or `bulk` without one; no note when the profile keeps none). A pair whose row is gone or erased
   since the review run is skipped and counted. Decisions apply at the next dedupe run, as always.
-- **Rate limit:** the whole call is one gated call and takes one rate-limit token (a dry run too), however many pairs it covers; `--max` bounds the work instead.
+- **Rate limit:** the whole call is one gated call and takes one rate-limit token (a dry run too), however many pairs it covers; `--max` bounds the work instead. A call without a probability bound, with `--max` out of range or with a note that is too long is refused before the gate and costs no token.
 - **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), Decision::Same, apply: true)`; it needs
   `FUZZPHONY_LINK_DECIDE` and an identified actor, and returns a `BulkOutcome`.
 

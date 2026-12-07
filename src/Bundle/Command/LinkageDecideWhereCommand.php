@@ -91,6 +91,9 @@ final class LinkageDecideWhereCommand extends Command
         $verb = $undo ? sprintf('have the "%s" decision reverted', $decision->label()) : sprintf('be decided "%s"', $decision->label());
         $range = $outcome->minProbability === null ? '' : sprintf(', probability %.4f to %.4f', $outcome->minProbability, $outcome->maxProbability);
         $sample = implode(', ', array_map(static fn(array $p): string => OutputFormatter::escape(sprintf('%s ~ %s', $p[0], $p[1])), $outcome->sample));
+        if ($undo) {
+            $verb .= ' (including decisions made by hand)';
+        }
         if (!$outcome->applied) {
             $io->success(sprintf('Dry run: %d pair(s) would %s%s. Sample (seeded): %s. Nothing was changed; add --yes to apply.', $outcome->selected, $verb, $range, $sample === '' ? '-' : $sample));
 

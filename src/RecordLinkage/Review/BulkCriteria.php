@@ -24,7 +24,36 @@ final readonly class BulkCriteria
      * @param list<array{string, list<float>}> $probability [SQL operator or "between", the bound(s)]
      * @param list<array{string, string}>      $fields      [field, relation]
      */
-    public function __construct(public array $probability, public array $fields = []) {}
+    public function __construct(public array $probability, public array $fields = [])
+    {
+        self::validate($probability, $fields);
+    }
+
+    /** Runtime check of what the types promise: the operator reaches SQL as text, so only the closed set passes. */
+    private static function validate(mixed $probability, mixed $fields): void
+    {
+        foreach (is_array($probability) ? $probability : [] as $condition) {
+            $bounds = is_array($condition) ? ($condition[1] ?? null) : null;
+            $op = is_array($condition) ? ($condition[0] ?? null) : null;
+            $count = $op === 'between' ? 2 : 1;
+            if (!is_string($op) || ($op !== 'between' && !in_array($op, self::OPERATORS, true)) || !is_array($bounds) || !array_is_list($bounds) || count($bounds) !== $count) {
+                throw new InvalidQuery('A probability condition is an operator (=, <>, <, <=, >, >= or between) with its bound(s).');
+            }
+            foreach ($bounds as $bound) {
+                if (!is_float($bound) && !is_int($bound) || !is_finite((float) $bound) || $bound < 0 || $bound > 1) {
+                    throw new InvalidQuery('A probability bound is a number from 0 to 1.');
+                }
+            }
+            if ($op === 'between' && $bounds[0] > $bounds[1]) {
+                throw new InvalidQuery('Probability condition: the lower bound is above the upper one.');
+            }
+        }
+        foreach (is_array($fields) ? $fields : [] as $condition) {
+            if (!is_array($condition) || count($condition) !== 2 || !is_string($condition[0] ?? null) || $condition[0] === '' || !in_array($condition[1] ?? null, self::FIELD_RELATIONS, true)) {
+                throw new InvalidQuery('A field condition is [field, equal|different|both-present].');
+            }
+        }
+    }
 
     /**
      * @param list<string> $probability e.g. [">=0.97"]

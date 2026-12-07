@@ -277,6 +277,12 @@ final class LinkQuery
     public function decideWhere(BulkCriteria $criteria, Decision $decision, ?string $note = null, int $max = self::BULK_DEFAULT, bool $apply = false, bool $undo = false): BulkOutcome
     {
         $criteria->assertBounded(); // refused before the gate charges a token
+        if ($max < 1 || $max > $this->bulkCeiling) {
+            throw new InvalidQuery(sprintf('A bulk decision covers at most %d pairs (--max between 1 and %d), got %d.', $this->bulkCeiling, $this->bulkCeiling, $max));
+        }
+        if ($note !== null && mb_strlen(trim($note)) > DecisionStore::MAX_NOTE - 6) {
+            throw new InvalidQuery(sprintf('A bulk decision note is at most %d characters.', DecisionStore::MAX_NOTE - 6));
+        }
         $via = 'bulk-' . $this->via();
         $ceiling = $this->bulkCeiling;
 
