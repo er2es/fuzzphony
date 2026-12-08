@@ -653,6 +653,7 @@
     .lk-cand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .5rem 1.5rem; padding: 1rem; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
     .lk-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
     .lk-prob { margin-top: .35rem; overflow-wrap: anywhere; }
+    .lk-record .chips { margin-top: .75rem; }
     .lk-cand > *, .lk-record { min-width: 0; }
     /* the similarity bands: white text on each is >= 4.5:1, in the light and the dark theme alike (the badge colour does not change) */
     :root { --band-red: #b42318; --band-pink: #b3236f; --band-orange: #b54708; --band-yellow: #8a6100; --band-green: #1e7a3c; --band-dark-green: #0b5a2b; }
