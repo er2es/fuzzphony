@@ -8,7 +8,7 @@ use Fuzzphony\Core\Exception\InvalidConfiguration;
 
 /**
  * @internal (experimental) How long linkage keeps what (`fuzzphony.linkage.retention`, GDPR spec 6.1). null = keep. The block list is
- * never purged (it is the erasure itself); run rows are kept for the last DedupeRun::KEEP_RUNS runs by the run itself.
+ * never purged (it is the erasure itself); the incremental membership log goes after membership_days (365); run rows are kept for the last DedupeRun::KEEP_RUNS runs by the run itself.
  */
 final readonly class Retention
 {
@@ -27,8 +27,10 @@ final readonly class Retention
         public ?int $clusterDays = null,
         /** Rows deleted per table, profile and tenant in one purge (the rest goes with the next one). */
         public int $maxRows = 10_000,
+        /** Membership log steps (incremental: why a row joined, left, split or merged; they name keys) older than this are deleted (null = keep). */
+        public ?int $membershipDays = 365,
     ) {
-        foreach (['audit_days' => $auditDays, 'orphan_decisions_days' => $orphanDecisionDays, 'review_days' => $reviewDays, 'decisions_days' => $decisionDays, 'clusters_days' => $clusterDays] as $key => $days) {
+        foreach (['audit_days' => $auditDays, 'orphan_decisions_days' => $orphanDecisionDays, 'review_days' => $reviewDays, 'decisions_days' => $decisionDays, 'clusters_days' => $clusterDays, 'membership_days' => $membershipDays] as $key => $days) {
             if ($days !== null && ($days < 1 || $days > 36_500)) {
                 throw new InvalidConfiguration(sprintf('fuzzphony.linkage.retention.%s must be between 1 and 36500 days, got %d.', $key, $days));
             }

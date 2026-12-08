@@ -170,7 +170,7 @@ final readonly class LinkagePrivacy
             $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $profile->name, $tenantKey)]);
             $tk = ['t' => $tenantKey];
             $keyType = $index->hasCompositeKey() ? 'text' : Types::id($index->idType);
-            $counts = ['orphans_marked' => 0, 'orphan_decisions' => 0, 'decisions' => 0, 'review' => 0, 'clusters' => 0, 'audit' => 0, 'orphan_guard' => 0];
+            $counts = ['orphans_marked' => 0, 'orphan_decisions' => 0, 'decisions' => 0, 'review' => 0, 'clusters' => 0, 'audit' => 0, 'membership' => 0, 'orphan_guard' => 0];
             $guarded = $r->orphanDecisionDays !== null && $this->orphanGuard($c, $profile, $tenantKey);
             $counts['orphan_guard'] = $guarded ? 1 : 0;
             if ($r->orphanDecisionDays !== null && !$guarded) {
@@ -191,12 +191,15 @@ final readonly class LinkagePrivacy
             if ($r->clusterDays !== null) {
                 $counts['clusters'] = $c->execute(sprintf('DELETE FROM %1$s WHERE tenant = :t AND id IN (SELECT id FROM %1$s WHERE tenant = :t2 AND %2$s LIMIT %3$d)', $t('clusters'), $oldRuns($r->clusterDays), $r->maxRows), $tk + ['t2' => $tenantKey, 'u' => $tenantKey]);
             }
+            if ($r->membershipDays !== null && $this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $t('membership_log')]) === true) {
+                $counts['membership'] = $c->execute(sprintf('DELETE FROM %1$s WHERE tenant = :t AND seq IN (SELECT seq FROM %1$s WHERE tenant = :t2 AND at < now() - make_interval(days => %2$d) ORDER BY seq LIMIT %3$d)', $t('membership_log'), $r->membershipDays, $r->maxRows), $tk + ['t2' => $tenantKey]);
+            }
             // a prefix of the chain only: every row up to the newest one past the cutoff
             $counts['audit'] = $c->execute(
                 sprintf('DELETE FROM %1$s WHERE tenant = :t AND seq IN (SELECT seq FROM %1$s WHERE tenant = :t2 AND seq <= (SELECT max(seq) FROM %1$s WHERE tenant = :t3 AND at < now() - make_interval(days => %2$d)) ORDER BY seq LIMIT %3$d)', $t('decision_log'), $r->auditDays, $r->maxRows),
                 $tk + ['t2' => $tenantKey, 't3' => $tenantKey],
             );
-            if ($counts['review'] + $counts['clusters'] + $counts['audit'] > 0) {
+            if ($counts['review'] + $counts['clusters'] + $counts['membership'] + $counts['audit'] > 0) {
                 AuditChain::append($c, $t('decision_log'), $dedupe->auditChain, $tenantKey, 'purge', null, null, $keyType, null, null, null, 'system:retention', 'worker', false);
             }
 
@@ -245,7 +248,7 @@ final readonly class LinkagePrivacy
     /**
      * Rows past a retention right now (the doctor's check; nothing is changed).
      *
-     * @return array{audit: int, orphan_decisions: int, review: int, stale_run: int, orphan_guard: int}
+     * @return array{audit: int, membership: int, orphan_decisions: int, review: int, stale_run: int, orphan_guard: int}
      */
     public function overdue(ProfileDefinition $profile, string $tenantKey): array
     {
@@ -255,6 +258,7 @@ final readonly class LinkagePrivacy
 
         return [
             'audit' => Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND at < now() - make_interval(days => %d)', $t('decision_log'), $r->auditDays), $tk)),
+            'membership' => $r->membershipDays === null || $this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $t('membership_log')]) !== true ? 0 : Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND at < now() - make_interval(days => %d)', $t('membership_log'), $r->membershipDays), $tk)),
             'orphan_decisions' => $r->orphanDecisionDays === null ? 0 : Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE tenant = :t AND orphan_since < now() - make_interval(days => %d)', $t('decisions'), $r->orphanDecisionDays), $tk)),
             'review' => $r->reviewDays === null ? 0 : Coerce::int($this->connection->fetchValue(sprintf("SELECT count(*) FROM %1\$s WHERE tenant = :t AND run_id IN (SELECT run_id FROM %2\$s WHERE tenant = :u AND status = 'done' AND finished_at < now() - make_interval(days => %3\$d)) AND run_id <> coalesce((SELECT max(run_id) FROM %2\$s WHERE tenant = :u2 AND status = 'done'), 0)", $t('review'), $t('runs'), $r->reviewDays), $tk + ['u' => $tenantKey, 'u2' => $tenantKey])),
             // the last completed run is older than the review retention: its queue is kept, but dedupe should run again
@@ -347,12 +351,29 @@ final readonly class LinkagePrivacy
         $t = fn(string $o): string => $this->names->linkageDedupe($profile->name, $o);
         $salt = $this->pepper->salt($this->names);
         $union = [];
-        foreach ([['clusters', 'id'], ['pairs', 'a'], ['pairs', 'b'], ['review', 'a'], ['review', 'b'], ['decisions', 'a'], ['decisions', 'b'], ['decision_log', 'a'], ['decision_log', 'b']] as $i => [$table, $column]) {
-            $union[] = sprintf('SELECT CAST(%s AS text) AS k FROM %s WHERE tenant = :t%d AND %1$s IS NOT NULL', $column, $t($table), $i);
+        $sources = [['clusters', 'id'], ['pairs', 'a'], ['pairs', 'b'], ['review', 'a'], ['review', 'b'], ['decisions', 'a'], ['decisions', 'b'], ['decision_log', 'a'], ['decision_log', 'b'], ['clusters_next', 'id'], ['review_next', 'a'], ['review_next', 'b']];
+        foreach ([['rows', 'id'], ['rows_next', 'id'], ['membership_log', 'id'], ['membership_log', 'other'], ['golden_override', 'member']] as $optional) { // incremental and golden tables exist only when the profile uses them
+            if ($this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $t($optional[0])]) === true) {
+                $sources[] = $optional;
+            }
+        }
+        $runs = $this->connection->fetchAll(sprintf("SELECT run_id FROM %s WHERE tenant = :t", $t('runs')), ['t' => $tenantKey]); // the run-time tables of the tenant's runs (any status: a finished run's are dropped, a crashed one's hold keys)
+        foreach ($runs as $run) {
+            $id = Coerce::int($run['run_id']);
+            foreach ([['keys_', 'id'], ['cand_', 'a'], ['cand_', 'b'], ['veto_', 'a'], ['veto_', 'b']] as [$prefix, $column]) {
+                if ($this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $t($prefix . $id)]) === true) {
+                    $sources[] = [$prefix . $id, $column, false];
+                }
+            }
+        }
+        foreach ($sources as $i => $source) {
+            $union[] = sprintf('SELECT CAST(%s AS text) AS k FROM %s WHERE %s%s IS NOT NULL', $source[1], $t($source[0]), ($source[2] ?? true) ? sprintf('tenant = :t%d AND ', $i) : '', $source[1]);
         }
         $params = ['e' => $tenantKey, 'dt' => $tenantKey] + $this->pepper->params();
-        foreach (array_keys($union) as $i) {
-            $params['t' . $i] = $tenantKey;
+        foreach ($sources as $i => $source) {
+            if ($source[2] ?? true) {
+                $params['t' . $i] = $tenantKey;
+            }
         }
 
         return array_map(static fn(array $r): array => [Coerce::str($r['k']), Coerce::str($r['reason'])], $this->connection->fetchAll(

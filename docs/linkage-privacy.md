@@ -12,13 +12,16 @@ Nothing on this page exists unless `fuzzphony.linkage` is configured; the dedupe
 |---|---|---|---|
 | sidecar (the search index, not linkage) | normalised field values | yes (a copy of the source) | the application deletes the source row, the sync deletes the sidecar row |
 | `fuzzphony_linkage_weights` | m/u per level, lambda, **frequent values** (normalised names shared by at least 50 rows of the tenant) | aggregates; a value 50 rows share is about no one person | retrain; `training.frequent_values: false` stores none; tenant offboarding deletes the tenant's rows |
-| `__runs` | one row per dedupe run: counts, the cursor (the last key while a run runs) | a key, only while running | cleared at the end of the run; the last 10 runs are kept |
-| `__keys_N`, `__cand_N`, `__veto_N` (run time) | keys and block keys of a running run | yes, transient | dropped at the end of the run (or by the next run after a crash) |
+| `__runs` | one row per dedupe run: counts, the cursor (the last key and the last scored pair while a run runs) | a key, only while running or failed | cleared at the end of the run; **a `forget` aborts a running (crashed) or failed run and clears its cursor**; the last 10 runs are kept |
+| `__keys_N`, `__cand_N`, `__veto_N`, `__parts_N` (run time) | keys and block keys of a running or failed run; the score partitions' cursors | yes, transient | dropped at the end of the run (or by the next run after a crash); **a `forget` drops those of every unfinished run of the tenant** (the next run starts clean; a run that is alive loses just the key's rows), and so does tenant offboarding |
+| `__clusters_next`, `__review_next`, `__rows_next` | the members, review queue and ledger a running run builds | pseudonymous, transient | swapped in at the end of the run, deleted with it; `forget` deletes the key's rows of an unfinished run, offboarding all of them |
 | `__pairs` | tenant, key a, key b, probability, verdict, agreement level per field, weights version | pseudonymous ("A probably equals B") | `forget` |
 | `__clusters`, `__cluster_ids` | tenant, key, cluster id, fingerprint; the id history | pseudonymous | `forget` (the rest of the cluster is re-clustered) |
 | `__review` | open pairs: keys, probability, levels | pseudonymous | `forget`; retention `review_days` |
 | `__decisions` | keys, same/different, who (an actor id), when, the note, what the reviewer saw, fingerprints | yes (the note is free text) | `forget`; retention for orphan decisions |
 | `__golden_override` (`dedupe.golden` only) | tenant, the member's key, the field name, who (an actor id), when; never a value | pseudonymous ("this row wins this field") | `forget` (and the offboarding of a tenant) |
+| `__rows`, `__state` (`dedupe.incremental` only) | the ledger: tenant, key, fingerprint, when seen; the watermark and counters per tenant | `__rows`: a key and a salted fingerprint; `__state`: none | `forget` (`__rows`), offboarding (both) |
+| `__membership_log` (`dedupe.incremental` only) | why a row joined, left, split or merged: tenant, key, cluster id, the deciding key, probability, levels, the event | pseudonymous | `forget` (as key and as deciding key); retention `membership_days` (365); offboarding |
 | `__decision_log` (audit) | who, when, via what, the action and the decision; an unlinkable digest of the subject | an employee id; the subject only until erased | `forget` redacts the keys; retention `audit_days` |
 | `__erased` (block list) | tenant, digest of the key (salt in the database, pepper outside it), when, who, why | a digest that cannot be reversed without the salt, the pepper and the key | never purged: it is the erasure itself |
 | explanations | rebuilt from the stored levels and the weights when read | no values stored | - |
@@ -50,7 +53,7 @@ run, by a run that was running during the forget, and by decisions); the audit t
 parameter) and is hash-chained; a daily retention purge; a subject report; logs, metrics and the search log carry no subject values;
 every table and every erasure is tenant-scoped (in the queries the library makes: the database itself does not enforce it, see [no row-level
 security](#no-row-level-security-between-tenants)); the "nothing left" check covers the dedupe tables of the profile, its run-time tables
-(`keys_`, `cand_`, `veto_`) and the shared weights and meta tables (no key is stored in the last two).
+(`keys_`, `cand_`, `veto_`, `parts_`) and the shared weights and meta tables (no key is stored in the last two).
 
 **Your duties:** the legal basis, the DPIA and the purpose; deleting the source row (and so the sidecar row) on an erasure request; your
 backups: their retention, the erasure-log export and its import after every restore; access control (voters for the four attributes
@@ -138,7 +141,7 @@ bin/console fuzzphony:linkage:subject person 42 --tenant=hu [--json]
 
 It lists the block list entry, the cluster (member keys), the pairs of the last completed run and the review entries (the other row's
 key, the probability and the agreement level per field, never a value), the decisions (who, when, whether there is a note: a note may be
-about the other person, so it is not copied; read it before you disclose it) and the audit rows. **Review
+about the other person, so it is not copied; read it before you disclose it) the audit rows, the golden field overrides that name the key, its incremental membership trail (why it joined, left, split or merged) and its ledger row. **Review
 the member and pair keys before you hand it out**: a wrong merge lists another person's key. The values of the subject's own row come
 from your application, not from linkage.
 
@@ -170,6 +173,7 @@ fuzzphony:
       review_days: 180         # review entries of a run that finished this long ago
       decisions_days: ~        # decisions older than this (default: keep while both rows exist)
       clusters_days: ~         # cluster members of an old run (default: keep)
+      membership_days: 365     # incremental membership log steps older than this (null = keep)
       max_rows: 10000          # per table, profile and tenant in one purge
       interval: 3600           # seconds between looks until the daily purge ran
       window: ~                # "02:00-05:00", server time

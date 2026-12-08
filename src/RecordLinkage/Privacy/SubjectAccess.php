@@ -93,7 +93,32 @@ final readonly class SubjectAccess
             $k + $ko,
         ));
 
-        return new SubjectReport($this->typed($key), $this->profile->name, $erased, $cluster, $pairs, $review, $decisions, $audit);
+        $overrides = $this->exists('golden_override') ? array_map(static fn(array $r): array => [
+            'field' => Coerce::str($r['field']),
+            'actor' => Coerce::str($r['actor']),
+            'at' => Coerce::str($r['at']),
+        ], $this->connection->fetchAll(sprintf('SELECT field, actor, %s AS at FROM %s WHERE tenant = :t AND member = %s ORDER BY field LIMIT %d', sprintf(AuditChain::AT, 'at'), $this->t('golden_override'), $this->keyExpr('ko'), self::MAX_ROWS), ['t' => $this->tenantKey] + $ko)) : [];
+        $membership = $this->exists('membership_log') ? array_map(fn(array $r): array => [
+            'seq' => Coerce::int($r['seq']),
+            'at' => Coerce::str($r['at']),
+            'action' => Coerce::str($r['action']),
+            'cluster_id' => $r['cluster_id'] === null ? null : Coerce::int($r['cluster_id']),
+            'other' => is_string($r['other']) ? $this->typed($r['other']) : null,
+            'probability' => $r['probability'] === null ? null : Coerce::float($r['probability']),
+            'event' => Coerce::str($r['event']),
+        ], $this->connection->fetchAll(
+            sprintf('SELECT seq, %s AS at, action, cluster_id, CAST(CASE WHEN id = %s THEN other ELSE id END AS text) AS other, probability, event FROM %s WHERE tenant = :t AND (id = %s OR other = %s) ORDER BY seq LIMIT %d', sprintf(AuditChain::AT, 'at'), $this->keyExpr('ko'), $this->t('membership_log'), $this->keyExpr('ka'), $this->keyExpr('kb'), self::MAX_ROWS),
+            ['t' => $this->tenantKey] + $ko + ['ka' => $key, 'kb' => $key],
+        )) : [];
+        $ledger = $this->exists('rows') ? ($this->connection->fetchAll(sprintf('SELECT %s AS seen, fp IS NULL AS dirty FROM %s WHERE tenant = :t AND id = %s', sprintf(AuditChain::AT, 'seen_at'), $this->t('rows'), $this->keyExpr('ko')), ['t' => $this->tenantKey] + $ko)[0] ?? null) : null;
+
+        return new SubjectReport($this->typed($key), $this->profile->name, $erased, $cluster, $pairs, $review, $decisions, $audit, $overrides, $membership, $ledger === null ? null : ['seen_at' => Coerce::str($ledger['seen']), 'pending' => $ledger['dirty'] === true]);
+    }
+
+    /** Whether an optional table of the profile exists (incremental and golden add tables). */
+    private function exists(string $object): bool
+    {
+        return $this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $this->t($object)]) === true;
     }
 
     /**

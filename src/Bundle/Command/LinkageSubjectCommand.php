@@ -71,6 +71,17 @@ final class LinkageSubjectCommand extends Command
         $io->table(['other', 'decision', 'at', 'actor', 'note'], array_map(static fn(array $d): array => [$e($d['other']), $d['decision'], $d['decided_at'], $e($d['actor']), $d['has_note'] ? 'yes (not shown)' : '-'], $report->decisions));
         $io->section('Audit');
         $io->table(['seq', 'at', 'action', 'other', 'decision', 'previous', 'actor', 'via'], array_map(static fn(array $a): array => [$a['seq'], $a['at'], $a['action'], $e($a['other']), $a['decision'] ?? '-', $a['previous'] ?? '-', $e($a['actor']), $a['via']], $report->audit));
+        if ($report->overrides !== []) {
+            $io->section('Golden record overrides');
+            $io->table(['field', 'actor', 'at'], array_map(static fn(array $o): array => [$o['field'], $e($o['actor']), $o['at']], $report->overrides));
+        }
+        if ($report->membership !== []) {
+            $io->section('Membership trail');
+            $io->table(['seq', 'at', 'action', 'cluster', 'other', 'P', 'event'], array_map(static fn(array $m): array => [$m['seq'], $m['at'], $m['action'], $m['cluster_id'] ?? '-', $e($m['other']), $m['probability'] === null ? '-' : sprintf('%.4f', $m['probability']), $m['event']], $report->membership));
+        }
+        if ($report->ledger !== null) {
+            $io->writeln(sprintf('Incremental ledger: seen %s%s.', $report->ledger['seen_at'], $report->ledger['pending'] ? ', waiting to be processed' : ''));
+        }
 
         return Command::SUCCESS;
     }

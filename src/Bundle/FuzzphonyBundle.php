@@ -306,6 +306,7 @@ final class FuzzphonyBundle extends AbstractBundle
                                 ->integerNode('review_days')->defaultValue(180)->min(1)->info('Review entries of a run that finished this long ago are deleted (null = keep)')->end()
                                 ->integerNode('decisions_days')->defaultNull()->min(1)->info('Decisions older than this are deleted (null = keep while both rows exist)')->end()
                                 ->integerNode('clusters_days')->defaultNull()->min(1)->info('Cluster members of a run that finished this long ago are deleted (null = keep)')->end()
+                                ->integerNode('membership_days')->defaultValue(365)->min(1)->info('Incremental membership log steps (why a row joined, left, split or merged) older than this are deleted (null = keep)')->end()
                                 ->integerNode('max_rows')->defaultValue(10000)->min(1)->max(1000000)->info('Rows deleted per table, profile and tenant in one purge')->end()
                                 ->integerNode('interval')->defaultValue(3600)->min(1)->info('Seconds between two looks until the daily purge has run')->end()
                                 ->scalarNode('window')->defaultNull()->info('Only purge in this daily window, server time, "HH:MM-HH:MM"; null = any time')->end()
@@ -616,9 +617,9 @@ final class FuzzphonyBundle extends AbstractBundle
             ->tag('monolog.logger', ['channel' => 'fuzzphony']);
         // data protection (forget, subject access, retention, erasure-log export/import, audit chain), as system with the admin connection
         $days = static fn(string $key, ?int $default): ?int => array_key_exists($key, $retention) ? ($retention[$key] === null ? null : Coerce::int($retention[$key])) : $default;
-        $policy = new Retention(Coerce::int($retention['audit_days'] ?? 730), $days('orphan_decisions_days', 30), $days('review_days', 180), $days('decisions_days', null), $days('clusters_days', null), Coerce::int($retention['max_rows'] ?? 10000)); // a wrong value fails the container build
+        $policy = new Retention(Coerce::int($retention['audit_days'] ?? 730), $days('orphan_decisions_days', 30), $days('review_days', 180), $days('decisions_days', null), $days('clusters_days', null), Coerce::int($retention['max_rows'] ?? 10000), $days('membership_days', 365)); // a wrong value fails the container build
         $services->set('fuzzphony.linkage.privacy', LinkagePrivacy::class)
-            ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(Retention::class)->args([$policy->auditDays, $policy->orphanDecisionDays, $policy->reviewDays, $policy->decisionDays, $policy->clusterDays, $policy->maxRows]), service('fuzzphony.linkage.pepper')]);
+            ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(Retention::class)->args([$policy->auditDays, $policy->orphanDecisionDays, $policy->reviewDays, $policy->decisionDays, $policy->clusterDays, $policy->maxRows, $policy->membershipDays]), service('fuzzphony.linkage.pepper')]);
         $services->set(LinkageForgetCommand::class)->args([service('fuzzphony.linkage.linker.admin'), service('fuzzphony.linkage.privacy')])->tag('console.command');
         $services->set(LinkageSubjectCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         foreach ([LinkagePurgeCommand::class, LinkageErasedCommand::class, LinkageAuditCommand::class] as $command) {
