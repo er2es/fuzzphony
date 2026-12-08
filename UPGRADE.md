@@ -4,7 +4,7 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
-## Unreleased
+## 1.1.5
 
 All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the
 linkage locks include the schema. During a rolling upgrade an old and a new worker (or an old `fuzzphony:reindex` and a new one) do **not** exclude each other:
