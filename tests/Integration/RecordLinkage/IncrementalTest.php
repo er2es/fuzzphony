@@ -300,7 +300,7 @@ final class IncrementalTest extends TestCase
         self::assertSame(['join', 'new'], [$report->membership[0]['action'] ?? null, $report->membership[0]['event'] ?? null]);
         self::assertSame(false, $report->ledger['pending'] ?? null);
         $other = self::$connection->fetchValue(sprintf('SELECT CAST(other AS text) FROM %s WHERE id = 900001', self::$names->linkageDedupe('inp', 'membership_log')));
-        $viaOther = (new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection))->profile('inp')->asSystem()->subjectReport((int) $other);
+        $viaOther = (new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection))->profile('inp')->asSystem()->subjectReport(Coerce::int($other));
         self::assertContains(900001, array_column($viaOther->membership, 'other'), 'the deciding row sees the step too');
         // refreshing the row again (indexed_at moves, nothing compared changes) is a no-op
         self::$fuzzphony->refresh('lkin_people', [900001]);
@@ -349,7 +349,7 @@ final class IncrementalTest extends TestCase
     {
         self::drain();
         $log = self::$names->linkageDedupe('inp', 'membership_log');
-        $total = (int) self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log));
+        $total = Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log)));
         self::assertGreaterThan(2, $total);
         self::$connection->execute(sprintf("UPDATE %s SET at = now() - interval '400 days' WHERE seq IN (SELECT seq FROM %s ORDER BY seq LIMIT 2)", $log, $log));
         $privacy = new \Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy(self::$fuzzphony, self::$connection, self::$profiles, new \Fuzzphony\RecordLinkage\Privacy\Retention());
@@ -361,9 +361,9 @@ final class IncrementalTest extends TestCase
         self::assertSame(2, $overdue);
         $dry = array_sum(array_column(array_column($privacy->purge('inp', true), 'counts'), 'membership'));
         self::assertSame(2, $dry);
-        self::assertSame($total, (int) self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log)), 'a dry purge changes nothing');
+        self::assertSame($total, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log))), 'a dry purge changes nothing');
         self::assertSame(2, array_sum(array_column(array_column($privacy->purge('inp'), 'counts'), 'membership')));
-        self::assertSame($total - 2, (int) self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log)));
+        self::assertSame($total - 2, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log))));
         self::assertSame(0, array_sum(array_column(array_column($privacy->purge('inp'), 'counts'), 'membership')), 'nothing left to purge');
     }
 
