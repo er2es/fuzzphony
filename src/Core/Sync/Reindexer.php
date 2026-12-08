@@ -43,6 +43,9 @@ final readonly class Reindexer
 
     private function documents(IndexDefinition $index, ReindexOptions $options): ReindexResult
     {
+        if ($index->onlySource !== null) {
+            return $this->sourceInPlace($index, $options);
+        }
         $resumed = $options->resumeAfter !== null;
         if ($options->inPlace && !$resumed) {
             // after this run changes the live index, a resume must not continue a leftover rebuild
@@ -108,6 +111,20 @@ final readonly class Reindexer
         }
 
         return $this->engine->pruneVocabulary($index, $words);
+    }
+
+    /** One source is written in place, under the rebuild lock for the whole run: a second run or a schema apply is refused meanwhile. */
+    private function sourceInPlace(IndexDefinition $index, ReindexOptions $options): ReindexResult
+    {
+        if ($options->inPlace && $options->resumeAfter === null) {
+            $this->engine->discardLeftoverRebuild($index);
+        }
+        $this->engine->beginRebuild($index);
+        try {
+            return $this->inPlace($index, $options);
+        } finally {
+            $this->engine->abortRebuild($index, keepShadow: true);
+        }
     }
 
     private function inPlace(IndexDefinition $index, ReindexOptions $options): ReindexResult

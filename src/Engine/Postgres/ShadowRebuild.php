@@ -70,7 +70,8 @@ final class ShadowRebuild
 
     /**
      * Takes the lock and starts (or, with $resume, continues) the rebuild; false, with the lock
-     * released, when the run must write the live index in place. Inside a caller transaction it
+     * released, when the run must write the live index in place. A per-source run (onlySource) is
+     * always in place and keeps the lock for the whole run: the caller releases it with abort($index, true). Inside a caller transaction it
      * is always false (nothing is locked or created): the batches and the swap would join that
      * transaction, which would hold the swap's ACCESS EXCLUSIVE lock until the caller commits.
      */
@@ -101,7 +102,7 @@ final class ShadowRebuild
 
             throw $e;
         }
-        if (!$shadow) {
+        if (!$shadow && $index->onlySource === null) {
             $this->unlock($index);
         }
 
