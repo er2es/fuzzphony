@@ -48,7 +48,7 @@ final readonly class Reindexer
             // after this run changes the live index, a resume must not continue a leftover rebuild
             $this->engine->discardLeftoverRebuild($index);
         }
-        if ($options->inPlace || !$options->prune || !$this->engine->beginRebuild($index, $resumed)) {
+        if ($options->inPlace || !$options->prune || !$this->engine->beginRebuild($index, $resumed, $options->resumeAfter)) {
             return $this->inPlace($index, $options);
         }
         try {

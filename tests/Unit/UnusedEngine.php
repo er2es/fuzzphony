@@ -92,7 +92,7 @@ abstract class UnusedEngine implements Engine
         throw new \LogicException('not used by this test');
     }
 
-    public function beginRebuild(IndexDefinition $index, bool $resume = false): bool
+    public function beginRebuild(IndexDefinition $index, bool $resume = false, int|string|null $resumeAfter = null): bool
     {
         throw new \LogicException('not used by this test');
     }

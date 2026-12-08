@@ -585,9 +585,9 @@ final readonly class IndexMaintenance
         ), sprintf('Run "fuzzphony:schema --apply" (it adds the failure columns); the worker role needs SELECT and UPDATE on %s.', $this->names->meta()));
     }
 
-    public function beginRebuild(IndexDefinition $index, bool $resume): bool
+    public function beginRebuild(IndexDefinition $index, bool $resume, int|string|null $resumeAfter = null): bool
     {
-        return $this->guard->run('rebuild', fn(): bool => $this->rebuild->begin($index, $resume), Hints::REBUILD);
+        return $this->guard->run('rebuild', fn(): bool => $this->rebuild->begin($index, $resume, $resumeAfter), Hints::REBUILD);
     }
 
     /** @param list<int|string> $ids */

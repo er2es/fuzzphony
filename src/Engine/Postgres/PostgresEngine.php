@@ -205,9 +205,9 @@ final readonly class PostgresEngine implements Engine
         return $this->caches->stemSynonyms($index, $synonyms);
     }
 
-    public function beginRebuild(IndexDefinition $index, bool $resume = false): bool
+    public function beginRebuild(IndexDefinition $index, bool $resume = false, int|string|null $resumeAfter = null): bool
     {
-        return $this->maintenance->beginRebuild($index, $resume);
+        return $this->maintenance->beginRebuild($index, $resume, $resumeAfter);
     }
 
     public function refreshShadow(IndexDefinition $index, array $ids): int
