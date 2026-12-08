@@ -87,6 +87,7 @@ bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" -
 - **Rate limit:** the whole call is one gated call and takes one rate-limit token (a dry run too), however many pairs it covers; `--max` bounds the work instead. A call without a probability bound, with `--max` out of range or with a note that is too long is refused before the gate and costs no token.
 - **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), Decision::Same, apply: true)`; it needs
   `FUZZPHONY_LINK_DECIDE` and an identified actor, and returns a `BulkOutcome`.
+- **Demo:** with `DEMO_ALLOW_DECIDE=1` the Review tab has a "Bulk decisions" panel: the answer, a relation (equal, different, both-present) per compared field, probability bounds, max pairs (at most 1000) and a note. A dry run shows the count and ten pairs and unlocks the apply button for exactly those criteria; after an apply, an undo button (with its own dry run) reverts the last run, hand-made decisions of the same pairs included, as `--undo` does.
 
 ## Golden record (experimental, opt-in)
 

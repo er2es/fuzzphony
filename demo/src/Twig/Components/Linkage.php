@@ -57,6 +57,25 @@ final class Linkage
     #[LiveProp(writable: true, url: new UrlMapping(as: 'cp'))] public int $clusterPage = 1;
     #[LiveProp(writable: true, url: new UrlMapping(as: 'cl'))] public int $cluster = 0;
 
+    /**
+     * The Review tab's bulk decisions (only with DEMO_ALLOW_DECIDE=1): the form, the signature of the form a dry run has seen (the apply button
+     * unlocks only for it), the last result and the last applied run of this page (what the undo button reverts).
+     *
+     * @var array<string, string> field => any|equal|different|both-present
+     */
+    #[LiveProp(writable: true)] public array $bulkRel = [];
+    #[LiveProp(writable: true)] public string $bulkAnswer = 'same';
+    #[LiveProp(writable: true)] public string $bulkMin = '';
+    #[LiveProp(writable: true)] public string $bulkMax = '';
+    #[LiveProp(writable: true)] public int $bulkPairs = ReviewDesk::BULK_DEFAULT;
+    #[LiveProp(writable: true)] public string $bulkNote = '';
+    #[LiveProp] public string $bulkChecked = '';
+    /** @var array<string, mixed>|null */
+    #[LiveProp] public ?array $bulkResult = null;
+    /** @var array<string, mixed>|null the form of the last applied (not undone) bulk decision of this page */
+    #[LiveProp] public ?array $bulkLast = null;
+    #[LiveProp] public string $bulkError = '';
+
     /** @var array<string, mixed>|null */
     private ?array $outcome = null;
     private ?string $error = null;
@@ -255,6 +274,95 @@ final class Linkage
         } catch (FuzzphonyException $e) {
             $this->error = $e->getMessage();
         }
+    }
+
+    /** @return array{answer: string, min: string, max: string, rel: array<string, string>, note: string, pairs: int} */
+    public function getBulkForm(): array
+    {
+        return ['answer' => $this->bulkAnswer, 'min' => $this->bulkMin, 'max' => $this->bulkMax, 'rel' => $this->bulkRel, 'note' => $this->bulkNote, 'pairs' => $this->bulkPairs];
+    }
+
+    /** @return array{fields: list<string>, relations: list<string>} */
+    public function getBulkChoices(): array
+    {
+        return $this->reviewDesk->bulkChoices($this->getActiveProfile());
+    }
+
+    /** True while the form is what the last successful dry run saw: only then can it be applied. */
+    public function isBulkReady(): bool
+    {
+        return $this->bulkChecked !== '' && $this->bulkResult !== null && !$this->bulkResult['applied'] && $this->bulkChecked === $this->reviewDesk->bulkSignature($this->getActiveProfile(), $this->getBulkForm(), $this->bulkResult['undo']);
+    }
+
+    /** @return array<string, string> */
+    public function getBulkLastText(): array
+    {
+        $f = $this->bulkLast;
+
+        return $f === null ? [] : ['answer' => $f['answer'], 'range' => ($f['min'] === '' ? '' : 'from ' . $f['min']) . ($f['min'] !== '' && $f['max'] !== '' ? ' ' : '') . ($f['max'] === '' ? '' : 'up to ' . $f['max'])];
+    }
+
+    /** The dry run: counts and shows the pairs, changes nothing, and unlocks the apply button for exactly this form. */
+    #[LiveAction]
+    public function bulkDry(): void
+    {
+        $this->bulkRun(false, false, $this->getBulkForm());
+    }
+
+    /** Applies the bulk decision, only for a form a dry run has just seen. */
+    #[LiveAction]
+    public function bulkApply(): void
+    {
+        if (!$this->isBulkReady() || $this->bulkResult === null || $this->bulkResult['undo']) {
+            $this->bulkError = 'Run the dry run first: the apply button works only for the criteria it has just counted.';
+
+            return;
+        }
+        $form = $this->getBulkForm();
+        if ($this->bulkRun(true, false, $form)) {
+            $this->bulkLast = $form;
+        }
+    }
+
+    /** The dry run of the undo of the last applied bulk decision (the same criteria, `--undo`). */
+    #[LiveAction]
+    public function bulkUndoDry(): void
+    {
+        if ($this->bulkLast !== null) {
+            $this->bulkRun(false, true, $this->bulkLast);
+        }
+    }
+
+    #[LiveAction]
+    public function bulkUndoApply(): void
+    {
+        if ($this->bulkLast === null || $this->bulkResult === null || !$this->bulkResult['undo'] || $this->bulkResult['applied']
+            || $this->bulkChecked !== $this->reviewDesk->bulkSignature($this->getActiveProfile(), $this->bulkLast, true)) {
+            $this->bulkError = 'Run the undo dry run first.';
+
+            return;
+        }
+        if ($this->bulkRun(true, true, $this->bulkLast)) {
+            $this->bulkLast = null;
+        }
+    }
+
+    /** @param array{answer: string, min: string, max: string, rel: array<string, string>, note: string, pairs: int} $form */
+    private function bulkRun(bool $apply, bool $undo, array $form): bool
+    {
+        $this->bulkError = '';
+        try {
+            $this->bulkResult = $this->reviewDesk->bulk($this->getActiveProfile(), $form, $apply, $undo);
+        } catch (FuzzphonyException $e) {
+            $this->bulkResult = null;
+            $this->bulkChecked = '';
+            $this->bulkError = $e->getMessage();
+
+            return false;
+        }
+        $this->bulkChecked = $apply ? '' : $this->reviewDesk->bulkSignature($this->getActiveProfile(), $form, $undo);
+
+        return true;
     }
 
     public function getQuality(): ?array
