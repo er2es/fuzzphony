@@ -158,14 +158,14 @@ final readonly class WeightsStore
      */
     public function exclusively(string $profile, string $tenantKey, callable $train): mixed
     {
-        $key = 'fuzzphony:linkage-train:' . $profile . "\x1f" . $tenantKey;
-        if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:key))', ['key' => $key]) !== true) {
+        $key = $this->names->linkageLockKey('linkage-train', $profile, $tenantKey);
+        if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtextextended(:key, 0))', ['key' => $key]) !== true) {
             throw new TrainingRefused(sprintf('A training of linkage profile "%s"%s is already running.', $profile, $tenantKey === '' ? '' : ' for this tenant'));
         }
         try {
             return $train();
         } finally {
-            $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:key))', ['key' => $key]);
+            $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:key, 0))', ['key' => $key]);
         }
     }
 
@@ -232,7 +232,7 @@ final readonly class WeightsStore
 
     private function lock(Connection $c, string $profile, string $tenantKey): void
     {
-        $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:key))', ['key' => 'fuzzphony:linkage-weights:' . $profile . "\x1f" . $tenantKey]);
+        $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => $this->names->linkageLockKey('linkage-weights', $profile, $tenantKey)]);
     }
 
     /** Two statements: the partial unique index is checked per row, so the old active row is switched off first. */

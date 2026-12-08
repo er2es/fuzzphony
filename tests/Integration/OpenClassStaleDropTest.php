@@ -121,7 +121,7 @@ final class OpenClassStaleDropTest extends TestCase
             . '(new Fuzzphony\Core\Fuzzphony(new Fuzzphony\Engine\Postgres\PostgresEngine($c), new Fuzzphony\Core\Registry\IndexRegistry([$d])))->schema()->apply($c, static function ($s) {'
             . 'if (str_starts_with($s->description, "Drop an open-class")) { touch(' . var_export($flag . '.ready', true) . '); for ($i = 0; $i < 300 && !is_file(' . var_export($flag . '.go', true) . '); ++$i) { usleep(100000); } }'
             . '});');
-        $process = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, PostgresTestCase::childEnv());
         self::assertIsResource($process);
         $reader = PostgresTestCase::connect();
 

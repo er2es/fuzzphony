@@ -7,7 +7,7 @@ namespace Fuzzphony\Engine\Postgres\Schema;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Definition\TriggerLevel;
-use Fuzzphony\Engine\Postgres\Sql\Sql;
+use Fuzzphony\Engine\Postgres\Sql\Ident;
 
 /**
  * @internal The least-privilege matrix (docs/roles.md): which privilege on which object each of the three database roles needs
@@ -39,7 +39,7 @@ final readonly class Grants
     public function for(GrantRole $role, array $indexes, string $database = ''): array
     {
         $n = $this->names;
-        $grants = $database !== '' ? [new Grant(Grant::DATABASE, Sql::ident($database), ['CONNECT'], 'connecting')] : [];
+        $grants = $database !== '' ? [new Grant(Grant::DATABASE, Ident::quote($database), ['CONNECT'], 'connecting')] : [];
         $grants[] = new Grant(Grant::SCHEMA, $n->quotedSchema(), ['USAGE'], 'Fuzzphony\'s own tables and functions');
         if ($n->extensionSchema !== $n->schema) {
             $grants[] = new Grant(Grant::SCHEMA, $n->extension(), ['USAGE'], 'the operators and functions of pg_trgm and unaccent');
@@ -183,7 +183,7 @@ final readonly class Grants
         /** @var \Closure(string): string $why */
         $tables = $this->sourceTables($index);
         foreach ($index->manyFields() as $field) {
-            $tables[] = Sql::ident($field->many->from ?? '');
+            $tables[] = Ident::quote($field->many->from ?? '');
         }
 
         return array_map(static fn(string $table): Grant => new Grant(Grant::TABLE, $table, ['SELECT'], $why(sprintf('golden() reads the field values of "%s" from its source', $index->name)), true), array_values(array_unique($tables)));
@@ -240,7 +240,7 @@ final readonly class Grants
             }
             if ($index->hasReturnable()) {
                 // the values of a returnable many field are read from its child table
-                foreach (array_unique(array_map(static fn(\Fuzzphony\Core\Definition\FieldDefinition $f): string => Sql::ident($f->many->from ?? ''), $index->returnableManyFields())) as $table) {
+                foreach (array_unique(array_map(static fn(\Fuzzphony\Core\Definition\FieldDefinition $f): string => Ident::quote($f->many->from ?? ''), $index->returnableManyFields())) as $table) {
                     $grants[] = new Grant(Grant::TABLE, $table, ['SELECT'], sprintf('with() of "%s" reads the values of its returnable several-valued fields', $index->name), true);
                 }
             }
@@ -338,7 +338,7 @@ final readonly class Grants
         $grants = [];
         if ($database !== '' && $this->names->schema !== 'public') {
             // CREATE SCHEMA IF NOT EXISTS checks CREATE on the database before it looks whether the schema is there
-            $grants[] = new Grant(Grant::DATABASE, Sql::ident($database), ['CREATE'], 'fuzzphony:schema --apply runs CREATE SCHEMA IF NOT EXISTS, which PostgreSQL checks against the database even when the schema exists');
+            $grants[] = new Grant(Grant::DATABASE, Ident::quote($database), ['CREATE'], 'fuzzphony:schema --apply runs CREATE SCHEMA IF NOT EXISTS, which PostgreSQL checks against the database even when the schema exists');
         }
         $grants[] = new Grant(Grant::SCHEMA, $this->names->quotedSchema(), ['CREATE'], 'creating, swapping and dropping the index tables, functions and text search configurations');
         foreach ($indexes as $index) {
@@ -364,6 +364,6 @@ final readonly class Grants
             $tables[] = $watch->table;
         }
 
-        return array_values(array_unique(array_map(Sql::ident(...), $tables)));
+        return array_values(array_unique(array_map(Ident::quote(...), $tables)));
     }
 }

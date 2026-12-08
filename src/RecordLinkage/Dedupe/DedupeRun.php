@@ -6,6 +6,7 @@ namespace Fuzzphony\RecordLinkage\Dedupe;
 
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
@@ -73,9 +74,9 @@ final class DedupeRun
     }
 
     /** The lock key every mutation of a profile's clusters for one tenant takes (batch swap now; incremental and forget later). */
-    public static function mutationLock(string $profile, string $tenantKey): string
+    public static function mutationLock(Names $names, string $profile, string $tenantKey): string
     {
-        return 'fuzzphony:lk-inc:' . $profile . "\x1f" . $tenantKey;
+        return $names->linkageLockKey('lk-inc', $profile, $tenantKey);
     }
 
     /**
@@ -108,6 +109,18 @@ final class DedupeRun
      */
     public function run(string $name, int|string|null $tenant, DedupeOptions $options = new DedupeOptions(), ?\Closure $progress = null): DedupeResult
     {
+        return EngineFailure::around('linkage dedupe run', fn(): DedupeResult => $this->runGuarded($name, $tenant, $options, $progress), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * Runs (or resumes) the dedupe of one profile for one tenant (null on an index without tenant scoping).
+     *
+     * @param (\Closure(string, int): void)|null $progress called after each committed batch with the phase and its count so far
+     * @throws LinkageNotTrained no (or stale) active weights for the tenant
+     * @throws InvalidQuery      a profile without dedupe, a tenant that does not fit the index
+     */
+    private function runGuarded(string $name, int|string|null $tenant, DedupeOptions $options = new DedupeOptions(), ?\Closure $progress = null): DedupeResult
+    {
         $profile = $this->profiles->get($name);
         $dedupe = $profile->dedupe ?? throw new InvalidQuery(sprintf('Linkage profile "%s" has no dedupe: add `dedupe: true` (or a map) to the profile.', $profile->name));
         $index = $this->fuzzphony->definition($profile->index);
@@ -117,8 +130,8 @@ final class DedupeRun
             throw new DedupeRefused(sprintf('The dedupe tables of linkage profile "%s" are missing: run bin/console fuzzphony:schema --apply.', $profile->name));
         }
         $this->pepper->assert($this->connection, $this->names, true);
-        $lock = 'fuzzphony:linkage-dedupe:' . $profile->name . "\x1f" . $tenantKey;
-        if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:key))', ['key' => $lock]) !== true) {
+        $lock = $this->names->linkageLockKey('linkage-dedupe', $profile->name, $tenantKey);
+        if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtextextended(:key, 0))', ['key' => $lock]) !== true) {
             throw new DedupeRefused(sprintf('A dedupe run of linkage profile "%s"%s is already running.', $profile->name, $tenantKey === '' ? '' : ' for this tenant'));
         }
         try {
@@ -128,7 +141,7 @@ final class DedupeRun
 
             return (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $this->pepper))->execute();
         } finally {
-            $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:key))', ['key' => $lock]);
+            $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:key, 0))', ['key' => $lock]);
         }
     }
 

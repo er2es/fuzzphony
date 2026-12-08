@@ -25,16 +25,22 @@ final class PinnedSearchPathTest extends TestCase
     {
         $this->connection = PostgresTestCase::connect();
         PostgresTestCase::createFixtures($this->connection, EngineConformanceTestCase::fixtureRows());
-        $this->connection->execute('DROP SCHEMA IF EXISTS fz_pin_role CASCADE');
-        $this->connection->execute("DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fz_pin_role') THEN EXECUTE 'DROP OWNED BY fz_pin_role'; DROP ROLE fz_pin_role; END IF; END \$\$");
+        $this->connection->execute('DROP SCHEMA IF EXISTS ' . $this->role() . ' CASCADE');
+        $this->connection->execute("DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '" . $this->role() . "') THEN EXECUTE 'DROP OWNED BY " . $this->role() . "'; DROP ROLE " . $this->role() . "; END IF; END \$\$");
         (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products()])))->schema()->apply($this->connection);
     }
 
     protected function tearDown(): void
     {
         $this->connection->execute('RESET ROLE');
-        $this->connection->execute('DROP SCHEMA IF EXISTS fz_pin_role CASCADE');
-        $this->connection->execute("DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fz_pin_role') THEN EXECUTE 'DROP OWNED BY fz_pin_role'; DROP ROLE fz_pin_role; END IF; END \$\$");
+        $this->connection->execute('DROP SCHEMA IF EXISTS ' . $this->role() . ' CASCADE');
+        $this->connection->execute("DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '" . $this->role() . "') THEN EXECUTE 'DROP OWNED BY " . $this->role() . "'; DROP ROLE " . $this->role() . "; END IF; END \$\$");
+    }
+
+    /** The role, and the schema named like it (so it is on the role's search_path), unique per test worker: roles are cluster-wide. */
+    private function role(): string
+    {
+        return PostgresTestCase::role('fz_pin_role');
     }
 
     private function brandOf(int $id): string
@@ -67,12 +73,12 @@ final class PinnedSearchPathTest extends TestCase
 
     public function testACallersOwnSchemaDoesNotStandInForASourceTable(): void
     {
-        $this->connection->execute('CREATE ROLE fz_pin_role');
-        $this->connection->execute('GRANT ALL ON ALL TABLES IN SCHEMA public TO fz_pin_role');
-        $this->connection->execute('CREATE SCHEMA fz_pin_role AUTHORIZATION fz_pin_role');
-        $this->connection->execute('SET ROLE fz_pin_role');
-        $this->connection->execute('CREATE TABLE fz_pin_role.fz_brand (id bigint, name text, country text)');
-        $this->connection->execute("INSERT INTO fz_pin_role.fz_brand SELECT id, 'HIJACKED', '' FROM public.fz_brand");
+        $this->connection->execute('CREATE ROLE ' . $this->role());
+        $this->connection->execute('GRANT ALL ON ALL TABLES IN SCHEMA public TO ' . $this->role());
+        $this->connection->execute('CREATE SCHEMA ' . $this->role() . ' AUTHORIZATION ' . $this->role());
+        $this->connection->execute('SET ROLE ' . $this->role());
+        $this->connection->execute('CREATE TABLE ' . $this->role() . '.fz_brand (id bigint, name text, country text)');
+        $this->connection->execute("INSERT INTO " . $this->role() . ".fz_brand SELECT id, 'HIJACKED', '' FROM public.fz_brand");
 
         $this->connection->execute('SELECT public.fuzzphony_refresh_products(ARRAY[1]::bigint[])');
         $this->connection->execute('RESET ROLE');

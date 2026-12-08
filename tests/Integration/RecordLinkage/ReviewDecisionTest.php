@@ -415,6 +415,14 @@ final class ReviewDecisionTest extends TestCase
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('500', $e->getMessage());
         }
+        foreach (["a\0b", "a\xC3\x28"] as $bad) {
+            try {
+                $linker->profile('rvp')->asSystem()->forTenant('a')->decide(8, 9, Decision::Different, $bad);
+                self::fail('a note that is not text');
+            } catch (InvalidQuery $e) {
+                self::assertStringContainsString('valid UTF-8', $e->getMessage());
+            }
+        }
         $quiet = $linker->profile('rvp_quiet')->asSystem()->forTenant('a');
         try {
             $quiet->decide(8, 9, Decision::Different, 'a note');
@@ -465,13 +473,11 @@ final class ReviewDecisionTest extends TestCase
 
     public function testConcurrentWritersKeepOneValidChain(): void
     {
-        $dsn = getenv('FUZZPHONY_TEST_DSN');
-        self::assertIsString($dsn);
         $log = self::t('rvp', 'decision_log');
         $before = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log));
         $processes = [];
         foreach ([0, 1, 2] as $worker) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            $process = proc_open([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
             self::assertIsResource($process);
             $processes[] = [$process, $pipes];
         }
@@ -571,7 +577,7 @@ final class ReviewDecisionTest extends TestCase
     public function testTheSearchRoleOnlyReadsAndTheWorkerRoleDecides(): void
     {
         $grants = new Grants(self::$names, false, true, ['rvp']);
-        $roles = ['search' => 'fz_rv_search', 'worker' => 'fz_rv_worker'];
+        $roles = ['search' => PostgresTestCase::role('fz_rv_search'), 'worker' => PostgresTestCase::role('fz_rv_worker')];
         $drop = static function () use ($roles): void {
             foreach ($roles as $role) {
                 if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {

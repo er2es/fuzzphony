@@ -228,7 +228,7 @@ final class GdprTest extends TestCase
     {
         // the exact list: the dedupe tables of the profile, the run-time tables, and the shared weights and meta tables (which must hold no key either)
         $tables = ['fuzzphony_linkage_meta', 'fuzzphony_linkage_weights', ...array_map(static fn(string $o): string => self::$names->linkageDedupeName('gdp', $o), DedupeSchema::objects())];
-        foreach (self::$connection->fetchAll("SELECT relname FROM pg_class WHERE relkind = 'r' AND relname ~ '^fuzzphony_lk_gdp__(keys|cand|veto)_[0-9]+$'") as $runtime) {
+        foreach (self::$connection->fetchAll("SELECT relname FROM pg_class WHERE relkind = 'r' AND relname ~ '^fuzzphony_lk_gdp__(keys|cand|veto|parts)_[0-9]+$'") as $runtime) {
             $tables[] = Coerce::str($runtime['relname']);
         }
         $hexes = '{' . implode(',', $bytes) . '}';
@@ -255,7 +255,7 @@ final class GdprTest extends TestCase
                     continue;
                 }
                 $bind = $params + (str_contains($sql, ':k') ? ['k' => $key] : []) + (str_contains($sql, ':h') ? ['h' => $bytes === [] ? '{}' : $hexes] : [])
-                    + (str_contains($sql, ':j') ? ['j' => '"(last|key|id|a|b)": *"?' . preg_quote($key, '/') . '"?[,} ]'] : []);
+                    + (str_contains($sql, ':j') ? ['j' => '("(last|key|id|a|b)": *"?' . preg_quote($key, '/') . '"?[,} ]|"at": *\[[^]]*\y' . preg_quote($key, '/') . '\y)'] : []);
                 $n = self::scalar(sprintf('SELECT count(*) FROM %s WHERE %s%s', $table, $where, sprintf($sql, '"' . $column . '"')), $bind);
                 if ($n > 0) {
                     $found[$table . '.' . $column] = $n;
@@ -628,7 +628,10 @@ final class GdprTest extends TestCase
         $dry = $privacy->erasure($profile, 'string:b')->offboard('system:test', 'command', true);
         self::assertGreaterThan(0, $dry['clusters']);
         self::assertSame(2, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:b'", self::t('clusters'))));
+        $bRun = self::scalar("SELECT max(run_id) FROM " . self::t('runs') . " WHERE tenant = 'string:b'");
+        self::$connection->execute(sprintf('CREATE TABLE %s (part int PRIMARY KEY, of int NOT NULL, done boolean NOT NULL DEFAULT false, cursor jsonb NOT NULL)', self::t('parts_' . $bRun)));
         $counts = $privacy->erasure($profile, 'string:b')->offboard('system:test', 'command');
+        self::assertNotSame(true, self::$connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => self::t('parts_' . $bRun)]), 'the score partitions of the runs of the tenant go too');
         self::assertSame(2, $counts['clusters']);
         self::assertSame(1, $counts['weights']);
         foreach (['pairs', 'clusters', 'review', 'decisions', 'runs', 'cluster_ids'] as $table) {
@@ -664,7 +667,7 @@ final class GdprTest extends TestCase
     public function testTheWorkerRoleForgetsTheSearchRoleCannot(): void
     {
         $grants = new Grants(self::$names, false, true, ['gdp']);
-        $roles = ['search' => 'fz_gd_search', 'worker' => 'fz_gd_worker'];
+        $roles = ['search' => PostgresTestCase::role('fz_gd_search'), 'worker' => PostgresTestCase::role('fz_gd_worker')];
         $drop = static function () use ($roles): void {
             foreach ($roles as $role) {
                 if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
@@ -742,11 +745,9 @@ final class GdprTest extends TestCase
 
     public function testForgetDecideAndDedupeRunConcurrently(): void
     {
-        $dsn = getenv('FUZZPHONY_TEST_DSN');
-        self::assertIsString($dsn);
         $processes = [];
         foreach (['dedupe', 'decide', 'forget'] as $role) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            $process = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
             self::assertIsResource($process);
             $processes[] = [$process, $pipes];
         }
@@ -844,6 +845,27 @@ final class GdprTest extends TestCase
         self::assertSame(1, $audit->execute(['profile' => 'gdp']), 'the tenant is needed');
     }
 
+    public function testADatabaseFailureInTheAuditAndPurgeCommandsIsWrappedWithoutTheDriverText(): void
+    {
+        $privacy = self::privacy();
+        $log = self::t('decision_log');
+        self::$connection->execute(sprintf('ALTER TABLE %s RENAME TO fz_gdp_log_away', $log));
+        try {
+            foreach ([
+                [new LinkageAuditCommand($privacy), ['profile' => 'gdp', '--tenant' => 'a']],
+                [new LinkageAuditCommand($privacy), ['profile' => 'gdp', '--tenant' => 'a', '--anchor' => true]],
+                [new LinkagePurgeCommand($privacy), []],
+            ] as [$command, $input]) {
+                $tester = new CommandTester($command);
+                self::assertSame(1, $tester->execute($input), $command::class);
+                self::assertStringContainsString('PDOException (SQLSTATE 42P01)', $tester->getDisplay());
+                self::assertStringNotContainsString('does not exist', $tester->getDisplay(), 'the driver text can carry row values');
+            }
+        } finally {
+            self::$connection->execute(sprintf('ALTER TABLE fz_gdp_log_away RENAME TO %s', substr($log, strrpos($log, '.') === false ? 0 : strrpos($log, '.') + 1)));
+        }
+    }
+
     public function testAnErasureListedLongBeforeTheRunCommitsIsHonouredAtTheSwap(): void
     {
         // the state of an erasure whose transaction began an hour before the run (listed_at = now() of that transaction) and committed
@@ -872,11 +894,9 @@ final class GdprTest extends TestCase
     public function testABridgeForgottenDuringARunLeavesItsNeighboursUnlinked(): void
     {
         // 111 ~ 112 ~ 113 linked only through 112; 112 is forgotten after the run built its clusters, before its swap (GDPR review H2)
-        $dsn = getenv('FUZZPHONY_TEST_DSN');
-        self::assertIsString($dsn);
         $child = null;
         $pipes = [];
-        self::dedupe('a', static function (string $phase) use (&$child, &$pipes, $dsn): void {
+        self::dedupe('a', static function (string $phase) use (&$child, &$pipes): void {
             if ($phase !== 'score' || $child !== null) {
                 return;
             }
@@ -884,7 +904,7 @@ final class GdprTest extends TestCase
             foreach ([[111, 112], [112, 113]] as [$x, $y]) {
                 self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
             }
-            $child = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            $child = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
             self::assertIsResource($child);
             self::assertSame("locked\n", fgets($pipes[1]));
         });
@@ -1023,7 +1043,7 @@ final class GdprTest extends TestCase
         $meta = self::$names->linkageMeta();
         $check = static fn(): int => self::scalar(sprintf("SELECT count(*) FROM %s WHERE name = 'pepper_check'", $meta));
         $started = self::$connection->fetchValue('SELECT clock_timestamp()');
-        $role = 'fz_gd_m3b';
+        $role = PostgresTestCase::role('fz_gd_m3b');
         $drop = static function () use ($role): void {
             if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
                 self::$connection->execute(sprintf('DROP OWNED BY %s CASCADE', $role));
@@ -1138,6 +1158,69 @@ final class GdprTest extends TestCase
         } finally {
             self::$connection->execute(sprintf('DELETE FROM %s WHERE listed_at >= :s', self::t('erased')), ['s' => Coerce::str($started)]);
             self::dedupe('a');
+        }
+    }
+
+    public function testAForgetClearsTheRunTimeTablesAndTheCursorOfAFailedRun(): void
+    {
+        $failed = false;
+        try {
+            self::dedupe('a', static function (string $phase) use (&$failed): void {
+                if ($phase === 'score' && !$failed) {
+                    $failed = true;
+                    throw new \RuntimeException('crash in the score phase');
+                }
+            });
+        } catch (\Throwable) {
+        }
+        self::assertTrue($failed);
+        $run = self::scalar("SELECT max(run_id) FROM " . self::t('runs') . " WHERE tenant = 'string:a'");
+        self::assertSame('failed', self::$connection->fetchValue(sprintf("SELECT status FROM %s WHERE run_id = :r", self::t('runs')), ['r' => $run]));
+        self::assertGreaterThan(0, self::scalar(sprintf('SELECT count(*) FROM %s WHERE CAST(id AS text) = :k', self::t('keys_' . $run)), ['k' => '2']), 'the failed run holds the key of row 2 before the forget');
+        self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a')->forget(2, 'erasure');
+        self::assertSame([], self::remnants('string:a', '2', []), 'nothing of row 2 is left, in the run-time tables of the failed run either');
+        self::assertSame('aborted', self::$connection->fetchValue(sprintf('SELECT status FROM %s WHERE run_id = :r', self::t('runs')), ['r' => $run]));
+        self::assertSame('{}', self::$connection->fetchValue(sprintf('SELECT CAST(cursor AS text) FROM %s WHERE run_id = :r', self::t('runs')), ['r' => $run]));
+        self::dedupe('a'); // the next run starts clean and does not take the key in
+        self::assertSame([], self::remnants('string:a', '2', []));
+    }
+
+    public function testTheDoctorAndTheImportFindAnErasedKeyInTheRunTimeTablesOfACrashedRun(): void
+    {
+        $failed = false;
+        try {
+            self::dedupe('a', static function (string $phase) use (&$failed): void {
+                if ($phase === 'score' && !$failed) {
+                    $failed = true;
+                    throw new \RuntimeException('crash');
+                }
+            });
+        } catch (\Throwable) {
+        }
+        $privacy = self::privacy();
+        $profile = self::profiles(self::fuzzphony())->get('gdp');
+        $doctor = static fn(): array => (new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index());
+        $named = static fn(string $suffix): array => array_values(array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, $suffix)));
+        self::assertSame([], $named(': run-time tables'), 'the tables of a failed run are resumable, not leftovers');
+        // the block list lists key 2 (a restored list) while the failed run still holds it in clear text
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, digest, actor, reason) VALUES ('string:a', decode(:d, 'hex'), 'system:test', 'erasure')", self::t('erased')), ['d' => self::digest('string:a', '2')]);
+        self::assertContains(['2', 'erasure'], $privacy->listedKeys($profile, 'string:a'));
+        $errors = $named(': erased keys');
+        self::assertCount(1, $errors);
+        self::assertSame(CheckStatus::Error, $errors[0]->status);
+        $out = fopen('php://memory', 'w+b');
+        self::assertIsResource($out);
+        $privacy->export($profile, null, $out);
+        rewind($out);
+        self::assertGreaterThanOrEqual(1, $privacy->import($profile, (string) stream_get_contents($out), 'system:test')['keys']);
+        self::assertSame([], self::remnants('string:a', '2', []));
+        self::assertSame([], $named(': erased keys'));
+        // the parts table of a run that does not exist is a leftover, whatever the run number ends with
+        self::$connection->execute(sprintf('CREATE TABLE %s (part int)', self::t('parts_999999')));
+        try {
+            self::assertCount(1, $named(': run-time tables'));
+        } finally {
+            self::$connection->execute(sprintf('DROP TABLE %s', self::t('parts_999999')));
         }
     }
 

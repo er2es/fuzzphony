@@ -122,6 +122,16 @@ final class IncrementalTest extends TestCase
         self::assertTrue($r->busy()->busy);
     }
 
+    public function testAFailedEventIsCountedWithItsSqlState(): void
+    {
+        $e = new \PDOException('SQLSTATE[22P02]: invalid input syntax for type integer: "row value"');
+        $e->errorInfo = ['22P02', 7, 'invalid input syntax for type integer: "row value"'];
+        $r = new CycleResult();
+        $r->failed($e);
+
+        self::assertSame(['PDOException (SQLSTATE 22P02)' => 1], $r->failureClasses);
+    }
+
     public function testATrailSerialisesKeysAndNumbersOnly(): void
     {
         $trail = new MembershipTrail([new MembershipStep(1, '2026-12-02T10:00:00Z', 'join', 7, 'new', 12, 0.98, 1, 'i')]);

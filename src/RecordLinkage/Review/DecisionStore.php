@@ -12,6 +12,7 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Sql\Op;
 use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
 use Fuzzphony\RecordLinkage\Compare\Comparison;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -233,6 +234,14 @@ final readonly class DecisionStore
         return new ReviewPage($pairs, $next);
     }
 
+    /** @throws InvalidQuery a note PostgreSQL text cannot hold (invalid UTF-8, a NUL byte) */
+    private static function assertText(?string $note): void
+    {
+        if ($note !== null && (!mb_check_encoding($note, 'UTF-8') || str_contains($note, "\0"))) {
+            throw new InvalidQuery('A decision note must be valid UTF-8 text without a NUL byte.');
+        }
+    }
+
     /**
      * @throws InvalidQuery a key that is no row of the tenant, the same row twice, a note too long or notes switched off
      */
@@ -242,6 +251,7 @@ final readonly class DecisionStore
         if ($note !== null && !$this->dedupe->notes) {
             throw new InvalidQuery(sprintf('Linkage profile "%s" stores no notes with its decisions (dedupe notes: false).', $this->profile->name));
         }
+        self::assertText($note);
         if ($note !== null && mb_strlen($note) > self::MAX_NOTE) {
             throw new InvalidQuery(sprintf('A decision note is at most %d characters.', self::MAX_NOTE));
         }
@@ -342,6 +352,7 @@ final readonly class DecisionStore
         if ($note !== null && !$this->dedupe->notes) {
             throw new InvalidQuery(sprintf('Linkage profile "%s" stores no notes with its decisions (dedupe notes: false).', $this->profile->name));
         }
+        self::assertText($note);
         if ($note !== null && mb_strlen($note) > self::MAX_NOTE - 6) {
             throw new InvalidQuery(sprintf('A bulk decision note is at most %d characters.', self::MAX_NOTE - 6));
         }
@@ -460,7 +471,7 @@ final readonly class DecisionStore
                 $params['p' . $i . 'l'] = $bounds[0];
                 $params['p' . $i . 'h'] = $bounds[1];
             } else {
-                $sql .= sprintf(' AND CAST(r.probability AS real) %s CAST(:p%d AS real)', $op, $i);
+                $sql .= sprintf(' AND CAST(r.probability AS real) %s CAST(:p%d AS real)', Op::fromSql($op)->sql(), $i);
                 $params['p' . $i] = $bounds[0];
             }
             ++$i;
@@ -578,7 +589,7 @@ final readonly class DecisionStore
 
     private function lock(Connection $c): void
     {
-        $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($this->profile->name, $this->tenantKey)]);
+        $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $this->profile->name, $this->tenantKey)]);
     }
 
     /**

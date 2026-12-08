@@ -135,6 +135,9 @@ services:
       # only read by init's safety check (refuse default secrets on a non-loopback address)
       DEMO_BIND: ${DEMO_BIND:-127.0.0.1}
       DEMO_DB_BIND: ${DEMO_DB_BIND:-127.0.0.1}
+      DEMO_PORT: ${DEMO_PORT:-8000} # the first log line says where to follow the progress
+    volumes:
+      - initstatus:/status # live progress for the starting page (web mounts it read-only)
     depends_on:
       db: { condition: service_healthy }
     networks: [backend]
@@ -195,10 +198,10 @@ services:
       target: web
     environment:
       NGINX_ENTRYPOINT_QUIET_LOGS: "1" # the stock entrypoint's "no files found in /docker-entrypoint.d/" line
-    depends_on:
-      php: { condition: service_healthy }
     ports:
       - "${DEMO_BIND:-127.0.0.1}:${DEMO_PORT:-8000}:8080"
+    volumes:
+      - initstatus:/status:ro # /init-status.json of the starting page, nothing else of it is served
     networks: [frontend]
     stop_grace_period: 15s
     deploy:
@@ -212,3 +215,4 @@ networks:
 
 volumes:
   pgdata: {}
+  initstatus: {}

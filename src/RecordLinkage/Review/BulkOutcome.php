@@ -13,6 +13,8 @@ final readonly class BulkOutcome implements \JsonSerializable
 {
     /**
      * @param list<array{int|string, int|string}> $sample
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public bool $applied,

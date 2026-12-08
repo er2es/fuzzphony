@@ -9,6 +9,7 @@ use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Tests\Fixtures\Indexes;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
@@ -52,6 +53,17 @@ final class SearchLogPurgeCommandTest extends TestCase
             ['recent', 'new'],
             array_column($this->connection->fetchAll('SELECT query FROM fuzzphony_search_log'), 'query'),
         );
+    }
+
+    public function testDryRunCountsWithoutDeleting(): void
+    {
+        $this->engine->writeSearchLog([$this->record('old a', '-40 days'), $this->record('recent', '-1 day')]);
+        $tester = new CommandTester(new SearchLogPurgeCommand(new Fuzzphony($this->engine, new IndexRegistry([Indexes::products('manual')])), 30));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--dry-run' => true]));
+
+        self::assertStringContainsString('Dry run: 1 search log rows older than 30 days would be deleted; nothing was changed.', $tester->getDisplay());
+        self::assertSame(2, Coerce::int($this->connection->fetchValue('SELECT count(*) FROM fuzzphony_search_log')));
     }
 
     public function testNothingToDeleteSaysZero(): void

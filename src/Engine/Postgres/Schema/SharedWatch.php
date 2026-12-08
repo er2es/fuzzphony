@@ -11,6 +11,7 @@ use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Definition\Watch;
 use Fuzzphony\Core\Schema\Statement;
+use Fuzzphony\Engine\Postgres\Sql\Ident;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -55,14 +56,14 @@ final readonly class SharedWatch
                 "CREATE TABLE IF NOT EXISTS %s (\n    tbl text NOT NULL,\n    xid bigint NOT NULL,\n    at timestamptz NOT NULL DEFAULT now(),\n    op text NOT NULL,\n    key_column text NOT NULL,\n    key text,\n    chg jsonb\n)",
                 $this->names->watchLog(),
             ), 'Change log shared by all indexes: the keys of the rows that changed in a watched table'),
-            new Statement(Guard::createIndex($this->names->index($this->names->watchLogIndexName()), sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tbl, xid)', Sql::ident($this->names->watchLogIndexName()), $this->names->watchLog())), 'Change log by table and transaction'),
+            new Statement(Guard::createIndex($this->names->index($this->names->watchLogIndexName()), sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tbl, xid)', Ident::quote($this->names->watchLogIndexName()), $this->names->watchLog())), 'Change log by table and transaction'),
             new Statement(sprintf(
                 "CREATE TABLE IF NOT EXISTS %s (\n    index_name text NOT NULL,\n    watch_no integer NOT NULL,\n    tbl text NOT NULL,\n    fn text NOT NULL,\n    key_column text NOT NULL,\n    columns jsonb,\n    cur_xid bigint NOT NULL,\n    bad_rows bigint NOT NULL DEFAULT 0,\n    bad_at timestamptz,\n    PRIMARY KEY (index_name, watch_no)\n)",
                 $this->names->watches(),
             ), 'Which index watches which table, how far in the change log it has read, and how many log rows it could not apply'),
             ...array_map(fn(array $c): Statement => new Statement(sprintf('DO %1$s BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(%2$s) AND attname = %3$s AND NOT attisdropped) THEN ALTER TABLE %4$s ADD COLUMN %6$s %5$s; END IF; END %1$s', self::TAG, Sql::string($this->names->watches()), Sql::string($c[0]), $this->names->watches(), $c[1], $c[0]), 'Count of log rows with an unusable key (skipped, never retried)'), [['bad_rows', 'bigint NOT NULL DEFAULT 0'], ['bad_at', 'timestamptz']]),
             new Statement(sprintf('DO %1$s BEGIN IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(%2$s) AND attname = \'source\' AND NOT attisdropped) THEN ALTER TABLE %3$s ADD COLUMN source text NOT NULL DEFAULT \'\'; END IF; END %1$s', self::TAG, Sql::string($this->names->watches()), $this->names->watches()), 'Which source of a multi-source index a watch belongs to (empty for a single-source index)'),
-            new Statement(Guard::createIndex($this->names->index($this->names->watchLogIndexName() . '_w'), sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tbl)', Sql::ident($this->names->watchLogIndexName() . '_w'), $this->names->watches())), 'Watches by table'),
+            new Statement(Guard::createIndex($this->names->index($this->names->watchLogIndexName() . '_w'), sprintf('CREATE INDEX IF NOT EXISTS %s ON %s (tbl)', Ident::quote($this->names->watchLogIndexName() . '_w'), $this->names->watches())), 'Watches by table'),
             new Statement($this->installFunction(), 'Builds (or removes) the shared trigger of a watched table from the watches'),
         ];
     }
@@ -83,7 +84,7 @@ final readonly class SharedWatch
         if (self::applies($index)) {
             foreach ($index->effectiveWatches() as $no => $watch) {
                 $cols = $columns($index, $watch);
-                $tbl = Sql::string(Sql::ident($watch->table));
+                $tbl = Sql::string(Ident::quote($watch->table));
                 $fn = Sql::string($this->names->watchFunctionName($watch->table));
                 $rows[] = sprintf(
                     '(%1$s, %2$d, %3$s, %4$s, %5$s, %6$s, coalesce((v_old ->> %3$s)::bigint, pg_snapshot_xmin(pg_current_snapshot())::text::bigint)%7$s)',
@@ -199,7 +200,7 @@ final readonly class SharedWatch
         $body = [];
         $tables = [];
         foreach ($index->effectiveWatches() as $no => $watch) {
-            $tbl = Sql::ident($watch->table);
+            $tbl = Ident::quote($watch->table);
             $cols = $columns($index, $watch);
             $tables[$tbl] = true;
             $relevant = $cols === null ? 'true' : sprintf("(r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY[%s]::text[]))", implode(', ', array_map(Sql::string(...), ['*', ...$cols])));
@@ -208,7 +209,7 @@ final readonly class SharedWatch
                 . "WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}\$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END "
                 . "WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}\$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END "
                 . "WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\$' ELSE true END)";
-            $affected = (string) preg_replace('/:id\b/', 'k.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
+            $affected = (string) preg_replace('/:id\b/', 'k.' . Ident::quote($watch->keyColumn), $watch->affectedIds, 1);
             $range = sprintf('tbl = %s AND op = \'T\' AND xid >= v_lo AND xid < v_hi', Sql::string($tbl));
             $kind = $index->isMultiSource() ? $watch->source : null;
             $resync = sprintf("INSERT INTO %s (index_name, doc_id, queued_at) VALUES (%s, %s, clock_timestamp())\n                    ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();", $queue, $name, $kind === null ? "'*'" : Sql::string(IndexSource::rebuildRequestKey($kind)));

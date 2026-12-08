@@ -40,26 +40,41 @@ enum FilterType: string
                 : (is_string($value) && preg_match('/^-?\d+$/', $value) === 1 ? (int) $value : throw self::mismatch($filter, 'int', $value)),
             self::Float => is_int($value) || is_float($value) ? (float) $value
                 : (is_string($value) && is_numeric($value) ? (float) $value : throw self::mismatch($filter, 'float', $value)),
-            self::String => is_string($value) || $value instanceof \Stringable ? (string) $value : throw self::mismatch($filter, 'string', $value),
-            self::Date => self::toDate($value, 'Y-m-d') ?? throw self::mismatch($filter, 'date (DateTimeInterface or Y-m-d string)', $value),
-            self::DateTime => self::toDate($value, \DateTimeInterface::ATOM) ?? throw self::mismatch($filter, 'datetime (DateTimeInterface or ISO-8601 string)', $value),
+            self::String => is_string($value) || $value instanceof \Stringable ? self::text((string) $value, $filter) : throw self::mismatch($filter, 'string', $value),
+            self::Date => self::toDate($value, 'Y-m-d', $filter) ?? throw self::mismatch($filter, 'date (DateTimeInterface or Y-m-d string)', $value),
+            self::DateTime => self::toDate($value, \DateTimeInterface::ATOM, $filter) ?? throw self::mismatch($filter, 'datetime (DateTimeInterface or ISO-8601 string)', $value),
         };
     }
 
-    private static function toDate(mixed $value, string $format): ?string
+    /** PostgreSQL text cannot hold a NUL byte or invalid UTF-8: refuse them as a query error, not a SQL error. */
+    private static function text(string $value, string $filter): string
     {
-        if ($value instanceof \DateTimeInterface) {
-            return $value->format($format);
+        if (!mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0")) {
+            throw new InvalidQuery(sprintf('Filter "%s" got a string that is not valid UTF-8 text (invalid bytes or a NUL byte).', $filter));
         }
+
+        return $value;
+    }
+
+    private static function toDate(mixed $value, string $format, string $filter): ?string
+    {
         if (is_string($value) && $value !== '') {
             try {
-                return (new \DateTimeImmutable($value))->format($format);
+                $value = new \DateTimeImmutable($value);
             } catch (\Exception) {
                 return null;
             }
         }
+        if (!$value instanceof \DateTimeInterface) {
+            return null;
+        }
+        // PostgreSQL would take 0000-01-01 or a BC year, but the ISO-8601 text of such a date is not portable: year 1 to 9999 only
+        $year = (int) $value->format('Y');
+        if ($year < 1 || $year > 9999) {
+            throw new InvalidQuery(sprintf('Filter "%s" expects a date in the year 1 to 9999, got year %d.', $filter, $year));
+        }
 
-        return null;
+        return $value->format($format);
     }
 
     private static function mismatch(string $filter, string $expected, mixed $value): InvalidQuery

@@ -79,6 +79,8 @@ COPY benchmarks/seed.sql /app/benchmarks/seed.sql
 COPY tools/linkage/generate.sql tools/linkage/pools.sql /app/tools/linkage/
 COPY demo/docker/php/fpm.ini /usr/local/etc/php/fpm.d/20-preload.ini
 COPY --chmod=0755 demo/docker/init.sh /usr/local/bin/demo-init
+# the live progress file of init (volume initstatus: written by init, read-only for web, see the starting page)
+RUN mkdir -p /status && chown app:app /status
 USER app
 WORKDIR /app/demo
 EXPOSE 9000
@@ -94,7 +96,7 @@ USER root
 RUN rm -f /docker-entrypoint.d/*
 USER 101
 COPY demo/docker/nginx/nginx.conf /etc/nginx/nginx.conf
-COPY demo/docker/nginx/security-headers.conf demo/docker/nginx/fastcgi-php.conf /etc/nginx/
+COPY demo/docker/nginx/security-headers.conf demo/docker/nginx/fastcgi-php.conf demo/docker/nginx/starting-headers.conf demo/docker/nginx/starting.html demo/docker/nginx/starting.css demo/docker/nginx/starting.js /etc/nginx/
 COPY --from=build /app/demo/public/assets /app/demo/public/assets
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
@@ -106,7 +108,7 @@ RUN apk add --no-cache git unzip
 COPY demo/docker/php/dev.ini /usr/local/etc/php/conf.d/20-dev.ini
 COPY --chmod=0755 demo/docker/init.sh /usr/local/bin/demo-init
 # The bind mount (..:/app) hides the app; vendor lives in a named volume that composer fills on first start.
-RUN mkdir -p -m 0777 /app/demo/vendor /home/app && chmod 0777 /home/app
+RUN mkdir -p -m 0777 /app/demo/vendor /home/app /status && chmod 0777 /home/app /status
 ENV APP_ENV=dev APP_DEBUG=1 COMPOSER_HOME=/tmp/composer HOME=/tmp
 WORKDIR /app/demo
 EXPOSE 9000

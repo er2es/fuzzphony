@@ -326,7 +326,7 @@ Three things make a search box answer while the visitor types, and each is its o
 
 | What the visitor sees | The call (backend) | What you build (frontend) |
 |---|---|---|
-| the word being completed ("hea" -> "headphones") | `$fuzzphony->complete($index, $text, $limit)` | a list under the input |
+| the word being completed ("hea" -> "headphones") | `$fuzzphony->complete($index, $text, limit: $limit)` | a list under the input |
 | results while typing ("cr" already finds "Crème") | `->asYouType()` on the search builder | the result list |
 | groups: categories, products with price and picture | `facets()` and the hits of the same search | the grouped dropdown, see [A rich dropdown](#a-rich-dropdown) |
 
@@ -359,6 +359,8 @@ $fuzzphony->in('products')->query('wireless hea')->asYouType()->get();
 $fuzzphony->complete('products', 'wireless hea');   // ["wireless headphones", "wireless headset"]
 ```
 
+Pass everything after the text by name (`limit: 6`, `actor: $actor`, `system: true`): the order of the optional parameters is not part of the API.
+
 - Only the **last word** is completed, and only when the text ends with it; the words before it, and a leading `-`, stay as typed. The most frequent
   word comes first (`$limit`, 1 to 20, default 8).
 - Completions are in the index's normalised form (`Crè` gives `creme`) and are **plain text, not HTML**: escape them.
@@ -375,7 +377,7 @@ The grouped dropdown of a shop (searches, categories, products with price and pi
 picture and the price are your data:
 
 ```php
-$completions = $fuzzphony->complete('products', $text, 6);                              // "Searches"
+$completions = $fuzzphony->complete('products', $text, limit: 6);                            // "Searches"
 $found = $fuzzphony->in('products')->query($text . '*')->limit(5)->facets('category_id')->get();
 $categories = $found->facets['category_id'];                                           // "Categories" (label the ids yourself)
 $products = $found->hits;                                                              // "Products": load their rows by $hit->id

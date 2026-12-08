@@ -10,7 +10,11 @@ namespace Fuzzphony\RecordLinkage\Review;
  */
 final readonly class ReviewPage implements \JsonSerializable
 {
-    /** @param list<ReviewPair> $pairs */
+    /**
+     * @param list<ReviewPair> $pairs
+     *
+     * @internal Built by the engine, not by application code.
+     */
     public function __construct(
         public array $pairs,
         public ?string $next,

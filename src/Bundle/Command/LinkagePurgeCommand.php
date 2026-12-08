@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle\Command;
 
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -42,7 +43,7 @@ final class LinkagePurgeCommand extends Command
         $dry = $input->getOption('dry-run') === true;
         try {
             $purged = $this->privacy->purge(is_string($profile) ? $profile : null, $dry);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException|FuzzphonyException $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

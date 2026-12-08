@@ -142,6 +142,8 @@ final class ReviewFixesV0127Test extends TestCase
         } catch (\Throwable $e) {
             self::assertStringNotContainsString('123-45-6789', $e->getMessage());
             self::assertStringContainsString('SQLSTATE 22P02', $e->getMessage());
+            self::assertStringContainsString('A source row of the batch of 1 id(s) from 1 to 1 cannot be turned into a document', $e->getMessage());
+            self::assertStringNotContainsString('schema --apply', $e->getMessage(), 'a bad row is not a missing schema');
         }
     }
 }

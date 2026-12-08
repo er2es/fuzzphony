@@ -173,6 +173,72 @@ final class VocabularyTest extends TestCase
         self::assertStringContainsString('does not exist', $missing->message);
     }
 
+    public function testPruneRemovesTheWordsOfDeletedDocumentsOnlyAndKeepsTheRest(): void
+    {
+        $fuzzphony = $this->fuzzphony();
+        $this->connection->execute("INSERT INTO fz_product VALUES (6, 'Zsigmondovics Aladar', 'x', 1, 100, true, 1, now())");
+        $fuzzphony->reindex('products');
+        self::assertArrayHasKey('zsigmondovics', $this->words());
+
+        // manual sync: the delete reaches the index at the next refresh; the vocabulary keeps the word until pruned
+        $this->connection->execute('DELETE FROM fz_product WHERE id = 6');
+        $fuzzphony->refresh('products', [6]);
+        self::assertArrayHasKey('zsigmondovics', $this->words());
+        self::assertSame('zsigmondovics', $fuzzphony->in('products')->query('Zsigmondovic')->unlogged()->get()->didYouMean);
+        $before = $this->words();
+
+        // a word still in a document stays; an unknown word is ignored
+        self::assertSame(0, $fuzzphony->pruneVocabulary('products', ['mouse', 'nonexistentword']));
+        self::assertSame($before, $this->words());
+
+        self::assertSame(1, $fuzzphony->pruneVocabulary('products', ['ZSIGMONDOVICS']));
+        self::assertArrayNotHasKey('zsigmondovics', $this->words());
+        self::assertNull($fuzzphony->in('products')->query('Zsigmondovic')->unlogged()->get()->didYouMean);
+        self::assertSame(array_diff_key($before, ['zsigmondovics' => 1]), $this->words());
+    }
+
+    public function testPruneOfEveryWordRemovesAllTheStaleOnesAndTheDoctorCountsThemDeep(): void
+    {
+        $fuzzphony = $this->fuzzphony();
+        $this->connection->execute("INSERT INTO fz_product VALUES (6, 'Zsigmondovics Aladar', 'x', 1, 100, true, 1, now())");
+        $fuzzphony->reindex('products');
+        $this->connection->execute('DELETE FROM fz_product WHERE id = 6');
+        $fuzzphony->refresh('products', [6]);
+        $before = count($this->words());
+        $vocabularyCheck = static function (Fuzzphony $f, bool $deep): \Fuzzphony\Core\Inspection\Check {
+            foreach ($f->inspect('products', new \Fuzzphony\Core\Inspection\InspectOptions(deep: $deep))->checks as $c) {
+                if ($c->name === 'Vocabulary') {
+                    return $c;
+                }
+            }
+            self::fail('No Vocabulary check.');
+        };
+
+        self::assertSame(\Fuzzphony\Core\Inspection\CheckStatus::Ok, $vocabularyCheck($fuzzphony, false)->status);
+        $deep = $vocabularyCheck($fuzzphony, true);
+        self::assertSame(\Fuzzphony\Core\Inspection\CheckStatus::Warning, $deep->status);
+        self::assertStringContainsString('2 of them', $deep->message);
+        self::assertSame('bin/console fuzzphony:vocabulary:prune products', $deep->fix);
+
+        self::assertSame(2, $fuzzphony->pruneVocabulary('products'));
+        self::assertCount($before - 2, $this->words());
+        self::assertSame(0, $fuzzphony->pruneVocabulary('products'));
+        $clean = $vocabularyCheck($fuzzphony, true);
+        self::assertSame(\Fuzzphony\Core\Inspection\CheckStatus::Ok, $clean->status);
+        self::assertStringContainsString('all in an indexed document', $clean->message);
+    }
+
+    public function testPruneRefusesAnIndexWithoutFuzzyFields(): void
+    {
+        $connection = PostgresTestCase::connect();
+        PostgresTestCase::createFixtures($connection, EngineConformanceTestCase::fixtureRows());
+        $index = Indexes::products('manual')->withFields([new \Fuzzphony\Core\Definition\FieldDefinition('name', \Fuzzphony\Core\Definition\Weight::A)]);
+        $fuzzphony = new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([$index]));
+
+        $this->expectException(InvalidArgument::class);
+        $fuzzphony->pruneVocabulary('products');
+    }
+
     public function testRebuildingInsideACallersTransactionJoinsItAndWorksTwice(): void
     {
         $fuzzphony = $this->fuzzphony();

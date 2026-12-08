@@ -8,6 +8,7 @@ use Fuzzphony\Core\Fuzzphony;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
@@ -20,10 +21,18 @@ final class SearchLogPurgeCommand extends Command
         parent::__construct();
     }
 
+    protected function configure(): void
+    {
+        $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print how many rows would be deleted; delete nothing');
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $deleted = $this->fuzzphony->analytics()->purge(new \DateTimeImmutable(sprintf('-%d days', $this->retentionDays)));
-        (new SymfonyStyle($input, $output))->success(sprintf('Deleted %d search log rows older than %d days.', $deleted, $this->retentionDays));
+        $dry = $input->getOption('dry-run') === true;
+        $deleted = $this->fuzzphony->analytics()->purge(new \DateTimeImmutable(sprintf('-%d days', $this->retentionDays)), $dry);
+        (new SymfonyStyle($input, $output))->success($dry
+            ? sprintf('Dry run: %d search log rows older than %d days would be deleted; nothing was changed.', $deleted, $this->retentionDays)
+            : sprintf('Deleted %d search log rows older than %d days.', $deleted, $this->retentionDays));
 
         return Command::SUCCESS;
     }

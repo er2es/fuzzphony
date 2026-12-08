@@ -70,13 +70,53 @@ final readonly class SearchLogRepository
         ), $params);
     }
 
-    /** @return int the number of rows deleted: those older than $before */
-    public function purge(\DateTimeInterface $before): int
+    /** @return int the number of rows deleted: those older than $before (with $dryRun: the number that would be) */
+    public function purge(\DateTimeInterface $before, bool $dryRun = false): int
     {
+        if ($dryRun) {
+            return Coerce::int($this->connection->fetchValue(
+                sprintf('SELECT count(*) FROM %s WHERE at < CAST(:before AS timestamptz)', $this->names->searchLog()),
+                ['before' => $before->format(self::TIMESTAMP)],
+            ));
+        }
+
         return $this->connection->execute(
             sprintf('DELETE FROM %s WHERE at < CAST(:before AS timestamptz)', $this->names->searchLog()),
             ['before' => $before->format(self::TIMESTAMP)],
         );
+    }
+
+    /**
+     * Deletes the rows that match every given filter (a query text matches its raw or its normalised form); with $dryRun only counts them.
+     *
+     * @return int the number of rows deleted (or that match)
+     */
+    public function forget(?string $user, ?string $ip, ?string $query, bool $dryRun): int
+    {
+        $where = [];
+        $params = [];
+        if ($user !== null) {
+            $where[] = 'actor_user = :us';
+            $params['us'] = $user;
+        }
+        if ($ip !== null) {
+            $where[] = 'actor_ip = :ip';
+            $params['ip'] = $ip;
+        }
+        if ($query !== null) {
+            $where[] = '(query = :q OR query_norm = :qn)';
+            $params['q'] = $query;
+            $params['qn'] = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $query)));
+        }
+        if ($where === []) {
+            throw new \LogicException('forget() needs at least one filter.');
+        }
+        $condition = implode(' AND ', $where);
+        if ($dryRun) {
+            return Coerce::int($this->connection->fetchValue(implode(' ', ['SELECT count(*) FROM', $this->names->searchLog(), 'WHERE', $condition]), $params));
+        }
+
+        return $this->connection->execute(implode(' ', ['DELETE FROM', $this->names->searchLog(), 'WHERE', $condition]), $params);
     }
 
     /**

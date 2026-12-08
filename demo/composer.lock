@@ -608,7 +608,7 @@
         },
         {
             "name": "fuzzphony/fuzzphony",
-            "version": "dev-release-1.1.4",
+            "version": "dev-v115-release",
             "dist": {
                 "type": "path",
                 "url": "..",

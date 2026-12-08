@@ -131,6 +131,23 @@ Search texts are personal data in many setups: keep them only as long as you use
 
 The same from code: `$fuzzphony->analytics()->purge(new \DateTimeImmutable('-30 days'))` returns the number of rows deleted.
 
+### Erasing one person from the log
+
+Retention is by age; a request to erase one person needs a delete by who or what. `fuzzphony:search-log:forget` deletes the records that match **every** filter given
+(at least one is required): `--user` (`--actor`) is the actor id the gate recorded, `--ip` the stored client address, `--query` a query text (it matches the typed text
+or its normalised form: lower case, spaces collapsed, so `Zsigmond  Aladar` and `zsigmond aladar` are one).
+
+```
+bin/console fuzzphony:search-log:forget --user=u-42 --dry-run
+ [OK] Dry run: 17 search log records would be deleted; nothing was changed.
+bin/console fuzzphony:search-log:forget --user=u-42
+ [OK] Deleted 17 search log records.
+```
+
+The output has counts only (`--json` prints `{"dry_run":false,"records":17}`), never the id or the text, so it can go into an erasure ticket. It deletes across all indexes
+and tenants. From code: `$fuzzphony->analytics()->forget(user: 'u-42', query: null, ip: null, dryRun: false)` returns the number of records. Remember that the rows are dead tuples
+until `VACUUM`, see [Erasure for plain indexes](limitations.md#erasure-for-plain-indexes).
+
 ## Keeping a search or an index out of the log
 
 **An index**, with `log: false` (everything searched there is skipped):
@@ -331,6 +348,8 @@ $logged = $fuzzphony->logSearch(
     usedFuzzy: false, rescued: false,
 );   // returns the LoggedSearch that was stored (the redacted text)
 ```
+
+Pass everything after the text by name, as above (`hits:`, `tookMs:`, `actor:`, `usedFuzzy:`, `rescued:`, `system:`): the order of the optional parameters is not part of the API.
 
 It throws `InvalidArgument` where a search would not be recorded (the index has `log: false`, or the search log is off). A tenant-scoped index needs the
 actor's tenant (`ActorRequired`).

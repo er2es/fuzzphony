@@ -14,7 +14,11 @@ use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
  */
 final readonly class ReviewPair implements \JsonSerializable
 {
-    /** @param list<FieldComparison> $fields */
+    /**
+     * @param list<FieldComparison> $fields
+     *
+     * @internal Built by the engine, not by application code.
+     */
     public function __construct(
         public int|string $a,
         public int|string $b,

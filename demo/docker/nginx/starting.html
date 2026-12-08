@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fuzzphony demo is starting</title>
+<link rel="stylesheet" href="/starting.css">
+<noscript><meta http-equiv="refresh" content="10"></noscript>
+</head>
+<body>
+<main>
+<p class="mark">Fuzzphony</p>
+<h1 id="head" role="status" aria-live="polite">The demo is starting</h1>
+<div id="bar" role="progressbar" aria-label="Start-up progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="fill"></i></div>
+<p id="meta">elapsed 0s</p>
+<ol id="steps"></ol>
+<p id="fail" hidden>Something went wrong. Run <code id="cmd">docker compose logs init</code> to see why.</p>
+<pre id="log" tabindex="0" aria-label="Log"></pre>
+<p class="links"><a href="#" id="tj">Show raw status JSON</a></p>
+<pre id="json" tabindex="0" hidden></pre>
+<noscript><p>JavaScript is off: this page reloads every 10 seconds and the demo appears when it is ready. Progress: <code>docker compose logs -f init</code>.</p></noscript>
+</main>
+<script src="/starting.js"></script>
+</body></html>

@@ -70,17 +70,18 @@ final class ShadowRebuild
 
     /**
      * Takes the lock and starts (or, with $resume, continues) the rebuild; false, with the lock
-     * released, when the run must write the live index in place. Inside a caller transaction it
+     * released, when the run must write the live index in place. A per-source run (onlySource) is
+     * always in place and keeps the lock for the whole run: the caller releases it with abort($index, true). Inside a caller transaction it
      * is always false (nothing is locked or created): the batches and the swap would join that
      * transaction, which would hold the swap's ACCESS EXCLUSIVE lock until the caller commits.
      */
-    public function begin(IndexDefinition $index, bool $resume): bool
+    public function begin(IndexDefinition $index, bool $resume, int|string|null $resumeAfter = null): bool
     {
         unset($this->started[$index->name]);
         if ($this->inTransaction()) {
             return false;
         }
-        if (!(bool) $this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:key))', ['key' => $this->names->rebuildLockKey($index)])) {
+        if (!(bool) $this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtextextended(:key, 0))', ['key' => $this->names->rebuildLockKey($index)])) {
             throw new RebuildAlreadyRunning(sprintf('A rebuild of "%s" is already running.', $index->name));
         }
         try {
@@ -89,6 +90,9 @@ final class ShadowRebuild
                 $this->start($index);
             }
             $shadow = $resume ? $this->leftOver($index) : $this->possible($index);
+            if ($shadow && $resume) {
+                $this->assertResumable($index, $resumeAfter);
+            }
             if ($shadow && !$resume) {
                 // its lock conflicts with every writer's: it must not queue them behind a long transaction
                 $this->onLiveTable($index, fn(Connection $c): int => $c->execute($this->schema->beginRebuild($index)), 'rebuild of "%s" did not start', 'Nothing was changed: run it again.');
@@ -98,7 +102,7 @@ final class ShadowRebuild
 
             throw $e;
         }
-        if (!$shadow) {
+        if (!$shadow && $index->onlySource === null) {
             $this->unlock($index);
         }
 
@@ -196,7 +200,7 @@ final class ShadowRebuild
         $this->start($index);
 
         return $this->onLiveTable($index, function (Connection $c) use ($index): bool {
-            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtext(:key))', ['key' => $this->names->rebuildLockKey($index)]) !== true) {
+            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => $this->names->rebuildLockKey($index)]) !== true) {
                 return false;
             }
             $leftOver = $c->fetchValue(
@@ -214,6 +218,24 @@ final class ShadowRebuild
 
             return $leftOver;
         }, 'could not discard the rebuild of "%s" a failed run left over', 'Nothing was changed: run it again.');
+    }
+
+    /** A resume from an id the leftover rebuild never reached would swap a partial index in. */
+    private function assertResumable(IndexDefinition $index, int|string|null $resumeAfter): void
+    {
+        $max = $this->connection->fetchValue(sprintf('SELECT max(id) FROM %s', $this->names->shadow($index)));
+        if ($max === null) {
+            throw new EngineFailure(sprintf('Fuzzphony rebuild of "%s" cannot be resumed: the leftover rebuild is empty.', $index->name) . self::startOver($index));
+        }
+        // an integer key is ordered like the source; a text key may sort differently in PHP and in the database, so it is not compared
+        if ($resumeAfter !== null && is_int($resumeAfter) && Coerce::int($max) < $resumeAfter) {
+            throw new EngineFailure(sprintf('Fuzzphony rebuild of "%s" cannot be resumed from %d: the leftover rebuild reaches id %d, not %d (swapping it in would lose the documents between).', $index->name, $resumeAfter, Coerce::int($max), $resumeAfter) . self::startOver($index, Coerce::int($max)));
+        }
+    }
+
+    private static function startOver(IndexDefinition $index, ?int $from = null): string
+    {
+        return "\n" . 'Hint: ' . ($from === null ? '' : sprintf('use --from=%d, or ', $from)) . sprintf('run "fuzzphony:reindex %s" without --from to start over.', $index->name);
     }
 
     /** A resumed run continues the rebuild a failed run left behind. */
@@ -386,6 +408,6 @@ final class ShadowRebuild
 
     private function unlock(IndexDefinition $index): void
     {
-        $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:key))', ['key' => $this->names->rebuildLockKey($index)]);
+        $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:key, 0))', ['key' => $this->names->rebuildLockKey($index)]);
     }
 }

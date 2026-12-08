@@ -87,6 +87,30 @@ final class ZeroDowntimeReindexTest extends TestCase
         self::assertSame(0, $this->engine->queueSize($index));
     }
 
+    public function testAResumeWhoseFromDoesNotMatchTheLeftOverRebuildIsRefusedAndKeepsIt(): void
+    {
+        $index = $this->notedIndex('trigger');
+        $fuzzphony = $this->install($index);
+        $this->crash($fuzzphony); // the rebuild holds ids 1 and 2
+
+        try {
+            $fuzzphony->reindex('noted', new ReindexOptions(batchSize: 2, resumeAfter: 4));
+            self::fail('--from 4 over a rebuild that reaches id 2 must be refused');
+        } catch (EngineFailure $e) {
+            self::assertStringContainsString('reaches id 2, not 4', $e->getMessage());
+        }
+        self::assertNotNull($this->connection->fetchValue("SELECT to_regclass('fuzzphony_noted__next')"), 'kept for the right --from');
+        self::assertCount(4, $fuzzphony->in('noted')->get()->ids(), 'the live index is untouched');
+
+        $this->connection->execute('TRUNCATE fuzzphony_noted__next');
+        try {
+            $fuzzphony->reindex('noted', new ReindexOptions(batchSize: 2, resumeAfter: 2));
+            self::fail('an empty rebuild cannot be resumed');
+        } catch (EngineFailure $e) {
+            self::assertStringContainsString('is empty', $e->getMessage());
+        }
+    }
+
     public function testACrashKeepsTheLiveIndexAndTheDoctorWarnsUntilTheRunIsResumed(): void
     {
         $index = $this->notedIndex('trigger');
@@ -146,7 +170,7 @@ final class ZeroDowntimeReindexTest extends TestCase
         $fuzzphony = $this->install($index);
         $this->crash($fuzzphony);
         $other = PostgresTestCase::connect();
-        $other->fetchValue("SELECT pg_advisory_lock(hashtext('fuzzphony:public.noted'))");
+        $other->fetchValue("SELECT pg_advisory_lock(hashtextextended('fuzzphony:public.noted', 0))");
         try {
             self::assertFalse($this->engine->discardLeftoverRebuild($index), 'a rebuild is running');
             self::assertNotNull($this->connection->fetchValue("SELECT to_regclass('fuzzphony_noted__next')"));
@@ -184,7 +208,7 @@ final class ZeroDowntimeReindexTest extends TestCase
         $fuzzphony = $this->install($this->notedIndex('trigger'));
         $this->crash($fuzzphony); // leaves a rebuild behind, as a running one would have
         $other = PostgresTestCase::connect();
-        $other->fetchValue("SELECT pg_advisory_lock(hashtext('fuzzphony:public.noted'))");
+        $other->fetchValue("SELECT pg_advisory_lock(hashtextextended('fuzzphony:public.noted', 0))");
         try {
             try {
                 $fuzzphony->reindex('noted');
@@ -286,7 +310,7 @@ final class ZeroDowntimeReindexTest extends TestCase
         $index = $this->notedIndex('trigger');
         $fuzzphony = $this->install($index);
         $other = PostgresTestCase::connect();
-        $other->fetchValue("SELECT pg_advisory_lock(hashtext('fuzzphony:public.noted'))");
+        $other->fetchValue("SELECT pg_advisory_lock(hashtextextended('fuzzphony:public.noted', 0))");
         $this->connection->execute('DROP FUNCTION fuzzphony_refresh_noted__next(bigint[])');
         try {
             $fuzzphony->schema()->apply($this->connection);
@@ -306,7 +330,7 @@ final class ZeroDowntimeReindexTest extends TestCase
 
     private function lockIsFree(): bool
     {
-        return (bool) PostgresTestCase::connect()->transactional(static fn(Connection $c): mixed => $c->fetchValue("SELECT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.noted'))"));
+        return (bool) PostgresTestCase::connect()->transactional(static fn(Connection $c): mixed => $c->fetchValue("SELECT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.noted', 0))"));
     }
 
     /** Fails a full run after its first batch (ids 1 and 2); returns the last id it printed. */

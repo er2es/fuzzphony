@@ -466,7 +466,7 @@ final class SchemaGeneratorTest extends TestCase
         $first = (new PostgresSchemaGenerator(new Names('public', 'fz')))->index(Indexes::products())->statements[0];
 
         self::assertSame(
-            "DO \$fuzzphony\$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:fz.products')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of \"products\" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END \$fuzzphony\$",
+            "DO \$fuzzphony\$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:fz.products', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of \"products\" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END \$fuzzphony\$",
             $first->sql,
         );
         self::assertSame('Refuse while a full reindex of "products" runs', $first->description);

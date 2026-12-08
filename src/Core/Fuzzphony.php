@@ -251,6 +251,24 @@ final readonly class Fuzzphony
     }
 
     /**
+     * Takes the words no indexed document contains any more out of the vocabulary of a fuzzy index. A deleted or changed
+     * document leaves its words in the vocabulary until the next rebuild, and "did you mean" and complete() offer them: call this
+     * after an erasure (a person's name, an e-mail address) instead of waiting for the rebuild. With $words only those words are
+     * checked (cheap: about a millisecond each); without, every word is (as long as a rebuild's scan). Document counts are not
+     * touched and no word is added.
+     *
+     * @param list<string> $words the words to check, in any case or accent; empty: all
+     *
+     * @return int the number of words removed
+     *
+     * @throws InvalidArgument when the engine keeps no vocabulary or the index has no fuzzy field
+     */
+    public function pruneVocabulary(string $index, array $words = []): int
+    {
+        return (new Reindexer($this->engine))->pruneVocabulary($this->registry->get($index), array_values($words));
+    }
+
+    /**
      * Search-as-you-type: the search text with the word being typed completed from the index's
      * vocabulary ("wireless hea" -> "wireless headphones", "wireless headset"), the most frequent
      * word first. Only the last word is completed, and only when the text ends with it (not with a

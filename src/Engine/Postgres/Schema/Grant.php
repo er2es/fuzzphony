@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Engine\Postgres\Schema;
 
+use Fuzzphony\Engine\Postgres\Sql\Ident;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /** @internal One privilege set on one object: what a role needs, as a GRANT statement and as a has_*_privilege question. */
@@ -32,9 +33,9 @@ final readonly class Grant
 
     public function sql(string $role): string
     {
-        $list = $this->columns === [] ? implode(', ', $this->privileges) : implode(', ', array_map(fn(string $p): string => sprintf('%s (%s)', $p, implode(', ', array_map(Sql::ident(...), $this->columns))), $this->privileges));
+        $list = $this->columns === [] ? implode(', ', $this->privileges) : implode(', ', array_map(fn(string $p): string => sprintf('%s (%s)', $p, implode(', ', array_map(Ident::quote(...), $this->columns))), $this->privileges));
 
-        return sprintf('GRANT %s ON %s %s TO %s;', $list, $this->kind, $this->object, Sql::ident($role));
+        return sprintf('GRANT %s ON %s %s TO %s;', $list, $this->kind, $this->object, Ident::quote($role));
     }
 
     /** The SQL that says whether the object exists (true or false). */

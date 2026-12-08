@@ -14,6 +14,8 @@ final readonly class LinkWeights
     /**
      * @param array<string, string>                                                  $fallbacks fields whose sanity check replaced the trained values => the reason
      * @param array<string, array<string, array{m: float, u: float, weight: float}>> $levels    field => level => m, u, weight
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public int $version,

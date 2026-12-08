@@ -9,7 +9,52 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
-## [Unreleased]
+## [1.1.5] - 2026-12-09
+
+A hardening release: erasure and retention gaps closed, a hidden-field filter leak, locks, error handling, parallel-safe tests and a BC check of the public API. See [UPGRADE.md](UPGRADE.md#115) for the two behaviour notes.
+
+### Security
+
+- **A filter over the column of a `granted` field is hidden with it:** a viewer without the grant is refused (`AccessDenied`) when `where()`, `whereIn()` or `facets()` uses such a filter; before, its values and counts leaked the field ([security](docs/security.md#granted-a-field-only-some-viewers-may-search)).
+- **`per: ip` limits an explicit `asActor()` actor too:** the gate fills the request's address into an actor without one; a non-address is counted as `fuzzphony.search.rate_limit_unkeyed`.
+- The synonym-expander cache of a long-running process is capped at 64 entries; `explain()` of a tenant-scoped search says why it shows no plan.
+- Internal SQL hygiene: identifiers go through `Sql\Ident` (validated, 63-byte parts, no empty part or NUL) and the bulk-decision probability operator through the closed enum `Sql\Op`; a source test (`tests/Unit/SqlHygieneTest.php`, baseline in `tests/Fixtures/sql-hygiene-baseline.json`, only shrinks) refuses a new string-typed value in SQL text. No behaviour change.
+- NaN and infinity are refused as `typo.similarity`, `relevance.min_score`, `recency_half_life_days` and label weights (a definition error, not an SQL error); a string filter value, a decision note or a lookup probe with invalid UTF-8 or a NUL byte is an `InvalidQuery`; `page()` past the integer range is an `InvalidQuery`, not offset 0.
+
+### Data protection
+
+- **Erasure for plain indexes:** `fuzzphony:vocabulary:prune` (and `Fuzzphony::pruneVocabulary()`) removes the words of deleted documents from the vocabulary, which "did you mean" and `complete()` still offered; `fuzzphony:doctor --deep` counts them. `fuzzphony:search-log:forget` (and `SearchAnalytics::forget()`) erases one person's search log records. New section [Erasure for plain indexes](docs/limitations.md#erasure-for-plain-indexes); the doctor's "Sync" line now says a `manual`/`orm` index keeps a deleted row searchable until it is refreshed.
+- **`forget` leaves nothing in the run-time tables of a failed run (GDPR):** it aborts every running (crashed) or failed run of the tenant (drops `keys_N`, `cand_N`, `veto_N`, `parts_N`, clears the run's build rows and its cursor; the next run starts clean), the doctor and `erased --import` scan those tables too, and offboarding drops `parts_N`. See [UPGRADE.md](UPGRADE.md#115).
+- **Subject access (Art. 15) and the erasure-log import cover the whole inventory:** `subjectReport()` also lists the golden overrides naming the key, its membership trail and its ledger row; the doctor and the import re-erase a restored key in `rows`, `membership_log`, `golden_override` and the build tables. [docs/linkage-privacy.md](docs/linkage-privacy.md#what-linkage-stores-per-person) lists every table.
+- **The search log's redaction cannot leave part of a match:** a text longer than the 1020-character input bound is redacted, then its last 320 characters are dropped, then it is cut to 255; before, an email split by the bound could be stored in part. The doctor's run-time table check matches run ids exactly.
+- **`fuzzphony.linkage.retention.membership_days` (default 365):** the incremental membership log (it names keys) had no retention; the purge deletes older steps (`null` keeps them).
+
+### Reliability
+
+- **A per-source rebuild (`fuzzphony:reindex --source`) holds the rebuild lock for its whole run:** a second worker or run of the same index is refused (`RebuildAlreadyRunning`, the worker skips it) and `schema --apply` refuses meanwhile; before, the lock was released as the in-place run began.
+- **Advisory locks are 64-bit** (`hashtextextended`; the 32-bit `hashtext` let two tenants or indexes share a lock) and the linkage lock keys carry the schema. See [UPGRADE.md](UPGRADE.md#115).
+- The doctor names the oldest open transaction and the prepared transactions when the sync queue is old; docs: the drain horizon is cluster-wide, a swap can stall reads up to 3 s, linkage dedupe and train need a direct connection (not a transaction pooler).
+- **`fuzzphony:reindex --from` refuses a resume that would swap in a partial index:** the leftover rebuild must not be empty and must reach the given id (it said nothing, and 3000 documents became 1000). The message names the id to use.
+- **A bad source row in a full reindex says so:** the error names the batch of ids and says it is a data problem (fix the row or the cast), not "run schema --apply"; the worker retries a TRUNCATE rebuild that failed on the data hourly, not every minute.
+- **`fuzzphony:worker` exits non-zero when a maintenance job throws** (`--once` and long-running mode).
+- **Linkage database failures are wrapped** (dedupe, incremental, audit, erased, purge commands and the `Linker` services): an `EngineFailure` with the exception class and SQLSTATE only (the driver's message can carry row values), and the commands print it; a failing cleanup (run ledger, rollback) no longer replaces the original exception.
+- **The incremental cycle no longer swallows PHP Errors or a lost connection** per key (it stops, with the SQLSTATE); a counted failure shows the class and SQLSTATE.
+- Filter dates before year 1 or after 9999 (`0000-01-01`, BC) are an `InvalidQuery`.
+- `retention.orphan_decisions_days`, `review_days`, `decisions_days` and `clusters_days` accept `null` (keep), as their description says.
+
+### Tests and CI
+
+- **Tests: safe to run in parallel.** Test roles are named per worker, child processes get the worker's database, and the release-review timing test counts transaction ids instead of seconds. Every CI test job (PostgreSQL 15-18, both PHP versions, prefer-lowest, symfony-next, coverage) runs ParaTest on four in-memory PostgreSQL servers (`tools/ci-pg-servers.sh`) instead of the serial run, about half the time. Contributors only; see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **BC check for the public API**: `php tools/bc-check.php` compares the public classes, the configuration tree and the console commands with `tests/bc-baseline.json` (required CI job `bc`). Contributors only; see [CONTRIBUTING.md](CONTRIBUTING.md#backward-compatibility).
+
+### Demo
+
+- **Demo: a live progress page.** The "starting" page shows the init phases, per-step times (no estimates), the log tail and a failure hint (terminal look, plain JS/CSS), fed by `init` through the read-only `initstatus` volume; `demo/up.sh` serves it already during the image build and prints the URL first. Demo only; plain `docker compose up --build` still works.
+
+### Documentation
+
+- `fuzzphony:search-log:purge --dry-run`; the constructors of result and output classes (`Hit`, `FederatedResult`, `Check`, `LinkResult`, `ReviewPage` and the like) are `@internal`, as `SearchResult`'s is; `Linker::postgres()` hides its pepper from stack traces. Docs: the missing linkage command options, named arguments, the pepper and `APP_SECRET` rotation, the deferred BC work under 1.1.8 in the [roadmap](docs/roadmap.md).
+* **Linkage accuracy tables re-measured at the 0.99 match default** (NC Voters 1M, MusicBrainz, Affiliations in [docs/linkage-accuracy.md](docs/linkage-accuracy.md); the generator 100k person and company rows in [tools/linkage/README.md](tools/linkage/README.md)). No code change; benchmark data only, no real-world accuracy claim.
 
 ## [1.1.4] - 2026-12-07
 
@@ -1562,7 +1607,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.5...HEAD
+[1.1.5]: https://github.com/er2es/fuzzphony/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/er2es/fuzzphony/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/er2es/fuzzphony/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/er2es/fuzzphony/compare/v1.1.1...v1.1.2

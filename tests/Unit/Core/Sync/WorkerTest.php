@@ -151,6 +151,32 @@ final class WorkerTest extends TestCase
         self::assertSame(['products' => $failure], $worker->rebuildFailures(), "the rebuild's failure, not the record's");
     }
 
+    public function testARebuildThatFailsOnTheDataWaitsTheLongestBackOffAtOnce(): void
+    {
+        $now = 1_000.0;
+        $engine = self::createStub(Engine::class);
+        $engine->method('rebuildRequested')->willReturn(true);
+        $attempts = 0;
+        $engine->method('beginRebuild')->willReturnCallback(static function () use (&$attempts): bool {
+            ++$attempts;
+            $driver = new \PDOException('invalid input syntax');
+            $driver->errorInfo = ['22P02', 7, 'invalid input syntax'];
+
+            throw EngineFailure::wrap('refresh', $driver);
+        });
+        $worker = new Worker($engine, static function () use (&$now): float {
+            return $now;
+        });
+
+        $worker->runOnce([Indexes::products()]);
+        $now = 1_000.0 + 3_599.0;
+        $worker->runOnce([Indexes::products()]);
+        self::assertSame(1, $attempts, 'a bad row is not retried every minute');
+        $now = 1_000.0 + 3_600.0;
+        $worker->runOnce([Indexes::products()]);
+        self::assertSame(2, $attempts);
+    }
+
     public function testAFailedRebuildIsTriedAgainAfterABackOffThatDoublesUpToAnHour(): void
     {
         $now = 1_000.0;

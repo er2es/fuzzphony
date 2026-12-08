@@ -56,6 +56,7 @@ final readonly class SearchRunner
 {
     private const string EXACT_LABEL = 'exact total';
     private const string RESTRICTED_PLAN = 'No plan for a search restricted to some fields: its estimates and row counts are taken over every field.';
+    private const string TENANT_PLAN = 'No plan for a tenant-scoped search: its estimates and row counts are taken over the documents of every tenant.';
 
     public function __construct(
         private Connection $connection,
@@ -102,7 +103,7 @@ final readonly class SearchRunner
             // The planner's row estimates (the statistics of tsv and fz) and EXPLAIN ANALYZE's row counts ("Rows Removed by
             // Filter" after GIN(tsv)) count the words of every field: they would tell a restricted viewer how many
             // documents have a word in a field it may not see. The statements are shown; the plan is not.
-            $plan = [self::RESTRICTED_PLAN];
+            $plan = [$query->allowedFields !== null ? self::RESTRICTED_PLAN : self::TENANT_PLAN];
         } elseif ($last !== null) {
             $plan = $this->guard->run('explain', fn(): array => $this->session->plan($last, $run->threshold, $analyze), Hints::INDEX);
         }

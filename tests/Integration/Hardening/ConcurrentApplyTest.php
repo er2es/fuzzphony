@@ -51,8 +51,7 @@ final class ConcurrentApplyTest extends TestCase
     /** @return array{0: resource, 1: resource} the process and its stdout */
     private function spawn(string $action, string $sync, string $schema, float $seconds = 0): array
     {
-        $env = getenv();
-        $env['FUZZPHONY_TEST_DSN'] = PostgresTestCase::dsn();
+        $env = PostgresTestCase::childEnv();
         $env['FZ_GO_FILE'] = $this->go;
         $process = proc_open([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, $sync, $schema, (string) $seconds], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
         self::assertIsResource($process);

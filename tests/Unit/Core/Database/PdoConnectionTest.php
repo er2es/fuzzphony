@@ -21,4 +21,22 @@ final class PdoConnectionTest extends TestCase
         self::assertSame([['v' => 7]], $connection->fetchAll('SELECT :v AS v', ['v' => 7]));
         self::assertSame(0, $connection->execute('CREATE TABLE t (x integer)'));
     }
+
+    public function testAFailingRollbackDoesNotReplaceTheCallbacksException(): void
+    {
+        if (!in_array('sqlite', \PDO::getAvailableDrivers(), true)) {
+            self::markTestSkipped('pdo_sqlite is not available.');
+        }
+        $pdo = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
+        $connection = new PdoConnection($pdo);
+
+        try {
+            $connection->transactional(static function () use ($pdo): void {
+                $pdo->exec('ROLLBACK'); // the server ended the transaction (a lost connection does the same)
+                throw new \RuntimeException('the original failure');
+            });
+        } catch (\RuntimeException $e) {
+            self::assertSame('the original failure', $e->getMessage());
+        }
+    }
 }

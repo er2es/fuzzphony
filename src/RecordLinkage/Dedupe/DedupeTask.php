@@ -90,7 +90,11 @@ final class DedupeTask
                 $this->x->save();
             }
         } catch (\Throwable $e) {
-            $ledger->failed($e);
+            try {
+                $ledger->failed($e);
+            } catch (\Throwable) {
+                // the run's own failure is the one to report, not the one of the bookkeeping that follows it
+            }
 
             throw $e;
         }

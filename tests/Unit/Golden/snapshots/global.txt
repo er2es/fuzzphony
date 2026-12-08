@@ -1,6 +1,6 @@
 ### global (public)
 -- Take turns with an apply running at the same time
-SELECT pg_advisory_xact_lock(hashtext('fuzzphony:schema-apply'));
+SELECT pg_advisory_xact_lock(hashtextextended('fuzzphony:schema-apply', 0));
 
 -- Give up after 3s waiting for a lock (a long transaction writing a table the apply changes): the apply rolls back and can be run again
 SET LOCAL lock_timeout = '3s';
@@ -250,7 +250,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
 
 ### global (ext, fz, search log)
 -- Take turns with an apply running at the same time
-SELECT pg_advisory_xact_lock(hashtext('fuzzphony:schema-apply'));
+SELECT pg_advisory_xact_lock(hashtextextended('fuzzphony:schema-apply', 0));
 
 -- Give up after 3s waiting for a lock (a long transaction writing a table the apply changes): the apply rolls back and can be run again
 SET LOCAL lock_timeout = '3s';

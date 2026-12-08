@@ -15,6 +15,8 @@ final readonly class LinkExplanation
      * @param array<string, scalar|null> $params
      * @param list<string>               $passes
      * @param list<string>               $plan   EXPLAIN (or EXPLAIN ANALYZE, BUFFERS) output lines
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public string $sql,

@@ -186,14 +186,14 @@ final class RetrainJobTest extends TestCase
     public function testItSkipsWhileAnotherTrainingOfTheProfileRuns(): void
     {
         $other = PostgresTestCase::connect();
-        $key = 'fuzzphony:linkage-train:person' . "\x1f";
-        self::assertTrue($other->fetchValue('SELECT pg_try_advisory_lock(hashtext(:k))', ['k' => $key]));
+        $key = 'fuzzphony:public:linkage-train:person' . "\x1f";
+        self::assertTrue($other->fetchValue('SELECT pg_try_advisory_lock(hashtextextended(:k, 0))', ['k' => $key]));
         try {
             self::assertNull($this->job()->run());
             self::assertSame([], $this->versions());
             self::assertStringContainsString('info: Linkage retraining skipped', implode("\n", $this->logger->lines));
         } finally {
-            $other->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => $key]);
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => $key]);
         }
         self::assertNotNull($this->job()->run(), 'and trains once the lock is free');
     }

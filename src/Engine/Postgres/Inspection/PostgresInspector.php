@@ -29,6 +29,7 @@ use Fuzzphony\Engine\Postgres\Schema\WatchSql;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
 use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
+use Fuzzphony\Engine\Postgres\VocabularyService;
 
 /**
  * @internal "fuzzphony:doctor": verifies that the database matches the definition and says how to fix
@@ -105,7 +106,7 @@ final readonly class PostgresInspector
             $checks[] = $this->orphans($index, $options);
         }
         if ($sidecarExists && $index->hasFuzzy()) {
-            $checks[] = $this->vocabulary($index);
+            $checks[] = $this->vocabulary($index, $options);
         }
         if ($index->hasMany()) {
             array_push($checks, ...(new ManyCheck($this->connection, $this->names))->check($index, $sidecarExists, $options->deep));
@@ -157,7 +158,7 @@ final readonly class PostgresInspector
     }
 
     /** The words "did you mean" suggests from: created by the schema, filled by a full reindex. */
-    private function vocabulary(IndexDefinition $index): Check
+    private function vocabulary(IndexDefinition $index, InspectOptions $options): Check
     {
         $table = $this->names->vocabulary($index);
         if (!$this->regclass($table)) {
@@ -175,9 +176,15 @@ final readonly class PostgresInspector
         }
         $words = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s', $table)));
 
-        return $words === 0
-            ? Check::warning('Vocabulary', 'The vocabulary is empty, so "did you mean" has nothing to suggest from.', 'bin/console fuzzphony:reindex ' . $index->name . ' --vocabulary')
-            : Check::ok('Vocabulary', sprintf('%s words', number_format($words)));
+        if ($words === 0) {
+            return Check::warning('Vocabulary', 'The vocabulary is empty, so "did you mean" has nothing to suggest from.', 'bin/console fuzzphony:reindex ' . $index->name . ' --vocabulary');
+        }
+        // words of deleted or changed documents stay in it until a rebuild; "did you mean" and completion offer them (erasure!). Reads every document: --deep only.
+        $stale = $options->deep ? Coerce::int($this->connection->fetchValue(VocabularyService::staleCountSql($this->names, $index))) : 0;
+
+        return $stale > 0
+            ? Check::warning('Vocabulary', sprintf('%s words, %s of them in no indexed document any more (a deleted or changed document leaves its words; "did you mean" and completion still offer them).', number_format($words), number_format($stale)), 'bin/console fuzzphony:vocabulary:prune ' . $index->name)
+            : Check::ok('Vocabulary', sprintf('%s words%s', number_format($words), $options->deep ? ', all in an indexed document' : ''));
     }
 
     /** @return list<Check> */
@@ -791,7 +798,7 @@ final readonly class PostgresInspector
             array_push($checks, ...$this->sharedWatches($index));
         }
         if (!$index->sync->usesTriggers()) {
-            $checks[] = Check::ok('Sync', sprintf('"%s" mode: no database triggers expected', $index->sync->value));
+            $checks[] = Check::ok('Sync', sprintf('"%s" mode: no database triggers expected. The application refreshes the index, so a deleted or blanked source row stays searchable until it does ("Orphaned documents" with --deep counts the deleted ones)', $index->sync->value));
         }
 
         return $checks;
@@ -978,11 +985,31 @@ final readonly class PostgresInspector
             ),
             $size > $options->maxQueueBacklog || ($size > 0 && $age > $options->maxQueueAgeSeconds) => Check::warning(
                 'Sync queue',
-                sprintf('%s, oldest %ds: is the worker running?', $waiting, $age),
-                'bin/console fuzzphony:worker   (or from cron: bin/console fuzzphony:worker --once)',
+                sprintf('%s, oldest %ds: the worker is not running or cannot drain%s', $waiting, $age, $this->drainHolders()),
+                'bin/console fuzzphony:worker   (or from cron: bin/console fuzzphony:worker --once); a drain only takes changes older than every open transaction of the cluster, so end or kill the old one named here, or roll back the prepared one (ROLLBACK PREPARED)',
             ),
             default => Check::ok('Sync queue', $waiting),
         };
+    }
+
+    /**
+     * What can hold the drain back (the horizon is the oldest open transaction of the whole cluster, pg_snapshot_xmin): the oldest
+     * transaction with an xid in pg_stat_activity and the prepared transactions, as ": oldest open transaction ...; ..." (empty when
+     * there is none, or the role may not see them). Never the query text.
+     */
+    private function drainHolders(): string
+    {
+        $parts = [];
+        $old = $this->connection->fetchAll("SELECT pid, backend_xid::text AS xid, state, coalesce(extract(epoch FROM now() - xact_start), 0)::bigint AS open_for FROM pg_stat_activity WHERE backend_xid IS NOT NULL AND pid <> pg_backend_pid() ORDER BY age(backend_xid) DESC LIMIT 1");
+        if ($old !== []) {
+            $parts[] = sprintf('oldest open transaction: pid %d, xid %s, %s, open %ds', Coerce::int($old[0]['pid']), Coerce::str($old[0]['xid']), Coerce::str($old[0]['state']), Coerce::int($old[0]['open_for']));
+        }
+        $prepared = $this->connection->fetchAll('SELECT count(*) AS n, coalesce(extract(epoch FROM now() - min(prepared)), 0)::bigint AS open_for FROM pg_prepared_xacts')[0];
+        if (Coerce::int($prepared['n']) > 0) {
+            $parts[] = sprintf('%d prepared %s (oldest %ds, see pg_prepared_xacts)', Coerce::int($prepared['n']), Coerce::int($prepared['n']) === 1 ? 'transaction' : 'transactions', Coerce::int($prepared['open_for']));
+        }
+
+        return $parts === [] ? '' : ' (' . implode('; ', $parts) . ')';
     }
 
     /**
@@ -1206,7 +1233,7 @@ final readonly class PostgresInspector
         // a transaction-level probe, released when this transaction ends; inside a caller's transaction
         // it is held until that commits, and in the session holding the rebuild lock it re-enters (free)
         $free = $this->connection->transactional(fn(Connection $c): mixed => $c->fetchValue(
-            'SELECT pg_try_advisory_xact_lock(hashtext(:key))',
+            'SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))',
             ['key' => $this->names->rebuildLockKey($index)],
         )) === true;
         if (!$free) {

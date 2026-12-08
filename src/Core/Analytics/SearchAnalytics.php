@@ -73,10 +73,33 @@ final readonly class SearchAnalytics
         return $this->store->recentSearches($definition, $from, $to, $limit, $tenant, $allTenants, $user, $anonymousOnly, $status);
     }
 
-    /** Deletes the log records older than $before; returns how many. */
-    public function purge(\DateTimeInterface $before): int
+    /** Deletes the log records older than $before; returns how many (with $dryRun: how many it would delete, nothing is deleted). */
+    public function purge(\DateTimeInterface $before, bool $dryRun = false): int
     {
-        return $this->store->purgeSearchLog($before);
+        return $this->store->purgeSearchLog($before, $dryRun);
+    }
+
+    /**
+     * Erases the log records of one person (GDPR erasure): those with this actor user (the id the gate recorded), this client IP
+     * and/or this query text; every given filter must match, and at least one is required. With $dryRun nothing is deleted and the
+     * number that would be is returned. A query text matches the typed text or its normalised form (lower case, spaces collapsed).
+     *
+     * @throws InvalidArgument when no filter is given, or one is empty
+     *
+     * @return int the number of records deleted (or, with $dryRun, that would be)
+     */
+    public function forget(?string $user = null, ?string $query = null, ?string $ip = null, bool $dryRun = false): int
+    {
+        if ($user === null && $query === null && $ip === null) {
+            throw new InvalidArgument('Name what to forget: a user, a query text and/or an ip.');
+        }
+        foreach (['user' => $user, 'query' => $query, 'ip' => $ip] as $name => $value) {
+            if ($value !== null && trim($value) === '') {
+                throw new InvalidArgument(sprintf('The %s to forget is empty.', $name));
+            }
+        }
+
+        return $this->store->forgetSearchLog($user, $ip, $query, $dryRun);
     }
 
     /** @return array{IndexDefinition, \DateTimeInterface, ?\DateTimeInterface, int, int|string|null, bool} */

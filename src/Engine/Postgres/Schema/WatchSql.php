@@ -7,6 +7,7 @@ namespace Fuzzphony\Engine\Postgres\Schema;
 use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\Watch;
+use Fuzzphony\Engine\Postgres\Sql\Ident;
 use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
@@ -22,13 +23,13 @@ final class WatchSql
     public static function affected(Watch $watch, string $record): string
     {
         if ($watch->keyColumns === []) {
-            return (string) preg_replace('/:id\b/', $record . '.' . Sql::ident($watch->keyColumn), $watch->affectedIds, 1);
+            return (string) preg_replace('/:id\b/', $record . '.' . Ident::quote($watch->keyColumn), $watch->affectedIds, 1);
         }
 
         // the placeholders the validator accepts: :<key column> (case-sensitive), never the second colon of a cast nor text in a literal
         return (string) preg_replace_callback(
             Watch::PLACEHOLDER,
-            static fn(array $m): string => isset($m[1]) && in_array($m[1], $watch->keyColumns, true) ? $record . '.' . Sql::ident($m[1]) : $m[0],
+            static fn(array $m): string => isset($m[1]) && in_array($m[1], $watch->keyColumns, true) ? $record . '.' . Ident::quote($m[1]) : $m[0],
             $watch->affectedIds,
         );
     }
@@ -65,9 +66,9 @@ final class WatchSql
     public static function sameKey(Watch $watch, string $left, string $right): string
     {
         if ($watch->keyColumns === []) {
-            return sprintf('%1$s.%3$s = %2$s.%3$s', $left, $right, Sql::ident($watch->keyColumn));
+            return sprintf('%1$s.%3$s = %2$s.%3$s', $left, $right, Ident::quote($watch->keyColumn));
         }
-        $columns = array_map(Sql::ident(...), $watch->keyColumns);
+        $columns = array_map(Ident::quote(...), $watch->keyColumns);
 
         return sprintf('(%s) = (%s)', implode(', ', array_map(static fn(string $c): string => $left . '.' . $c, $columns)), implode(', ', array_map(static fn(string $c): string => $right . '.' . $c, $columns)));
     }

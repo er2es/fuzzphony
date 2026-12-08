@@ -60,7 +60,7 @@ final class ShadowSwapTest extends TestCase
         self::assertSame([], $this->connection->fetchAll("SELECT 1 FROM pg_trigger WHERE tgrelid = 'fuzzphony_products'::regclass AND NOT tgisinternal"), 'the change log trigger went with the old table');
         self::assertCount(5, $this->documents($index));
         $other = PostgresTestCase::connect();
-        self::assertTrue((bool) $other->fetchValue("SELECT pg_try_advisory_lock(hashtext('fuzzphony:public.products'))"), 'the lock is released');
+        self::assertTrue((bool) $other->fetchValue("SELECT pg_try_advisory_lock(hashtextextended('fuzzphony:public.products', 0))"), 'the lock is released');
         $other->fetchValue('SELECT pg_advisory_unlock_all()');
         foreach ($this->engine->inspect($index)->checks as $check) {
             if (str_starts_with($check->name, 'Index ') || str_starts_with($check->name, 'Rebuild')) {
@@ -407,7 +407,13 @@ final class ShadowSwapTest extends TestCase
         self::assertSame(1, Coerce::int($this->connection->fetchValue("SELECT count(*) FROM pg_trigger WHERE tgname = 'fuzzphony_track_products'")));
         self::assertSame('0', $this->connection->fetchValue("SELECT current_setting('lock_timeout')"), 'only for that transaction');
         $other = new PostgresEngine(PostgresTestCase::connect()); // this session would take its own lock again
-        self::assertTrue($other->beginRebuild($index, resume: true), 'the rebuild lock was released; a resumed run continues it');
+        try {
+            $other->beginRebuild($index, resume: true);
+            self::fail('an empty leftover rebuild cannot be resumed');
+        } catch (EngineFailure $e) {
+            self::assertStringContainsString('is empty', $e->getMessage());
+        }
+        self::assertTrue($other->beginRebuild($index), 'the rebuild lock was released (the refused resume gave it back); a new run starts over');
         $other->abortRebuild($index);
     }
 

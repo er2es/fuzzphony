@@ -97,6 +97,9 @@ final readonly class Probe
         if ($value !== null && !is_string($value)) {
             throw new InvalidQuery(sprintf('Probe key "%s" of linkage profile "%s" takes a string%s.', $field, $profile->name, $type === Comparator::DATE ? ' or a DateTimeInterface' : ''));
         }
+        if ($value !== null && (!mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0"))) {
+            throw new InvalidQuery(sprintf('Probe key "%s" of linkage profile "%s" is not valid UTF-8 text (invalid bytes or a NUL byte).', $field, $profile->name));
+        }
         if ($value !== null && mb_strlen($value) > self::MAX_LENGTH) {
             throw new InvalidQuery(sprintf('Probe key "%s" of linkage profile "%s" is longer than %d characters.', $field, $profile->name, self::MAX_LENGTH));
         }

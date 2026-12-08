@@ -89,7 +89,7 @@ final readonly class PostgresSchemaGenerator
             // two applies at once take turns (the second waits for the first's transaction, then finds everything there) instead of
             // failing on a duplicate catalog entry (CREATE EXTENSION / SCHEMA / TABLE IF NOT EXISTS race); a transaction lock, so a
             // transaction pooler cannot leak it. Before the lock_timeout below: the wait is as long as the other transaction
-            new Statement("SELECT pg_advisory_xact_lock(hashtext('fuzzphony:schema-apply'))", 'Take turns with an apply running at the same time'),
+            new Statement("SELECT pg_advisory_xact_lock(hashtextextended('fuzzphony:schema-apply', 0))", 'Take turns with an apply running at the same time'),
             new Statement(sprintf('SET LOCAL lock_timeout = %s', Sql::string(self::LOCK_TIMEOUT)), 'Give up after ' . self::LOCK_TIMEOUT . ' waiting for a lock (a long transaction writing a table the apply changes): the apply rolls back and can be run again'),
             // the functions below store this path (SET search_path FROM CURRENT): the schemas the source tables resolve in now, "$user"
             // expanded once and pg_temp last, so neither a caller's own schema nor a temporary table can stand in for a source table
@@ -429,7 +429,7 @@ final readonly class PostgresSchemaGenerator
     private function rebuildGuard(IndexDefinition $index): Statement
     {
         return new Statement(sprintf(
-            'DO %1$s BEGIN IF NOT pg_try_advisory_xact_lock(hashtext(%2$s)) THEN RAISE EXCEPTION USING MESSAGE = %3$s; END IF; END %1$s',
+            'DO %1$s BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended(%2$s, 0)) THEN RAISE EXCEPTION USING MESSAGE = %3$s; END IF; END %1$s',
             self::TAG,
             Sql::string($this->names->rebuildLockKey($index)),
             Sql::string(sprintf('A rebuild of "%s" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.', $index->name)),

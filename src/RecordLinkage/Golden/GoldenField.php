@@ -12,6 +12,7 @@ namespace Fuzzphony\RecordLinkage\Golden;
  */
 final readonly class GoldenField implements \JsonSerializable
 {
+    /** @internal Built by the engine, not by application code (its parameters may change in a minor release). */
     public function __construct(
         public ?string $value,
         public int|string $sourceKey,

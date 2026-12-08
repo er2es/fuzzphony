@@ -19,6 +19,16 @@ composer install
 composer test:db              # the whole suite against that database (FUZZPHONY_TEST_PORT=... for another port)
 composer test:db -- --exclude-group slow   # the quick run: skips the slow sweep tests (the CI runs them on one leg)
 composer test:parallel        # the quick run on 4 processes (paratest, each with its own database {dbname}_t1 ..., so the role needs CREATEDB)
+```
+
+A parallel run shares nothing between workers except what you give them. Roles in the tests are named per worker (`PostgresTestCase::role()`), a child PHP process gets the worker's DSN (`PostgresTestCase::childEnv()`). Two ways to isolate the databases:
+
+- one database per worker on one server (the default of `composer test:parallel`): fast to set up, but a snapshot's `xmin` is cluster-wide, so a transaction open in one worker delays the change-log drain in another and queue-sync tests fail at random. Use it for the unit-heavy parts or a quick look, not as a verdict;
+- one server per worker: set `FUZZPHONY_TEST_PORT_BASE=5440` and start servers on 5441, 5442, ... (each with the test database); worker N connects to port base + N. This is what every test job of CI does (`tools/ci-pg-servers.sh <version>` starts the four in-memory servers, then `paratest --processes=4`; the coverage leg too, with the clover files merged) and the way to get a reliable parallel run: all 5166 tests green on 4 servers, about half the serial time.
+
+Optionally `FUZZPHONY_TEST_TEMPLATE=<db>` makes the per-worker databases clones of a prepared database.
+
+```bash
 composer qa                   # php-cs-fixer (PER-CS 2.0), PHPStan (level max + strict rules), unit tests
 deptrac analyse --config-file=deptrac.yaml   # the layer rules (docs/architecture.md); install once: composer global require deptrac/deptrac
 ```
@@ -63,6 +73,7 @@ Fuzzphony follows [Semantic Versioning](https://semver.org/) from 1.0 (earlier b
 - **Patch** releases fix bugs only. **Minor** releases add features, deprecate, and may raise the minimum PHP, PostgreSQL or
   Symfony version. **Major** releases remove what was deprecated.
 - **Deprecation**: the old way keeps working for at least one minor release and gets `#[\Deprecated]` (a config key: `setDeprecated()`; a command option: a warning in its output) naming the replacement, a **Deprecated** CHANGELOG entry and an UPGRADE.md step. It is removed only in the next major.
+- **BC check**: `php tools/bc-check.php` (required CI job `bc`) diffs the public list, the configuration tree and the console commands with `tests/bc-baseline.json`; a removal or narrowing (method, parameter type, return type, constant, enum case, config key, command option) fails, an addition passes, experimental record linkage only warns. A deliberate break is waived in `bc-allowed.json` (`{"id": "<line the check prints>", "reason": "..."}`) together with a CHANGELOG entry. The baseline is regenerated with `php tools/bc-check.php --write` when a release is prepared.
 - A new class is `@internal` unless it is added to that list (and to `tests/Unit/PublicApiTest.php`).
 - **Experimental**: record linkage (the `fuzzphony.linkage.*` configuration keys, the `fuzzphony:linkage:*` commands and the types below) is
   outside this promise until a minor release declares it stable; it may change in any minor. Exactly these types are public and tagged
@@ -85,3 +96,5 @@ For the maintainer; a release is a pull request first.
 ## Security
 
 Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
+
+SQL text is built from typed pieces only (`Sql\Ident` for identifiers, `Sql\Op` for operators, bound parameters for values); `tests/Unit/SqlHygieneTest.php` counts string-typed values in SQL per file against `tests/Fixtures/sql-hygiene-baseline.json`. When you remove an offender, run `php tools/sql-hygiene-baseline.php --write`.

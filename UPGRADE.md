@@ -4,6 +4,19 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.5
+
+All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the
+linkage locks include the schema. During a rolling upgrade an old and a new worker (or an old `fuzzphony:reindex` and a new one) do **not** exclude each other:
+stop the old workers before starting the new ones, or do not start a rebuild or a dedupe run while both versions are running. Nothing to migrate afterwards.
+
+A failed or crashed dedupe run is no longer resumable after a `forget` of the same tenant: `forget` aborts it (the run-time tables hold the erased key in clear text) and the next `fuzzphony:linkage:dedupe` starts a fresh run. The incremental membership log is now purged after `retention.membership_days` (default **365**; set it to `null` to keep the steps as before). `SubjectReport` has three new properties (`overrides`, `membership`, `ledger`) after `audit`.
+The `Engine` interface has three new methods (`pruneVocabulary()`, `staleVocabularyWords()`, `forgetSearchLog()`): a custom engine must implement them (throw `LogicException` if it has no vocabulary or search log). The doctor's "Sync" line for `manual` and `orm` indexes has a longer message.
+
+A search by a viewer without a `granted` field's grant that uses a filter over the same column (`where`, `whereIn`, `facets`) is now refused with `AccessDenied`.
+
+A date filter before year 1 or after 9999 is an `InvalidQuery` now (it was passed to the database). `fuzzphony:reindex --from=ID` is refused when the leftover rebuild is empty or ends before that id: use the id the message names, or start over without `--from`. `Engine::beginRebuild()` and `purgeSearchLog()` take one more optional parameter (a custom `Engine` implementation must accept it). If you rotate `APP_SECRET` while record linkage runs on the default pepper, pin `fuzzphony.linkage.pepper` first ([the pepper](docs/linkage-privacy.md#the-pepper)).
+
 ## 1.1.4
 
 Record linkage (experimental): the default `thresholds.match` is now **0.99** (was 0.95); `review` stays 0.50. A profile that sets `match` explicitly is unchanged.

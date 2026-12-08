@@ -82,14 +82,16 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
             $processed = $worker->runOnce($indexes, $batch);
             $io->writeln(sprintf('Processed %d queued item(s).', $processed));
 
-            return $report() ? Command::FAILURE : Command::SUCCESS;
+            return $report() || $worker->jobFailed() ? Command::FAILURE : Command::SUCCESS;
         }
 
         $limit = $input->getOption('time-limit');
         $memoryLimit = self::bytes($input->getOption('memory-limit'));
         $io->writeln(sprintf('Worker started for: %s (Ctrl+C / SIGTERM stops gracefully)', $indexes === [] ? 'maintenance jobs only' : implode(', ', array_map(static fn($i): string => $i->name, $indexes))));
-        $total = $worker->run($indexes, $batch, $this->idleSleep, is_string($limit) ? (int) $limit : null, static function (int $processed) use ($output, $report, $worker, $memoryLimit): void {
+        $jobFailed = false;
+        $total = $worker->run($indexes, $batch, $this->idleSleep, is_string($limit) ? (int) $limit : null, static function (int $processed) use ($output, $report, $worker, $memoryLimit, &$jobFailed): void {
             $report();
+            $jobFailed = $jobFailed || $worker->jobFailed();
             if ($processed > 0 && $output->isVerbose()) {
                 $output->writeln(sprintf('[%s] %d item(s)', date('H:i:s'), $processed));
             }
@@ -100,7 +102,7 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
         });
         $io->writeln(sprintf('Stopped after %d item(s).', $total));
 
-        return Command::SUCCESS;
+        return $jobFailed ? Command::FAILURE : Command::SUCCESS;
     }
 
     /** @return list<int> */

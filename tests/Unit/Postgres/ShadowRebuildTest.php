@@ -16,8 +16,8 @@ use PHPUnit\Framework\TestCase;
 final class ShadowRebuildTest extends TestCase
 {
     private const array PROBE = [["SELECT set_config('fuzzphony.transaction_probe', 'on', true)", []], ["SELECT current_setting('fuzzphony.transaction_probe', true)", []]];
-    private const string LOCK = 'SELECT pg_try_advisory_lock(hashtext(:key))';
-    private const string UNLOCK = 'SELECT pg_advisory_unlock(hashtext(:key))';
+    private const string LOCK = 'SELECT pg_try_advisory_lock(hashtextextended(:key, 0))';
+    private const string UNLOCK = 'SELECT pg_advisory_unlock(hashtextextended(:key, 0))';
     private const array KEY = ['key' => 'fuzzphony:public.products'];
     // the reindexing role creates the rebuild and drops the live table (the owner's privileges); the swap
     // hands the rebuild to the owner (SET membership, the owner's CREATE on the schema)
@@ -32,7 +32,7 @@ final class ShadowRebuildTest extends TestCase
     private const string LEFT_OVER = 'SELECT to_regclass(:shadow) IS NOT NULL AND to_regclass(:changes) IS NOT NULL';
     private const string SWAP_LOCK = 'LOCK TABLE "public"."fuzzphony_products", "public"."fuzzphony_products__next" IN ACCESS EXCLUSIVE MODE';
     private const string LOCK_TIMEOUT = "SET LOCAL lock_timeout = '3s'";
-    private const string XACT_LOCK = 'SELECT pg_try_advisory_xact_lock(hashtext(:key))';
+    private const string XACT_LOCK = 'SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))';
     private const string ANY_LEFT_OVER = 'SELECT to_regclass(:shadow) IS NOT NULL OR to_regclass(:changes) IS NOT NULL OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass(:sidecar) AND tgname = :trigger)';
     private const array ANY_LEFT_OVER_PARAMS = ['shadow' => '"public"."fuzzphony_products__next"', 'changes' => '"public"."fuzzphony_products__changes"', 'sidecar' => '"public"."fuzzphony_products"', 'trigger' => 'fuzzphony_track_products'];
     private const string CLOCK = 'SELECT clock_timestamp()::text';
@@ -99,7 +99,7 @@ final class ShadowRebuildTest extends TestCase
     {
         $leftOver = new RecordingConnection(static fn(string $sql): mixed => true);
         self::assertTrue((new ShadowRebuild($leftOver, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), true));
-        self::assertSame([...self::PROBE, [self::LOCK, self::KEY], [self::LEFT_OVER, self::LEFT_OVER_PARAMS]], $leftOver->log, 'nothing is recreated, the lock is kept');
+        self::assertSame([...self::PROBE, [self::LOCK, self::KEY], [self::LEFT_OVER, self::LEFT_OVER_PARAMS], ['SELECT max(id) FROM "public"."fuzzphony_products__next"', []]], $leftOver->log, 'nothing is recreated, the lock is kept');
 
         $none = new RecordingConnection(static fn(string $sql): mixed => $sql === self::LOCK);
         self::assertFalse((new ShadowRebuild($none, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), true));

@@ -248,6 +248,24 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         self::assertTrue($off->has('fuzzphony.linkage.freshness'), 'train --if-stale stays');
     }
 
+    public function testNullKeepsOrphanDecisionsAndReviewEntriesForever(): void
+    {
+        $container = $this->buildContainer(['linkage' => ['retention' => ['orphan_decisions_days' => null, 'review_days' => null, 'decisions_days' => null, 'clusters_days' => null]]]);
+
+        $policy = self::inline($container->getDefinition('fuzzphony.linkage.privacy')->getArgument(3));
+        self::assertSame(730, $policy->getArgument(0));
+        self::assertNull($policy->getArgument(1), 'orphan decisions: null = keep');
+        self::assertNull($policy->getArgument(2), 'review entries: null = keep');
+    }
+
+    public function testARetentionPeriodBelowOneDayIsRefused(): void
+    {
+        $this->expectException(\Symfony\Component\Config\Definition\Exception\InvalidConfigurationException::class);
+        $this->expectExceptionMessage('integer of at least 1');
+
+        $this->buildContainer(['linkage' => ['retention' => ['review_days' => 0]]]);
+    }
+
     public function testAWrongRetrainWindowFailsTheContainerBuild(): void
     {
         $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);

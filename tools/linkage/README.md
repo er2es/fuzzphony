@@ -438,7 +438,7 @@ monotone in the bits but saturates at 1, and a 100 % similarity over one field m
 ## Dedupe bench (`dedupe-bench.php`)
 
 ```bash
-php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.1] [--block-cap=500] [--match=0.95] [--review=0.5]
+php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.1] [--block-cap=500] [--match=0.99] [--review=0.5]
      [--batch=20000] [--weights=<file prefix>] [--priors] [--lookup=1000] [--json] [--workers=N]
 ```
 
@@ -473,21 +473,23 @@ least two compared fields present, vetoes P < `veto` kept only inside a componen
 carried over by the largest overlap, live members and review queue replaced). Each batch commits with the cursor; `--resume` continues.
 
 Seed 42, trained weights (default samples), throwaway postgres:17, Windows PHP 8.4 without opcache; defaults `max_cluster_size` 50,
-`veto` 0.5, `block_cap` 500, thresholds match 0.95 / review 0.5 (the match default is 0.99 since 1.1.4; these tables were measured at 0.95). All rows count (a row outside every cluster is a cluster of one):
+`veto` 0.5, `block_cap` 500, thresholds match 0.99 / review 0.5 (the default since 1.1.4; re-measured for 1.1.5 at runner commit `1edbbf65`, 2 workers, throwaway postgres:17, the current generator, the same seed-42 data for every row). All rows count (a row outside every cluster is a cluster of one):
 
 | rows | profile | pairwise P / R / F1 | B-cubed P / R / F1 | clusters > cap | largest (truth max 4) | candidate pairs | run s (keys / pairs / score / cluster / swap) | key completeness (all / of lookup's) |
 |---|---|---|---|---|---|---|---|---|
-| 100k | person (75k) | 95.80 / 99.45 / 97.59 | 98.78 / 99.74 / 99.26 | 0 | 10 | 1 094 259 | 117.7 (5.0 / 7.0 / 104 / 4.2 / 0.9) | 99.62 / 100.00 % |
-| 100k | company (25k) | 86.45 / 98.38 / 92.03 | 96.87 / 99.24 / 98.04 | 0 | 12 | 192 912 | 14.5 | 98.66 / 99.52 % |
-| 500k | person (375k), `block_cap` 50 | 90.16 / 98.55 / 94.17 | 97.21 / 99.33 / 98.26 | 0 | 13 | 6 914 430 | 1 088 (30 / 39 / 829 / 185 / 5) | 98.68 / 98.85 % |
+| 100k | person (75k) | 89.74 / 99.22 / 94.24 | 96.91 / 99.63 / 98.25 | 0 | 13 | 1 447 498 | 289.1 (5.5 / 8.7 / 268 / 5.5 / 1.6) | 99.46 / 99.93 % |
+| 100k | company (25k) | 89.53 / 97.15 / 93.18 | 97.49 / 98.67 / 98.07 | 0 | 15 | 177 777 | 59.3 | 98.08 / 99.35 % |
+| 500k | person (375k), `block_cap` 50 | 86.14 / 98.43 / 91.88 | 95.86 / 99.27 / 97.54 | 0 | 18 | 8 499 664 | 769 (19.9 / 42.8 / 681 / 18.6 / 7.0) | 98.62 / 98.93 % |
 
 500k with the default `block_cap` 500 did not fit: the pair phase's self-join spilled more than the 2.5 GB left on the container's tmpfs
-(candidate pairs grow about quadratically with the rows while the name keys keep their width: 1.1M at 75k persons, ~7M at 375k with
+(candidate pairs grow about quadratically with the rows while the name keys keep their width: 1.4M at 75k persons, 8.5M at 375k with
 cap 50). A large index sets a smaller `block_cap`; narrowing the name keys (the birth year in the key, not only as the split) is the next lever. Company at 500k was not run.
 
-Cluster sizes at 100k (person, predicted vs truth): 1: 16 318 / 16 767, 2: 18 170 / 18 984, 3: 5 180 / 5 119, 4: 1 393 / 1 227, 5-12: 210 / 0.
+Why this differs from the 1.1.3 table (95.80 / 99.45 at 100k, threshold 0.95): not the code and not the threshold. The same 100k data scored by the v1.1.3 code and by the current code gives the identical 86.08 / 99.31 / 92.22 at 0.95, and the current code gives 89.74 / 99.22 / 94.24 at 0.99, so the higher threshold does raise precision. The old rows were measured on the generator before the hard-case corruptions (1.09M candidate pairs, now 1.45M); the tuning table below is still that older data at 0.95.
+
+Cluster sizes at 100k (person, predicted vs truth): 1: 16 192 / 16 869, 2: 17 761 / 18 938, 3: 5 145 / 5 053, 4: 1 592 / 1 274, 5-13: 273 / 0.
 The run time is the scoring of the candidate pairs in PHP (~10-15k pairs/s per process on this machine, about 14.6 candidates per person
-row, mostly from the name keys); keys, pairs, clustering and the swap are seconds. PHP peak of the whole bench process 854 MB (its
+row, mostly from the name keys); keys, pairs, clustering and the swap are seconds. PHP peak of the whole bench process 300 MB (person, 100k, 2 workers; the older 854 MB figure is from the 1.1.3 run) (its
 truth and key maps included; the run alone was not measured separately).
 
 Tuning (100k, both profiles; pairwise P / R, person | company):

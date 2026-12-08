@@ -44,6 +44,12 @@ final class SearchQueryTest extends TestCase
         self::assertSame(Operator::Gte, Operator::parse(Operator::Gte));
     }
 
+    public function testAPageThatOverflowsTheOffsetIsAQueryErrorNotOffsetZero(): void
+    {
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidQuery::class);
+        (new SearchQuery())->page(\PHP_INT_MAX, 1000);
+    }
+
     public function testPagination(): void
     {
         $query = (new SearchQuery())->page(3, 25);

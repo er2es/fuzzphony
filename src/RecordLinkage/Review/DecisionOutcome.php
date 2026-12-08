@@ -11,7 +11,11 @@ namespace Fuzzphony\RecordLinkage\Review;
  */
 final readonly class DecisionOutcome implements \JsonSerializable
 {
-    /** @param list<array{int|string, int|string}> $conflicts the opposing decisions (pairs of keys), in key order */
+    /**
+     * @param list<array{int|string, int|string}> $conflicts the opposing decisions (pairs of keys), in key order
+     *
+     * @internal Built by the engine, not by application code.
+     */
     public function __construct(
         public int|string $a,
         public int|string $b,
