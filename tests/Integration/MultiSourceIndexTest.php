@@ -9,7 +9,9 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexBuilder;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\Watch;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Exception\InvalidDefinition;
+use Fuzzphony\Core\Exception\RebuildAlreadyRunning;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
@@ -301,6 +303,35 @@ final class MultiSourceIndexTest extends TestCase
         self::assertSame($before['legacy:US-7'], $after['legacy:US-7']);
         self::assertSame($before['article:' . self::ARTICLE_A], $after['article:' . self::ARTICLE_A]);
         self::assertSame([1], $this->productIds($fuzzphony, 'gamepad'));
+    }
+
+    public function testASourceRebuildHoldsTheRebuildLockWhileItWritesInPlace(): void
+    {
+        $index = $this->definition();
+        $fuzzphony = $this->install($index);
+        $other = PostgresTestCase::connect();
+        $second = new Fuzzphony(new PostgresEngine($other), new IndexRegistry([$index]));
+        $seen = [];
+
+        $fuzzphony->reindex('site', new ReindexOptions(source: 'product', batchSize: 2, onBatch: function () use ($second, $other, &$seen): void {
+            try {
+                $second->reindex('site', new ReindexOptions(source: 'product'));
+                $seen[] = 'ran';
+            } catch (RebuildAlreadyRunning) {
+                $seen[] = 'refused';
+            }
+            try {
+                $second->schema()->apply($other);
+                $seen[] = 'applied';
+            } catch (EngineFailure $e) {
+                $seen[] = str_contains($e->getMessage(), 'A rebuild of "site" is running') ? 'apply refused' : $e->getMessage();
+            }
+        }));
+
+        self::assertSame(['refused', 'apply refused', 'refused', 'apply refused'], $seen);
+        $second->reindex('site', new ReindexOptions(source: 'product'));
+        $second->schema()->apply($other);
+        self::assertTrue((bool) PostgresTestCase::connect()->transactional(static fn(Connection $c): mixed => $c->fetchValue("SELECT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.site', 0))")), 'the lock is released after the run');
     }
 
     public function testAFullReindexSwapsAllSourcesIn(): void

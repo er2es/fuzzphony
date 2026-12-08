@@ -85,8 +85,6 @@ Ideas for the library, none decided:
 - A word segmenter for Japanese (TinySegmenter, MeCab or Sudachi) through a precomputed column, and a `ja` locale pack for record linkage (family name first,
   readings, honorifics).
 
-Known, not fixed: a per-source rebuild (`fuzzphony:reindex --source`) that writes in place reads rows and writes them back without a swap, so a change made to those rows meanwhile can be overwritten by the older read until the worker refreshes the row again; run per-source rebuilds when the source is quiet.
-
 Planned as separate packages, each with its own repository (not part of this one):
 
 - A Laravel Scout driver over the same PostgreSQL engine.

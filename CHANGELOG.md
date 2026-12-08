@@ -20,6 +20,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Fixed
 
 - NaN and infinity are refused as `typo.similarity`, `relevance.min_score`, `recency_half_life_days` and label weights (a definition error, not an SQL error); a string filter value, a decision note or a lookup probe with invalid UTF-8 or a NUL byte is an `InvalidQuery`; `page()` past the integer range is an `InvalidQuery`, not offset 0.
+- **A per-source rebuild (`fuzzphony:reindex --source`) holds the rebuild lock for its whole run:** a second worker or run of the same index is refused (`RebuildAlreadyRunning`, the worker skips it) and `schema --apply` refuses meanwhile; before, the lock was released as the in-place run began.
 - **Advisory locks are 64-bit** (`hashtextextended`; the 32-bit `hashtext` let two tenants or indexes share a lock) and the linkage lock keys carry the schema. See [UPGRADE.md](UPGRADE.md#unreleased).
 - The doctor names the oldest open transaction and the prepared transactions when the sync queue is old; docs: the drain horizon is cluster-wide, a swap can stall reads up to 3 s, linkage dedupe and train need a direct connection (not a transaction pooler).
 
