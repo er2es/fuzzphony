@@ -139,7 +139,7 @@ final readonly class Erasure
      * The run-time tables (keys_N, cand_N, veto_N, parts_N), the run's own build tables and the cursor of a run that is not finished hold the
      * key in clear text. No dedupe run of the tenant is alive (the run lock is free): every running (crashed) or failed run is aborted (its
      * tables dropped, its rows in the build tables and its cursor cleared; the next run starts clean). A run that is alive keeps going: the
-     * key is deleted from its tables (the swap filters the block list anyway).
+     * key is deleted from its run-time tables (its build tables keep it until the swap, which drops listed keys and re-clusters around them).
      *
      * @return int the runs aborted, or the rows deleted from the tables of the live run
      */
@@ -160,9 +160,6 @@ final readonly class Erasure
                 $c->execute(sprintf("UPDATE %s SET status = 'aborted', finished_at = now(), cursor = '{}' WHERE tenant = :t AND run_id = :r", $tables->t('runs')), $t + ['r' => $id]);
                 ++$n;
                 continue;
-            }
-            foreach ($next as $table => $columns) {
-                $n += $this->deleteKey($c, $table, $columns, $key, ' AND run_id = :r', ['r' => $id]);
             }
             foreach (['keys_' => ['id'], 'cand_' => ['a', 'b'], 'veto_' => ['a', 'b']] as $prefix => $columns) {
                 if ($c->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $tables->t($prefix . $id)]) === true) {
