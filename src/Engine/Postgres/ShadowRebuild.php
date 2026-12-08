@@ -223,16 +223,18 @@ final class ShadowRebuild
     private function assertResumable(IndexDefinition $index, int|string|null $resumeAfter): void
     {
         $max = $this->connection->fetchValue(sprintf('SELECT max(id) FROM %s', $this->names->shadow($index)));
-        $hint = sprintf('Run "fuzzphony:reindex %s" without --from to start over.', $index->name);
         if ($max === null) {
-            throw new EngineFailure(sprintf('Fuzzphony rebuild of "%s" cannot be resumed: the leftover rebuild is empty.%s', $index->name, "
-Hint: " . $hint));
+            throw new EngineFailure(sprintf('Fuzzphony rebuild of "%s" cannot be resumed: the leftover rebuild is empty.', $index->name) . self::startOver($index));
         }
         // an integer key is ordered like the source; a text key may sort differently in PHP and in the database, so it is not compared
         if ($resumeAfter !== null && is_int($resumeAfter) && Coerce::int($max) < $resumeAfter) {
-            throw new EngineFailure(sprintf('Fuzzphony rebuild of "%s" cannot be resumed from %d: the leftover rebuild reaches id %d, not %d (swapping it in would lose the documents between).%s', $index->name, $resumeAfter, Coerce::int($max), $resumeAfter, "
-Hint: use --from=" . Coerce::int($max) . ' or start over without --from.'));
+            throw new EngineFailure(sprintf('Fuzzphony rebuild of "%s" cannot be resumed from %d: the leftover rebuild reaches id %d, not %d (swapping it in would lose the documents between).', $index->name, $resumeAfter, Coerce::int($max), $resumeAfter) . self::startOver($index, Coerce::int($max)));
         }
+    }
+
+    private static function startOver(IndexDefinition $index, ?int $from = null): string
+    {
+        return "\n" . 'Hint: ' . ($from === null ? '' : sprintf('use --from=%d, or ', $from)) . sprintf('run "fuzzphony:reindex %s" without --from to start over.', $index->name);
     }
 
     /** A resumed run continues the rebuild a failed run left behind. */

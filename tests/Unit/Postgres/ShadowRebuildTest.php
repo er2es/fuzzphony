@@ -99,7 +99,7 @@ final class ShadowRebuildTest extends TestCase
     {
         $leftOver = new RecordingConnection(static fn(string $sql): mixed => true);
         self::assertTrue((new ShadowRebuild($leftOver, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), true));
-        self::assertSame([...self::PROBE, [self::LOCK, self::KEY], [self::LEFT_OVER, self::LEFT_OVER_PARAMS]], $leftOver->log, 'nothing is recreated, the lock is kept');
+        self::assertSame([...self::PROBE, [self::LOCK, self::KEY], [self::LEFT_OVER, self::LEFT_OVER_PARAMS], ['SELECT max(id) FROM "public"."fuzzphony_products__next"', []]], $leftOver->log, 'nothing is recreated, the lock is kept');
 
         $none = new RecordingConnection(static fn(string $sql): mixed => $sql === self::LOCK);
         self::assertFalse((new ShadowRebuild($none, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), true));
