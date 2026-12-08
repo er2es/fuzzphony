@@ -39,6 +39,14 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - NaN and infinity are refused as `typo.similarity`, `relevance.min_score`, `recency_half_life_days` and label weights (a definition error, not an SQL error); a string filter value, a decision note or a lookup probe with invalid UTF-8 or a NUL byte is an `InvalidQuery`; `page()` past the integer range is an `InvalidQuery`, not offset 0.
 - **Advisory locks are 64-bit** (`hashtextextended`; the 32-bit `hashtext` let two tenants or indexes share a lock) and the linkage lock keys carry the schema. See [UPGRADE.md](UPGRADE.md#unreleased).
 - The doctor names the oldest open transaction and the prepared transactions when the sync queue is old; docs: the drain horizon is cluster-wide, a swap can stall reads up to 3 s, linkage dedupe and train need a direct connection (not a transaction pooler).
+- **`fuzzphony:reindex --from` refuses a resume that would swap in a partial index:** the leftover rebuild must not be empty and must reach the given id (it said nothing, and 3000 documents became 1000). The message names the id to use.
+- **A bad source row in a full reindex says so:** the error names the batch of ids and says it is a data problem (fix the row or the cast), not "run schema --apply"; the worker retries a TRUNCATE rebuild that failed on the data hourly, not every minute.
+- **`fuzzphony:worker` exits non-zero when a maintenance job throws** (`--once` and long-running mode).
+- **Linkage database failures are wrapped** (dedupe, incremental, audit, erased, purge commands and the `Linker` services): an `EngineFailure` with the exception class and SQLSTATE only (the driver's message can carry row values), and the commands print it; a failing cleanup (run ledger, rollback) no longer replaces the original exception.
+- **The incremental cycle no longer swallows PHP Errors or a lost connection** per key (it stops, with the SQLSTATE); a counted failure shows the class and SQLSTATE.
+- Filter dates before year 1 or after 9999 (`0000-01-01`, BC) are an `InvalidQuery`.
+- `retention.orphan_decisions_days`, `review_days`, `decisions_days` and `clusters_days` accept `null` (keep), as their description says.
+- `fuzzphony:search-log:purge --dry-run`; the constructors of result and output classes (`Hit`, `FederatedResult`, `Check`, `LinkResult`, `ReviewPage` and the like) are `@internal`, as `SearchResult`'s is; `Linker::postgres()` hides its pepper from stack traces. Docs: the missing linkage command options, named arguments, the pepper and `APP_SECRET` rotation, the deferred BC work under 1.1.8 in the [roadmap](docs/roadmap.md).
 
 ## [1.1.4] - 2026-12-07
 

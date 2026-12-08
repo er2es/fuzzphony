@@ -21,6 +21,8 @@ final readonly class Hit implements \JsonSerializable
      * @param string|null               $index       the index the hit comes from; null = the same as `$kind` (a single-source index)
      * @param array<string, scalar|list<string>|null> $data       field => value of the hit's source row, only with SearchBuilder::with() (empty otherwise, or when the row vanished)
      * @param array<string, int|string>|null $idParts the parts of a composite id by column name in key order (`['order_id' => 10, 'line_no' => 2]`, int parts as int); null for a single-column id and for a multi-source index
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public string $kind,

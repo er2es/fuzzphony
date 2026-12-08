@@ -87,6 +87,30 @@ final class ZeroDowntimeReindexTest extends TestCase
         self::assertSame(0, $this->engine->queueSize($index));
     }
 
+    public function testAResumeWhoseFromDoesNotMatchTheLeftOverRebuildIsRefusedAndKeepsIt(): void
+    {
+        $index = $this->notedIndex('trigger');
+        $fuzzphony = $this->install($index);
+        $this->crash($fuzzphony); // the rebuild holds ids 1 and 2
+
+        try {
+            $fuzzphony->reindex('noted', new ReindexOptions(batchSize: 2, resumeAfter: 4));
+            self::fail('--from 4 over a rebuild that reaches id 2 must be refused');
+        } catch (EngineFailure $e) {
+            self::assertStringContainsString('reaches id 2, not 4', $e->getMessage());
+        }
+        self::assertNotNull($this->connection->fetchValue("SELECT to_regclass('fuzzphony_noted__next')"), 'kept for the right --from');
+        self::assertCount(4, $fuzzphony->in('noted')->get()->ids(), 'the live index is untouched');
+
+        $this->connection->execute('TRUNCATE fuzzphony_noted__next');
+        try {
+            $fuzzphony->reindex('noted', new ReindexOptions(batchSize: 2, resumeAfter: 2));
+            self::fail('an empty rebuild cannot be resumed');
+        } catch (EngineFailure $e) {
+            self::assertStringContainsString('is empty', $e->getMessage());
+        }
+    }
+
     public function testACrashKeepsTheLiveIndexAndTheDoctorWarnsUntilTheRunIsResumed(): void
     {
         $index = $this->notedIndex('trigger');

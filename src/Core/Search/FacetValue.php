@@ -7,6 +7,7 @@ namespace Fuzzphony\Core\Search;
 /** One value of a facet and how many of the matching documents have it. */
 final readonly class FacetValue implements \JsonSerializable
 {
+    /** @internal Built by the engine, not by application code (its parameters may change in a minor release). */
     public function __construct(
         /** The filter value as the index stores it (`null` for the documents that have none). */
         public bool|int|string|null $value,

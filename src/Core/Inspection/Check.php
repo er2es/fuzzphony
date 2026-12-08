@@ -6,6 +6,7 @@ namespace Fuzzphony\Core\Inspection;
 
 final readonly class Check
 {
+    /** @internal Built by the engine, not by application code (its parameters may change in a minor release). */
     public function __construct(
         public string $name,
         public CheckStatus $status,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle\Command;
 
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use InvalidArgumentException;
@@ -75,7 +76,7 @@ final class LinkageErasedCommand extends Command
                 return Command::FAILURE;
             }
             $result = $this->privacy->import($profile, $contents, 'system:' . self::NAME);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException|FuzzphonyException $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

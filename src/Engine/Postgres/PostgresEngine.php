@@ -205,9 +205,9 @@ final readonly class PostgresEngine implements Engine
         return $this->caches->stemSynonyms($index, $synonyms);
     }
 
-    public function beginRebuild(IndexDefinition $index, bool $resume = false): bool
+    public function beginRebuild(IndexDefinition $index, bool $resume = false, int|string|null $resumeAfter = null): bool
     {
-        return $this->maintenance->beginRebuild($index, $resume);
+        return $this->maintenance->beginRebuild($index, $resume, $resumeAfter);
     }
 
     public function refreshShadow(IndexDefinition $index, array $ids): int
@@ -265,9 +265,9 @@ final readonly class PostgresEngine implements Engine
         return $this->guard->run('search log', fn(): int => $this->searchLog()->write($records), Hints::SEARCH_LOG);
     }
 
-    public function purgeSearchLog(\DateTimeInterface $before): int
+    public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
-        return $this->guard->run('search log', fn(): int => $this->searchLog()->purge($before), Hints::SEARCH_LOG);
+        return $this->guard->run('search log', fn(): int => $this->searchLog()->purge($before, $dryRun), Hints::SEARCH_LOG);
     }
 
     public function topQueries(IndexDefinition $index, \DateTimeInterface $from, ?\DateTimeInterface $to, int $limit, int|string|null $tenant, bool $allTenants): array

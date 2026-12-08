@@ -266,7 +266,7 @@ final class SearchAnalyticsTest extends TestCase
                 return 0;
             }
 
-            public function purgeSearchLog(\DateTimeInterface $before): int
+            public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
             {
                 return 0;
             }
@@ -334,7 +334,7 @@ final class FakeSearchLogStore extends UnusedEngine
         return count($records);
     }
 
-    public function purgeSearchLog(\DateTimeInterface $before): int
+    public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
         $this->calls[] = ['purge', $before];
 

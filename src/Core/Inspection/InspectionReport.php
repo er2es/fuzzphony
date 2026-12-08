@@ -6,7 +6,11 @@ namespace Fuzzphony\Core\Inspection;
 
 final readonly class InspectionReport
 {
-    /** @param list<Check> $checks */
+    /**
+     * @param list<Check> $checks
+     *
+     * @internal Built by the engine, not by application code.
+     */
     public function __construct(
         public string $index,
         public array $checks,

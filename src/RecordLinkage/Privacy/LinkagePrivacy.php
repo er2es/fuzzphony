@@ -6,6 +6,7 @@ namespace Fuzzphony\RecordLinkage\Privacy;
 
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
@@ -145,6 +146,14 @@ final readonly class LinkagePrivacy
      */
     public function purge(?string $only = null, bool $dryRun = false): array
     {
+        return EngineFailure::around('linkage purge', fn(): array => $this->purgeGuarded($only, $dryRun), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * @return list<array{profile: string, tenant: string, counts: array<string, int>}> what was (or, dry, would be) purged, per profile and tenant
+     */
+    private function purgeGuarded(?string $only = null, bool $dryRun = false): array
+    {
         $out = [];
         foreach ($this->dedupeProfiles($only) as $profile) {
             foreach ($this->tenants($profile) as $tenantKey) {
@@ -281,6 +290,21 @@ final readonly class LinkagePrivacy
      */
     public function export(ProfileDefinition $profile, ?string $tenantKey, $out): int
     {
+        return EngineFailure::around('linkage export', fn(): int => $this->exportGuarded($profile, $tenantKey, $out), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * Writes the profile's block list (all tenants, or one) as versioned JSON lines: a header, one line per entry (tenant key, digest,
+     * when, reason: no key, no actor) and a MAC line sha256(salt || sha256(every line before it)). The digests are not reversible
+     * without the salt and the key; the MAC can only be made with the database's salt, so an edited, added or dropped line is refused
+     * at import.
+     *
+     * @param resource $out
+     *
+     * @return int the entries written
+     */
+    private function exportGuarded(ProfileDefinition $profile, ?string $tenantKey, $out): int
+    {
         $this->pepper->assert($this->connection, $this->names);
         $t = $this->names->linkageDedupe($this->dedupeProfiles($profile->name)[0]->name, 'erased');
         $rows = $this->connection->fetchAll(
@@ -312,6 +336,19 @@ final readonly class LinkagePrivacy
      * @throws InvalidQuery a file that is not a valid export of this profile
      */
     public function import(ProfileDefinition $profile, string $contents, string $actor): array
+    {
+        return EngineFailure::around('linkage import', fn(): array => $this->importGuarded($profile, $contents, $actor), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * Re-applies an export after a restore: refuses a file that is not one of ours, of another profile or whose MAC does not verify
+     * (before any write); lists every entry (keeping its `at`; listed_at = now, so a dedupe run that is running filters it at its swap),
+     * then forgets every key still found in a linkage table whose digest is listed (the restored rows go, with a `forget` audit row), and
+     * stores the database's current identity (the doctor's restore check is satisfied).
+     *
+     * @return array{entries: int, listed: int, keys: int}
+     */
+    private function importGuarded(ProfileDefinition $profile, string $contents, string $actor): array
     {
         $profile = $this->dedupeProfiles($profile->name)[0];
         $this->pepper->assert($this->connection, $this->names, true);
@@ -431,11 +468,23 @@ final readonly class LinkagePrivacy
     /** @return array{checked: int, unchained: int, broken: ?int} */
     public function verifyAudit(ProfileDefinition $profile, string $tenantKey): array
     {
+        return EngineFailure::around('linkage verifyAudit', fn(): array => $this->verifyAuditGuarded($profile, $tenantKey), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /** @return array{checked: int, unchained: int, broken: ?int} */
+    private function verifyAuditGuarded(ProfileDefinition $profile, string $tenantKey): array
+    {
         return AuditChain::verify($this->connection, $this->names->linkageDedupe($this->dedupeProfiles($profile->name)[0]->name, 'decision_log'), $tenantKey);
     }
 
     /** @return array{seq: int, at: string, hash: ?string}|null the newest audit row: keep its hash outside the database (the anchor) */
     public function anchor(ProfileDefinition $profile, string $tenantKey): ?array
+    {
+        return EngineFailure::around('linkage anchor', fn(): ?array => $this->anchorGuarded($profile, $tenantKey), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /** @return array{seq: int, at: string, hash: ?string}|null the newest audit row: keep its hash outside the database (the anchor) */
+    private function anchorGuarded(ProfileDefinition $profile, string $tenantKey): ?array
     {
         $row = $this->connection->fetchAll(sprintf("SELECT seq, %s AS at, encode(row_hash, 'hex') AS hash FROM %s WHERE tenant = :t ORDER BY seq DESC LIMIT 1", sprintf(AuditChain::AT, 'at'), $this->names->linkageDedupe($this->dedupeProfiles($profile->name)[0]->name, 'decision_log')), ['t' => $tenantKey])[0] ?? null;
 
@@ -444,6 +493,12 @@ final readonly class LinkagePrivacy
 
     /** Whether the anchor (seq and hash kept elsewhere) is still the row's hash and that row is still in the chain. */
     public function anchorHolds(ProfileDefinition $profile, string $tenantKey, int $seq, string $hash): bool
+    {
+        return EngineFailure::around('linkage anchorHolds', fn(): bool => $this->anchorHoldsGuarded($profile, $tenantKey, $seq, $hash), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /** Whether the anchor (seq and hash kept elsewhere) is still the row's hash and that row is still in the chain. */
+    private function anchorHoldsGuarded(ProfileDefinition $profile, string $tenantKey, int $seq, string $hash): bool
     {
         $stored = $this->connection->fetchValue(sprintf("SELECT encode(row_hash, 'hex') FROM %s WHERE tenant = :t AND seq = :s", $this->names->linkageDedupe($this->dedupeProfiles($profile->name)[0]->name, 'decision_log')), ['t' => $tenantKey, 's' => $seq]);
 

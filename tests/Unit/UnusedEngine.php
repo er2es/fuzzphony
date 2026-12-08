@@ -92,7 +92,7 @@ abstract class UnusedEngine implements Engine
         throw new \LogicException('not used by this test');
     }
 
-    public function beginRebuild(IndexDefinition $index, bool $resume = false): bool
+    public function beginRebuild(IndexDefinition $index, bool $resume = false, int|string|null $resumeAfter = null): bool
     {
         throw new \LogicException('not used by this test');
     }
@@ -187,7 +187,7 @@ abstract class UnusedEngine implements Engine
     }
 
     /** @return int the number of records deleted */
-    public function purgeSearchLog(\DateTimeInterface $before): int
+    public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
         throw new \LogicException('not used by this test');
     }

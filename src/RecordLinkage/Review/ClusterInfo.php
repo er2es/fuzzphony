@@ -10,7 +10,11 @@ namespace Fuzzphony\RecordLinkage\Review;
  */
 final readonly class ClusterInfo implements \JsonSerializable
 {
-    /** @param list<int|string> $members */
+    /**
+     * @param list<int|string> $members
+     *
+     * @internal Built by the engine, not by application code.
+     */
     public function __construct(
         public int $clusterId,
         public array $members,

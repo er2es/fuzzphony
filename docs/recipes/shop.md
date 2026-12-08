@@ -157,7 +157,7 @@ public function dropdown(string $text): array
         ->get();
 
     return [
-        'completions' => $this->fuzzphony->complete('products', $text, 5),   // "wireless hea" -> "wireless headphones"
+        'completions' => $this->fuzzphony->complete('products', $text, limit: 5), // "wireless hea" -> "wireless headphones"
         'products' => $found->hits,                                         // load name, price and picture by $hit->id
         'categories' => $found->facets['category_id'] ?? [],                // label the ids yourself
     ];

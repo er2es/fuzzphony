@@ -66,6 +66,7 @@ below); no personal data in notes; database security and encryption at rest; you
 $report = $linker->profile('person')->asActor($dpo)->forget(42);                  // erasure (GDPR Art. 17)
 $linker->profile('person')->asActor($dpo)->forget(42, reason: 'objection');      // the person objects to linkage (Art. 21); the source row stays
 $linker->profile('person')->asActor($dpo)->forget(42, dryRun: true);             // counts only, nothing changes
+// pass reason: and dryRun: by name; the order of the optional parameters is not part of the API
 ```
 
 ```bash
@@ -97,6 +98,18 @@ database: `fuzzphony.linkage.pepper` (by default the kernel secret; plain PHP: `
 `LinkagePrivacy` and `DedupeRun`). **Never change it once keys are erased**: the block list would no longer match and erased people would
 come back, so linkage refuses a pepper other than the one it was first used with (a check value in the meta table) and the doctor reports
 it as an error; without a pepper the doctor warns. Set your own secret if you ever rotate the kernel secret.
+
+**Rotating `APP_SECRET` changes the default pepper** (the bundle's default is `%kernel.secret%`), and linkage then refuses every
+erasure-aware command. Pin an explicit pepper before you rotate the application secret, and keep it as long as the block list lives:
+
+```yaml
+fuzzphony:
+    linkage:
+        pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'   # a secret of its own, set to the current kernel secret's value the first time
+```
+
+(Today's value of the default is the kernel secret itself, so setting the new variable to it keeps the block list valid.) The pepper
+argument of `Linker::postgres()` is a `#[\SensitiveParameter]`: it stays out of stack traces.
 
 **The check value fails closed.** It is stored by `fuzzphony:schema --apply` (the admin role), by the first dedupe run or import, or by the
 first `forget` run as the admin. A `forget` while no check value exists and its role cannot store one (the worker role cannot write the

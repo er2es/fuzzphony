@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle\Command;
 
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use InvalidArgumentException;
@@ -71,7 +72,7 @@ final class LinkageAuditCommand extends Command
                 }
             }
             $result = $this->privacy->verifyAudit($profile, $tenantKey);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException|FuzzphonyException $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

@@ -93,9 +93,10 @@ interface Engine
      * ($resume false) discards a leftover rebuild and starts an empty one; a resumed run
      * continues a leftover one. Returns false, with the lock released, when the run must write
      * the live index in place instead: $resume without a leftover rebuild, or an engine or a
-     * role that cannot build next to the live index.
+     * role that cannot build next to the live index. A resume throws EngineFailure when the
+     * leftover rebuild is empty or does not reach $resumeAfter (it would swap in a partial index).
      */
-    public function beginRebuild(IndexDefinition $index, bool $resume = false): bool;
+    public function beginRebuild(IndexDefinition $index, bool $resume = false, int|string|null $resumeAfter = null): bool;
 
     /**
      * refresh() into the rebuild beginRebuild() started.
@@ -196,8 +197,8 @@ interface Engine
      */
     public function writeSearchLog(array $records): int;
 
-    /** @return int the number of records deleted */
-    public function purgeSearchLog(\DateTimeInterface $before): int;
+    /** @return int the number of records deleted (with $dryRun: that would be, nothing is deleted) */
+    public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int;
 
     /**
      * The most searched texts of $index from $from until $to (null = now), most searched first. A tenant-scoped index is reported

@@ -10,7 +10,11 @@ namespace Fuzzphony\RecordLinkage\Golden;
  */
 final readonly class GoldenRecord implements \JsonSerializable
 {
-    /** @param array<string, GoldenField> $fields */
+    /**
+     * @param array<string, GoldenField> $fields
+     *
+     * @internal Built by the engine, not by application code.
+     */
     public function __construct(
         public int $clusterId,
         public int $size,

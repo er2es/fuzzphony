@@ -27,7 +27,8 @@ final class CycleResult
     public function failed(\Throwable $e): void
     {
         ++$this->failures;
-        $this->failureClasses[$e::class] = ($this->failureClasses[$e::class] ?? 0) + 1;
+        $class = \Fuzzphony\Core\Support\ErrorSummary::describe($e);
+        $this->failureClasses[$class] = ($this->failureClasses[$class] ?? 0) + 1;
     }
 
     public function parked(string $why, int $backlog = 0): self

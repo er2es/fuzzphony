@@ -51,6 +51,15 @@ What is done and what may come next; no dates are promised. Back to the [README]
 | **1.2.0** | An enterprise release in which **record linkage is under the backward-compatibility promise** and no longer experimental. |
 | **2.0** | A candidate only: splitting the package into several (a monorepo). Not part of the 1.x line. |
 
+### 1.1.8: the backward-compatibility work that was deliberately deferred
+
+Found in the public-API review; each item changes a name or an option, so it waits for the 1.1.8 round (before record linkage enters the promise in 1.2.0), not for a patch:
+
+- **Type and name collisions.** `Fuzzphony\Core\Ranking\Thresholds` and `Fuzzphony\RecordLinkage\Scoring\Thresholds`, and `Fuzzphony\Core\Wizard\Decision` and `Fuzzphony\RecordLinkage\Review\Decision`, share a short name: rename one of each pair (or move it) with a deprecated alias.
+- **Console options, one vocabulary.** `--format` against `--json` (one of them everywhere a command prints structured output), `--force` against `--yes` (what confirms a destructive change), `--all` (its meaning differs between commands), `--p` of `linkage:decide-where` (a descriptive name); the old spelling keeps working for a release.
+- **An explicit pepper before 1.2.0.** The bundle's default pepper is the kernel secret, so rotating `APP_SECRET` changes it (see [the pepper](linkage-privacy.md#the-pepper)): make `fuzzphony.linkage.pepper` required (or default to an error) when linkage is configured, and document the migration.
+- **Named arguments.** Which optional parameters of `logSearch()`, `complete()`, `decideWhere()` and `forget()` are by-name only (enforced, not only documented).
+
 ## Planned for 1.1.x and later (the details)
 
 New record-linkage features, in this order. Linkage stays **opt-in and experimental**: nothing is built unless `linkage:` is configured, and none of it is in the backward-compatibility promise yet.

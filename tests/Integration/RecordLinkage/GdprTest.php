@@ -845,6 +845,27 @@ final class GdprTest extends TestCase
         self::assertSame(1, $audit->execute(['profile' => 'gdp']), 'the tenant is needed');
     }
 
+    public function testADatabaseFailureInTheAuditAndPurgeCommandsIsWrappedWithoutTheDriverText(): void
+    {
+        $privacy = self::privacy();
+        $log = self::t('decision_log');
+        self::$connection->execute(sprintf('ALTER TABLE %s RENAME TO fz_gdp_log_away', $log));
+        try {
+            foreach ([
+                [new LinkageAuditCommand($privacy), ['profile' => 'gdp', '--tenant' => 'a']],
+                [new LinkageAuditCommand($privacy), ['profile' => 'gdp', '--tenant' => 'a', '--anchor' => true]],
+                [new LinkagePurgeCommand($privacy), []],
+            ] as [$command, $input]) {
+                $tester = new CommandTester($command);
+                self::assertSame(1, $tester->execute($input), $command::class);
+                self::assertStringContainsString('PDOException (SQLSTATE 42P01)', $tester->getDisplay());
+                self::assertStringNotContainsString('does not exist', $tester->getDisplay(), 'the driver text can carry row values');
+            }
+        } finally {
+            self::$connection->execute(sprintf('ALTER TABLE fz_gdp_log_away RENAME TO %s', substr($log, strrpos($log, '.') === false ? 0 : strrpos($log, '.') + 1)));
+        }
+    }
+
     public function testAnErasureListedLongBeforeTheRunCommitsIsHonouredAtTheSwap(): void
     {
         // the state of an erasure whose transaction began an hour before the run (listed_at = now() of that transaction) and committed

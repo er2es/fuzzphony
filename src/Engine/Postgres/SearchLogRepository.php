@@ -70,9 +70,16 @@ final readonly class SearchLogRepository
         ), $params);
     }
 
-    /** @return int the number of rows deleted: those older than $before */
-    public function purge(\DateTimeInterface $before): int
+    /** @return int the number of rows deleted: those older than $before (with $dryRun: the number that would be) */
+    public function purge(\DateTimeInterface $before, bool $dryRun = false): int
     {
+        if ($dryRun) {
+            return Coerce::int($this->connection->fetchValue(
+                sprintf('SELECT count(*) FROM %s WHERE at < CAST(:before AS timestamptz)', $this->names->searchLog()),
+                ['before' => $before->format(self::TIMESTAMP)],
+            ));
+        }
+
         return $this->connection->execute(
             sprintf('DELETE FROM %s WHERE at < CAST(:before AS timestamptz)', $this->names->searchLog()),
             ['before' => $before->format(self::TIMESTAMP)],

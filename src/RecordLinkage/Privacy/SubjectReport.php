@@ -24,6 +24,8 @@ final readonly class SubjectReport implements \JsonSerializable
      * @param list<array{field: string, actor: string, at: string}>                                                                           $overrides  golden record fields this key wins by hand
      * @param list<array{seq: int, at: string, action: string, cluster_id: ?int, other: int|string|null, probability: ?float, event: string}> $membership why this key joined, left, split or merged (incremental)
      * @param array{seen_at: string, pending: bool}|null                                                                                       $ledger     the incremental ledger row of the key
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public int|string $key,

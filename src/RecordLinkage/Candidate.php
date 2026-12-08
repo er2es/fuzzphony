@@ -17,6 +17,8 @@ final readonly class Candidate implements \JsonSerializable
     /**
      * @param list<FieldComparison> $fields
      * @param list<string>          $passes
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public string $kind,

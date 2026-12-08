@@ -52,6 +52,8 @@ bin/console fuzzphony:linkage:decide person 12 40 same --note='checked'
 bin/console fuzzphony:linkage:evaluate person pairs.csv   # precision, recall and F1 on YOUR labelled pairs, with a threshold sweep
 ```
 
+Options that are not in the examples: `train --sample=N --random-pairs=N --max-iterations=N --seed=N --min-rows=N` (the sampling and EM settings; the same data and seed give the same weights, `--min-rows` refuses a profile or tenant with fewer rows); `weights --version=N` shows that version's m/u table and `weights --activate=N` makes it the active one; `match --probe='{"name": "Kovács János"}'` takes the probe as JSON (the `-s` values win) and `match --review=0.7` overrides the review threshold for that run; `dedupe --score-part=i/N` is internal to `--workers` (its child processes use it); `audit --verify` verifies the whole chain (the default). All of them are in [Commands](commands.md).
+
 From PHP: `$linker->profile('person')->asActor($actor)->match([...])` returns candidates with a verdict (match, review, non-match), a probability, a
 similarity in percent, and the evidence of every field; `reviewQueue()`, `clusterOf()` and `decide()` are on the same object. Every gated call (lookup, review queue, clusters, decide, subject report, ...) goes through
 the same gate as a search: authorization (`FUZZPHONY_LINK`, `FUZZPHONY_LINK_REVIEW`, `FUZZPHONY_LINK_DECIDE`, `FUZZPHONY_LINK_ERASE`), tenant

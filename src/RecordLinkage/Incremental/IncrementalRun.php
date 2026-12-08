@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Incremental;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
@@ -93,6 +94,16 @@ final class IncrementalRun
      * @throws InvalidQuery a profile that is not incremental
      */
     public function cycle(string $profile, int|string|null $tenant, ?float $slice = null): CycleResult
+    {
+        return EngineFailure::around('linkage incremental cycle', fn(): CycleResult => $this->cycleGuarded($profile, $tenant, $slice), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * One cycle: the dirty rows, the changes, the deletes (each as far as the slice allows).
+     *
+     * @param float|null $slice seconds (default: the profile's `slice`)
+     */
+    private function cycleGuarded(string $profile, int|string|null $tenant, ?float $slice = null): CycleResult
     {
         [$x, $inc] = $this->context($profile, $tenant);
         $started = hrtime(true);
@@ -232,6 +243,18 @@ final class IncrementalRun
      */
     public function reset(string $profile, int|string|null $tenant, ?\DateTimeInterface $since = null, bool $force = false): int
     {
+        return EngineFailure::around('linkage incremental reset', fn(): int => $this->resetGuarded($profile, $tenant, $since, $force), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * Moves the tenant's watermark back to $since (a replay: the next cycle looks at everything indexed after it) and, with $force, marks the rows
+     * indexed after it dirty so they are processed again even when their fingerprint did not change. Without $since: forgets the watermark (the next
+     * cycle compares every row).
+     *
+     * @return int the ledger rows marked dirty
+     */
+    private function resetGuarded(string $profile, int|string|null $tenant, ?\DateTimeInterface $since = null, bool $force = false): int
+    {
         [$x] = $this->context($profile, $tenant);
         $tt = ['t' => $x->tenantKey];
         $this->connection->execute(sprintf('INSERT INTO %s (tenant) VALUES (:t) ON CONFLICT (tenant) DO NOTHING', $x->t('state')), $tt);
@@ -253,6 +276,16 @@ final class IncrementalRun
      * @return array<string, mixed>
      */
     public function status(string $profile, int|string|null $tenant): array
+    {
+        return EngineFailure::around('linkage incremental status', fn(): array => $this->statusGuarded($profile, $tenant), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * What the doctor shows per tenant: the state row and the ledger numbers.
+     *
+     * @return array<string, mixed>
+     */
+    private function statusGuarded(string $profile, int|string|null $tenant): array
     {
         [$x] = $this->context($profile, $tenant);
         $row = $this->connection->fetchAll(sprintf('SELECT CAST(watermark AS text) AS watermark, parked, backlog, CAST(cycle_at AS text) AS cycle_at, CAST(stats AS text) AS stats FROM %s WHERE tenant = :t', $x->t('state')), ['t' => $x->tenantKey])[0] ?? [];
@@ -290,7 +323,8 @@ final class IncrementalRun
         foreach (array_chunk($keys, max(1, $inc->batch)) as $chunk) {
             try {
                 $counts = $this->transaction($x, $processor, $chunk);
-            } catch (\Throwable $e) {
+            } catch (\Exception $e) {
+                self::rethrowIfFatal($e);
                 if (count($chunk) === 1) {
                     $result->failed($e);
                     $this->retry($x, $chunk[0]);
@@ -304,7 +338,8 @@ final class IncrementalRun
                             return false;
                         }
                         $each[] = $one;
-                    } catch (\Throwable $inner) {
+                    } catch (\Exception $inner) {
+                        self::rethrowIfFatal($inner);
                         $result->failed($inner);
                         $this->retry($x, $key);
                     }
@@ -320,12 +355,21 @@ final class IncrementalRun
         return true;
     }
 
+    /** One bad key is counted and retried; a lost connection (SQLSTATE class 08, 53, 57) or a shutdown would fail every key after it the same way: it stops the cycle. PHP Errors are never caught. */
+    private static function rethrowIfFatal(\Exception $e): void
+    {
+        $state = ErrorSummary::sqlState($e);
+        if ($state !== null && preg_match('/^(08|53|57)/', $state) === 1) {
+            throw $e;
+        }
+    }
+
     /** A failed key is marked dirty (fp NULL), so the next cycle tries it again even when the change scan's watermark has passed it. */
     private function retry(RunContext $x, string $key): void
     {
         try {
             Ledger::markDirty($this->connection, new LinkageTables($x->names, $x->profile, $x->index), $x->tenantKey, [$key]);
-        } catch (\Throwable) {
+        } catch (\Exception) {
             // the mark is best effort: the failure itself is already counted
         }
     }
