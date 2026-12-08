@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Added
+
+- **BC check for the public API**: `php tools/bc-check.php` compares the public classes, the configuration tree and the console commands with `tests/bc-baseline.json` (CI job `bc`, not required yet). Contributors only; see [CONTRIBUTING.md](CONTRIBUTING.md#backward-compatibility).
+
 ## [1.1.4] - 2026-12-07
 
 A bug-fix and tooling release of the experimental record linkage, with one default change (the match threshold). No change to search.

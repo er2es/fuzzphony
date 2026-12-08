@@ -63,6 +63,7 @@ Fuzzphony follows [Semantic Versioning](https://semver.org/) from 1.0 (earlier b
 - **Patch** releases fix bugs only. **Minor** releases add features, deprecate, and may raise the minimum PHP, PostgreSQL or
   Symfony version. **Major** releases remove what was deprecated.
 - **Deprecation**: the old way keeps working for at least one minor release and gets `#[\Deprecated]` (a config key: `setDeprecated()`; a command option: a warning in its output) naming the replacement, a **Deprecated** CHANGELOG entry and an UPGRADE.md step. It is removed only in the next major.
+- **BC check**: `php tools/bc-check.php` (CI job `bc`, not yet required) diffs the public list, the configuration tree and the console commands with `tests/bc-baseline.json`; a removal or narrowing (method, parameter type, return type, constant, enum case, config key, command option) fails, an addition passes, experimental record linkage only warns. A deliberate break is waived in `bc-allowed.json` (`{"id": "<line the check prints>", "reason": "..."}`) together with a CHANGELOG entry. The baseline is regenerated with `php tools/bc-check.php --write` when a release is prepared.
 - A new class is `@internal` unless it is added to that list (and to `tests/Unit/PublicApiTest.php`).
 - **Experimental**: record linkage (the `fuzzphony.linkage.*` configuration keys, the `fuzzphony:linkage:*` commands and the types below) is
   outside this promise until a minor release declares it stable; it may change in any minor. Exactly these types are public and tagged
