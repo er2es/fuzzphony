@@ -108,6 +108,11 @@ final class GoldenTest extends TestCase
         yield 'empty' => [['fields' => ['name' => []]], 'the rule list must not be empty'];
         yield 'twice' => [['fields' => ['name' => ['manual', 'manual']]], 'a rule is listed twice'];
         yield 'not a list' => [['fields' => ['name' => 'manual']], 'must be a list of rule names'];
+        yield 'filters not a map' => [['recent_filters' => 'x'], 'recent_filters must be a map'];
+        yield 'filter shape' => [['recent_filters' => ['name' => ['field' => 'status']]], 'must be {field: <index field>, in: [<values>]}'];
+        yield 'filter extra key' => [['recent_filters' => ['name' => ['field' => 's', 'in' => ['a'], 'eq' => 1]]], 'must be {field: <index field>, in: [<values>]}'];
+        yield 'filter empty in' => [['recent_filters' => ['name' => ['field' => 's', 'in' => []]]], 'needs a field and a non-empty "in" list'];
+        yield 'filter without most_recent' => [['fields' => ['name' => ['manual']], 'recent_filters' => ['name' => ['field' => 's', 'in' => ['a']]]], 'has no most_recent to filter'];
         yield 'fields not a map' => [['fields' => 'name'], 'fields must be a map'];
     }
 
@@ -142,5 +147,37 @@ final class GoldenTest extends TestCase
         $problems = ProfileValidator::problems(ProfileLoader::fromArray('p', self::BASE + ['dedupe' => ['golden' => true]]), $index);
 
         self::assertContains('dedupe.golden: the recency column "updated_at" of index "i" is also a granted field: the golden record would reveal it', $problems);
+    }
+
+    public function testTheMostRecentFilterPicksTheNewestMatchingValueOnly(): void
+    {
+        $m = static fn(int $k, string $v, float $r, string $status): array => ['key' => $k, 'value' => $v, 'kind' => null, 'recency' => $r, 'at' => 't' . $k, 'gate' => $status];
+        $members = [$m(1, 'old', 100.0, 'active'), $m(2, 'mid', 200.0, 'ACTIVE '), $m(3, 'new', 300.0, 'closed')];
+        $picked = Survivorship::decide($members, [Golden::MOST_RECENT], [], null, ['active']);
+        self::assertSame(['mid', 'most_recent', 't2'], [$picked->value, $picked->rule, $picked->at]);
+        // nobody matches: the rule does not narrow, the key breaks the tie
+        $none = Survivorship::decide($members, [Golden::MOST_RECENT], [], null, ['open']);
+        self::assertSame([1, 'key'], [$none->sourceKey, $none->rule]);
+        // no filter: the newest wins
+        self::assertSame('new', Survivorship::decide($members, [Golden::MOST_RECENT], [], null)->value);
+        // an empty value of the matching member never wins
+        $empty = Survivorship::decide([$m(1, 'kept', 100.0, 'active'), $m(2, '', 200.0, 'active')], [Golden::MOST_RECENT], [], null, ['active']);
+        self::assertSame('kept', $empty->value);
+    }
+
+    public function testTheFilterOptionIsReadAndValidatedAgainstTheIndex(): void
+    {
+        $index = IndexDefinition::builder('i')->fromTable('p')->field('name', 'A', fuzzy: true)->field('status', 'B')->recencyBy('updated_at')->build();
+        $profile = static fn(array $filters) => ProfileLoader::fromArray('p', self::BASE + ['dedupe' => ['golden' => ['recent_filters' => $filters]]]);
+        $golden = $profile(['name' => ['field' => 'status', 'in' => ['active']]])->dedupe?->golden;
+        self::assertSame(['field' => 'status', 'in' => ['active']], $golden?->recentFilter('name'));
+        self::assertNull($golden?->recentFilter('status'));
+        self::assertSame([], ProfileValidator::problems($profile(['name' => ['field' => 'status', 'in' => ['active']]]), $index));
+        $bad = implode("
+", ProfileValidator::problems($profile(['name' => ['field' => 'statuz', 'in' => ['a']], 'nope' => ['field' => 'status', 'in' => ['a']]]), $index));
+        self::assertStringContainsString('the filter field "statuz" is not a field of index "i" (did you mean "status"?)', $bad);
+        self::assertStringContainsString('recent_filters.nope: "nope" is not a field', $bad);
+        $plain = IndexDefinition::builder('i')->fromTable('p')->field('name', 'A', fuzzy: true)->field('status', 'B')->build();
+        self::assertContains('dedupe.golden.recent_filters.name: most_recent needs a recency column on index "i"', ProfileValidator::problems($profile(['name' => ['field' => 'status', 'in' => ['a']]]), $plain));
     }
 }

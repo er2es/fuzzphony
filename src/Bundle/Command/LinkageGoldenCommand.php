@@ -35,7 +35,9 @@ final class LinkageGoldenCommand extends Command
     {
         $this
             ->addArgument('profile', InputArgument::REQUIRED, 'Linkage profile name (with dedupe.golden: true)')
-            ->addArgument('key', InputArgument::REQUIRED, 'The key of a member row (a composite key encoded)')
+            ->addArgument('key', InputArgument::OPTIONAL, 'The key of a member row (a composite key encoded); not needed with --cluster')
+            ->addOption('cluster', null, InputOption::VALUE_REQUIRED, 'Look the golden record up by cluster id instead of a member key')
+            ->addOption('clear-override', null, InputOption::VALUE_REQUIRED, 'Clear the manual override of the given field of the row\'s cluster (audit-logged)')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
             ->addOption('field', 'f', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Only this field (repeatable)')
             ->addOption('override', null, InputOption::VALUE_REQUIRED, 'Make this row\'s value win the given field (a manual override, audit-logged)')
@@ -47,7 +49,20 @@ final class LinkageGoldenCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $tenant = $input->getOption('tenant');
         $override = $input->getOption('override');
-        $key = Coerce::str($input->getArgument('key'));
+        $keyArg = $input->getArgument('key');
+        $cluster = $input->getOption('cluster');
+        $clear = $input->getOption('clear-override');
+        if (is_string($cluster) && (!ctype_digit($cluster) || $keyArg !== null || is_string($override) || is_string($clear))) {
+            $io->error('--cluster takes a cluster id (digits) and replaces the key; it cannot be combined with a key, --override or --clear-override.');
+
+            return Command::FAILURE;
+        }
+        if (!is_string($cluster) && $keyArg === null) {
+            $io->error('Give the key of a member row, or --cluster=ID.');
+
+            return Command::FAILURE;
+        }
+        $key = Coerce::str($keyArg);
         $fields = array_values(array_map(Coerce::str(...), (array) $input->getOption('field')));
         try {
             $query = $this->linker->profile(Coerce::str($input->getArgument('profile')))->asSystem()->unlogged()->viaCommand(self::NAME);
@@ -56,7 +71,11 @@ final class LinkageGoldenCommand extends Command
                 $changed = $query->overrideGolden($key, $override);
                 $io->success($changed ? sprintf('The value of row %s now wins "%s".', OutputFormatter::escape($key), OutputFormatter::escape($override)) : 'Nothing changed: it already wins.');
             }
-            $golden = $query->golden($key, $fields === [] ? null : $fields);
+            if (is_string($clear)) {
+                $cleared = $query->clearGoldenOverride($key, $clear);
+                $io->success($cleared ? sprintf('The override of "%s" is cleared; the survivorship rules decide it again.', OutputFormatter::escape($clear)) : 'Nothing changed: the field had no override.');
+            }
+            $golden = is_string($cluster) ? $query->goldenOfCluster((int) $cluster, $fields === [] ? null : $fields) : $query->golden($key, $fields === [] ? null : $fields);
         } catch (\InvalidArgumentException|FuzzphonyException $e) {
             $io->error($e->getMessage());
 

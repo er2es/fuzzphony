@@ -22,6 +22,7 @@ use Fuzzphony\Bundle\Command\LinkageErasedCommand;
 use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
 use Fuzzphony\Bundle\Command\LinkageGoldenCommand;
+use Fuzzphony\Bundle\Command\LinkageGoldenExportCommand;
 use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
@@ -599,6 +600,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set(LinkageDecideWhereCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageWhyCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkageGoldenExportCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
         $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
         $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);

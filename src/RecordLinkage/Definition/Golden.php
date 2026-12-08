@@ -22,10 +22,22 @@ final readonly class Golden
     public const array RULES = [self::MANUAL, self::SOURCE_PRIORITY, self::MOST_RECENT, self::MOST_COMPLETE, self::MOST_FREQUENT, self::LONGEST];
     public const array DEFAULT_CHAIN = [self::MANUAL, self::MOST_FREQUENT, self::MOST_COMPLETE, self::MOST_RECENT];
 
-    /** @param array<string, list<string>> $fields field => its rule chain */
-    public function __construct(public array $fields = [])
+    /**
+     * @param array<string, list<string>>                      $fields        field => its rule chain
+     * @param array<string, array{field: string, in: list<string>}> $recentFilters field => the members `most_recent` may pick from: those whose value of the
+     *                                                                         other index field `field` is one of `in` (compared trimmed, ignoring case)
+     */
+    public function __construct(public array $fields = [], public array $recentFilters = [])
     {
         $problems = [];
+        foreach ($recentFilters as $field => $filter) {
+            if (!in_array(self::MOST_RECENT, $fields[$field] ?? self::DEFAULT_CHAIN, true)) {
+                $problems[] = sprintf('dedupe.golden.recent_filters.%s: the rule chain of "%s" has no most_recent to filter', $field, $field);
+            }
+            if ($filter['field'] === '' || $filter['in'] === []) {
+                $problems[] = sprintf('dedupe.golden.recent_filters.%s: needs a field and a non-empty "in" list', $field);
+            }
+        }
         foreach ($fields as $field => $chain) {
             if ($chain === []) {
                 $problems[] = sprintf('dedupe.golden.fields.%s: the rule list must not be empty', $field);
@@ -44,6 +56,12 @@ final readonly class Golden
         }
     }
 
+    /** @return array{field: string, in: list<string>}|null */
+    public function recentFilter(string $field): ?array
+    {
+        return $this->recentFilters[$field] ?? null;
+    }
+
     /** @return list<string> */
     public function chain(string $field): array
     {
@@ -58,8 +76,8 @@ final readonly class Golden
         }
         $map = $value === true ? [] : $value;
         foreach (array_keys($map) as $key) {
-            if ($key !== 'fields') {
-                throw new InvalidDefinition('', [sprintf('dedupe.golden: unknown key "%s"; known: fields', $key)]);
+            if (!in_array($key, ['fields', 'recent_filters'], true)) {
+                throw new InvalidDefinition('', [sprintf('dedupe.golden: unknown key "%s"; known: fields, recent_filters', $key)]);
             }
         }
         $fields = $map['fields'] ?? [];
@@ -74,6 +92,19 @@ final readonly class Golden
             $chains[(string) $field] = array_values(array_filter($chain, is_string(...)));
         }
 
-        return new self($chains);
+        $filters = [];
+        $raw = $map['recent_filters'] ?? [];
+        if (!is_array($raw)) {
+            throw new InvalidDefinition('', ['dedupe.golden: recent_filters must be a map of field => {field, in}']);
+        }
+        foreach ($raw as $field => $filter) {
+            $where = sprintf('dedupe.golden.recent_filters.%s', $field);
+            if (!is_array($filter) || array_diff(array_keys($filter), ['field', 'in']) !== [] || !is_string($filter['field'] ?? null) || !is_array($filter['in'] ?? null) || !array_is_list($filter['in']) || array_any($filter['in'], static fn(mixed $v): bool => !is_string($v))) {
+                throw new InvalidDefinition('', [$where . ': must be {field: <index field>, in: [<values>]}']);
+            }
+            $filters[(string) $field] = ['field' => $filter['field'], 'in' => array_values(array_filter($filter['in'], is_string(...)))];
+        }
+
+        return new self($chains, $filters);
     }
 }

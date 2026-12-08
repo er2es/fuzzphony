@@ -174,6 +174,70 @@ final class LinkQuery
     }
 
     /**
+     * The golden record of a cluster by its id (`ClusterInfo::$clusterId`, `GoldenRecord::$clusterId`), null when the tenant has no such cluster. Gated,
+     * rate limited and logged like golden().
+     *
+     * @param list<string>|null $fields the index fields wanted (null = all)
+     *
+     * @throws InvalidQuery a profile without golden, a field the index does not have
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function goldenOfCluster(int $clusterId, ?array $fields = null): ?GoldenRecord
+    {
+        $this->requireGolden();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): ?GoldenRecord => $s->golden()->byCluster($clusterId, $fields, $allowed));
+    }
+
+    /**
+     * Every golden record of the tenant, one cluster at a time in cluster-id order, read in keyset pages (memory is one cluster, never the register); an
+     * erased key is in no cluster, so it is not in an export. The gate, rate limit and log run once, when the iteration starts. Meant for a batch
+     * export (`fuzzphony:linkage:golden:export`); the records are as current as the last completed run.
+     *
+     * @param list<string>|null $fields the index fields wanted (null = all)
+     *
+     * @return \Generator<int, GoldenRecord>
+     *
+     * @throws InvalidQuery a profile without golden, a field the index does not have
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function goldenExport(?array $fields = null, int $pageSize = 200): \Generator
+    {
+        $this->requireGolden();
+        /** @var \Generator<int, GoldenRecord> $generator */
+        $generator = $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): \Generator => (static function () use ($s, $fields, $allowed, $pageSize): \Generator {
+            $store = $s->golden();
+            for ($after = 0; ($ids = $store->clusterIdsAfter($after, $pageSize)) !== []; $after = $ids[array_key_last($ids)]) {
+                foreach ($ids as $id) {
+                    $record = $store->byCluster($id, $fields, $allowed);
+                    if ($record !== null) {
+                        yield $record;
+                    }
+                }
+            }
+        })());
+
+        return $generator;
+    }
+
+    /**
+     * Clears the manual override of a field of a row's cluster (whichever member holds it); the survivorship chain decides the field again. Audit-logged as
+     * `golden_clear` naming the member whose override went. False when the field had none. Needs FUZZPHONY_LINK_DECIDE and an identified actor.
+     *
+     * @param int|string|array<array-key, mixed> $key
+     *
+     * @throws InvalidQuery a profile without golden, a field the index does not have (or the viewer may not see), a row in no cluster
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function clearGoldenOverride(int|string|array $key, string $field): bool
+    {
+        $this->requireGolden();
+        $via = $this->via();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): bool => $s->golden()->clearOverride($key, $field, $allowed, $actor, $via));
+    }
+
+    /**
      * Makes a member's value win a field of its cluster's golden record (a manual override: it names the member, never a typed value; replaces
      * another member's override of the field; follows the member through merges and splits; audit-logged as `golden`). Idempotent: false when
      * it already wins. Needs FUZZPHONY_LINK_DECIDE and an identified actor.

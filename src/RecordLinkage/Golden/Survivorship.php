@@ -12,7 +12,7 @@ use Fuzzphony\RecordLinkage\Definition\Golden;
  * members' source kind and recency and the override, nothing else: no other field of the row, so the golden record of a viewer who may not see
  * a field is a function of the visible data only (a `most_complete` is about THIS field's text, never the completeness of the row).
  *
- * @phpstan-type Member array{key: int|string, value: ?string, kind: ?string, recency: ?float, at: ?string}
+ * @phpstan-type Member array{key: int|string, value: ?string, kind: ?string, recency: ?float, at: ?string, gate?: ?string}
  */
 final class Survivorship
 {
@@ -21,8 +21,9 @@ final class Survivorship
      * @param list<string>           $chain   the rules, see Golden::RULES
      * @param list<string>           $kinds   the sources in priority order (a multi-source index)
      * @param string|null            $manual  the key of the member an override names
+     * @param list<string>|null      $recent  `most_recent` only picks among the members whose `gate` value is one of these (compared trimmed, ignoring case); null = all
      */
-    public static function decide(array $members, array $chain, array $kinds, ?string $manual): GoldenField
+    public static function decide(array $members, array $chain, array $kinds, ?string $manual, ?array $recent = null): GoldenField
     {
         // an override is the reviewer's choice: it wins even over an empty value (and only when the chain has `manual`)
         if ($manual !== null && in_array(Golden::MANUAL, $chain, true)) {
@@ -37,7 +38,7 @@ final class Survivorship
         $candidates = count($pool);
         $rule = null;
         foreach ($chain as $name) {
-            $narrowed = count($pool) > 1 ? self::narrow($name, $pool, $kinds) : $pool;
+            $narrowed = count($pool) > 1 ? self::narrow($name, $pool, $kinds, $recent) : $pool;
             if (count($narrowed) < count($pool)) {
                 $pool = $narrowed;
                 $rule = $name;
@@ -57,10 +58,11 @@ final class Survivorship
     /**
      * @param non-empty-list<Member> $pool
      * @param list<string>           $kinds
+     * @param list<string>|null      $recent
      *
      * @return non-empty-list<Member>
      */
-    private static function narrow(string $rule, array $pool, array $kinds): array
+    private static function narrow(string $rule, array $pool, array $kinds, ?array $recent): array
     {
         return match ($rule) {
             Golden::SOURCE_PRIORITY => self::best($pool, static function (array $m) use ($kinds): int {
@@ -68,12 +70,32 @@ final class Survivorship
 
                 return $rank === false ? -count($kinds) : -$rank; // a source that is not listed ranks last
             }),
-            Golden::MOST_RECENT => self::best($pool, static fn(array $m): float => $m['recency'] ?? -INF),
+            Golden::MOST_RECENT => self::mostRecent($pool, $recent),
             Golden::MOST_COMPLETE => self::best(self::best($pool, self::words(...)), self::length(...)),
             Golden::MOST_FREQUENT => self::mode($pool),
             Golden::LONGEST => self::best($pool, self::length(...)),
             default => $pool,
         };
+    }
+
+    /**
+     * The most recent member; with a filter only among the members it lets through (nobody matches: the rule does not narrow).
+     *
+     * @param non-empty-list<Member> $pool
+     * @param list<string>|null      $recent
+     *
+     * @return non-empty-list<Member>
+     */
+    private static function mostRecent(array $pool, ?array $recent): array
+    {
+        $score = static fn(array $m): float => $m['recency'] ?? -INF;
+        if ($recent === null) {
+            return self::best($pool, $score);
+        }
+        $accept = array_map(static fn(string $v): string => mb_strtolower(trim($v)), $recent);
+        $match = array_values(array_filter($pool, static fn(array $m): bool => in_array(mb_strtolower(trim($m['gate'] ?? '')), $accept, true)));
+
+        return $match === [] ? $pool : self::best($match, $score);
     }
 
     /**
