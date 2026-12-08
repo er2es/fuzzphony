@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Dedupe;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
@@ -107,6 +108,18 @@ final class DedupeRun
      * @throws InvalidQuery      a profile without dedupe, a tenant that does not fit the index
      */
     public function run(string $name, int|string|null $tenant, DedupeOptions $options = new DedupeOptions(), ?\Closure $progress = null): DedupeResult
+    {
+        return EngineFailure::around('linkage dedupe run', fn(): DedupeResult => $this->runGuarded($name, $tenant, $options, $progress), 'Check the database connection and the linkage tables (fuzzphony:schema --apply, fuzzphony:doctor).');
+    }
+
+    /**
+     * Runs (or resumes) the dedupe of one profile for one tenant (null on an index without tenant scoping).
+     *
+     * @param (\Closure(string, int): void)|null $progress called after each committed batch with the phase and its count so far
+     * @throws LinkageNotTrained no (or stale) active weights for the tenant
+     * @throws InvalidQuery      a profile without dedupe, a tenant that does not fit the index
+     */
+    private function runGuarded(string $name, int|string|null $tenant, DedupeOptions $options = new DedupeOptions(), ?\Closure $progress = null): DedupeResult
     {
         $profile = $this->profiles->get($name);
         $dedupe = $profile->dedupe ?? throw new InvalidQuery(sprintf('Linkage profile "%s" has no dedupe: add `dedupe: true` (or a map) to the profile.', $profile->name));

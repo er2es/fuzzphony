@@ -6,6 +6,7 @@ namespace Fuzzphony\Bundle\Command;
 
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -75,7 +76,7 @@ final class LinkageErasedCommand extends Command
                 return Command::FAILURE;
             }
             $result = $this->privacy->import($profile, $contents, 'system:' . self::NAME);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException|FuzzphonyException $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

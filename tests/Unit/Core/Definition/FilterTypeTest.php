@@ -40,6 +40,28 @@ final class FilterTypeTest extends TestCase
         FilterType::Date->normalize('not-a-real-date-at-all!!', 'created');
     }
 
+    /** @return iterable<string, array{mixed}> */
+    public static function outOfRangeDates(): iterable
+    {
+        yield 'year zero' => ['0000-01-01'];
+        yield 'negative year' => ['-0044-03-15'];
+        yield 'year above 9999' => [new \DateTimeImmutable('+10000-01-01')];
+        yield 'object before year 1' => [new \DateTimeImmutable('-0005-01-01')];
+    }
+
+    #[DataProvider('outOfRangeDates')]
+    public function testADateOrDateTimeOutsideYears1To9999IsAnInvalidQuery(mixed $value): void
+    {
+        foreach ([FilterType::Date, FilterType::DateTime] as $type) {
+            try {
+                $type->normalize($value, 'created');
+                self::fail('out of range');
+            } catch (InvalidQuery $e) {
+                self::assertStringContainsString('year 1 to 9999', $e->getMessage());
+            }
+        }
+    }
+
     public function testDateRejectsAnEmptyString(): void
     {
         // Falls through toDate() without ever calling the constructor: empty string is not "is_string($v) && $v !== ''".
