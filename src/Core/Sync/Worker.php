@@ -45,6 +45,8 @@ final class Worker
     /** @var list<string> what the maintenance jobs reported in the last runOnce() (or run() cycle) */
     private array $jobReports = [];
 
+    private bool $jobFailed = false;
+
     /**
      * @param (\Closure(): float)|null $clock seconds, for the rebuild back-off (default microtime(true))
      * @param list<MaintenanceJob>     $jobs  the job registry: run after each cycle (and once after runOnce()); empty unless an optional feature (record linkage's retraining) adds one
@@ -90,9 +92,16 @@ final class Worker
         return $this->jobReports;
     }
 
+    /** Whether a maintenance job threw in the last runOnce() (or run() cycle): the command exits non-zero. */
+    public function jobFailed(): bool
+    {
+        return $this->jobFailed;
+    }
+
     private function maintain(): void
     {
         $this->jobReports = [];
+        $this->jobFailed = false;
         foreach ($this->jobs as $job) {
             if (!$this->keepRunning()) {
                 break;
@@ -101,6 +110,7 @@ final class Worker
                 $report = $job->run();
             } catch (\Throwable $e) {
                 $this->metrics->increment('fuzzphony.worker.job_failures');
+                $this->jobFailed = true;
                 $report = sprintf('A maintenance job (%s) failed: %s', $job::class, ErrorSummary::describe($e));
             }
             if ($report !== null) {
@@ -294,6 +304,10 @@ final class Worker
         $this->failures[$index->name] = $e;
         $this->metrics->increment('fuzzphony.worker.rebuild_failures', ['index' => $index->name]);
         $this->backOff($this->backoff, $index->name);
+        if (ErrorSummary::isDataError($e)) {
+            // a bad source row stays bad until someone fixes it: every minute would scan the whole source again and again, so it waits the longest back-off at once
+            $this->backoff[$index->name] = [self::BACKOFF_MAX, ($this->clock)() + self::BACKOFF_MAX];
+        }
         try {
             $this->engine->recordRebuildFailure($index, ErrorSummary::forOperator($e, false));
         } catch (\Throwable) {

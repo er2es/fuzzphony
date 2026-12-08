@@ -9,6 +9,8 @@ use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\IndexSource;
+use Fuzzphony\Core\Exception\EngineFailure;
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Support\ErrorSummary;
@@ -46,10 +48,43 @@ final readonly class IndexMaintenance
         }
         $ids = self::canonicalIds($index, $ids);
 
-        return $this->guard->run('refresh', fn(): int => Coerce::int($this->connection->fetchValue(
+        return $this->guard->run('refresh', fn(): int => $this->dataAware($ids, fn(): int => Coerce::int($this->connection->fetchValue(
             sprintf('SELECT %s(CAST(:ids AS %s[]))', $this->names->refreshFunction($index), Types::id($index->idType)),
             ['ids' => Sql::arrayLiteral(array_values($ids))],
-        )), 'Run "fuzzphony:schema --apply" to create the refresh function, then "fuzzphony:doctor".');
+        ))), 'Run "fuzzphony:schema --apply" to create the refresh function, then "fuzzphony:doctor".');
+    }
+
+    /**
+     * A failure on the data of a source row (a cast, a constraint, a value too big) is not a missing schema: it names the batch of ids that
+     * holds the row (ids, never the row's values: the driver's message can carry them) and the way on, instead of "run schema --apply".
+     *
+     * @template T
+     *
+     * @param list<int|string>|array<array-key, mixed> $ids
+     * @param \Closure(): T                            $operation
+     *
+     * @return T
+     */
+    private function dataAware(array $ids, \Closure $operation): mixed
+    {
+        try {
+            return $operation();
+        } catch (\Throwable $e) {
+            if (!$e instanceof FuzzphonyException && ErrorSummary::isDataError($e) && $ids !== []) {
+                $first = array_values($ids)[0];
+                $last = $ids[array_key_last($ids)];
+                $show = static fn(mixed $id): string => is_scalar($id) ? (string) $id : 'a composite key';
+
+                throw EngineFailure::wrap('refresh', $e, sprintf(
+                    'A source row of the batch of %d id(s) from %s to %s cannot be turned into a document (a data problem, not the schema): fix that row or the cast, then run the reindex again (--from=<the last id it printed> continues a full run).',
+                    count($ids),
+                    $show($first),
+                    $show($last),
+                ));
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -593,7 +628,7 @@ final readonly class IndexMaintenance
     /** @param list<int|string> $ids */
     public function refreshShadow(IndexDefinition $index, array $ids): int
     {
-        return $this->guard->run('rebuild', fn(): int => $this->rebuild->refresh($index, $ids), Hints::REBUILD);
+        return $this->guard->run('rebuild', fn(): int => $this->dataAware($ids, fn(): int => $this->rebuild->refresh($index, $ids)), Hints::REBUILD);
     }
 
     public function finishRebuild(IndexDefinition $index): void

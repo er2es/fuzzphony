@@ -22,6 +22,23 @@ final class WorkerCommandTest extends TestCase
     /** @var list<int> the batch size of every processQueue() call */
     private array $limits = [];
 
+    public function testAMaintenanceJobThatThrowsMakesTheWorkerFail(): void
+    {
+        $job = new class implements \Fuzzphony\Core\Sync\MaintenanceJob {
+            public function run(): ?string
+            {
+                throw new \RuntimeException('boom');
+            }
+        };
+
+        $once = new CommandTester(new WorkerCommand($this->fuzzphony($this->queue([0])), jobs: [$job]));
+        self::assertSame(Command::FAILURE, $once->execute(['--once' => true], ['interactive' => false]));
+        self::assertStringContainsString('A maintenance job', $once->getDisplay());
+
+        $long = new CommandTester(new WorkerCommand($this->fuzzphony($this->queue([0, 0, 0])), idleSleep: 0.0, jobs: [$job]));
+        self::assertSame(Command::FAILURE, $long->execute(['--time-limit' => '0'], ['interactive' => false]), 'the long-running worker too');
+    }
+
     /** @return iterable<string, array{array<string, string>, int}> */
     public static function batchSizes(): iterable
     {
