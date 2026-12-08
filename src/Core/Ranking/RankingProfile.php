@@ -44,12 +44,12 @@ final readonly class RankingProfile
         $violations = [];
         foreach (['text' => $text, 'fuzzy' => $fuzzy, 'exactBonus' => $exactBonus, 'prefixBonus' => $prefixBonus, 'boost' => $boost, 'recency' => $recency] as $name => $value) {
             if ($value < 0.0 || !is_finite($value)) {
-                $violations[] = sprintf('Ranking weight "%s" must be a finite number >= 0, got %s.', $name, $value);
+                $violations[] = sprintf('Ranking weight "%s" must be a finite number >= 0, got %s.', $name, var_export($value, true));
             }
         }
         foreach ($weights as $label => $weight) {
             if (!($weight >= 0.0 && $weight <= 1.0)) {
-                $violations[] = sprintf('Label weight %s must be between 0 and 1, got %s.', $label, $weight);
+                $violations[] = sprintf('Label weight %s must be between 0 and 1, got %s.', $label, var_export($weight, true));
             }
         }
         if ($text === 0.0 && $fuzzy === 0.0) {
