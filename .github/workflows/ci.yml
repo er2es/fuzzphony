@@ -58,19 +58,8 @@ jobs:
           - { php: '8.5', postgres: '16', symfony: '7.4' }
           - { php: '8.5', postgres: '17', symfony: '7.4' }
           - { php: '8.5', postgres: '18', symfony: '8.1' }
-    services:
-      postgres:
-        image: postgres:${{ matrix.postgres }}
-        env:
-          POSTGRES_DB: fuzzphony_test
-          POSTGRES_USER: fuzzphony
-          POSTGRES_PASSWORD: fuzzphony
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U fuzzphony"
-          --health-interval 2s --health-retries 20
     env:
-      FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5432;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
+      FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5441;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -85,26 +74,21 @@ jobs:
           foreach (array_keys(json_decode(file_get_contents("composer.json"), true)["require-dev"]) as $p) {
           if (str_starts_with($p, "symfony/") && !str_starts_with($p, "symfony/ux-")) { echo $p . ":${{ matrix.symfony }}.* "; } }')
       - run: composer install --no-progress --prefer-dist
+      # Four PostgreSQL servers (ports 5441-5444, in memory) and four ParaTest workers, worker N on port 5440+N: a snapshot's xmin
+      # is cluster-wide, so workers sharing one server delay each other's change-log drains and the queue-sync tests fail at random.
+      - name: PostgreSQL ${{ matrix.postgres }} servers
+        run: tools/ci-pg-servers.sh ${{ matrix.postgres }}
       - name: Tests
         if: ${{ !matrix.coverage }}
-        run: vendor/bin/phpunit --exclude-group slow
-      # Trial (1.1.5): the same suite in four ParaTest workers, each on its own PostgreSQL server (ports 5441-5444, worker N uses
-      # 5440+N): a snapshot's xmin is cluster-wide, so workers sharing one server delay each other's change-log drains and the
-      # queue-sync tests fail at random. Not required: a failure here does not turn the leg red.
-      - name: Tests in parallel (ParaTest, trial)
-        if: ${{ !matrix.coverage && matrix.postgres == '18' }}
-        continue-on-error: true
         env:
           FUZZPHONY_TEST_PORT_BASE: '5440'
-        run: |
-          for i in 1 2 3 4; do
-            docker run -d --name fz-pt-$i -e POSTGRES_DB=fuzzphony_test -e POSTGRES_USER=fuzzphony -e POSTGRES_PASSWORD=fuzzphony               -p 544$i:5432 postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
-          done
-          for i in 1 2 3 4; do until docker exec fz-pt-$i pg_isready -U fuzzphony -d fuzzphony_test; do sleep 1; done; done
-          vendor/bin/paratest --processes=4 --exclude-group slow --no-progress
+        run: vendor/bin/paratest --processes=4 --exclude-group slow --no-progress
+      # The coverage leg also runs the slow group; ParaTest merges the workers' coverage into one clover file.
       - name: Tests with coverage
         if: ${{ matrix.coverage }}
-        run: vendor/bin/phpunit --coverage-clover=coverage.xml
+        env:
+          FUZZPHONY_TEST_PORT_BASE: '5440'
+        run: vendor/bin/paratest --processes=4 --no-progress --coverage-clover=coverage.xml
       - name: Upload coverage reports to Codecov
         if: ${{ matrix.coverage }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -129,19 +113,8 @@ jobs:
     timeout-minutes: 30
     runs-on: ubuntu-latest
     continue-on-error: true
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: fuzzphony_test
-          POSTGRES_USER: fuzzphony
-          POSTGRES_PASSWORD: fuzzphony
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U fuzzphony"
-          --health-interval 2s --health-retries 20
     env:
-      FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5432;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
+      FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5441;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -155,26 +128,18 @@ jobs:
           composer config prefer-stable true
           composer require --dev --no-update "symfony/console:8.2.x-dev" "symfony/framework-bundle:8.2.x-dev" "symfony/messenger:8.2.x-dev" "symfony/yaml:8.2.x-dev"
       - run: composer update --no-progress --prefer-dist
-      - run: vendor/bin/phpunit
+      - run: tools/ci-pg-servers.sh 18
+      - run: vendor/bin/paratest --processes=4 --no-progress
+        env:
+          FUZZPHONY_TEST_PORT_BASE: '5440'
 
   # The lowest allowed dependencies (DBAL 4.2, ORM 3.3, Symfony 7.4 ...) against a real PostgreSQL, not the unit tests only.
   prefer-lowest:
     needs: validate
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: fuzzphony_test
-          POSTGRES_USER: fuzzphony
-          POSTGRES_PASSWORD: fuzzphony
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U fuzzphony"
-          --health-interval 2s --health-retries 20
     env:
-      FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5432;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
+      FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5441;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -183,7 +148,10 @@ jobs:
           extensions: pdo_pgsql, mbstring
           coverage: none
       - run: composer update --no-progress --prefer-dist --prefer-lowest --prefer-stable
-      - run: vendor/bin/phpunit --exclude-group slow
+      - run: tools/ci-pg-servers.sh 16
+      - run: vendor/bin/paratest --processes=4 --exclude-group slow --no-progress
+        env:
+          FUZZPHONY_TEST_PORT_BASE: '5440'
 
   # A raw newline inside a string literal is invisible in a review and changed by an editor (SourceHygieneTest checks the same).
   source-hygiene:

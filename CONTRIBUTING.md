@@ -24,7 +24,7 @@ composer test:parallel        # the quick run on 4 processes (paratest, each wit
 A parallel run shares nothing between workers except what you give them. Roles in the tests are named per worker (`PostgresTestCase::role()`), a child PHP process gets the worker's DSN (`PostgresTestCase::childEnv()`). Two ways to isolate the databases:
 
 - one database per worker on one server (the default of `composer test:parallel`): fast to set up, but a snapshot's `xmin` is cluster-wide, so a transaction open in one worker delays the change-log drain in another and queue-sync tests fail at random. Use it for the unit-heavy parts or a quick look, not as a verdict;
-- one server per worker: set `FUZZPHONY_TEST_PORT_BASE=5440` and start servers on 5441, 5442, ... (each with the test database); worker N connects to port base + N. This is what CI does (the trial step of the `tests` job) and the way to get a reliable parallel run: all 5166 tests green on 4 servers, about half the serial time.
+- one server per worker: set `FUZZPHONY_TEST_PORT_BASE=5440` and start servers on 5441, 5442, ... (each with the test database); worker N connects to port base + N. This is what every test job of CI does (`tools/ci-pg-servers.sh <version>` starts the four in-memory servers, then `paratest --processes=4`; the coverage leg too, with the clover files merged) and the way to get a reliable parallel run: all 5166 tests green on 4 servers, about half the serial time.
 
 Optionally `FUZZPHONY_TEST_TEMPLATE=<db>` makes the per-worker databases clones of a prepared database.
 
