@@ -415,6 +415,14 @@ final class ReviewDecisionTest extends TestCase
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('500', $e->getMessage());
         }
+        foreach (["a\0b", "a\xC3\x28"] as $bad) {
+            try {
+                $linker->profile('rvp')->asSystem()->forTenant('a')->decide(8, 9, Decision::Different, $bad);
+                self::fail('a note that is not text');
+            } catch (InvalidQuery $e) {
+                self::assertStringContainsString('valid UTF-8', $e->getMessage());
+            }
+        }
         $quiet = $linker->profile('rvp_quiet')->asSystem()->forTenant('a');
         try {
             $quiet->decide(8, 9, Decision::Different, 'a note');

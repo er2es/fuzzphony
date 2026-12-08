@@ -15,8 +15,8 @@ final readonly class RelevanceThresholds
         /** Minimum relevance (0..~1.5) a hit needs; bonuses are not counted. */
         public float $minScore = 0.0,
     ) {
-        if ($minScore < 0.0) {
-            throw new InvalidDefinition('thresholds.relevance', ['"min_score" must be >= 0.']);
+        if (!($minScore >= 0.0 && is_finite($minScore))) {
+            throw new InvalidDefinition('thresholds.relevance', ['"min_score" must be a finite number >= 0.']);
         }
     }
 

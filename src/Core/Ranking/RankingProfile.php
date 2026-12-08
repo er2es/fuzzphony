@@ -48,15 +48,15 @@ final readonly class RankingProfile
             }
         }
         foreach ($weights as $label => $weight) {
-            if ($weight < 0.0 || $weight > 1.0) {
+            if (!($weight >= 0.0 && $weight <= 1.0)) {
                 $violations[] = sprintf('Label weight %s must be between 0 and 1, got %s.', $label, $weight);
             }
         }
         if ($text === 0.0 && $fuzzy === 0.0) {
             $violations[] = 'At least one of "text" or "fuzzy" must be greater than 0, otherwise nothing is relevant.';
         }
-        if ($recencyHalfLifeDays <= 0.0) {
-            $violations[] = '"recencyHalfLifeDays" must be greater than 0.';
+        if (!is_finite($recencyHalfLifeDays) || $recencyHalfLifeDays <= 0.0) {
+            $violations[] = '"recencyHalfLifeDays" must be a finite number greater than 0.';
         }
         if ($violations !== []) {
             throw new InvalidDefinition('ranking', $violations);

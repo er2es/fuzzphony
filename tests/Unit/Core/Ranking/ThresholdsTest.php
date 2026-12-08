@@ -56,6 +56,18 @@ final class ThresholdsTest extends TestCase
         self::assertSame(256, $t->limits->maxQueryLength, 'min_length must not land in another setting');
     }
 
+    public function testNotANumberAndInfinityAreRejectedAtConstruction(): void
+    {
+        foreach ([static fn() => new TypoThresholds(similarity: NAN), static fn() => new RelevanceThresholds(NAN), static fn() => new RelevanceThresholds(INF), static fn() => new \Fuzzphony\Core\Ranking\RankingProfile(recencyHalfLifeDays: NAN), static fn() => new \Fuzzphony\Core\Ranking\RankingProfile(recencyHalfLifeDays: INF), static fn() => new \Fuzzphony\Core\Ranking\RankingProfile(labelWeights: ['A' => NAN])] as $make) {
+            try {
+                $make();
+                self::fail('A non-finite number must be refused with InvalidDefinition.');
+            } catch (InvalidDefinition) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testAnExplicitSimilarityOfZeroIsStillRejected(): void
     {
         $this->expectException(InvalidDefinition::class);
@@ -205,7 +217,7 @@ final class ThresholdsTest extends TestCase
     public function testLowerBoundsAreValidated(): void
     {
         foreach ([
-            [static fn(): RelevanceThresholds => new RelevanceThresholds(minScore: -0.1), '"min_score" must be >= 0.'],
+            [static fn(): RelevanceThresholds => new RelevanceThresholds(minScore: -0.1), '"min_score" must be a finite number >= 0.'],
             [static fn(): TypoThresholds => new TypoThresholds(minLength: 0), '"min_length" must be >= 1.'],
             [static fn(): TypoThresholds => new TypoThresholds(fallbackBelow: 0), '"fallback_below" must be >= 1.'],
             [static fn(): RescueThresholds => new RescueThresholds(didYouMeanBelow: 0), '"did_you_mean_below" must be >= 1 (or null: the same as typo.fallback_below).'],

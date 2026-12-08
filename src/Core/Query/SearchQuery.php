@@ -163,7 +163,12 @@ final readonly class SearchQuery
 
     public function page(int $page, int $perPage = 20): self
     {
-        return $this->copy(limit: $perPage, offset: max(0, $page - 1) * $perPage);
+        $offset = max(0, $page - 1) * $perPage;
+        if (!is_int($offset)) { // the product overflowed to a float: never fall back to offset 0 silently
+            throw new \Fuzzphony\Core\Exception\InvalidQuery(sprintf('Page %d of %d per page is out of range.', $page, $perPage));
+        }
+
+        return $this->copy(limit: $perPage, offset: $offset);
     }
 
     public function highlight(string ...$fields): self
