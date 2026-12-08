@@ -798,7 +798,7 @@ final readonly class PostgresInspector
             array_push($checks, ...$this->sharedWatches($index));
         }
         if (!$index->sync->usesTriggers()) {
-            $checks[] = Check::ok('Sync', sprintf('"%s" mode: no database triggers expected', $index->sync->value));
+            $checks[] = Check::ok('Sync', sprintf('"%s" mode: no database triggers expected. The application refreshes the index, so a deleted or blanked source row stays searchable until it does ("Orphaned documents" with --deep counts the deleted ones)', $index->sync->value));
         }
 
         return $checks;

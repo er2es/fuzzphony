@@ -96,7 +96,11 @@ final readonly class Reindexer
         return $this->engine->rebuildVocabulary($index);
     }
 
-    /** Removes the vocabulary words no indexed document contains (Fuzzphony::pruneVocabulary()). */
+    /**
+     * Removes the vocabulary words no indexed document contains (Fuzzphony::pruneVocabulary()).
+     *
+     * @param list<string> $words
+     */
     public function pruneVocabulary(IndexDefinition $index, array $words = []): int
     {
         if (!$index->hasFuzzy()) {

@@ -10,6 +10,8 @@ All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now
 linkage locks include the schema. During a rolling upgrade an old and a new worker (or an old `fuzzphony:reindex` and a new one) do **not** exclude each other:
 stop the old workers before starting the new ones, or do not start a rebuild or a dedupe run while both versions are running. Nothing to migrate afterwards.
 
+The `Engine` interface has three new methods (`pruneVocabulary()`, `staleVocabularyWords()`, `forgetSearchLog()`): a custom engine must implement them (throw `LogicException` if it has no vocabulary or search log). The doctor's "Sync" line for `manual` and `orm` indexes has a longer message.
+
 A search by a viewer without a `granted` field's grant that uses a filter over the same column (`where`, `whereIn`, `facets`) is now refused with `AccessDenied`.
 
 ## 1.1.4

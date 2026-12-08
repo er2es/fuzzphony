@@ -265,7 +265,7 @@ final readonly class Fuzzphony
      */
     public function pruneVocabulary(string $index, array $words = []): int
     {
-        return (new Reindexer($this->engine))->pruneVocabulary($this->registry->get($index), $words);
+        return (new Reindexer($this->engine))->pruneVocabulary($this->registry->get($index), array_values($words));
     }
 
     /**

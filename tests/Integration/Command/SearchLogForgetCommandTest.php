@@ -40,7 +40,7 @@ final class SearchLogForgetCommandTest extends TestCase
     /** @return list<string> */
     private function queries(): array
     {
-        return array_column($this->connection->fetchAll('SELECT query FROM fuzzphony_search_log ORDER BY id'), 'query');
+        return array_map(\Fuzzphony\Core\Support\Coerce::str(...), array_column($this->connection->fetchAll('SELECT query FROM fuzzphony_search_log ORDER BY id'), 'query'));
     }
 
     /** @param array<string, mixed> $input */

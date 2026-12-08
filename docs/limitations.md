@@ -465,6 +465,30 @@ lists them) and do not put a secret where only a field-level rule protects it fr
 
 What to do: keep it off unless you use it, prefer `masked`, set the retention and the trusted proxies. See [The client IP](analytics.md#the-client-ip).
 
+### Erasure for plain indexes
+
+Erasing a person from a plain (non-linkage) index is the application's delete on the source plus what is listed here; [Linkage privacy](linkage-privacy.md)
+covers the linkage tables. Nothing below is legal advice: it says where the bytes are.
+
+- **The index row.** A source `DELETE` (or an update that blanks the row) reaches the index with the sync mode ([Sync modes](sync.md#sync-modes)): `trigger`
+  inside the writing transaction; `queue` when the worker has processed the queue (until then the document is still found; the doctor shows the queue's age);
+  `orm` after `flush()`, and only for changes made through the entity manager. In **`manual`** mode nothing is automatic: the document stays searchable until you
+  call `refresh()` or `reindex()`. The default doctor says so in its "Sync" line, and `fuzzphony:doctor --deep` counts the deleted rows still indexed
+  ("Orphaned documents"). After an erasure call `refresh()` with the ids, or run `fuzzphony:reindex`.
+- **The vocabulary** ("did you mean", `complete()`) keeps the words of deleted or changed documents until it is rebuilt, so a name can still be suggested after the
+  document is gone. Run `bin/console fuzzphony:vocabulary:prune products --word=name` (about a millisecond per word; repeat `--word`), or without `--word` to drop every
+  word no document contains (about as long as the scan a rebuild does: 1.6 s for 300,000 documents on one machine; run it from cron). `fuzzphony:doctor --deep` warns
+  and counts the stale words. From code: `$fuzzphony->pruneVocabulary('products', ['name'])`. It only removes words; document counts stay as they were until the next
+  rebuild.
+- **The search log** keeps the typed queries (and, with `search_log.ip`, the client address and with an actor the user id). Erase one person with
+  `bin/console fuzzphony:search-log:forget --user=ID` (and/or `--ip=`, `--query=`; `--dry-run` counts first; the output is counts only). See
+  [The search log](analytics.md#erasing-one-person-from-the-log).
+- **Bytes on disk.** A deleted or updated row stays in the table's pages as a dead tuple until `VACUUM` reuses the space, and even then the bytes are not
+  overwritten until new rows reuse the page; the GIN and trigram indexes behave the same. Only a **swap reindex** (`fuzzphony:reindex`, which builds a new table and
+  drops the old one) or `VACUUM FULL` rewrites the files without them. The vocabulary and search-log tables follow the same rule. A prune, a delete or `--in-place` do not.
+- **Out of scope:** the write-ahead log, replicas, base backups and archives keep the old bytes for as long as you keep them; expire them by your retention
+  policy. Fuzzphony cannot reach them.
+
 ### A person's search history is personal data
 
 `SearchAnalytics::recentSearches()` and `fuzzphony:analytics --recent` list who searched what, including the refused searches. On a tenant-scoped index they
