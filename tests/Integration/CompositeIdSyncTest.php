@@ -274,7 +274,7 @@ final class CompositeIdSyncTest extends TestCase
             self::markTestSkipped('needs a superuser connection');
         }
         $this->install($sync, $level, true);
-        $role = 'fz_cs_writer';
+        $role = PostgresTestCase::role('fz_cs_writer');
         $this->dropRole($role);
         $this->connection->execute(sprintf('CREATE ROLE %s', $role));
         $writer = PostgresTestCase::connect();

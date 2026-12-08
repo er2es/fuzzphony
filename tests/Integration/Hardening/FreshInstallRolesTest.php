@@ -44,7 +44,7 @@ final class FreshInstallRolesTest extends TestCase
         $this->c->execute('DROP EXTENSION IF EXISTS unaccent CASCADE');
         Harness::fixtures($this->c);
         foreach (['admin', 'worker', 'search', 'writer'] as $kind) {
-            $this->roles[$kind] = sprintf('fz_h_%s', $kind);
+            $this->roles[$kind] = PostgresTestCase::role(sprintf('fz_h_%s', $kind));
             $this->dropRole($this->roles[$kind]);
             $this->c->execute(sprintf('CREATE ROLE %s', $this->roles[$kind]));
         }

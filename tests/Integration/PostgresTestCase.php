@@ -39,7 +39,21 @@ final class PostgresTestCase
 
         $token = getenv('TEST_TOKEN');
 
-        return self::$dsn = is_string($token) && $token !== '' ? self::perProcessDsn($dsn, $token) : $dsn;
+        if (!is_string($token) || !ctype_digit($token)) {
+            return self::$dsn = $dsn;
+        }
+
+        // FUZZPHONY_TEST_PORT_BASE: one PostgreSQL server per worker (port base + token, same database name). A snapshot's xmin
+        // is cluster-wide, so a transaction open in one worker's database delays the change-log drain of another's: workers
+        // that share a server see queue-sync tests fail at random. Without it, one database per worker on the one server.
+        $portBase = getenv('FUZZPHONY_TEST_PORT_BASE');
+        if (is_string($portBase) && ctype_digit($portBase)) {
+            $dsn = preg_replace('/port=\d+/', 'port=' . ((int) $portBase + (int) $token), $dsn) ?? $dsn;
+
+            return self::$dsn = $dsn;
+        }
+
+        return self::$dsn = self::perProcessDsn($dsn, $token);
     }
 
     /**
@@ -66,6 +80,33 @@ final class PostgresTestCase
         $matched = preg_match('/dbname=([^;]+)/', $dsn, $match);
 
         return $matched === 1 ? $match[1] : '';
+    }
+
+    /**
+     * A cluster-wide name (a role) made unique per test worker: roles are shared by every database of the
+     * cluster, so two workers (ParaTest, Infection: TEST_TOKEN 1, 2, ...) must not create or drop the same one.
+     * Without TEST_TOKEN the name is returned unchanged.
+     */
+    public static function role(string $base): string
+    {
+        $token = getenv('TEST_TOKEN');
+
+        return is_string($token) && ctype_digit($token) ? $base . '_w' . $token : $base;
+    }
+
+    /**
+     * The environment of a child PHP process of a test: the parent's, with FUZZPHONY_TEST_DSN set to the
+     * per-worker database (dsn()) and TEST_TOKEN removed (the DSN already names that database, a child must not derive
+     * a second one from it), so a child works on the very database the test prepared.
+     *
+     * @return array<string, string>
+     */
+    public static function childEnv(): array
+    {
+        $env = ['FUZZPHONY_TEST_DSN' => self::dsn()] + getenv();
+        unset($env['TEST_TOKEN']);
+
+        return $env;
     }
 
     public static function connect(): Connection
@@ -122,7 +163,8 @@ final class PostgresTestCase
 
         $admin = new \PDO($dsn, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
         try {
-            $admin->exec('CREATE DATABASE "' . $perProcessName . '"');
+            $template = getenv('FUZZPHONY_TEST_TEMPLATE'); // optional: a prepared database (with the extensions) to clone, faster than an empty one
+            $admin->exec('CREATE DATABASE "' . $perProcessName . '"' . (is_string($template) && preg_match('/^\w+$/', $template) === 1 ? ' TEMPLATE "' . $template . '"' : ''));
         } catch (\PDOException $e) {
             $sqlState = $e->errorInfo[0] ?? null;
             if (!is_string($sqlState) || $sqlState !== '42P04') {

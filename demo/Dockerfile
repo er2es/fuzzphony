@@ -94,7 +94,7 @@ USER root
 RUN rm -f /docker-entrypoint.d/*
 USER 101
 COPY demo/docker/nginx/nginx.conf /etc/nginx/nginx.conf
-COPY demo/docker/nginx/security-headers.conf demo/docker/nginx/fastcgi-php.conf /etc/nginx/
+COPY demo/docker/nginx/security-headers.conf demo/docker/nginx/fastcgi-php.conf demo/docker/nginx/starting.html /etc/nginx/
 COPY --from=build /app/demo/public/assets /app/demo/public/assets
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1

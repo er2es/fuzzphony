@@ -11,6 +11,11 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Changed
+
+- **Tests: safe to run in parallel.** Test roles are named per worker, child processes get the worker's database, and the release-review timing test counts transaction ids instead of seconds. Every CI test job (PostgreSQL 15-18, both PHP versions, prefer-lowest, symfony-next, coverage) runs ParaTest on four in-memory PostgreSQL servers (`tools/ci-pg-servers.sh`) instead of the serial run, about half the time. Contributors only; see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Demo: a self-refreshing "demo is starting" page while `php` is not up yet.** nginx answers 502/503/504 with it and `web` no longer waits for `php`; demo only, no library change.
+
 ## [1.1.4] - 2026-12-07
 
 A bug-fix and tooling release of the experimental record linkage, with one default change (the match threshold). No change to search.

@@ -664,7 +664,7 @@ final class GdprTest extends TestCase
     public function testTheWorkerRoleForgetsTheSearchRoleCannot(): void
     {
         $grants = new Grants(self::$names, false, true, ['gdp']);
-        $roles = ['search' => 'fz_gd_search', 'worker' => 'fz_gd_worker'];
+        $roles = ['search' => PostgresTestCase::role('fz_gd_search'), 'worker' => PostgresTestCase::role('fz_gd_worker')];
         $drop = static function () use ($roles): void {
             foreach ($roles as $role) {
                 if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
@@ -742,11 +742,9 @@ final class GdprTest extends TestCase
 
     public function testForgetDecideAndDedupeRunConcurrently(): void
     {
-        $dsn = getenv('FUZZPHONY_TEST_DSN');
-        self::assertIsString($dsn);
         $processes = [];
         foreach (['dedupe', 'decide', 'forget'] as $role) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            $process = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
             self::assertIsResource($process);
             $processes[] = [$process, $pipes];
         }
@@ -872,11 +870,9 @@ final class GdprTest extends TestCase
     public function testABridgeForgottenDuringARunLeavesItsNeighboursUnlinked(): void
     {
         // 111 ~ 112 ~ 113 linked only through 112; 112 is forgotten after the run built its clusters, before its swap (GDPR review H2)
-        $dsn = getenv('FUZZPHONY_TEST_DSN');
-        self::assertIsString($dsn);
         $child = null;
         $pipes = [];
-        self::dedupe('a', static function (string $phase) use (&$child, &$pipes, $dsn): void {
+        self::dedupe('a', static function (string $phase) use (&$child, &$pipes): void {
             if ($phase !== 'score' || $child !== null) {
                 return;
             }
@@ -884,7 +880,7 @@ final class GdprTest extends TestCase
             foreach ([[111, 112], [112, 113]] as [$x, $y]) {
                 self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
             }
-            $child = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            $child = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
             self::assertIsResource($child);
             self::assertSame("locked\n", fgets($pipes[1]));
         });
@@ -1023,7 +1019,7 @@ final class GdprTest extends TestCase
         $meta = self::$names->linkageMeta();
         $check = static fn(): int => self::scalar(sprintf("SELECT count(*) FROM %s WHERE name = 'pepper_check'", $meta));
         $started = self::$connection->fetchValue('SELECT clock_timestamp()');
-        $role = 'fz_gd_m3b';
+        $role = PostgresTestCase::role('fz_gd_m3b');
         $drop = static function () use ($role): void {
             if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
                 self::$connection->execute(sprintf('DROP OWNED BY %s CASCADE', $role));

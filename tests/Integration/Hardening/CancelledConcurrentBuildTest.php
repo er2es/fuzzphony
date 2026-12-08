@@ -34,8 +34,7 @@ final class CancelledConcurrentBuildTest extends TestCase
     /** @return array{0: resource, 1: resource} */
     private function spawn(string $action, string $sql = ''): array
     {
-        $env = getenv();
-        $env['FUZZPHONY_TEST_DSN'] = PostgresTestCase::dsn();
+        $env = PostgresTestCase::childEnv();
         $env['FZ_GO_FILE'] = '';
         $env['FZ_SQL'] = $sql;
         $process = proc_open([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, 'queue', 'public'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
