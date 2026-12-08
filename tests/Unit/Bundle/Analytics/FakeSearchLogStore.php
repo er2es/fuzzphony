@@ -25,6 +25,11 @@ final class FakeSearchLogStore extends UnusedEngine
         return count($records);
     }
 
+    public function forgetSearchLog(?string $user, ?string $ip, ?string $query, bool $dryRun): int
+    {
+        return 0;
+    }
+
     public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
         return 0;

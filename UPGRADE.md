@@ -11,6 +11,7 @@ linkage locks include the schema. During a rolling upgrade an old and a new work
 stop the old workers before starting the new ones, or do not start a rebuild or a dedupe run while both versions are running. Nothing to migrate afterwards.
 
 A failed or crashed dedupe run is no longer resumable after a `forget` of the same tenant: `forget` aborts it (the run-time tables hold the erased key in clear text) and the next `fuzzphony:linkage:dedupe` starts a fresh run. The incremental membership log is now purged after `retention.membership_days` (default **365**; set it to `null` to keep the steps as before). `SubjectReport` has three new properties (`overrides`, `membership`, `ledger`) after `audit`.
+The `Engine` interface has three new methods (`pruneVocabulary()`, `staleVocabularyWords()`, `forgetSearchLog()`): a custom engine must implement them (throw `LogicException` if it has no vocabulary or search log). The doctor's "Sync" line for `manual` and `orm` indexes has a longer message.
 
 A search by a viewer without a `granted` field's grant that uses a filter over the same column (`where`, `whereIn`, `facets`) is now refused with `AccessDenied`.
 

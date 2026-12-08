@@ -27,6 +27,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Security
 
+- **Erasure for plain indexes:** `fuzzphony:vocabulary:prune` (and `Fuzzphony::pruneVocabulary()`) removes the words of deleted documents from the vocabulary, which "did you mean" and `complete()` still offered; `fuzzphony:doctor --deep` counts them. `fuzzphony:search-log:forget` (and `SearchAnalytics::forget()`) erases one person's search log records. New section [Erasure for plain indexes](docs/limitations.md#erasure-for-plain-indexes); the doctor's "Sync" line now says a `manual`/`orm` index keeps a deleted row searchable until it is refreshed.
 - **A filter over the column of a `granted` field is hidden with it:** a viewer without the grant is refused (`AccessDenied`) when `where()`, `whereIn()` or `facets()` uses such a filter; before, its values and counts leaked the field ([security](docs/security.md#granted-a-field-only-some-viewers-may-search)).
 - **`per: ip` limits an explicit `asActor()` actor too:** the gate fills the request's address into an actor without one; a non-address is counted as `fuzzphony.search.rate_limit_unkeyed`.
 - The synonym-expander cache of a long-running process is capped at 64 entries; `explain()` of a tenant-scoped search says why it shows no plan.

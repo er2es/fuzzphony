@@ -87,6 +87,39 @@ final readonly class SearchLogRepository
     }
 
     /**
+     * Deletes the rows that match every given filter (a query text matches its raw or its normalised form); with $dryRun only counts them.
+     *
+     * @return int the number of rows deleted (or that match)
+     */
+    public function forget(?string $user, ?string $ip, ?string $query, bool $dryRun): int
+    {
+        $where = [];
+        $params = [];
+        if ($user !== null) {
+            $where[] = 'actor_user = :us';
+            $params['us'] = $user;
+        }
+        if ($ip !== null) {
+            $where[] = 'actor_ip = :ip';
+            $params['ip'] = $ip;
+        }
+        if ($query !== null) {
+            $where[] = '(query = :q OR query_norm = :qn)';
+            $params['q'] = $query;
+            $params['qn'] = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $query)));
+        }
+        if ($where === []) {
+            throw new \LogicException('forget() needs at least one filter.');
+        }
+        $condition = implode(' AND ', $where);
+        if ($dryRun) {
+            return Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE %s', $this->names->searchLog(), $condition), $params));
+        }
+
+        return $this->connection->execute(sprintf('DELETE FROM %s WHERE %s', $this->names->searchLog(), $condition), $params);
+    }
+
+    /**
      * @param int|string|null $tenant null = no tenant filter
      * @param bool            $zeroOnly only the searches that found nothing
      *

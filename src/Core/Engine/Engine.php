@@ -180,6 +180,23 @@ interface Engine
     public function rebuildVocabulary(IndexDefinition $index): int;
 
     /**
+     * Removes the words of the vocabulary that no indexed document contains any more (a deleted or changed document leaves its
+     * words in it until the next rebuild, and "did you mean" and complete() would still offer them): the erasure of a person's name
+     * needs this. With $words only those words are looked at (about a millisecond each), else every word is (about as long as a
+     * rebuild's scan of the index). Document counts are not touched; nothing is added.
+     *
+     * @param list<string> $words the words to check, in any case or accent; empty: the whole vocabulary
+     *
+     * @return int the number of words removed
+     */
+    public function pruneVocabulary(IndexDefinition $index, array $words = []): int;
+
+    /**
+     * How many words of the vocabulary no indexed document contains (what pruneVocabulary() would remove); reads every document.
+     */
+    public function staleVocabularyWords(IndexDefinition $index): int;
+
+    /**
      * The words of the vocabulary that start with $prefix, the most frequent first. The words are in the index's normalised form
      * (lowercase, accents folded). A tenant-scoped index, or one without a typo-tolerant field, has no vocabulary: the list is empty.
      *
@@ -199,6 +216,14 @@ interface Engine
 
     /** @return int the number of records deleted (with $dryRun: that would be, nothing is deleted) */
     public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int;
+
+    /**
+     * Deletes (or, with $dryRun, only counts) the log records of one person: those with this actor user, this client IP and/or
+     * this query text (any given filter must match). At least one filter is required.
+     *
+     * @return int the number of records deleted (or that would be)
+     */
+    public function forgetSearchLog(?string $user, ?string $ip, ?string $query, bool $dryRun): int;
 
     /**
      * The most searched texts of $index from $from until $to (null = now), most searched first. A tenant-scoped index is reported

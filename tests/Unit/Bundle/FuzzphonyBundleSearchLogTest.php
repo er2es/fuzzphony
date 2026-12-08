@@ -10,7 +10,9 @@ use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\Command\SearchCommand;
+use Fuzzphony\Bundle\Command\SearchLogForgetCommand;
 use Fuzzphony\Bundle\Command\SearchLogPurgeCommand;
+use Fuzzphony\Bundle\Command\VocabularyPruneCommand;
 use Fuzzphony\Bundle\Command\WizardCommand;
 use Fuzzphony\Bundle\Command\WorkerCommand;
 use Fuzzphony\Bundle\EventListener\SearchLogFlushListener;
@@ -36,7 +38,7 @@ final class FuzzphonyBundleSearchLogTest extends TestCase
 {
     use BuildsBundleContainer;
 
-    private const array BASE_COMMANDS = [SchemaCommand::class, DoctorCommand::class, ReindexCommand::class, WorkerCommand::class, SearchCommand::class, WizardCommand::class];
+    private const array BASE_COMMANDS = [SchemaCommand::class, DoctorCommand::class, ReindexCommand::class, VocabularyPruneCommand::class, WorkerCommand::class, SearchCommand::class, WizardCommand::class];
 
     public function testByDefaultNothingIsLoggedAndTheGateKnowsOnlyMetricsAndLogger(): void
     {
@@ -68,7 +70,7 @@ final class FuzzphonyBundleSearchLogTest extends TestCase
         self::assertEquals([new Reference('fuzzphony')], $container->getDefinition(AnalyticsCommand::class)->getArguments());
         self::assertEquals([new Reference('fuzzphony'), 30], $container->getDefinition(SearchLogPurgeCommand::class)->getArguments());
         self::assertSame(
-            [...self::BASE_COMMANDS, AnalyticsCommand::class, SearchLogPurgeCommand::class],
+            [...self::BASE_COMMANDS, AnalyticsCommand::class, SearchLogPurgeCommand::class, SearchLogForgetCommand::class],
             array_keys($container->findTaggedServiceIds('console.command')),
         );
     }

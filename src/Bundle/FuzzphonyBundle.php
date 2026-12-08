@@ -33,7 +33,9 @@ use Fuzzphony\Bundle\Command\LinkageWhyCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\Command\SearchCommand;
+use Fuzzphony\Bundle\Command\SearchLogForgetCommand;
 use Fuzzphony\Bundle\Command\SearchLogPurgeCommand;
+use Fuzzphony\Bundle\Command\VocabularyPruneCommand;
 use Fuzzphony\Bundle\Command\WizardCommand;
 use Fuzzphony\Bundle\Command\WorkerCommand;
 use Fuzzphony\Bundle\EventListener\SearchExceptionListener;
@@ -872,6 +874,7 @@ final class FuzzphonyBundle extends AbstractBundle
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
             ])],
             ReindexCommand::class => [service($admin), service('fuzzphony.metrics')],
+            VocabularyPruneCommand::class => [service($admin)],
             WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics'), ...($linkage ? [array_values(array_filter([$retrain ? service('fuzzphony.linkage.retrain') : null, $purge ? service('fuzzphony.linkage.purge') : null, service('fuzzphony.linkage.incremental_job')]))] : [])],
             SearchCommand::class => [service('fuzzphony.operator')],
             WizardCommand::class => [service('fuzzphony.introspector'), service('fuzzphony.engine'), service('fuzzphony.connection')],
@@ -893,6 +896,7 @@ final class FuzzphonyBundle extends AbstractBundle
                 ->tag('kernel.event_listener', ['event' => 'console.terminate']);
             $commands[AnalyticsCommand::class] = [service($admin)];
             $commands[SearchLogPurgeCommand::class] = [service($admin), $settings->retentionDays];
+            $commands[SearchLogForgetCommand::class] = [service($admin)];
         }
         foreach ($commands as $class => $args) {
             $services->set($class)->args($args)->tag('console.command');
