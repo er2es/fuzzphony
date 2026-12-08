@@ -6,6 +6,8 @@ parameters:
         - src
         - tests
         - tools
+    scanFiles:
+        - demo/src/Service/DemoFlags.php
     excludePaths:
         - tools/linkage/refactor-diff.php
         - tools/linkage/scale-bench.php

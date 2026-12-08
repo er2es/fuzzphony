@@ -1726,8 +1726,8 @@ await secContext.close();
     await go(lk, BASE + '/linkage?view=review');
     await lk.waitForSelector('.panel-review .lk-cand');
     check('linkage: the Review tab lists 20 open pairs with a similarity badge and per-field bars', (await lk.locator('.panel-review .lk-cand').count()) === 20 && (await lk.locator('.panel-review .lk-sim').count()) >= 20 && (await lk.locator('.panel-review .lk-fields-explained li').count()) > 40);
-    check('linkage: the decide buttons are there only with DEMO_ALLOW_DECIDE=1 (DECIDE=1 tells the check the stack has it)', (await lk.locator('.panel-review [data-live-action-param=decide]').count()) === (process.env.DECIDE === '1' ? 40 : 0));
-    if (process.env.DECIDE === '1') {
+    check('linkage: the decide buttons are there unless DEMO_ALLOW_DECIDE=0 (DECIDE=0 tells the check the stack has them off; the default on loopback is on)', (await lk.locator('.panel-review [data-live-action-param=decide]').count()) === (process.env.DECIDE !== '0' ? 40 : 0));
+    if (process.env.DECIDE !== '0') {
         const before = await lk.locator('.panel-review .lk-cand').first().innerText();
         await lk.locator('.panel-review [data-live-action-param=decide]').first().click();
         await lk.waitForFunction((b) => document.querySelector('.panel-review .lk-cand')?.innerText !== b, before);
@@ -1746,8 +1746,8 @@ await secContext.close();
     await lk.locator('[data-testid=dry]').click();
     await lk.waitForSelector('[data-testid=dryrun]');
     check('linkage: the dry run shows what would be deleted per table', /would delete \d+ pairs, \d+ review pairs, \d+ decisions/.test(await lk.locator('[data-testid=dryrun]').innerText()));
-    check('linkage: the erase button exists only with DEMO_ALLOW_FORGET=1 (FORGET=1 tells the check the stack has it)', (await lk.locator('[data-testid=erase]').count()) === (process.env.FORGET === '1' ? 1 : 0));
-    if (process.env.FORGET === '1') {
+    check('linkage: the erase button exists unless DEMO_ALLOW_FORGET=0 (FORGET=0 tells the check the stack has it off)', (await lk.locator('[data-testid=erase]').count()) === (process.env.FORGET !== '0' ? 1 : 0));
+    if (process.env.FORGET !== '0') {
         await lk.locator('[data-testid=erase]').click();
         await lk.waitForSelector('[data-testid=erasure-done]');
         check('linkage: after the erasure the subject report shows the key as erased, empty, with the chain intact', (await lk.locator('[data-testid=erased]').count()) === 1 && /0\s*scored pairs/.test(await lk.locator('[data-testid=subject]').innerText()) && /Hash chain: OK/.test(await lk.locator('[data-testid=chain]').innerText()));

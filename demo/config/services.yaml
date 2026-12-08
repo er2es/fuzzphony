@@ -1,17 +1,19 @@
 parameters:
-    # Opt-in switches for the expensive diagnostics (off unless the environment sets them to 1):
-    # EXPLAIN ANALYZE in the playground re-runs every query, /doctor?deep=1 counts every row exactly.
+    # The five DEMO_ALLOW_* switches (ANALYZE, DEEP_DOCTOR, EXACT, DECIDE, FORGET) are read with %env(demoflag:...)% (App\Service\DemoFlags):
+    # unset/empty/auto = on when the web port is published on loopback only (DEMO_BIND), off on any other address; an explicit 0/1 always wins.
+    # EXPLAIN ANALYZE in the playground re-runs every query, /doctor?deep=1 counts every row exactly, DECIDE and FORGET write to the database.
+    env(DEMO_BIND): '127.0.0.1'
     # PHP-FPM keeps its database connection between requests (PDO persistent); the worker and init are CLI processes and do not.
     env(DEMO_DB_PERSISTENT): '0'
-    env(DEMO_ALLOW_ANALYZE): '0'
-    env(DEMO_ALLOW_DECIDE): '0'
-    # The Privacy tab of /linkage: the real erasure (forget) is off unless the stack is started with DEMO_ALLOW_FORGET=1 (docker compose down -v resets the data).
-    env(DEMO_ALLOW_FORGET): '0'
+    env(DEMO_ALLOW_ANALYZE): ''
+    env(DEMO_ALLOW_DECIDE): ''
+    # The Privacy tab of /linkage: the real erasure (forget) follows the rule above (DEMO_ALLOW_FORGET=0 switches it off) (docker compose down -v resets the data).
+    env(DEMO_ALLOW_FORGET): ''
     # The linkage retention (config/packages/fuzzphony.yaml uses it; the Privacy tab shows it).
     app.linkage.retention: { audit_days: 730, orphan_decisions_days: 30, review_days: 180 }
-    env(DEMO_ALLOW_DEEP_DOCTOR): '0'
+    env(DEMO_ALLOW_DEEP_DOCTOR): ''
     # Exact counts (a total and facets over every match, not only the candidates) read everything a query matches: opt-in too.
-    env(DEMO_ALLOW_EXACT): '0'
+    env(DEMO_ALLOW_EXACT): ''
     # Minimum level of the metric lines below; the worker container sets it to 'error' (an idle worker would log every second).
     env(DEMO_METRICS_LOG_LEVEL): 'debug'
 
