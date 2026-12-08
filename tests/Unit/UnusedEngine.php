@@ -187,7 +187,7 @@ abstract class UnusedEngine implements Engine
     }
 
     /** @return int the number of records deleted */
-    public function purgeSearchLog(\DateTimeInterface $before): int
+    public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
         throw new \LogicException('not used by this test');
     }

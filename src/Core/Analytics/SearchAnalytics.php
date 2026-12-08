@@ -73,10 +73,10 @@ final readonly class SearchAnalytics
         return $this->store->recentSearches($definition, $from, $to, $limit, $tenant, $allTenants, $user, $anonymousOnly, $status);
     }
 
-    /** Deletes the log records older than $before; returns how many. */
-    public function purge(\DateTimeInterface $before): int
+    /** Deletes the log records older than $before; returns how many (with $dryRun: how many it would delete, nothing is deleted). */
+    public function purge(\DateTimeInterface $before, bool $dryRun = false): int
     {
-        return $this->store->purgeSearchLog($before);
+        return $this->store->purgeSearchLog($before, $dryRun);
     }
 
     /** @return array{IndexDefinition, \DateTimeInterface, ?\DateTimeInterface, int, int|string|null, bool} */

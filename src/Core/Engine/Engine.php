@@ -197,8 +197,8 @@ interface Engine
      */
     public function writeSearchLog(array $records): int;
 
-    /** @return int the number of records deleted */
-    public function purgeSearchLog(\DateTimeInterface $before): int;
+    /** @return int the number of records deleted (with $dryRun: that would be, nothing is deleted) */
+    public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int;
 
     /**
      * The most searched texts of $index from $from until $to (null = now), most searched first. A tenant-scoped index is reported

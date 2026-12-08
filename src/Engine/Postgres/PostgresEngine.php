@@ -265,9 +265,9 @@ final readonly class PostgresEngine implements Engine
         return $this->guard->run('search log', fn(): int => $this->searchLog()->write($records), Hints::SEARCH_LOG);
     }
 
-    public function purgeSearchLog(\DateTimeInterface $before): int
+    public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
-        return $this->guard->run('search log', fn(): int => $this->searchLog()->purge($before), Hints::SEARCH_LOG);
+        return $this->guard->run('search log', fn(): int => $this->searchLog()->purge($before, $dryRun), Hints::SEARCH_LOG);
     }
 
     public function topQueries(IndexDefinition $index, \DateTimeInterface $from, ?\DateTimeInterface $to, int $limit, int|string|null $tenant, bool $allTenants): array

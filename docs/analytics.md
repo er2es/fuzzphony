@@ -332,6 +332,8 @@ $logged = $fuzzphony->logSearch(
 );   // returns the LoggedSearch that was stored (the redacted text)
 ```
 
+Pass everything after the text by name, as above (`hits:`, `tookMs:`, `actor:`, `usedFuzzy:`, `rescued:`, `system:`): the order of the optional parameters is not part of the API.
+
 It throws `InvalidArgument` where a search would not be recorded (the index has `log: false`, or the search log is off). A tenant-scoped index needs the
 actor's tenant (`ActorRequired`).
 
