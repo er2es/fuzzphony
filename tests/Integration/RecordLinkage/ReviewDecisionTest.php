@@ -465,13 +465,11 @@ final class ReviewDecisionTest extends TestCase
 
     public function testConcurrentWritersKeepOneValidChain(): void
     {
-        $dsn = getenv('FUZZPHONY_TEST_DSN');
-        self::assertIsString($dsn);
         $log = self::t('rvp', 'decision_log');
         $before = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log));
         $processes = [];
         foreach ([0, 1, 2] as $worker) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), ['FUZZPHONY_TEST_DSN' => $dsn] + getenv());
+            $process = proc_open([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
             self::assertIsResource($process);
             $processes[] = [$process, $pipes];
         }
@@ -571,7 +569,7 @@ final class ReviewDecisionTest extends TestCase
     public function testTheSearchRoleOnlyReadsAndTheWorkerRoleDecides(): void
     {
         $grants = new Grants(self::$names, false, true, ['rvp']);
-        $roles = ['search' => 'fz_rv_search', 'worker' => 'fz_rv_worker'];
+        $roles = ['search' => PostgresTestCase::role('fz_rv_search'), 'worker' => PostgresTestCase::role('fz_rv_worker')];
         $drop = static function () use ($roles): void {
             foreach ($roles as $role) {
                 if (self::$connection->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :r', ['r' => $role]) !== null) {
