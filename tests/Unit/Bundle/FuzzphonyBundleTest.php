@@ -13,6 +13,7 @@ use Fuzzphony\Bundle\Command\DoctorCommand;
 use Fuzzphony\Bundle\Command\ReindexCommand;
 use Fuzzphony\Bundle\Command\SchemaCommand;
 use Fuzzphony\Bundle\Command\SearchCommand;
+use Fuzzphony\Bundle\Command\VocabularyPruneCommand;
 use Fuzzphony\Bundle\Command\WizardCommand;
 use Fuzzphony\Bundle\Command\WorkerCommand;
 use Fuzzphony\Bundle\FuzzphonyBundle;
@@ -298,7 +299,7 @@ final class FuzzphonyBundleTest extends TestCase
         $container = $this->buildContainer(withOrm: false);
 
         self::assertSame(
-            [SchemaCommand::class, DoctorCommand::class, ReindexCommand::class, WorkerCommand::class, SearchCommand::class, WizardCommand::class],
+            [SchemaCommand::class, DoctorCommand::class, ReindexCommand::class, VocabularyPruneCommand::class, WorkerCommand::class, SearchCommand::class, WizardCommand::class],
             array_keys($container->findTaggedServiceIds('console.command')),
         );
     }
