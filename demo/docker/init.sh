@@ -16,7 +16,75 @@ cd /app/demo
 : "${DEMO_LINKAGE_ROWS:=200000}" # the linkage data (about 150 000 persons + 50 000 companies); DEMO_ROWS is the search catalogue only
 : "${DEMO_LINKAGE_WORKERS:=4}"   # parallel scoring processes of the dedupe (--workers=N); 1 = serial
 : "${DEMO_LINKAGE_DEDUPE:=1}"      # 1 runs the batch dedupe of both linkage profiles after training (the Clusters / Review / Quality tabs), 0 skips it
-log() { printf '[init] %s\n' "$*"; }
+
+# --- live progress for the "starting" page (web serves /status/status.json as /init-status.json; see docker/nginx) -------------------------
+# Every log line and every phase change rewrites the file atomically (tmp + mv). Nothing secret goes in: lines are stripped of URLs,
+# password/secret/token assignments and control characters and cut at 200 characters.
+STATUS_DIR=${DEMO_STATUS_DIR:-/status}
+ST=/tmp/initst
+rm -rf "$ST"; mkdir -p "$ST"; : > "$ST/log"
+START=$(date +%s)
+{
+    echo 'db|Safety checks and application role'
+    echo 'seed|Seed the search catalogue and demo data'
+    [ "$DEMO_LINKAGE" = 0 ] || echo 'lkgen|Generate the linkage data set'
+    echo 'schema|Apply the schema'
+    echo 'index|Index the data and build vocabularies'
+    [ "$DEMO_LINKAGE" = 0 ] || echo 'train|Train the linkage models'
+    [ "$DEMO_LINKAGE" = 0 ] || [ "$DEMO_LINKAGE_DEDUPE" = 0 ] || echo 'dedupe|Deduplicate the linkage data'
+    echo 'grants|Grants and doctor'
+} > "$ST/steps"
+# where to watch: the published address (localhost for the loopback / all-interfaces binds), never guessed
+case "${DEMO_BIND:-127.0.0.1}" in 127.*|0.0.0.0|localhost) WATCH_HOST=localhost ;; *) WATCH_HOST=$DEMO_BIND ;; esac
+WATCH_URL="http://$WATCH_HOST:${DEMO_PORT:-8000}"
+sanitise() { # lines on stdin -> JSON-safe, secret-free lines (self-check: docker/test-sanitise.sh)
+    tr -d '\000-\037\177' | sed -E '
+        s#://[^[:space:]]*@#://<hidden>@#g
+        s/([A-Za-z_-]*([Pp][Aa][Ss][Ss]|[Pp][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn])[A-Za-z_-]*["'"'"']?[[:space:]]*[=:][[:space:]]*)(Bearer[[:space:]]+)?["'"'"']?[^[:space:]"'"'"',;&]*/\1<hidden>/g' | cut -c1-200 | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+write_status() { # <running|done|failed>
+    [ -d "$STATUS_DIR" ] && [ -w "$STATUS_DIR" ] || return 0
+    t=$(date +%s); n=0; phase=0; cur=''; steps=''
+    while IFS='|' read -r id name; do
+        n=$((n + 1)); st=pending; sec=0
+        [ -f "$ST/$id.state" ] && st=$(cat "$ST/$id.state")
+        case $st in running) sec=$((t - $(cat "$ST/$id.t0"))); phase=$n; cur=$name ;; done|failed) sec=$(cat "$ST/$id.sec") ;; esac
+        steps="$steps${steps:+,}{\"id\":\"$id\",\"name\":\"$name\",\"state\":\"$st\",\"seconds\":$sec}"
+    done < "$ST/steps"
+    lines=$(tail -n 15 "$ST/log" | sed 's/.*/"&"/' | paste -sd, -)
+    printf '{"status":"%s","phase":%s,"total":%s,"current":"%s","started_at":%s,"elapsed":%s,"watch":"%s","steps":[%s],"log":[%s]}\n' \
+        "$1" "$phase" "$n" "$cur" "$START" "$((t - START))" "$WATCH_URL" "$steps" "$lines" > "$STATUS_DIR/.status.tmp" \
+        && chmod 644 "$STATUS_DIR/.status.tmp" && mv -f "$STATUS_DIR/.status.tmp" "$STATUS_DIR/status.json"
+}
+finish_step() { # <final state: done|failed>
+    [ -f "$ST/cur" ] || return 0
+    id=$(cat "$ST/cur"); echo "$1" > "$ST/$id.state"; echo $(( $(date +%s) - $(cat "$ST/$id.t0") )) > "$ST/$id.sec"; rm -f "$ST/cur"
+}
+step() { # <id>: the previous phase is done, this one runs
+    finish_step done
+    echo "$1" > "$ST/cur"; echo running > "$ST/$1.state"; date +%s > "$ST/$1.t0"
+    write_status running || true
+}
+on_exit() {
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        finish_step failed
+        printf '[init] failed (exit %s), see: docker compose logs init\n' "$rc"
+        printf 'failed (exit %s)\n' "$rc" | sanitise >> "$ST/log"; write_status failed || true
+    else
+        finish_step done
+        write_status done || true
+    fi
+}
+trap on_exit EXIT
+trap 'exit 143' TERM INT # a stopped init ends as failed, never as a stale "running"
+log() { printf '[init] %s\n' "$*"; printf '%s\n' "$*" | sanitise >> "$ST/log"; write_status running || true; }
+watch_hint() {
+    printf '[init] +----------------------------------------------------------+\n[init] |  Follow the progress at %-33s|\n[init] +----------------------------------------------------------+\n' "$WATCH_URL"
+    printf 'Follow the progress at %s\n' "$WATCH_URL" | sanitise >> "$ST/log"
+}
+watch_hint
+step db
 APP_ROLE=fuzzphony_app
 APP_STATEMENT_TIMEOUT=5s
 
@@ -44,6 +112,7 @@ ALTER ROLE :"role" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION 
 ALTER ROLE :"role" SET statement_timeout = :'timeout';
 SQL
 
+step seed
 seeded=0
 if [ "$(psql -tAc "SELECT to_regclass('bench_product') IS NOT NULL")" = t ]; then
     log "catalogue present, not seeding (docker compose down -v to start over)"
@@ -122,6 +191,7 @@ fi
 lk_seeded=0
 lkt_seeded=0
 if [ "$DEMO_LINKAGE" != 0 ]; then
+    step lkgen
     # search_path=public: on a volume that already has the schema `fuzzphony` (the owner role is called so) an unqualified CREATE TABLE would land there, out of the sources' sight (42P01 on the lk_people reindex)
     if [ "$(psql -tAc "SELECT to_regclass('public.lk_person') IS NOT NULL")" = t ]; then
         log "linkage data set present, not seeding"
@@ -145,6 +215,8 @@ else
     log "record linkage is off (DEMO_LINKAGE=0): no linkage tables, indexes or pages"
 fi
 
+step schema
+watch_hint
 log "applying the schema"
 php bin/console fuzzphony:schema --apply --no-interaction
 
@@ -157,6 +229,7 @@ needs_reindex() { # <index> <its source was just seeded: 0|1>
     case "$DEMO_REINDEX" in always) return 0 ;; never) return 1 ;; esac
     [ "$2" = 1 ] || [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_$1)")" != t ]
 }
+step index
 indexes='catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site'
 [ "$DEMO_LINKAGE" != 0 ] && indexes="$indexes lk_people lk_companies lk_tenant_people"
 for index in $indexes; do
@@ -186,6 +259,8 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
     rec() { # <step> <profile> <start epoch> <workers> <rows>: one row per step for the Processing page
         psql -q -v ON_ERROR_STOP=1 -c "INSERT INTO public.demo_lk_processing (step, profile, seconds, workers, rows_in) VALUES ('$1', '$2', extract(epoch FROM clock_timestamp()) - $3, $4, $5) ON CONFLICT (step, profile) DO UPDATE SET seconds = EXCLUDED.seconds, workers = EXCLUDED.workers, rows_in = EXCLUDED.rows_in, recorded_at = now()"
     }
+    step train
+    watch_hint
     weights="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%linkage_weights' ORDER BY schemaname LIMIT 1")"
     workers_opt=""
     [ "$DEMO_LINKAGE_WORKERS" -gt 1 ] && workers_opt="--workers=$DEMO_LINKAGE_WORKERS"
@@ -202,6 +277,7 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
     php bin/console fuzzphony:linkage:train tenant_person --all-tenants --if-stale --min-rows=300 --no-interaction || log "the training of tenant_person failed, skipped (the /linkage/security page says so)"
     # The batch dedupe (clusters, review queue) of the whole register, once per start unless a run is already stored (a restart costs nothing).
     if [ "$DEMO_LINKAGE_DEDUPE" != 0 ]; then
+        step dedupe
         for profile in person company; do
             # a finished run is kept: a restart costs nothing; an interrupted one is resumed, else restarted; the stack never waits on a failed dedupe
             runs="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%lk\_${profile}\_\_runs' ORDER BY schemaname LIMIT 1")"
@@ -231,6 +307,8 @@ fi
 # Read access to the catalogue (and to edit the synonym lists), and to Fuzzphony's own schema what the search, the sync triggers and the worker need
 # (the index tables, the sync queue and watch log, the version table); no DDL anywhere. This is the search + worker role of docs/roles.md
 # (init itself is the owner/admin); `bin/console fuzzphony:schema <index> --dump-grants --role=search|worker` prints the narrow grants a stricter install would use.
+step grants
+watch_hint
 log "granting $APP_ROLE access"
 psql -q -v ON_ERROR_STOP=1 -v role="$APP_ROLE" <<'SQL'
 GRANT USAGE ON SCHEMA public TO :"role";
@@ -248,3 +326,4 @@ SQL
 
 php bin/console fuzzphony:doctor --no-interaction
 log "done"
+watch_hint

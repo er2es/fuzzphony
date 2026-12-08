@@ -13,6 +13,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Changed
 
+- **Demo: a live progress page.** The "starting" page shows the init phases, per-step times (no estimates), the log tail and a failure hint (terminal look, plain JS/CSS), fed by `init` through the read-only `initstatus` volume; `demo/up.sh` serves it already during the image build and prints the URL first. Demo only; plain `docker compose up --build` still works.
 - **Tests: safe to run in parallel.** Test roles are named per worker, child processes get the worker's database, and the release-review timing test counts transaction ids instead of seconds. Every CI test job (PostgreSQL 15-18, both PHP versions, prefer-lowest, symfony-next, coverage) runs ParaTest on four in-memory PostgreSQL servers (`tools/ci-pg-servers.sh`) instead of the serial run, about half the time. Contributors only; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Demo: a self-refreshing "demo is starting" page while `php` is not up yet.** nginx answers 502/503/504 with it and `web` no longer waits for `php`; demo only, no library change.
 ### Added

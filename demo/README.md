@@ -13,9 +13,23 @@ library's source in `../src` directly (not a Packagist release).
 
 ```bash
 cd demo
-docker compose up --build                      # http://localhost:8000 (seeds 500 000 products by default)
+./up.sh                                        # recommended: the progress page is live even during the image build, http://localhost:8000
+docker compose up --build                      # the same stack without the early page (seeds 500 000 products by default)
 DEMO_ROWS=1000000 docker compose up --build    # the full 1M-product catalogue (a few minutes to seed and index)
 ```
+
+**Follow the progress.** `up.sh` prints `Follow the progress at http://localhost:8000` first (your `DEMO_PORT` / `DEMO_BIND`), starts a throwaway
+stand-in web server (the pinned nginx image of the Dockerfile, read-only, no volumes, named `<project>-standin`) with the progress page, builds
+the images and downloads the base images (`docker compose pull`), removes the stand-in and runs `docker compose up -d`; a failed build shows as a failed step with the command to rerun, and the stand-in
+is removed on any exit or Ctrl-C. Between the two web servers there is a switch-over of a couple of seconds, the page keeps polling. The page, its script and style carry a strict CSP (own files only, no inline code), from the stand-in and from `web` alike; `docker/test-sanitise.sh` checks that no secret reaches the status file. Plain
+`docker compose up --build` still works, but the page then exists only once the `web` container is up (right after the build; the URL is not
+reachable during the build itself), and `init` prints the same `Follow the progress at ...` box as its first log line.
+
+The page (sober light/dark design, plain JS and CSS, nothing external; a link shows the raw JSON, click a step for details) polls
+`/init-status.json`: `init` writes `status.json` (phase list with state and seconds, the last 15 log lines with URL credentials, passwords and
+control characters removed) atomically into the named volume `initstatus`, which `web` mounts read-only and serves as that one file (`no-store`).
+There is no time estimate (they are unreliable): the page shows the step number, the time of each step and the total elapsed time. On a failure the page turns red and shows
+`docker compose logs init`; when `/healthz` answers it opens the demo.
 
 If Docker stops with `additional privileges requested`, set `BUILDX_BAKE_ENTITLEMENTS_FS=0` first, see [Docker build privileges](#docker-build-privileges).
 
