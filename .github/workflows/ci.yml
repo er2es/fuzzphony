@@ -241,12 +241,10 @@ jobs:
         working-directory: demo
         run: php bin/console fuzzphony:doctor --strict
 
-  # Backward-compatibility check of the public API against tests/bc-baseline.json (tools/bc-check.php). NOT in `ci-ok` needs for the
-  # first cycle (it becomes required in 1.1.6): a red job means "look at the BC break or waive it in bc-allowed.json".
+  # Backward-compatibility check of the public API against tests/bc-baseline.json (tools/bc-check.php). Required: a red job means a BC break; fix it or waive it in bc-allowed.json.
   bc:
     timeout-minutes: 5
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -273,7 +271,7 @@ jobs:
   ci-ok:
     timeout-minutes: 5
     if: always()
-    needs: [validate, quality, tests, prefer-lowest, demo-smoke, source-hygiene, deptrac]
+    needs: [validate, quality, tests, prefer-lowest, demo-smoke, source-hygiene, deptrac, bc]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false

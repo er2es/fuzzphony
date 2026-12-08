@@ -471,91 +471,7 @@
                     "type": "?string"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "at",
-                            "type": "DateTimeImmutable",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "index",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "tenant",
-                            "type": "?string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "user",
-                            "type": "?string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "ip",
-                            "type": "?string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "query",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "hits",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "tookMs",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "usedFuzzy",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "status",
-                            "type": "Fuzzphony\\Core\\Analytics\\RecordStatus",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "rescued",
-                            "type": "bool",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\Core\\Analytics\\QueryRedactor": {
             "kind": "interface",
@@ -598,42 +514,7 @@
                     "type": "int"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "query",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "searches",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "averageHits",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "lastSeen",
-                            "type": "DateTimeImmutable",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\Core\\Analytics\\RecordStatus": {
             "kind": "enum",
@@ -693,6 +574,40 @@
             "cases": [],
             "properties": [],
             "methods": {
+                "forget": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "user",
+                            "type": "?string",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "query",
+                            "type": "?string",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "ip",
+                            "type": "?string",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "dryRun",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "int"
+                },
                 "purge": {
                     "static": false,
                     "params": [
@@ -700,6 +615,13 @@
                             "name": "before",
                             "type": "DateTimeInterface",
                             "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "dryRun",
+                            "type": "bool",
+                            "optional": true,
                             "variadic": false,
                             "byRef": false
                         }
@@ -3843,6 +3765,33 @@
                     ],
                     "return": "self"
                 },
+                "hiddenFilter": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "index",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "filter",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "field",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "self"
+                },
                 "systemSwitchedOff": {
                     "static": true,
                     "params": [
@@ -4027,6 +3976,33 @@
                         }
                     ],
                     "return": ""
+                },
+                "around": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "operation",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "run",
+                            "type": "Closure",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "hint",
+                            "type": "?string",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "mixed"
                 },
                 "wrap": {
                     "static": true,
@@ -4622,6 +4598,26 @@
                     ],
                     "return": "self"
                 },
+                "pruneVocabulary": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "index",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "words",
+                            "type": "array",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "int"
+                },
                 "rebuildVocabulary": {
                     "static": false,
                     "params": [
@@ -4760,40 +4756,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "name",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "status",
-                            "type": "Fuzzphony\\Core\\Inspection\\CheckStatus",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "message",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "fix",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "error": {
                     "static": true,
                     "params": [
@@ -5002,26 +4964,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "index",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "checks",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "isHealthy": {
                     "static": false,
                     "params": [],
@@ -5678,19 +5620,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "statements",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "apply": {
                     "static": false,
                     "params": [
@@ -5762,70 +5691,7 @@
                     "type": "?string"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "sql",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "description",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "transactional",
-                            "type": "bool",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "forEach",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "skipIf",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "waitWhile",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "repair",
-                            "type": "?self",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "params",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\Core\\Search\\Access": {
             "kind": "final class",
@@ -5965,42 +5831,7 @@
                     "type": "array"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "interpretedAs",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "statements",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "plan",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "result",
-                            "type": "Fuzzphony\\Core\\Search\\SearchResult",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\Core\\Search\\FacetValue": {
             "kind": "final class",
@@ -6016,26 +5847,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "value",
-                            "type": "string|int|bool|null",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "count",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -6080,68 +5891,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "hits",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "results",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "total",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "totalIsLowerBound",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "tookMs",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "warnings",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "limit",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "offset",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "count": {
                     "static": false,
                     "params": [],
@@ -6359,82 +6108,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "kind",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "id",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "score",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "breakdown",
-                            "type": "Fuzzphony\\Core\\Search\\ScoreBreakdown",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "highlights",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "mergedScore",
-                            "type": "?float",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "matches",
-                            "type": "?array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "index",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "data",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "idParts",
-                            "type": "?array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -6479,54 +6152,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "field",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "word",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "via",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "similarity",
-                            "type": "?float",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "valueOrd",
-                            "type": "?int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "value",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -7278,35 +6903,7 @@
                     "type": "string"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "column",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "role",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "reason",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\Core\\Wizard\\Suggestion": {
             "kind": "final class",
@@ -7324,35 +6921,7 @@
                     "type": "array"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "definition",
-                            "type": "?Fuzzphony\\Core\\Definition\\IndexDefinition",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "decisions",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "notes",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\Core\\Wizard\\Wizard": {
             "kind": "final class",
@@ -7522,82 +7091,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "kind",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "id",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "probability",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "similarity",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "comparedFields",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "probedFields",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "verdict",
-                            "type": "Fuzzphony\\RecordLinkage\\Scoring\\Verdict",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "weight",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "fields",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "passes",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -8242,47 +7735,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "value",
-                            "type": "?string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "sourceKey",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "rule",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "candidates",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "at",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -8315,40 +7767,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "clusterId",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "size",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "fields",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "hiddenFields",
-                            "type": "int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -8383,49 +7801,7 @@
                     "type": "float"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "sql",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "params",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "passes",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "statementMs",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "plan",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\RecordLinkage\\LinkQuery": {
             "kind": "final class",
@@ -8808,68 +8184,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "profile",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "candidates",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "tookMs",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "candidatesScored",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "matched",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "weightsVersion",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "ignored",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "capped",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -8916,77 +8230,7 @@
                     "type": "int"
                 }
             },
-            "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "version",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "trainedAt",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "rows",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "lambda",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "prior",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "iterations",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "converged",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "fallbacks",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "levels",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                }
-            }
+            "methods": []
         },
         "Fuzzphony\\RecordLinkage\\Linker": {
             "kind": "final class",
@@ -9170,89 +8414,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "reason",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "listed",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "changed",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "pairs",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "review",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "decisions",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "members",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "auditRedacted",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "clustersSplit",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "clusterDissolved",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "dryRun",
-                            "type": "bool",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -9286,6 +8447,15 @@
                 "key": {
                     "type": "string|int"
                 },
+                "ledger": {
+                    "type": "?array"
+                },
+                "membership": {
+                    "type": "array"
+                },
+                "overrides": {
+                    "type": "array"
+                },
                 "pairs": {
                     "type": "array"
                 },
@@ -9297,68 +8467,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "key",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "profile",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "erased",
-                            "type": "?array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "cluster",
-                            "type": "?Fuzzphony\\RecordLinkage\\Review\\ClusterInfo",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "pairs",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "review",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "decisions",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "audit",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -9478,82 +8586,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "applied",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "undo",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "decision",
-                            "type": "Fuzzphony\\RecordLinkage\\Review\\Decision",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "selected",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "sample",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "minProbability",
-                            "type": "?float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "maxProbability",
-                            "type": "?float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "changed",
-                            "type": "int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "skipped",
-                            "type": "int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "conflicts",
-                            "type": "int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -9581,40 +8613,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "clusterId",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "members",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "runId",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "guardCut",
-                            "type": "bool",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -9732,68 +8730,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "a",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "b",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "decision",
-                            "type": "?Fuzzphony\\RecordLinkage\\Review\\Decision",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "previous",
-                            "type": "?Fuzzphony\\RecordLinkage\\Review\\Decision",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "changed",
-                            "type": "bool",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "decisionId",
-                            "type": "?int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "conflicts",
-                            "type": "array",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "explanation",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -9841,75 +8777,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "seq",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "at",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "action",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "clusterId",
-                            "type": "?int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "event",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "other",
-                            "type": "string|int|null",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "probability",
-                            "type": "?float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "weightsVersion",
-                            "type": "?int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "origin",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -9928,19 +8795,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "steps",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -9962,26 +8816,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "pairs",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "next",
-                            "type": "?string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -10026,68 +8860,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "a",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "b",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "probability",
-                            "type": "?float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "fields",
-                            "type": "array",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "runId",
-                            "type": "int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "weightsVersion",
-                            "type": "?int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "guardCut",
-                            "type": "bool",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "previous",
-                            "type": "?Fuzzphony\\RecordLinkage\\Review\\Decision",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -10129,61 +8901,6 @@
                 }
             },
             "methods": {
-                "__construct": {
-                    "static": false,
-                    "params": [
-                        {
-                            "name": "name",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "level",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "weight",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "m",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "u",
-                            "type": "float",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "similarity",
-                            "type": "?float",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "note",
-                            "type": "?string",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": ""
-                },
                 "jsonSerialize": {
                     "static": false,
                     "params": [],
@@ -10373,13 +9090,14 @@
         "linkage.profiles.*": "VariableNode",
         "linkage.retention": "ArrayNode",
         "linkage.retention.audit_days": "IntegerNode",
-        "linkage.retention.clusters_days": "IntegerNode",
-        "linkage.retention.decisions_days": "IntegerNode",
+        "linkage.retention.clusters_days": "ScalarNode",
+        "linkage.retention.decisions_days": "ScalarNode",
         "linkage.retention.enabled": "BooleanNode",
         "linkage.retention.interval": "IntegerNode",
         "linkage.retention.max_rows": "IntegerNode",
-        "linkage.retention.orphan_decisions_days": "IntegerNode",
-        "linkage.retention.review_days": "IntegerNode",
+        "linkage.retention.membership_days": "ScalarNode",
+        "linkage.retention.orphan_decisions_days": "ScalarNode",
+        "linkage.retention.review_days": "ScalarNode",
         "linkage.retention.window": "ScalarNode",
         "linkage.retrain": "ArrayNode",
         "linkage.retrain.enabled": "BooleanNode",
@@ -11410,9 +10128,79 @@
                 }
             }
         },
+        "fuzzphony:search-log:forget": {
+            "arguments": [],
+            "options": {
+                "actor": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "dry-run": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "ip": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "json": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "query": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "user": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                }
+            }
+        },
         "fuzzphony:search-log:purge": {
             "arguments": [],
-            "options": []
+            "options": {
+                "dry-run": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                }
+            }
+        },
+        "fuzzphony:vocabulary:prune": {
+            "arguments": {
+                "index": {
+                    "required": false,
+                    "array": false
+                }
+            },
+            "options": {
+                "json": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "word": {
+                    "shortcut": "w",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": true
+                }
+            }
         },
         "fuzzphony:wizard": {
             "arguments": {
