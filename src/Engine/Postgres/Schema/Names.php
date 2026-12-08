@@ -10,6 +10,7 @@ use Fuzzphony\Core\Definition\TextConfig;
 use Fuzzphony\Core\Definition\Watch;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Support\Identifier;
+use Fuzzphony\Engine\Postgres\Sql\Ident;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -54,12 +55,12 @@ final readonly class Names
 
     public function extension(): string
     {
-        return Sql::ident($this->extensionSchema);
+        return Ident::quote($this->extensionSchema);
     }
 
     public function quotedSchema(): string
     {
-        return Sql::ident($this->schema);
+        return Ident::quote($this->schema);
     }
 
     public function sidecarName(IndexDefinition $index): string
@@ -112,7 +113,7 @@ final readonly class Names
      */
     public function watchFunctionName(string $table): string
     {
-        $quoted = Sql::ident($table);
+        $quoted = Ident::quote($table);
         $readable = trim((string) preg_replace('/[^A-Za-z0-9_]+/', '_', $quoted), '_');
 
         return self::PREFIX . 'watch__' . substr($readable, 0, 32) . '_' . substr(md5($quoted), 0, 8);
@@ -210,7 +211,7 @@ final readonly class Names
     public function syncFunctionName(IndexDefinition $index, Watch $watch): string
     {
         // the hash keeps `public.t` and `public_t` (and source "a__b" + table "c" from "a" + "b__c") apart, like watchFunctionName()
-        return self::limit(self::PREFIX . 'sync_' . $index->name . '__' . ($watch->source !== null ? $watch->source . '__' : '') . str_replace('.', '_', $watch->table) . '_' . substr(md5(Sql::ident($watch->table) . "|" . (string) $watch->source), 0, 8));
+        return self::limit(self::PREFIX . 'sync_' . $index->name . '__' . ($watch->source !== null ? $watch->source . '__' : '') . str_replace('.', '_', $watch->table) . '_' . substr(md5(Ident::quote($watch->table) . "|" . (string) $watch->source), 0, 8));
     }
 
     public function syncFunction(IndexDefinition $index, Watch $watch): string
@@ -448,7 +449,7 @@ final readonly class Names
     {
         $shared = $this->sharedColumns($index)[$column] ?? null;
         if ($shared === null) {
-            return $alias . Sql::ident($column);
+            return $alias . Ident::quote($column);
         }
 
         return sprintf(
@@ -457,7 +458,7 @@ final readonly class Names
             PostgresSchemaGenerator::FIELD_MAP_COLUMN,
             Sql::string((string) $this->fieldMap($index)),
             $shared,
-            Sql::ident($column),
+            Ident::quote($column),
         );
     }
 
@@ -501,7 +502,7 @@ final readonly class Names
 
     public function textConfig(TextConfig $config): string
     {
-        return $config->unaccent ? $this->qualify($this->textConfigName($config)) : Sql::ident($config->language);
+        return $config->unaccent ? $this->qualify($this->textConfigName($config)) : Ident::quote($config->language);
     }
 
     /** The configuration as a SQL value, for to_tsvector() / to_tsquery() / ts_headline(). */
@@ -523,7 +524,7 @@ final readonly class Names
 
     private function qualify(string $name): string
     {
-        return Sql::ident($this->schema . '.' . $name);
+        return Ident::quote($this->schema . '.' . $name);
     }
 
     /**

@@ -19,6 +19,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Fixed
 
+- Internal SQL hygiene: identifiers go through `Sql\Ident` (validated, 63-byte parts, no empty part or NUL) and the bulk-decision probability operator through the closed enum `Sql\Op`; a source test (`tests/Unit/SqlHygieneTest.php`, baseline in `tests/Fixtures/sql-hygiene-baseline.json`, only shrinks) refuses a new string-typed value in SQL text. No behaviour change.
 - NaN and infinity are refused as `typo.similarity`, `relevance.min_score`, `recency_half_life_days` and label weights (a definition error, not an SQL error); a string filter value, a decision note or a lookup probe with invalid UTF-8 or a NUL byte is an `InvalidQuery`; `page()` past the integer range is an `InvalidQuery`, not offset 0.
 - **Advisory locks are 64-bit** (`hashtextextended`; the 32-bit `hashtext` let two tenants or indexes share a lock) and the linkage lock keys carry the schema. See [UPGRADE.md](UPGRADE.md#unreleased).
 - The doctor names the oldest open transaction and the prepared transactions when the sync queue is old; docs: the drain horizon is cluster-wide, a swap can stall reads up to 3 s, linkage dedupe and train need a direct connection (not a transaction pooler).
