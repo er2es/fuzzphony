@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle\Command;
 
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
-use Fuzzphony\Core\Exception\FuzzphonyException;
 use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;

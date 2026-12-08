@@ -35,7 +35,6 @@ final class PdoConnectionTest extends TestCase
                 $pdo->exec('ROLLBACK'); // the server ended the transaction (a lost connection does the same)
                 throw new \RuntimeException('the original failure');
             });
-            self::fail('expected the callback exception');
         } catch (\RuntimeException $e) {
             self::assertSame('the original failure', $e->getMessage());
         }

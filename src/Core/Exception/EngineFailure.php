@@ -14,7 +14,7 @@ final class EngineFailure extends \RuntimeException implements FuzzphonyExceptio
      *
      * @template T
      *
-     * @param \Closure(): T $operation
+     * @param \Closure(): T $run
      *
      * @return T
      */

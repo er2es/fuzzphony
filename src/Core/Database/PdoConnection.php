@@ -66,9 +66,7 @@ final readonly class PdoConnection implements Connection
             return $result;
         } catch (\Throwable $e) {
             try {
-                if ($this->pdo->inTransaction()) {
-                    $this->pdo->rollBack();
-                }
+                $this->pdo->rollBack();
             } catch (\Throwable) {
                 // a lost connection: the callback's failure is the one to report, the server rolled the transaction back
             }

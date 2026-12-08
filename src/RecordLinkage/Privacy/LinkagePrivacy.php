@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Privacy;
 
 use Fuzzphony\Core\Database\Connection;
-use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Exception\EngineFailure;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
