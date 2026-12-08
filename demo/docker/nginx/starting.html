@@ -1,9 +1,30 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="10">
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fuzzphony demo is starting</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;color:#222}
-.bar{height:6px;background:#e3e3e3;overflow:hidden;border-radius:3px}.bar i{display:block;height:100%;width:30%;background:#2b6cb0;animation:m 1.6s ease-in-out infinite}
-@keyframes m{0%{margin-left:-30%}100%{margin-left:100%}}code{background:#f1f1f1;padding:0 .3em}</style></head>
-<body><h1>The demo is starting</h1><div class="bar"><i></i></div>
-<p>The database is being prepared: schema, search catalogue, and the record-linkage data set (generate, train, deduplicate). With the default 200&nbsp;000 linkage rows this takes several minutes.</p>
-<p>This page reloads itself every 10 seconds and the demo appears as soon as it is ready. Progress: <code>docker compose logs -f init</code>.</p></body></html>
+<link rel="stylesheet" href="/starting.css">
+<noscript><meta http-equiv="refresh" content="10"></noscript>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<main id="box">
+<pre id="banner" aria-label="Fuzzphony">
+ _____              _       _
+|  ___|__ _ __ __ _| |_ __ | |__   ___  _ __  _   _
+| |_ / _ \ '__/ _` | | '_ \| '_ \ / _ \| '_ \| | | |
+|  _|  __/ | | (_| | | |_) | | | | (_) | | | | |_| |
+|_|  \___|_|  \__,_|_| .__/|_| |_|\___/|_| |_|\__, |
+                     |_|                      |___/</pre>
+<h1 id="head" role="status" aria-live="polite">The demo is starting</h1>
+<p id="fuzzy" aria-hidden="true"></p>
+<div id="bar" role="progressbar" aria-label="Start-up progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="fill"></i></div>
+<p id="meta">elapsed 0s</p>
+<ol id="steps"></ol>
+<p id="fail" hidden>Something went wrong. Run <code id="cmd">docker compose logs init</code> to see why.</p>
+<section id="logbox"><h2>log <small>(l)</small></h2><pre id="log" tabindex="0"></pre></section>
+<section id="jsonbox" hidden><h2>/init-status.json <small>(j)</small></h2><pre id="json" tabindex="0"></pre></section>
+<p id="help" hidden>Keys: <kbd>l</kbd> log, <kbd>j</kbd> raw JSON, <kbd>?</kbd> this help. Click a step for its details.</p>
+<noscript><p>JavaScript is off: this page reloads every 10 seconds and the demo appears when it is ready. Progress: <code>docker compose logs -f init</code>.</p></noscript>
+</main>
+<script src="/starting.js"></script>
+</body></html>
