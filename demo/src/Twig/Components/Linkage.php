@@ -291,7 +291,7 @@ final class Linkage
     /** True while the form is what the last successful dry run saw: only then can it be applied. */
     public function isBulkReady(): bool
     {
-        return $this->bulkChecked !== '' && $this->bulkResult !== null && !$this->bulkResult['applied'] && $this->bulkChecked === $this->reviewDesk->bulkSignature($this->getActiveProfile(), $this->getBulkForm(), $this->bulkResult['undo']);
+        return $this->bulkChecked !== '' && $this->bulkResult !== null && !$this->bulkResult['applied'] && $this->bulkResult['selected'] <= $this->bulkPairs && $this->bulkChecked === $this->reviewDesk->bulkSignature($this->getActiveProfile(), $this->getBulkForm(), $this->bulkResult['undo']);
     }
 
     /** @return array<string, string> */
