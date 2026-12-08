@@ -13,6 +13,10 @@ use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Sql\Op;
+use Fuzzphony\RecordLinkage\Active\ActiveQueries;
+use Fuzzphony\RecordLinkage\Active\Label;
+use Fuzzphony\RecordLinkage\Active\NextLabel;
+use Fuzzphony\RecordLinkage\Active\NextLabels;
 use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
 use Fuzzphony\RecordLinkage\Compare\Comparison;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -232,6 +236,40 @@ final readonly class DecisionStore
         }
 
         return new ReviewPage($pairs, $next);
+    }
+
+    /**
+     * The next pairs worth a human label: undecided pairs of the last completed run near the match or review threshold, spread over different
+     * comparator-level patterns (see NextLabels). Never a pair that has a decision.
+     *
+     * @param list<string> $visible the compared fields the viewer may see
+     *
+     * @return list<NextLabel>
+     *
+     * @throws InvalidQuery a limit outside 1..NextLabels::MAX_LIMIT
+     */
+    public function nextLabels(int $limit, array $visible): array
+    {
+        if ($limit < 1 || $limit > NextLabels::MAX_LIMIT) {
+            throw new InvalidQuery(sprintf('The next-labels limit must be between 1 and %d, got %d.', NextLabels::MAX_LIMIT, $limit));
+        }
+        $match = $this->profile->thresholds->match;
+        $review = $this->profile->thresholds->review;
+        $picked = NextLabels::select((new ActiveQueries($this->read, $this->tables(), $this->tenantKey))->candidates($match, $review), $limit, $match, $review);
+        $models = $this->models(array_values(array_unique(array_filter(array_map(static fn(array $c): ?int => $c['version'], $picked), static fn(?int $v): bool => $v !== null))));
+        $out = [];
+        foreach ($picked as $c) {
+            $model = $c['version'] === null ? null : ($models[$c['version']] ?? null);
+            $out[] = new NextLabel($this->typed($c['a']), $this->typed($c['b']), $c['p'], $c['reason'], $model === null ? [] : self::explain($this->comparators, $model, self::levels($c['levels']), $visible), $c['version']);
+        }
+
+        return $out;
+    }
+
+    /** @return list<Label> the decisions as training examples (levels and label only, no keys) */
+    public function labels(): array
+    {
+        return (new ActiveQueries($this->read, $this->tables(), $this->tenantKey))->labels();
     }
 
     /** @throws InvalidQuery a note PostgreSQL text cannot hold (invalid UTF-8, a NUL byte) */

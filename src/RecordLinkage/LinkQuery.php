@@ -12,6 +12,8 @@ use Fuzzphony\Core\Exception\RateLimited;
 use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Search\Actor;
 use Fuzzphony\Core\Search\SearchGate;
+use Fuzzphony\RecordLinkage\Active\Label;
+use Fuzzphony\RecordLinkage\Active\NextLabel;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Evaluate\EvaluationReport;
 use Fuzzphony\RecordLinkage\Evaluate\Evaluator;
@@ -217,6 +219,32 @@ final class LinkQuery
     public function reviewQueue(int $limit = 20, ?string $after = null): ReviewPage
     {
         return $this->linker->dedupe($this->profile, $this->query, 'review', $this->label, static fn(DecisionStore $s, array $visible): ReviewPage => $s->reviewQueue($limit, $after, $visible));
+    }
+
+    /**
+     * The next pairs worth a human label (active learning): the undecided pairs of the last completed run nearest to the match or review
+     * threshold, spread over different comparator-level patterns, never a pair that already has a decision. Same gate as reviewQueue().
+     *
+     * @return list<NextLabel>
+     *
+     * @throws InvalidQuery a limit outside 1 to 50
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function nextLabels(int $limit = 10): array
+    {
+        return $this->linker->dedupe($this->profile, $this->query, 'review', $this->label, static fn(DecisionStore $s, array $visible): array => $s->nextLabels($limit, $visible));
+    }
+
+    /**
+     * @internal fuzzphony:linkage:refit and :advise: the decisions of the tenant as training examples (levels and label only). Same gate as reviewQueue().
+     *
+     * @return list<Label>
+     *
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function labels(): array
+    {
+        return $this->linker->dedupe($this->profile, $this->query, 'review', $this->label, static fn(DecisionStore $s): array => $s->labels());
     }
 
     /**

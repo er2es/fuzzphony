@@ -288,6 +288,7 @@ final class Linker
         return $this->gate->linked($index, $query, sprintf('%s:%s', $action, $profile->name), $check, $run, static function (mixed $r) use (&$took): array {
             $hits = match (true) {
                 $r instanceof ReviewPage => count($r->pairs),
+                is_array($r) => count($r),
                 $r instanceof ClusterInfo => $r->size(),
                 $r instanceof GoldenRecord => count($r->fields),
                 $r instanceof MembershipTrail => count($r->steps),
