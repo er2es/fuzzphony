@@ -12,6 +12,8 @@ stop the old workers before starting the new ones, or do not start a rebuild or 
 
 A search by a viewer without a `granted` field's grant that uses a filter over the same column (`where`, `whereIn`, `facets`) is now refused with `AccessDenied`.
 
+A date filter before year 1 or after 9999 is an `InvalidQuery` now (it was passed to the database). `fuzzphony:reindex --from=ID` is refused when the leftover rebuild is empty or ends before that id: use the id the message names, or start over without `--from`. `Engine::beginRebuild()` and `purgeSearchLog()` take one more optional parameter (a custom `Engine` implementation must accept it). If you rotate `APP_SECRET` while record linkage runs on the default pepper, pin `fuzzphony.linkage.pepper` first ([the pepper](docs/linkage-privacy.md#the-pepper)).
+
 ## 1.1.4
 
 Record linkage (experimental): the default `thresholds.match` is now **0.99** (was 0.95); `review` stays 0.50. A profile that sets `match` explicitly is unchanged.
