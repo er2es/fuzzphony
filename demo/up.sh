@@ -38,7 +38,7 @@ fi
 
 status() { # <status> <build state> <start state> <hint> <log line>
     [ "$have" = 1 ] || return 0
-    printf '{"status":"%s","phase":1,"total":2,"current":"","started_at":%s,"elapsed":%s,"watch":"%s","hint":"%s","steps":[{"id":"build","name":"Build the images","state":"%s","seconds":0,"expected":0},{"id":"start","name":"Start the stack","state":"%s","seconds":0,"expected":0}],"log":["%s"]}\n' \
+    printf '{"status":"%s","phase":1,"total":2,"current":"","started_at":%s,"elapsed":%s,"watch":"%s","hint":"%s","steps":[{"id":"build","name":"Build the images","state":"%s","seconds":0},{"id":"start","name":"Start the stack","state":"%s","seconds":0}],"log":["%s"]}\n' \
         "$1" "$START" "$(($(date +%s) - START))" "$URL" "$4" "$2" "$3" "$5" > "$T/init-status.json"
     put init-status.json "$T/init-status.json" >/dev/null 2>&1
 }

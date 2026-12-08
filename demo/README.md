@@ -28,7 +28,7 @@ reachable during the build itself), and `init` prints the same `Follow the progr
 The page (sober light/dark design, plain JS and CSS, nothing external; a link shows the raw JSON, click a step for details) polls
 `/init-status.json`: `init` writes `status.json` (phase list with state and seconds, the last 15 log lines with URL credentials, passwords and
 control characters removed) atomically into the named volume `initstatus`, which `web` mounts read-only and serves as that one file (`no-store`).
-The ETA uses the phase times of the previous successful start when there are any. On a failure the page turns red and shows
+There is no time estimate (they are unreliable): the page shows the step number, the time of each step and the total elapsed time. On a failure the page turns red and shows
 `docker compose logs init`; when `/healthz` answers it opens the demo.
 
 If Docker stops with `additional privileges requested`, set `BUILDX_BAKE_ENTITLEMENTS_FS=0` first, see [Docker build privileges](#docker-build-privileges).

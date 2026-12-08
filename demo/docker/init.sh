@@ -47,8 +47,7 @@ write_status() { # <running|done|failed>
         n=$((n + 1)); st=pending; sec=0
         [ -f "$ST/$id.state" ] && st=$(cat "$ST/$id.state")
         case $st in running) sec=$((t - $(cat "$ST/$id.t0"))); phase=$n; cur=$name ;; done|failed) sec=$(cat "$ST/$id.sec") ;; esac
-        exp=0; [ -f "$STATUS_DIR/history" ] && exp=$(awk -v i="$id" '$1==i{v=$2} END{print v+0}' "$STATUS_DIR/history")
-        steps="$steps${steps:+,}{\"id\":\"$id\",\"name\":\"$name\",\"state\":\"$st\",\"seconds\":$sec,\"expected\":$exp}"
+        steps="$steps${steps:+,}{\"id\":\"$id\",\"name\":\"$name\",\"state\":\"$st\",\"seconds\":$sec}"
     done < "$ST/steps"
     lines=$(tail -n 15 "$ST/log" | sed 's/.*/"&"/' | paste -sd, -)
     printf '{"status":"%s","phase":%s,"total":%s,"current":"%s","started_at":%s,"elapsed":%s,"watch":"%s","steps":[%s],"log":[%s]}\n' \
@@ -72,13 +71,6 @@ on_exit() {
         printf 'failed (exit %s)\n' "$rc" | sanitise >> "$ST/log"; write_status failed || true
     else
         finish_step done
-        # remember how long each phase took (5 s or more); the next start's page estimates from it
-        if [ -d "$STATUS_DIR" ] && [ -w "$STATUS_DIR" ]; then
-            while IFS='|' read -r id name; do
-                if [ -f "$ST/$id.sec" ] && [ "$(cat "$ST/$id.sec")" -ge 5 ]; then echo "$id $(cat "$ST/$id.sec")" >> "$STATUS_DIR/history"; fi
-            done < "$ST/steps"
-            if [ -f "$STATUS_DIR/history" ]; then tail -n 80 "$STATUS_DIR/history" > "$STATUS_DIR/.history.tmp" && mv -f "$STATUS_DIR/.history.tmp" "$STATUS_DIR/history"; fi
-        fi
         write_status done || true
     fi
 }
