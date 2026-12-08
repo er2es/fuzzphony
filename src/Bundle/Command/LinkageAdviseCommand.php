@@ -95,7 +95,7 @@ final class LinkageAdviseCommand extends Command
         $io->section(sprintf('At the profile thresholds (match %s, review %s)', $a->current['match'], $a->current['review']));
         $io->table(self::HEADER, [self::row('match', $a->atCurrent['match']), self::row('review', $a->atCurrent['review'])]);
         $io->section('Sweep');
-        $io->table(self::HEADER, array_map(static fn(array $r): array => self::row((string) $r['threshold'], $r), $a->sweep));
+        $io->table(self::HEADER, array_map(static fn(array $r): array => self::row(Coerce::str($r['threshold']), $r), $a->sweep));
         if ($a->enough) {
             $io->writeln(sprintf(
                 'Advice (target precision %.2f, recall %.2f): match %s, review %s',

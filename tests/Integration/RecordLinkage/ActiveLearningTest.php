@@ -147,6 +147,14 @@ final class ActiveLearningTest extends TestCase
         return [new WeightsStore(self::$connection, self::$names), new Trainer($fz, self::$connection, $profiles), $profiles];
     }
 
+    /** @return array<array-key, mixed> */
+    private static function a(mixed $value): array
+    {
+        self::assertIsArray($value);
+
+        return $value;
+    }
+
     private static function n(string $sql): int
     {
         return Coerce::int(self::$connection->fetchValue($sql));
@@ -183,7 +191,7 @@ final class ActiveLearningTest extends TestCase
         $a = self::linker()->profile('alp')->asSystem()->forTenant('a');
         $first = $a->nextLabels(10);
         self::assertNotSame([], $first, 'the corpus has scored pairs');
-        $keys = static fn(array $labels): array => array_map(static fn(NextLabel $l): string => $l->a . '-' . $l->b, $labels);
+        $keys = static fn(array $labels): array => array_values(array_map(static fn(mixed $l): string => $l instanceof NextLabel ? $l->a . '-' . $l->b : '', $labels));
         foreach ($first as $label) {
             self::assertLessThan(1000, $label->b, 'no pair of tenant b');
             self::assertContains($label->reason, [NextLabel::NEAR_MATCH, NextLabel::NEAR_REVIEW, NextLabel::INSIDE_BAND]);
@@ -287,7 +295,7 @@ final class ActiveLearningTest extends TestCase
             $row = self::$connection->fetchAll(sprintf("SELECT active, CAST(stats AS text) AS stats FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND version = 4", $weights))[0];
             self::assertFalse($row['active'] === true || $row['active'] === 't', 'the candidate is never activated');
             self::assertSame(3, self::n(sprintf("SELECT version FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND active", $weights)), 'the active version is unchanged');
-            self::assertStringContainsString('"origin":"active_learning"', str_replace(' ', '', Coerce::str($row['stats'])));
+            self::assertStringContainsString('"active_learning":{"origin":"decisions"', str_replace(' ', '', Coerce::str($row['stats'])));
             self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a']));
             self::assertStringContainsString('Stored candidate version 5 (NOT active)', $refit->getDisplay());
             self::assertStringContainsString('weights alp --activate=5', $refit->getDisplay());

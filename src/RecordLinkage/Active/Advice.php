@@ -13,7 +13,7 @@ final readonly class Advice implements \JsonSerializable
     /**
      * @param array{same: int, different: int, used: int, unusable: int}                                   $labels
      * @param array{match: float, review: float}                                                           $current
-     * @param array<string, mixed>                                                                          $atCurrent  match and review rows (counts, precision, recall, Wilson bounds)
+     * @param array{match: array<string, mixed>, review: array<string, mixed>}                               $atCurrent  match and review rows (counts, precision, recall, Wilson bounds)
      * @param array{match: float|null, review: float|null}                                                 $recommended null: no threshold meets the target on this evidence
      * @param list<array<string, mixed>>                                                                    $sweep
      * @param list<string>                                                                                  $notes

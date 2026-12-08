@@ -15,6 +15,8 @@ use Fuzzphony\Core\Observability\NullMetricsCollector;
 use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\RecordLinkage\Active\Label;
+use Fuzzphony\RecordLinkage\Active\NextLabel;
 use Fuzzphony\RecordLinkage\Compare\Comparator;
 use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
@@ -228,10 +230,10 @@ final class Linker
     }
 
     /**
-     * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(), forget(), subjectReport(): one gated call on the
+     * @internal LinkQuery::clusterOf(), reviewQueue(), nextLabels(), labels(), decide(), undo(), forget(), subjectReport(): one gated call on the
      * profile's dedupe output
      *
-     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|BulkOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|bool|null
+     * @template T of ClusterInfo|ReviewPage|list<NextLabel>|list<Label>|DecisionOutcome|BulkOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|bool|null
      *
      * @param 'cluster'|'golden'|'review'|'decide'|'forget'|'subject' $action
      * @param \Closure(DecisionStore, list<string>, string, list<string>|null): T $work the store, the visible compared fields, the actor's audit id, the index fields the viewer may see (null = all)

@@ -9,6 +9,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Training\TrainingResult;
+use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 /**
@@ -79,15 +80,15 @@ final readonly class ActiveTuning
         }
         $model = Refit::fit($base, $names, $usable, $priorWeight);
         $report['stored'] = $this->store->save(new TrainingResult($profile, $active['index_name'], $tenantKey, $model, $active['weights']->hashes, $active['rows_at_train'], $active['seed'], [
-            'origin' => 'active_learning', 'base_version' => $active['version'], 'labels' => $report['labels'], 'prior_weight' => $priorWeight, 'holdout' => ['n' => $now['n'], 'log_loss_active' => $now['log_loss'], 'log_loss_candidate' => $then['log_loss']],
-            'rows' => $active['rows_at_train'], 'converged' => true, 'fallbacks' => [], 'warnings' => [],
+            'rows' => $active['rows_at_train'], 'sample' => 0, 'random_pairs' => 0, 'union_pairs' => 0, 'passes' => [], 'lambda_iterations' => 0, 'converged' => true, 'fallbacks' => [], 'capped' => [], 'frequent_values' => [], 'warnings' => [],
+            'active_learning' => ['origin' => 'decisions', 'base_version' => $active['version'], 'labels' => $report['labels'], 'prior_weight' => $priorWeight, 'holdout' => ['n' => $now['n'], 'log_loss_active' => $now['log_loss'], 'log_loss_candidate' => $then['log_loss']]],
         ]), false);
 
         return $report;
     }
 
     /**
-     * @return array{array{version: int, weights: \Fuzzphony\RecordLinkage\Weights\Weights, index_name: string, rows_at_train: int, seed: int}, array<string, list<string>>, \Fuzzphony\RecordLinkage\Scoring\Thresholds}
+     * @return array{array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int}, array<string, list<string>>, \Fuzzphony\RecordLinkage\Scoring\Thresholds}
      */
     private function context(string $profile, string $tenantKey): array
     {
@@ -109,7 +110,7 @@ final readonly class ActiveTuning
      *
      * @param list<Label>                 $labels
      * @param array<string, list<string>> $names
-     * @param array{weights: \Fuzzphony\RecordLinkage\Weights\Weights}|array<string, mixed> $active
+     * @param array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int} $active
      *
      * @return array{list<Label>, int}
      */
