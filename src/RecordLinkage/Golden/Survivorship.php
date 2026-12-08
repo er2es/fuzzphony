@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\RecordLinkage\Golden;
 
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Definition\Golden;
 
 /**
@@ -88,7 +89,7 @@ final class Survivorship
      */
     private static function mostRecent(array $pool, ?array $recent): array
     {
-        $score = static fn(array $m): float => $m['recency'] ?? -INF;
+        $score = static fn(array $m): float => Coerce::float($m['recency'] ?? -INF);
         if ($recent === null) {
             return self::best($pool, $score);
         }

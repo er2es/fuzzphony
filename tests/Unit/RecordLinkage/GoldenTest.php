@@ -170,11 +170,11 @@ final class GoldenTest extends TestCase
         $index = IndexDefinition::builder('i')->fromTable('p')->field('name', 'A', fuzzy: true)->field('status', 'B')->recencyBy('updated_at')->build();
         $profile = static fn(array $filters) => ProfileLoader::fromArray('p', self::BASE + ['dedupe' => ['golden' => ['recent_filters' => $filters]]]);
         $golden = $profile(['name' => ['field' => 'status', 'in' => ['active']]])->dedupe?->golden;
-        self::assertSame(['field' => 'status', 'in' => ['active']], $golden?->recentFilter('name'));
-        self::assertNull($golden?->recentFilter('status'));
+        self::assertNotNull($golden);
+        self::assertSame(['field' => 'status', 'in' => ['active']], $golden->recentFilter('name'));
+        self::assertNull($golden->recentFilter('status'));
         self::assertSame([], ProfileValidator::problems($profile(['name' => ['field' => 'status', 'in' => ['active']]]), $index));
-        $bad = implode("
-", ProfileValidator::problems($profile(['name' => ['field' => 'statuz', 'in' => ['a']], 'nope' => ['field' => 'status', 'in' => ['a']]]), $index));
+        $bad = implode("\n", ProfileValidator::problems($profile(['name' => ['field' => 'statuz', 'in' => ['a']], 'nope' => ['field' => 'status', 'in' => ['a']]]), $index));
         self::assertStringContainsString('the filter field "statuz" is not a field of index "i" (did you mean "status"?)', $bad);
         self::assertStringContainsString('recent_filters.nope: "nope" is not a field', $bad);
         $plain = IndexDefinition::builder('i')->fromTable('p')->field('name', 'A', fuzzy: true)->field('status', 'B')->build();

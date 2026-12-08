@@ -68,8 +68,10 @@ final readonly class GoldenStore
      */
     public function byCluster(int $clusterId, ?array $fields, ?array $allowed): ?GoldenRecord
     {
+        $tables = $this->tables();
+
         return $this->build($this->read->fetchAll(
-            sprintf('SELECT cluster_id, CAST(id AS text) AS id FROM %s WHERE tenant = :t AND cluster_id = :c ORDER BY id', $this->tables()->t('clusters')),
+            sprintf('SELECT cluster_id, CAST(id AS text) AS id FROM %s WHERE tenant = :t AND cluster_id = :c ORDER BY id', $tables->t('clusters')),
             ['t' => $this->tenantKey, 'c' => $clusterId],
         ), $fields, $allowed);
     }
@@ -81,9 +83,13 @@ final readonly class GoldenStore
      */
     public function clusterIdsAfter(int $after, int $limit): array
     {
+        $tables = $this->tables();
+
+        $sql = sprintf('SELECT DISTINCT cluster_id FROM %s WHERE tenant = :t AND cluster_id > :a ORDER BY cluster_id LIMIT :n', $tables->t('clusters'));
+
         return array_map(
             static fn(array $r): int => Coerce::int($r['cluster_id']),
-            $this->read->fetchAll(sprintf('SELECT DISTINCT cluster_id FROM %s WHERE tenant = :t AND cluster_id > :a ORDER BY cluster_id LIMIT %d', $this->tables()->t('clusters'), max(1, $limit)), ['t' => $this->tenantKey, 'a' => $after]),
+            $this->read->fetchAll($sql, ['t' => $this->tenantKey, 'a' => $after, 'n' => max(1, $limit)]),
         );
     }
 
@@ -146,13 +152,9 @@ final readonly class GoldenStore
 
         return $this->write->transactional(function (Connection $c) use ($canonical, $field, $actor, $via, $tables): bool {
             $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $this->profile->name, $this->tenantKey)]);
-            $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $tables->t('clusters'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical]);
-            if ($cluster === null || $cluster === false) {
-                throw new InvalidQuery('That row is in no cluster of the last completed run: nothing to clear.');
-            }
-            $removed = $c->fetchAll(sprintf('DELETE FROM %s WHERE tenant = :t AND field = :f AND member IN (SELECT id FROM %s WHERE tenant = :t2 AND cluster_id = :c) RETURNING CAST(member AS text) AS member', $tables->t('golden_override'), $tables->t('clusters')), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
-            foreach ($removed as $row) {
-                AuditChain::append($c, $this->auditChainTable, $this->auditChain, $this->tenantKey, 'golden_clear', Coerce::str($row['member']), null, $tables->keyType(), null, null, null, $actor, $via, false);
+            $removed = $this->dropOverrides($c, $tables, $this->clusterIdOf($c, $tables, $canonical, 'clear'), $field);
+            foreach ($removed as $member) {
+                AuditChain::append($c, $this->auditChainTable, $this->auditChain, $this->tenantKey, 'golden_clear', $member, null, $tables->keyType(), null, null, null, $actor, $via, false);
             }
 
             return $removed !== [];
@@ -180,21 +182,41 @@ final readonly class GoldenStore
 
         return $this->write->transactional(function (Connection $c) use ($canonical, $field, $actor, $via, $tables): bool {
             $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $this->profile->name, $this->tenantKey)]);
-            $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $tables->t('clusters'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical]);
-            if ($cluster === null || $cluster === false) {
-                throw new InvalidQuery('That row is in no cluster of the last completed run: nothing to override.');
-            }
+            $cluster = $this->clusterIdOf($c, $tables, $canonical, 'override');
             $same = '(SELECT id FROM ' . $tables->t('clusters') . ' WHERE tenant = :t2 AND cluster_id = :c)';
             $current = $c->fetchValue(sprintf('SELECT CAST(member AS text) FROM %s WHERE tenant = :t AND field = :f AND member IN %s ORDER BY at, member LIMIT 1', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
             if ($current === $canonical) {
                 return false;
             }
-            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND field = :f AND member IN %s', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
+            $this->dropOverrides($c, $tables, $cluster, $field);
             $c->execute(sprintf('INSERT INTO %s (tenant, member, field, actor) VALUES (:t, %s, :f, :a)', $tables->t('golden_override'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical, 'f' => $field, 'a' => $actor]);
             AuditChain::append($c, $this->auditChainTable, $this->auditChain, $this->tenantKey, 'golden', $canonical, null, $tables->keyType(), null, null, null, $actor, $via, false);
 
             return true;
         });
+    }
+
+    /** @throws InvalidQuery the row is in no cluster of the last completed run */
+    private function clusterIdOf(Connection $c, LinkageTables $tables, string $canonical, string $what): int
+    {
+        $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $tables->t('clusters'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical]);
+        if ($cluster === null || $cluster === false) {
+            throw new InvalidQuery(sprintf('That row is in no cluster of the last completed run: nothing to %s.', $what));
+        }
+
+        return Coerce::int($cluster);
+    }
+
+    /**
+     * Deletes the overrides of a field held by members of a cluster.
+     *
+     * @return list<string> the members whose override went
+     */
+    private function dropOverrides(Connection $c, LinkageTables $tables, int $cluster, string $field): array
+    {
+        $same = '(SELECT id FROM ' . $tables->t('clusters') . ' WHERE tenant = :t2 AND cluster_id = :c)';
+
+        return array_map(static fn(array $r): string => Coerce::str($r['member']), $c->fetchAll(sprintf('DELETE FROM %s WHERE tenant = :t AND field = :f AND member IN %s RETURNING CAST(member AS text) AS member', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => $cluster]));
     }
 
     /**

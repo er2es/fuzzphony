@@ -13,6 +13,7 @@ use Fuzzphony\Bundle\Command\LinkageErasedCommand;
 use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
 use Fuzzphony\Bundle\Command\LinkageGoldenCommand;
+use Fuzzphony\Bundle\Command\LinkageGoldenExportCommand;
 use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;

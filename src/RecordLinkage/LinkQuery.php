@@ -19,6 +19,7 @@ use Fuzzphony\RecordLinkage\Evaluate\PairScorer;
 use Fuzzphony\RecordLinkage\Evaluate\PairsFile;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Golden\GoldenRecord;
+use Fuzzphony\RecordLinkage\Golden\GoldenStore;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
@@ -204,20 +205,21 @@ final class LinkQuery
     public function goldenExport(?array $fields = null, int $pageSize = 200): \Generator
     {
         $this->requireGolden();
-        /** @var \Generator<int, GoldenRecord> $generator */
-        $generator = $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): \Generator => (static function () use ($s, $fields, $allowed, $pageSize): \Generator {
-            $store = $s->golden();
-            for ($after = 0; ($ids = $store->clusterIdsAfter($after, $pageSize)) !== []; $after = $ids[array_key_last($ids)]) {
-                foreach ($ids as $id) {
-                    $record = $store->byCluster($id, $fields, $allowed);
-                    if ($record !== null) {
-                        yield $record;
-                    }
+        // the gate, the rate limit and the log run here, at the first iteration; the pages are read after it
+        $allowed = null;
+        $store = $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static function (DecisionStore $s, array $visible, string $actor, ?array $viewer) use (&$allowed): GoldenStore {
+            $allowed = $viewer;
+
+            return $s->golden();
+        });
+        for ($after = 0; ($ids = $store->clusterIdsAfter($after, $pageSize)) !== []; $after = $ids[array_key_last($ids)]) {
+            foreach ($ids as $id) {
+                $record = $store->byCluster($id, $fields, $allowed);
+                if ($record !== null) {
+                    yield $record;
                 }
             }
-        })());
-
-        return $generator;
+        }
     }
 
     /**
