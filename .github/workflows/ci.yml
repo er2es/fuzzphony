@@ -153,6 +153,32 @@ jobs:
         env:
           FUZZPHONY_TEST_PORT_BASE: '5440'
 
+  # Not required by `ci-ok`: the same tests (without the slow group) in a random order, to find tests that depend on what another test left.
+  # The seed is printed; reproduce a failure with `--order-by=random --random-order-seed=<seed>` (CONTRIBUTING.md).
+  random-order:
+    needs: validate
+    timeout-minutes: 40
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5441;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring
+          coverage: none
+      - run: composer install --no-progress --prefer-dist
+      - run: tools/ci-pg-servers.sh 17
+      - name: Tests in random order
+        env:
+          FUZZPHONY_TEST_PORT_BASE: '5440'
+        run: |
+          seed="$(date +%s)"
+          echo "random order seed: $seed (reproduce: --order-by=random --random-order-seed=$seed)"
+          vendor/bin/paratest --processes=4 --exclude-group slow --no-progress --order-by=random --random-order-seed="$seed"
+
   # A raw newline inside a string literal is invisible in a review and changed by an editor (SourceHygieneTest checks the same).
   source-hygiene:
     needs: validate
