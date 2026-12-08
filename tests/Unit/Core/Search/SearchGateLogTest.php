@@ -154,6 +154,18 @@ final class SearchGateLogTest extends TestCase
         self::assertSame(str_repeat('a', 244) . ' [redacted]', $log->records[0]->query);
     }
 
+    public function testAnEmailSplitByTheInputBoundNeverReachesTheLogInPart(): void
+    {
+        $log = new RecordingSearchLog();
+        $email = str_repeat('x', 60) . '@example.com';
+        $text = str_repeat($email . ' ', 13) . 'a' . $email . str_repeat('z', 500); // the bound of 1020 cuts the 14th email after "@example.c"
+        $gate = new SearchGate(log: $log, redactor: PatternQueryRedactor::fromSettings(['email']));
+        $builder = new SearchBuilder($this->engineReturning(1, 1.0, false), Indexes::products(), gate: $gate);
+        $builder->query($text)->get();
+        self::assertStringNotContainsString('@', $log->records[0]->query);
+        self::assertStringNotContainsString('xxxxxxxxxx', $log->records[0]->query);
+    }
+
     public function testALongQueryIsCutTo255Characters(): void
     {
         $log = new RecordingSearchLog();

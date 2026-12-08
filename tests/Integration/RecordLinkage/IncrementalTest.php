@@ -345,6 +345,28 @@ final class IncrementalTest extends TestCase
         self::assertSame($again[$pair[0]], $again[$pair[1]], 'and together again by the opposite one');
     }
 
+    public function testThePurgeDeletesMembershipStepsPastTheirRetention(): void
+    {
+        self::drain();
+        $log = self::$names->linkageDedupe('inp', 'membership_log');
+        $total = (int) self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log));
+        self::assertGreaterThan(2, $total);
+        self::$connection->execute(sprintf("UPDATE %s SET at = now() - interval '400 days' WHERE seq IN (SELECT seq FROM %s ORDER BY seq LIMIT 2)", $log, $log));
+        $privacy = new \Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy(self::$fuzzphony, self::$connection, self::$profiles, new \Fuzzphony\RecordLinkage\Privacy\Retention());
+        $profile = self::$profiles->get('inp');
+        $overdue = 0;
+        foreach ($privacy->tenants($profile) as $tenant) {
+            $overdue += $privacy->overdue($profile, $tenant)['membership'];
+        }
+        self::assertSame(2, $overdue);
+        $dry = array_sum(array_column(array_column($privacy->purge('inp', true), 'counts'), 'membership'));
+        self::assertSame(2, $dry);
+        self::assertSame($total, (int) self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log)), 'a dry purge changes nothing');
+        self::assertSame(2, array_sum(array_column(array_column($privacy->purge('inp'), 'counts'), 'membership')));
+        self::assertSame($total - 2, (int) self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $log)));
+        self::assertSame(0, array_sum(array_column(array_column($privacy->purge('inp'), 'counts'), 'membership')), 'nothing left to purge');
+    }
+
     public function testTheBlockListKeepsAForgottenKeyOut(): void
     {
         self::drain();

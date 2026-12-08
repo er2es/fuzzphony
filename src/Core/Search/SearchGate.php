@@ -37,6 +37,8 @@ final readonly class SearchGate
 {
     /** The characters of a text the redactor may see: four times the 255 that are stored. */
     private const int MAX_REDACTED_INPUT = 4 * 255;
+    /** A bounded text ends in a cut that can split a match the redactor would have taken whole: this many characters before the cut never reach the log. */
+    private const int CUT_MARGIN = 320;
 
     /** What the search log stores as the user of a search made with asSystem() (a real user cannot be told apart by the brackets in practice). */
     public const string SYSTEM_USER = '(system)';
@@ -323,10 +325,15 @@ final readonly class SearchGate
 
     private function recordOf(IndexDefinition $index, SearchQuery $query, ?string $typed, int $hits, float $tookMs, bool $usedFuzzy, RecordStatus $status, bool $rescued): SearchRecord
     {
-        // bound the input first (the redaction patterns must not run over a text of any size), then redact, then cut:
-        // a pattern is never cut in half by the final cut, and the bound is far above it (4 x the 255 that is kept)
-        $text = mb_substr($typed ?? $query->text, 0, self::MAX_REDACTED_INPUT);
+        // bound the input first (the redaction patterns must not run over a text of any size), then redact; the cut of the bound can split a
+        // match (an email) so that no pattern recognises its rest: when the text was cut, the last CUT_MARGIN characters of the redacted text
+        // (longer than any match, never longer than the input they came from) are dropped before the text is cut to the 255 that are kept
+        $full = $typed ?? $query->text;
+        $text = mb_substr($full, 0, self::MAX_REDACTED_INPUT);
         $text = $this->redactor?->redact($text) ?? $text;
+        if ($this->redactor !== null && mb_strlen($full) > self::MAX_REDACTED_INPUT) {
+            $text = mb_substr($text, 0, max(0, mb_strlen($text) - self::CUT_MARGIN));
+        }
 
         return new SearchRecord(new \DateTimeImmutable(), $index->name, self::tenantOf($index, $query), $query->system ? self::SYSTEM_USER : $query->actor?->user, mb_substr($text, 0, 255), $hits, $tookMs, $usedFuzzy, $status, $this->ipMode->apply($query->actor?->ip), $rescued);
     }
