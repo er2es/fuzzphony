@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres\Sql;
 
 use Fuzzphony\Core\Exception\InvalidArgument;
-use Fuzzphony\Core\Support\Identifier;
 
 /** @internal SQL literal helpers. Only ever used with validated, developer-defined values. */
 final class Sql
 {
     public static function ident(string $identifier): string
     {
-        return Identifier::quote($identifier);
+        return Ident::quote($identifier);
     }
 
     /**

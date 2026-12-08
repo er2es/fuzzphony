@@ -12,6 +12,7 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Sql\Op;
 use Fuzzphony\RecordLinkage\Compare\Comparator as Working;
 use Fuzzphony\RecordLinkage\Compare\Comparison;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -470,7 +471,7 @@ final readonly class DecisionStore
                 $params['p' . $i . 'l'] = $bounds[0];
                 $params['p' . $i . 'h'] = $bounds[1];
             } else {
-                $sql .= sprintf(' AND CAST(r.probability AS real) %s CAST(:p%d AS real)', $op, $i);
+                $sql .= sprintf(' AND CAST(r.probability AS real) %s CAST(:p%d AS real)', Op::fromSql($op)->sql(), $i);
                 $params['p' . $i] = $bounds[0];
             }
             ++$i;

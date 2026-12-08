@@ -96,3 +96,5 @@ For the maintainer; a release is a pull request first.
 ## Security
 
 Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
+
+SQL text is built from typed pieces only (`Sql\Ident` for identifiers, `Sql\Op` for operators, bound parameters for values); `tests/Unit/SqlHygieneTest.php` counts string-typed values in SQL per file against `tests/Fixtures/sql-hygiene-baseline.json`. When you remove an offender, run `php tools/sql-hygiene-baseline.php --write`.
