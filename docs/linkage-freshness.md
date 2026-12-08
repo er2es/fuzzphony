@@ -1,12 +1,11 @@
 # Keeping record linkage fresh
 
-(experimental) A section of the record-linkage guide; the full guide will include it.
+(experimental) A section of the record-linkage guide.
 
-A lookup reads the index, so it always sees the rows the index sync mode (`sync`: queue, trigger, refresh, manual) has applied: a new or
-changed row is visible to a lookup as soon as the index has it. Nothing else to do for that.
+A lookup reads the index, so it sees every row the index sync mode (`sync`: queue, trigger, refresh, manual) has applied; nothing else to do.
 
-The trained **weights** are statistical parameters, learned from the data at one moment. They age slowly; they are retrained when the
-doctor's condition holds (the same check, one shared implementation):
+The trained **weights** are statistical parameters learned at one moment. They age slowly and are retrained when the
+doctor's condition holds (one shared implementation):
 
 - a tenant has rows but no weights,
 - the profile changed since the training (a comparator or its settings): lookups are refused until a new training is active,
@@ -14,7 +13,7 @@ doctor's condition holds (the same check, one shared implementation):
 
 ## The worker retrains by itself
 
-`fuzzphony:worker` runs the retraining as a maintenance job next to the queue (also with `--once`, and with no queue-mode index at all).
+`fuzzphony:worker` runs the retraining as a maintenance job next to the queue (also with `--once`, and with no queue-mode index).
 It is on by default as soon as `fuzzphony.linkage` is configured:
 
 ```yaml
@@ -28,7 +27,7 @@ fuzzphony:
 ```
 
 - One training at a time per profile and tenant (an advisory lock); a running manual training makes the worker skip, not wait.
-  One training per worker cycle, so the queue keeps draining between two trainings.
+  One training per worker cycle, so the queue keeps draining.
 - A run that did not converge is stored but **not activated** (the active version stays); the doctor shows it. A version is activated
   in one transaction, so a lookup sees the old or the new one, never none. Five old versions are kept.
 - A failing training never stops the worker: it is logged (monolog channel `fuzzphony`, class and SQLSTATE only, never row values),
@@ -38,7 +37,7 @@ fuzzphony:
 
 ## Deploy step and cron
 
-A changed profile means lookups are refused until the new training is active. Put this in the deploy step (or in a nightly cron when the
+A changed profile means lookups are refused until the new training is active. Put this in the deploy step (or a nightly cron when the
 worker does not run):
 
 ```bash
@@ -52,13 +51,13 @@ bin/console fuzzphony:linkage:train person --if-stale --all-tenants
 Duplicate clusters (`fuzzphony:linkage:dedupe <profile>`) are a batch snapshot of the moment they ran: run them again after big
 changes and after a retraining (the doctor says when the clusters use an older weights version). A run reads the index with plain
 SELECTs (searches, the sync and a reindex keep running), readers keep the last completed run until the new one is swapped in (one
-transaction per tenant), and an interrupted run continues with `--resume`. Cluster ids survive reruns (each new cluster takes the id of
+transaction per tenant), and an interrupted run continues with `--resume`. Cluster ids survive reruns (a new cluster takes the id of
 the old one it shares most rows with). A scheduled run (`linkage.dedupe.schedule`, default off because it is heavy) is roadmap.
 
 ## Incremental clustering between batch runs (experimental, opt-in)
 
-A batch dedupe is a snapshot: a row that changes afterwards waits for the next run. A profile that sets `dedupe.incremental: true` keeps its
-clusters, pairs and review queue current between two batch runs, with the same scorer, weights, guard and decisions as the batch run. It is off by
+A row that changes after a batch dedupe waits for the next run. A profile that sets `dedupe.incremental: true` keeps its
+clusters, pairs and review queue current between batch runs, with the same scorer, weights, guard and decisions. It is off by
 default; a profile without it (and an install without linkage) is untouched.
 
 ```yaml
@@ -75,18 +74,18 @@ dedupe:
 ```
 
 Run `bin/console fuzzphony:schema --apply` (it creates the ledger tables and one btree on the sidecar's `indexed_at`, which a reindex keeps), then
-one batch run: it gives the profile its ledger. From then on `fuzzphony:worker` runs the cycles (also with `--once`, and with no queue-mode
+one batch run, which gives the profile its ledger. From then on `fuzzphony:worker` runs the cycles (also with `--once`, and with no queue-mode
 index). `bin/console fuzzphony:linkage:incremental person` does the same by hand and stops when nothing is left to do.
 
 **How a change reaches it.** Every sync mode (trigger, queue, ORM, `refresh()`) sets the sidecar's `indexed_at`; a cycle reads the sidecar rows
 indexed after the watermark (minus the overlap) and compares a salted fingerprint of the compared values with the ledger (`__rows`). A change the
-profile does not compare is no event. Deleted rows are found by an anti-join of the ledger against the sidecar; keys on the erasure block list are
-treated as deleted. An event means "make linkage consistent with the current row of this key", never "apply this diff": the same key twice, out of
+profile does not compare is no event. Deleted rows are found by an anti-join of the ledger against the sidecar; keys on the erasure block list count as
+deleted. An event means "make linkage consistent with the current row of this key", never "apply this diff": the same key twice, out of
 order or after a crash gives the same state, and a replay is moving the watermark back.
 
-**What an event does.** It finds the candidates with the lookup's blocking, scores each pair with the batch run's scorer (the lower key is the
-probe), replaces the key's stored pairs (origin `i`, the active weights version) and puts the key, its cluster and the clusters of its match
-partners through the same constrained merge as the batch (decisions first, then the match edges by probability, with the size cap, the veto and
+**What an event does.** It finds the candidates with the lookup's blocking, scores each pair with the batch scorer (the lower key is the
+probe), replaces the key's stored pairs (origin `i`, the active weights version) and puts the key, its cluster and its match
+partners' clusters through the same constrained merge as the batch (decisions first, then the match edges by probability, with the size cap, the veto and
 "different wins"). The outcome is a join, a new cluster, a merge or a split. Cluster ids are stable: a merge keeps the larger cluster's id, a
 split the larger part's, a retired id is `merged` into another or `gone` in `__cluster_ids`. Every membership change is a row of the membership
 log with the deciding edge and the weights version: `fuzzphony:linkage:why person KEY`, or `$linker->profile('person')->whyClustered($key)`
@@ -109,7 +108,7 @@ many rows) the tenant is parked, nothing is processed, and `fuzzphony:doctor` sa
 cheaper and better. A tenant without active weights is parked too. A busy lock (a swap, a forget) skips the cycle; it never waits.
 
 **Documented limits.** Constrained merging depends on the order near the size cap and the veto, so incremental (arrival order) and batch
-(probability order) can differ for clusters that hit the guard; the neighbourhood of an event sees only its own edges, and the lookup's blocking
+(probability order) can differ for clusters that hit the guard; an event's neighbourhood sees only its own edges, and the lookup's blocking
 finds pairs the batch's blocking does not (and the other way round). The next batch run reconciles both.
 
 **Measured** (150 000 synthetic persons, one PostgreSQL 17 container reached over host TCP, about 1 ms per statement; the batch reference needs 806 s).

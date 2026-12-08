@@ -163,7 +163,7 @@ final class ProfileTest extends TestCase
         self::assertSame(ProfileDefinition::DEFAULT_CANDIDATES, $minimal->candidates);
         self::assertSame(50, $minimal->dedupe?->maxClusterSize);
         self::assertNull(ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a'], 'dedupe' => false])->dedupe);
-        self::assertSame(0.95, $minimal->thresholds->match);
+        self::assertSame(0.99, $minimal->thresholds->match);
         self::assertTrue(ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'string'], 'block' => ['a'], 'trigram_index' => true])->trigramIndex);
     }
 

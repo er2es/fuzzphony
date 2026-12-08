@@ -19,7 +19,8 @@ final readonly class Dedupe
     public const float VETO = 0.5;
     public const string KEEP = 'keep';
     public const string SUSPEND = 'suspend';
-    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain', 'workers', 'incremental', 'golden'];
+    public const int WORKER_TIMEOUT = 21600;
+    public const array KEYS = ['max_cluster_size', 'veto', 'block_cap', 'on_change', 'notes', 'audit_chain', 'workers', 'worker_timeout', 'incremental', 'golden'];
 
     public function __construct(
         public int $maxClusterSize = 50,
@@ -34,6 +35,8 @@ final readonly class Dedupe
         public ?Incremental $incremental = null,
         /** opt-in golden record (survivorship rules, manual overrides; computed at read time); null = off */
         public ?Golden $golden = null,
+        /** seconds a score child may run before the parent stops all of them and fails the run (0 = no limit) */
+        public int $workerTimeout = self::WORKER_TIMEOUT,
     ) {
         $problems = [];
         if ($maxClusterSize < 2) {
@@ -47,6 +50,9 @@ final readonly class Dedupe
         }
         if ($workers < 1 || $workers > 64) {
             $problems[] = 'dedupe: workers must be between 1 and 64';
+        }
+        if ($workerTimeout < 0) {
+            $problems[] = 'dedupe: worker_timeout must be 0 (no limit) or a number of seconds';
         }
         if (!in_array($onChange, [self::KEEP, self::SUSPEND], true)) {
             $problems[] = sprintf('dedupe: on_change must be "%s" or "%s"', self::KEEP, self::SUSPEND);

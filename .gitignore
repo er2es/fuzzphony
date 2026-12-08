@@ -20,3 +20,6 @@ demo/assets/vendor/
 /build/shots/
 /phpstan/
 .deptrac.cache
+
+# real-data benchmark output (the published baselines are copied into docs by hand)
+/tools/linkage/real/results/

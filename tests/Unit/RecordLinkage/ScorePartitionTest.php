@@ -94,4 +94,32 @@ final class ScorePartitionTest extends TestCase
         });
         self::assertGreaterThanOrEqual(1, $ticks);
     }
+
+    public function testAHungChildPastTheTimeoutFailsTheRunAndStopsTheOthers(): void
+    {
+        $start = microtime(true);
+        try {
+            \Fuzzphony\RecordLinkage\Dedupe\ScoreWorkers::run([0, 1], 2, static fn(int $p, int $of): array => [\PHP_BINARY, '-r', 'sleep(60);'], null, 1);
+            self::fail('the timeout must fail the run');
+        } catch (DedupeRefused $e) {
+            self::assertStringContainsString('worker timeout of 1 seconds', $e->getMessage());
+        }
+        self::assertLessThan(20, microtime(true) - $start);
+    }
+
+    public function testWithoutProcOpenParallelScoringIsRefusedClearly(): void
+    {
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
+        $this->expectExceptionMessage('proc_open');
+        \Fuzzphony\RecordLinkage\Dedupe\ScoreWorkers::assertAvailable(false);
+    }
+
+    public function testTheTimeoutOptionIsReadAndChecked(): void
+    {
+        $base = ['index' => 'i', 'locales' => ['en'], 'compare' => ['name' => 'person_name'], 'block' => ['name']];
+        self::assertSame(21600, ProfileLoader::fromArray('p', $base + ['dedupe' => true])->dedupe?->workerTimeout);
+        self::assertSame(0, ProfileLoader::fromArray('p', $base + ['dedupe' => ['worker_timeout' => 0]])->dedupe?->workerTimeout);
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidDefinition::class);
+        ProfileLoader::fromArray('p', $base + ['dedupe' => ['worker_timeout' => -1]]);
+    }
 }

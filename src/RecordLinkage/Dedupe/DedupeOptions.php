@@ -28,6 +28,8 @@ final readonly class DedupeOptions
         public bool $dryRun = false,
         public int $workers = 1,
         public ?\Closure $workerCommand = null,
+        /** seconds a score child may run before the run fails (0 = no limit) */
+        public int $workerTimeout = 0,
     ) {
         if ($batch < 1) {
             throw new InvalidQuery('dedupe: the batch size must be at least 1.');
@@ -37,6 +39,12 @@ final readonly class DedupeOptions
         }
         if ($workers < 1 || $workers > self::MAX_WORKERS) {
             throw new InvalidQuery(sprintf('dedupe: workers must be between 1 and %d.', self::MAX_WORKERS));
+        }
+        if ($workerTimeout < 0) {
+            throw new InvalidQuery('dedupe: the worker timeout must be 0 (no limit) or a number of seconds.');
+        }
+        if ($workers > 1 && $workerCommand !== null) {
+            ScoreWorkers::assertAvailable();
         }
         if ($workers > 1 && $workerCommand === null) {
             throw new InvalidConfiguration('dedupe: workers > 1 needs child processes to score in, which only the fuzzphony:linkage:dedupe command starts; the PHP API runs the score phase serially (leave workers at 1).');

@@ -13,20 +13,18 @@ index before scoring. When a branch hits the limit, `SearchResult::$totalIsLower
 `max_query_length` (1 024) and `max_terms` (64), so an override forwarded from a request can never
 switch the cost limits off.
 
-Which candidates (0.9.8). The first version took the first matches the index returned, so with a very common word the
-best match could be missing. The full-text branch now runs the cheap selection first and, only when it hit the limit, a
+Which candidates (0.9.8). Taking the first matches the index returned could miss the best match of a very common word. The full-text branch now runs the cheap selection first and, only when it hit the limit, a
 second one that scores the matches and keeps the best by the key the page is ordered by (one statement, the second
-select behind a guard that is false for every word under the limit). The scores are computed for the first 100 000
-matches only (an internal scan budget, not a setting), so the cost of a search stays bounded however common a word is.
+select behind a guard that is false for every word under the limit). Scores are computed for the first 100 000
+matches only (an internal scan budget, not a setting), so cost stays bounded however common a word is.
 The window grows with the page: `max(candidate_limit, offset + limit)`, at most 10 000, for the typo-tolerant branch and filter-only
 browsing too. Exact counts keep the cheap selection. The facets of a capped search count the candidates the page was chosen from.
 
 The typo-tolerant branch keeps the cheap selection (the first matches of its trigram index) for everyone whose rows are all
 visible: an unrestricted viewer and a tenant. Choosing the best typo candidates (a pool of the closest spellings, or an ordered
-second selection) was tried for them in 0.9.9 and removed: it cost 5 to 10 times the cheap search (0.3 to 0.5 s on 200 000 products,
-2 to 3 s on a wide index) to improve the order of a lower bound that shows them nothing they could not read. What it was for is kept
-where it matters: a full-text match scores as the typo branch would score it, whether or not it is among the first typo candidates, and a
-restricted viewer, for whom the first matches in the table's physical order are shaped by the size of the fields it cannot see, gets the
+second selection) was tried in 0.9.9 and removed: it cost 5 to 10 times the cheap search (0.3 to 0.5 s on 200 000 products,
+2 to 3 s on a wide index) to improve the order of a lower bound. Where it matters it is kept: a full-text match scores as the typo branch would score it, whether or not it is among the first typo candidates, and a
+restricted viewer, for whom the first matches in physical order are shaped by the size of the fields it cannot see, gets the
 ordered second selection within a work budget (rows, and the stored size of the text each row rechecks).
 
 ## Consequences

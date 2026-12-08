@@ -313,6 +313,171 @@ final readonly class DecisionStore
         });
     }
 
+    /**
+     * A bulk decision (or with $undo its reversal) on the pairs the conditions select: the open review pairs, or for an undo the pairs
+     * already decided as $decision. A dry run ($apply false) reads and changes nothing. An applied call selects and decides under the
+     * mutation lock in ONE transaction (all or nothing), every pair through decide() / undo(): the same audit row per pair, `via` marks
+     * the bulk call, the note gets a "bulk" prefix. More pairs than $max are refused (never a silent subset).
+     *
+     * @param list<string> $visible the compared fields the viewer may see
+     *
+     * @throws InvalidQuery no probability bound, an unknown or hidden field, a note too long or not allowed, $max outside 1..$ceiling, more pairs than $max
+     */
+    public function decideWhere(BulkCriteria $criteria, Decision $decision, ?string $note, int $max, int $ceiling, bool $apply, bool $undo, array $visible, string $actor, string $via): BulkOutcome
+    {
+        $criteria->assertBounded();
+        if ($max < 1 || $max > $ceiling) {
+            throw new InvalidQuery(sprintf('A bulk decision covers at most %d pairs (--max between 1 and %d), got %d.', $ceiling, $ceiling, $max));
+        }
+        $columns = [];
+        foreach ($criteria->fields as [$field]) {
+            $position = array_search($field, $this->profile->fields(), true);
+            // an unknown field and a field the viewer may not see are the same refusal
+            if ($position === false || !in_array($field, $visible, true)) {
+                throw new InvalidQuery(sprintf('Bulk field condition: "%s" is not a compared field of linkage profile "%s" that you may see.', $field, $this->profile->name));
+            }
+            $columns[$field] = (int) $position;
+        }
+        $note = $note === null || trim($note) === '' ? null : trim($note);
+        if ($note !== null && !$this->dedupe->notes) {
+            throw new InvalidQuery(sprintf('Linkage profile "%s" stores no notes with its decisions (dedupe notes: false).', $this->profile->name));
+        }
+        if ($note !== null && mb_strlen($note) > self::MAX_NOTE - 6) {
+            throw new InvalidQuery(sprintf('A bulk decision note is at most %d characters.', self::MAX_NOTE - 6));
+        }
+        $stored = $this->dedupe->notes ? ($note === null ? 'bulk' : 'bulk: ' . $note) : null;
+        if (!$apply) {
+            return $this->bulkPreview($this->read, $criteria, $columns, $decision, $undo, $max, false);
+        }
+
+        return $this->write->transactional(function (Connection $c) use ($criteria, $columns, $decision, $undo, $max, $stored, $actor, $via): BulkOutcome {
+            $this->lock($c);
+            $preview = $this->bulkPreview($c, $criteria, $columns, $decision, $undo, $max, true);
+            $changed = $skipped = $conflicts = 0;
+            $after = null;
+            do {
+                $page = $this->bulkPairs($c, $criteria, $columns, $decision, $undo, $after, 200);
+                foreach ($page as [$a, $b]) {
+                    try {
+                        $outcome = $undo ? $this->undo($a, $b, $actor, $via) : $this->decide($a, $b, $decision, $stored, $actor, $via);
+                    } catch (InvalidQuery) {
+                        ++$skipped; // a row gone or erased since the run: not part of the bulk, the rest goes on
+
+                        continue;
+                    }
+                    $changed += $outcome->changed ? 1 : 0;
+                    $conflicts += $outcome->conflicts === [] ? 0 : 1;
+                }
+                $after = $page === [] ? null : $page[array_key_last($page)];
+            } while (count($page) === 200);
+
+            return new BulkOutcome(true, $undo, $decision, $preview->selected, $preview->sample, $preview->minProbability, $preview->maxProbability, $changed, $skipped, $conflicts);
+        });
+    }
+
+    /**
+     * @param array<string, int> $columns field => position among the compared fields
+     *
+     * @throws InvalidQuery more pairs than $max when $strict
+     */
+    private function bulkPreview(Connection $c, BulkCriteria $criteria, array $columns, Decision $decision, bool $undo, int $max, bool $strict): BulkOutcome
+    {
+        $params = [];
+        $from = $this->bulkFrom($criteria, $columns, $decision, $undo, $params);
+        $stats = $c->fetchAll(sprintf('SELECT count(*) AS n, min(CAST(r.probability AS float8)) AS lo, max(CAST(r.probability AS float8)) AS hi %s', $from), $params)[0];
+        $n = Coerce::int($stats['n']);
+        if ($strict && $n > $max) {
+            throw new InvalidQuery(sprintf('%d pairs match, more than --max %d: narrow the conditions or raise --max; nothing was decided.', $n, $max));
+        }
+        $params = [];
+        $from = $this->bulkFrom($criteria, $columns, $decision, $undo, $params);
+        $params['seed'] = (string) crc32($criteria->canonical() . $decision->value);
+        $sample = array_map(fn(array $r): array => [$this->typed(Coerce::str($r['a'])), $this->typed(Coerce::str($r['b']))], $c->fetchAll(
+            sprintf("SELECT CAST(r.a AS text) AS a, CAST(r.b AS text) AS b %s ORDER BY md5(CAST(r.a AS text) || ':' || CAST(r.b AS text) || :seed), r.a, r.b LIMIT 10", $from),
+            $params,
+        ));
+
+        return new BulkOutcome(false, $undo, $decision, $n, $sample, $stats['lo'] === null ? null : Coerce::float($stats['lo']), $stats['hi'] === null ? null : Coerce::float($stats['hi']));
+    }
+
+    /**
+     * One keyset page of the selection, in key order.
+     *
+     * @param array<string, int>         $columns
+     * @param array{string, string}|null $after
+     *
+     * @return list<array{string, string}>
+     */
+    private function bulkPairs(Connection $c, BulkCriteria $criteria, array $columns, Decision $decision, bool $undo, ?array $after, int $limit): array
+    {
+        $params = [];
+        $from = $this->bulkFrom($criteria, $columns, $decision, $undo, $params);
+        if ($after !== null) {
+            $from .= sprintf(' AND (r.a, r.b) > (%s, %s)', $this->keyExpr('la'), $this->keyExpr('lb'));
+            $params += ['la' => $after[0], 'lb' => $after[1]];
+        }
+
+        return array_map(static fn(array $r): array => [Coerce::str($r['a']), Coerce::str($r['b'])], $c->fetchAll(
+            sprintf('SELECT CAST(r.a AS text) AS a, CAST(r.b AS text) AS b %s ORDER BY r.a, r.b LIMIT %d', $from, $limit),
+            $params,
+        ));
+    }
+
+    /**
+     * The FROM and WHERE of the selection, set-based: the tenant's open review pairs (or its decisions of the kind for an undo), the
+     * probability bounds on the stored probability, the field relations on the two source rows' compared columns (only fields the
+     * caller may see; a field is an index into the select, never SQL text). Every value is a bound parameter.
+     *
+     * @param array<string, int>         $columns
+     * @param array<string, scalar|null> $params
+     */
+    private function bulkFrom(BulkCriteria $criteria, array $columns, Decision $decision, bool $undo, array &$params): string
+    {
+        $sql = sprintf('FROM %s r', $this->t($undo ? 'decisions' : 'review'));
+        $params = ['t' => $this->tenantKey];
+        if ($criteria->fields !== []) {
+            foreach (['qa' => 'a', 'qb' => 'b'] as $prefix => $side) {
+                $sql .= sprintf(
+                    ' JOIN LATERAL (SELECT %s FROM %s s WHERE s.id = %s AND %s) %s ON true',
+                    $this->fingerprints->select,
+                    $this->names->sidecar($this->index),
+                    $this->tables()->cast('r.' . $side),
+                    $this->fingerprints->tenantCondition($prefix),
+                    $prefix,
+                );
+                $params += array_diff_key($this->fingerprints->params($prefix, $this->tenantKey), [$prefix . '_fk' => 0]);
+            }
+        }
+        $sql .= ' WHERE r.tenant = :t';
+        if ($undo) {
+            $sql .= ' AND r.decision = :dec';
+            $params['dec'] = $decision->value;
+        }
+        $i = 0;
+        foreach ($criteria->probability as [$op, $bounds]) {
+            if ($op === 'between') {
+                $sql .= sprintf(' AND CAST(r.probability AS real) BETWEEN CAST(:p%1$dl AS real) AND CAST(:p%1$dh AS real)', $i);
+                $params['p' . $i . 'l'] = $bounds[0];
+                $params['p' . $i . 'h'] = $bounds[1];
+            } else {
+                $sql .= sprintf(' AND CAST(r.probability AS real) %s CAST(:p%d AS real)', $op, $i);
+                $params['p' . $i] = $bounds[0];
+            }
+            ++$i;
+        }
+        foreach ($criteria->fields as [$field, $relation]) {
+            $col = 'c' . $columns[$field];
+            $present = sprintf("(qa.%1\$s IS NOT NULL AND qa.%1\$s <> '' AND qb.%1\$s IS NOT NULL AND qb.%1\$s <> '')", $col);
+            $sql .= ' AND ' . match ($relation) {
+                'equal' => sprintf('%s AND qa.%s = qb.%s', $present, $col, $col),
+                'different' => sprintf('%s AND qa.%s <> qb.%s', $present, $col, $col),
+                default => $present,
+            };
+        }
+
+        return $sql;
+    }
+
     /** Erasure of this profile and tenant on the writer's connection (forget, unforget, the block list entry of a key). */
     public function erasure(): Erasure
     {

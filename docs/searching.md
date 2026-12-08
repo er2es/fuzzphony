@@ -162,48 +162,21 @@ For a field with [several values per document](configuration.md#several-values-p
 and `value` (the stored text), so you can show "found in the Vienna address"; a word that matches several values is listed once, with the first.
 `toArray()` and the JSON form add `value_ord` and `value` only for such a word. The highlight of a many field shows the value that matches best.
 
-A field declared [`rank: best`](configuration.md#several-values-per-document-many) ranks a document by its best single value: the text rank is computed
-as for the whole document with that field holding only one of its values, for each value that holds a word of the query, and the highest counts (with
-several `rank: best` fields the best of them counts). Words of other fields still count with it (`kiss szeged`: the name and one address). A document
-none of whose values holds a query word, or whose words are spread over several values, keeps the whole-field rank; it is still found. The score scale,
-profiles and `min_score` are unchanged. With `explainMatches()`, `ScoreBreakdown::$bestValues` maps each such field the viewer may see to the position
-(`valueOrd`) of the value that gave the rank (named only when its best-value rank produced the document's text rank; none when the whole-field rank was
-used), and the highlight shows that value. A typo-tolerant match is scored on the whole field as before.
+A field declared [`rank: best`](configuration.md#several-values-per-document-many) ranks a document by its best single value: the text rank is computed as for the whole document with that field holding only one of its values, for each value that holds a query word, and the highest counts (with several `rank: best` fields, the best of them). Words of other fields still count with it (`kiss szeged`: the name and one address). A document none of whose values holds a query word, or whose words are spread over several values, keeps the whole-field rank and is still found. Score scale, profiles and `min_score` are unchanged. With `explainMatches()`, `ScoreBreakdown::$bestValues` maps each such field the viewer may see to the position (`valueOrd`) of the value that gave the rank (named only when its best-value rank produced the document's text rank; none when the whole-field rank was used), and the highlight shows that value. A typo-tolerant match is scored on the whole field.
 
 ### Several values, one address: `manyMatch()`
 
-For a many field declared with [`rank: best`](configuration.md#several-values-per-document-many), `->manyMatch('single')` keeps only the documents where
-ONE value holds every word the document needs from that field (`fo utca szeged` finds the customer whose single address has all three, not the one with
-`Fo utca` in one address and `Szeged` in another). `->manyMatch('single', 'addresses')` limits the mode to the named fields; none means every such field
-the viewer may search; `manyMatch('any')` is the default. A word you exclude (`-kossuth`) excludes the document when ANY of its values holds it. Refused
-with `InvalidQuery` when the index has no `rank: best` field (decided from the definition, never from what the viewer may see), for a mode other than
-`any` / `single`, for fields given to `any`, and for a name that is no such field or that the viewer may not see; a viewer who sees none of them gets
-the plain search.
+For a many field declared with [`rank: best`](configuration.md#several-values-per-document-many), `->manyMatch('single')` keeps only documents where ONE value holds every word the document needs from that field (`fo utca szeged` finds the customer whose single address has all three, not the one with `Fo utca` in one address and `Szeged` in another). `->manyMatch('single', 'addresses')` limits the mode to the named fields; none means every such field the viewer may search; `manyMatch('any')` is the default. A word you exclude (`-kossuth`) excludes the document when ANY of its values holds it. Refused with `InvalidQuery`: an index with no `rank: best` field (decided from the definition, never from what the viewer may see), a mode other than `any` / `single`, fields given to `any`, a name that is no such field or that the viewer may not see; a viewer who sees none of them gets the plain search.
 
-How a word counts in the single-value mode: every positive word must be in one of the document's other visible fields or in the SAME value of each named
-field (`kiss szeged` finds Kiss Anna with a Szeged address). A phrase must be inside one field or one value; a word scoped to the field
-(`address:szeged address:fo`) must be in that value; a typo-tolerant word (`fo utca szgeed`) is judged by its similarity to that value or to one other
-visible field, never to several fields joined (`kisanna` over the name "Kiss" and the address "Anna utca 1" matches in the default mode but not in the
-single-value mode). The last word of a search-as-you-type is a prefix inside the value. With two named fields, one value of each is chosen together; at
-most 3 fields are checked together: with more (named, or every `rank: best` field the viewer sees when none is named) the search is refused with
-`InvalidQuery`; name the ones that must hold the words in one value. Totals, facets and candidates follow the mode; the rank is the best-value rank.
-Only the first `limit` values of a document are stored, so a value past the limit never satisfies the mode. The empty-result relaxation and "did you
-mean" judge each word on its own. Cost: [benchmarks](benchmarks.md#ranking-by-the-best-value-rank-best).
+How a word counts in the single-value mode: every positive word must be in one of the document's other visible fields or in the SAME value of each named field (`kiss szeged` finds Kiss Anna with a Szeged address). A phrase must be inside one field or one value; a word scoped to the field (`address:szeged address:fo`) must be in that value; a typo-tolerant word (`fo utca szgeed`) is judged by its similarity to that value or to one other visible field, never to several fields joined (`kisanna` over the name "Kiss" and the address "Anna utca 1" matches in the default mode, not in the single-value mode). The last word of a search-as-you-type is a prefix inside the value. With two named fields, one value of each is chosen together; at most 3 fields are checked together: with more (named, or every `rank: best` field the viewer sees when none is named) the search is refused with `InvalidQuery`; name the ones that must hold the words in one value. Totals, facets and candidates follow the mode; the rank is the best-value rank. Only the first `limit` values of a document are stored, so a value past the limit never satisfies the mode. The empty-result relaxation and "did you mean" judge each word on its own. Cost: [benchmarks](benchmarks.md#ranking-by-the-best-value-rank-best).
 
-**A filter on the same address.** When a many filter declares [`same_row_as`](configuration.md#several-values-per-document-many) a named field (`city`
-with `same_row_as: address`), the single-value mode also holds the filter to that value's own child row:
+**A filter on the same address.** When a many filter declares [`same_row_as`](configuration.md#several-values-per-document-many) a named field (`city` with `same_row_as: address`), the single-value mode also holds the filter to that value's own child row:
 
 ```php
 $people->query('fő utca')->manyMatch('single')->where('city', 'Eger')->get();
 ```
 
-finds the customer whose address in Eger holds "fő utca", not the one with "Fő utca 1" in Budapest and another address in Eger (the default mode finds
-both). `whereIn('city', [...])` holds when that row's city is one of them; several conditions on the filter must all hold for the same row; the null
-checks stay per customer. A customer whose words are all in other fields needs no address, so the city is then any address of the customer. The coupling
-follows from the definition and the mode (`explainMatches()` and the highlight show the coupled value). The facet of the filter counts the same way
-(`Eger (1)` = customers whose address holding the words is in Eger); the other facets count the coupled result. A viewer who may not see the field, a
-field not named in `manyMatch()`, and the default mode get the document-level filter. Rows indexed before the option behave as before until
-`fuzzphony:reindex` writes their city (the doctor counts them).
+finds the customer whose address in Eger holds "fő utca", not the one with "Fő utca 1" in Budapest and another address in Eger (the default mode finds both). `whereIn('city', [...])` holds when that row's city is one of them; several conditions on the filter must hold for the same row; null checks stay per customer. A customer whose words are all in other fields needs no address, so the city is then any address of the customer. The coupling follows from the definition and the mode (`explainMatches()` and the highlight show the coupled value). The filter's facet counts the same way (`Eger (1)` = customers whose address holding the words is in Eger); other facets count the coupled result. A viewer who may not see the field, a field not named in `manyMatch()`, and the default mode get the document-level filter. Rows indexed before the option behave as before until `fuzzphony:reindex` writes their city (the doctor counts them).
 
 ## Returning source fields: `with()`
 
@@ -256,8 +229,7 @@ End-user search text never throws. Malformed input is repaired and reported in `
 
 ## Typo tolerance
 
-When the typo-tolerant branch runs (see [thresholds](ranking.md#thresholds)), every word must still be satisfied on its own, either exactly (full text)
-or by trigram similarity, combined through the query's real AND / OR / NOT:
+When the typo-tolerant branch runs (see [thresholds](ranking.md#thresholds)), every word must still be satisfied on its own, exactly (full text) or by trigram similarity, combined through the query's real AND / OR / NOT:
 
 | Query | Typo-tolerant meaning |
 |---|---|
@@ -270,27 +242,10 @@ or by trigram similarity, combined through the query's real AND / OR / NOT:
 So a typo in one word never lets through documents that lack the other words.
 
 - Typo tolerance only reaches words stored in fuzzy fields (`fuzzy: true`).
-- **The similarity a word needs is proportional to its length:** one typo is tolerated from 4 letters, two from 8. A missing, extra or replaced letter
-  changes at most three of a word's `n + 1` trigrams, so `t` typos leave a similarity of at least `(n + 1 − 3t) / (n + 1 + 3t)`; a word needs that plus a
-  slack of 0.03 (0.28 for 4 letters, 0.36 for 5, 0.43 for 6, 0.48 for 7, 0.23 for 8, 0.40 for 12, 0.59 for 20), and words below 4 letters need 0.6. `n` is
-  the length after normalisation (accents folded, `ß` → `ss`; a phrase counts its letters without spaces; a prefix such as `ergnoo*` gets one letter of
-  allowance). `mouse` therefore does not match `monitor` or `mower` (0.33 against the 0.36 five letters need), while `mose`, `mouze`, `wireles`,
-  `hedphones` and `moitor` find what they mean. pg_trgm has one threshold per session, so each word is first asked for its matches alone at its own
-  similarity and the search uses those ids (the same documents, much cheaper); a word with more matches than the candidate limit keeps the trigram
-  condition. The slack is also the price: a letter replaced in the middle of a 5 to 7 letter word leaves exactly the similarity of a different word, so
-  `mpuse` is not tolerated in the results ("did you mean" catches it). On generated typos of 24 common words a 5 to 7 letter word finds about 70 to 80%
-  of its single-letter typos (a flat 0.3: 92 to 100%) with about five times fewer look-alikes. Set `typo.similarity` to a number (per index or per
-  query) to use it for every word, or to `null` (`--threshold typo.similarity=null`) to go back to by length.
-- **Two neighbouring letters swapped** (`mosue` for `mouse`): on the typo-tolerant branch a typed word of 4 to 15 letters also matches each of its
-  neighbour-swapped variants as a whole word (`mosue` looks for `omsue`, `msoue`, `mouse`, `moseu`), made from the normalised word and looked up in the
-  typo-tolerant fields only. No vocabulary is involved, so it works on tenant-scoped indexes. A hit found only through a swap scores the lowest similarity
-  an ordinary typo of that word may score ([Ranking](ranking.md#swapped-letters)), so an exact hit ranks above it. It applies only where typo tolerance
-  already runs (fewer than `typo.fallback_below` exact hits, or `typo.mode: always`). Not swapped: words with a digit, prefixes, phrases, the alternatives
-  a synonym adds, and words shorter than 4 or longer than 15 letters. Bounded: at most 14 variants per word and 48 per query (a word whose variants do
-  not fit gets none), one more index condition per word, not a statement.
+- **The similarity a word needs is proportional to its length:** one typo is tolerated from 4 letters, two from 8. A missing, extra or replaced letter changes at most three of a word's `n + 1` trigrams, so `t` typos leave a similarity of at least `(n + 1 − 3t) / (n + 1 + 3t)`; a word needs that plus a slack of 0.03 (0.28 for 4 letters, 0.36 for 5, 0.43 for 6, 0.48 for 7, 0.23 for 8, 0.40 for 12, 0.59 for 20), and words below 4 letters need 0.6. `n` is the length after normalisation (accents folded, `ß` → `ss`; a phrase counts its letters without spaces; a prefix such as `ergnoo*` gets one letter of allowance). So `mouse` does not match `monitor` or `mower` (0.33 against the 0.36 five letters need), while `mose`, `mouze`, `wireles`, `hedphones` and `moitor` find what they mean. pg_trgm has one threshold per session, so each word is first asked for its matches alone at its own similarity and the search uses those ids (same documents, much cheaper); a word with more matches than the candidate limit keeps the trigram condition. The slack is also the price: a letter replaced in the middle of a 5 to 7 letter word leaves exactly the similarity of a different word, so `mpuse` is not tolerated in the results ("did you mean" catches it). On generated typos of 24 common words a 5 to 7 letter word finds about 70 to 80% of its single-letter typos (a flat 0.3: 92 to 100%) with about five times fewer look-alikes. Set `typo.similarity` to a number (per index or query) for every word, or `null` (`--threshold typo.similarity=null`) to return to by length.
+- **Two neighbouring letters swapped** (`mosue` for `mouse`): on the typo-tolerant branch a typed word of 4 to 15 letters also matches each neighbour-swapped variant as a whole word (`mosue` looks for `omsue`, `msoue`, `mouse`, `moseu`), made from the normalised word and looked up in the typo-tolerant fields only. No vocabulary is involved, so it works on tenant-scoped indexes. A hit found only through a swap scores the lowest similarity an ordinary typo of that word may score ([Ranking](ranking.md#swapped-letters)), so an exact hit ranks above it. It applies only where typo tolerance already runs (fewer than `typo.fallback_below` exact hits, or `typo.mode: always`). Not swapped: words with a digit, prefixes, phrases, synonym alternatives, words shorter than 4 or longer than 15 letters. Bounded: at most 14 variants per word and 48 per query (a word whose variants do not fit gets none), one more index condition per word.
 - Words shorter than `typo.min_length` must match exactly.
-- Stop words of the index language ("for", "the") are ignored, except in a query of nothing else: `the who` is searched as it is, on the typo-tolerant
-  fields ([Known limitations](limitations.md#stop-words-are-ignored-and-only-a-query-of-nothing-else-finds-them)).
+- Stop words of the index language ("for", "the") are ignored, except in a query of nothing else: `the who` is searched as it is, on the typo-tolerant fields ([Known limitations](limitations.md#stop-words-are-ignored-and-only-a-query-of-nothing-else-finds-them)).
 
 ## Synonyms
 
@@ -328,30 +283,14 @@ $result = $fuzzphony->in('products')->query('hedphones -cable')->get();
 $result->didYouMean;   // "headphones -cable": the query with the word replaced, the rest as typed
 ```
 
-- It is a suggestion: Fuzzphony does not search it for the visitor, except for a search that found nothing and has a unique one-edit correction (the
-  [zero-result rescue](#zero-result-rescue)). Show it as a link that searches `$result->didYouMean`. It is plain text made of the user's words: escape it.
-- When: fewer hits than `typo.fallback_below` (5), or typo tolerance had to run. Not computed for a browse, a search with enough hits, or when
-  `rescue.did_you_mean` is `false`.
-- Which words: whole words of at least `typo.min_length` letters that the index does not know (not in the vocabulary, not a stop word, no document
-  matches them: so a word of a non-fuzzy field, an inflection such as `headphone`, `wi-fi`, or a word added since the last full reindex is never
-  "corrected"). Not corrected either: prefixes, excluded words, words a synonym expands, and words with a digit.
-- Which suggestion: the vocabulary word nearest by edit distance (the trigram index picks ten candidates, plus the neighbour-swapped variants), then the
-  one in more documents. A swap of two neighbouring letters is one edit. Nothing farther than a third of the word's length away is suggested (at least
-  one edit), and a candidate has to share enough trigrams (similarity 0.25) unless it is a swapped variant. The suggested word is the vocabulary's:
-  lowercase, no accents.
-- **Ranking:** a search whose typo tolerance runs looks the suggestion up first, and the word a typo most likely meant (fewest edits, then at
-  least twice the documents of the next candidate at that distance; a closer tie corrects nothing) ranks its hits above the look-alikes: such a
-  hit's word scores 0.95 (one edit, 0.05 less per further edit) instead of its trigram similarity, under an exact hit's 1.0 (`szaob` lists `Szabó`
-  before `Szalai`, `peetr` `Péter` before `Petra`). Only the order changes: the hits, the total and the facets are those of the search without it.
-  Not for a restricted viewer, a tenant-scoped index, `rescue.did_you_mean: false` or a `relevance.min_score` above 0.
-- **Tenants and filters:** the vocabulary is the words of the whole index, whatever a search's filters say, so a suggestion could reveal that a word
-  exists in documents the search may not see. Therefore a tenant-scoped index never suggests anything. On any other index with visibility filters
-  (unpublished or private rows whose words must stay secret), switch it off: `rescue.did_you_mean: false` (with `rescue.correct_when_empty: false`).
-- The role that searches needs `SELECT` on the vocabulary table; without it, or before the table exists, there is simply no suggestion (never an error).
-- The vocabulary is the words of the index's typo-tolerant fields and in how many documents each occurs. A full `fuzzphony:reindex` rebuilds it
-  (`--vocabulary` rebuilds only it); single-document changes do not touch it, so it ages (the doctor reports only that it is missing or empty). The
-  effect is mild: a new word is not "corrected" and cannot be suggested for a neighbouring misspelling. **Rebuild it on a schedule** (one pass over the
-  index, readers never blocked):
+- It is a suggestion, not searched for the visitor (except for a search that found nothing and has a unique one-edit correction: the [zero-result rescue](#zero-result-rescue)). Show it as a link that searches `$result->didYouMean`. It is plain text made of the user's words: escape it.
+- When: fewer hits than `typo.fallback_below` (5), or typo tolerance had to run. Not for a browse, a search with enough hits, or `rescue.did_you_mean: false`.
+- Which words: whole words of at least `typo.min_length` letters the index does not know (not in the vocabulary, not a stop word, matched by no document): a word of a non-fuzzy field, an inflection such as `headphone`, `wi-fi`, or a word added since the last full reindex is never "corrected". Not corrected either: prefixes, excluded words, words a synonym expands, words with a digit.
+- Which suggestion: the vocabulary word nearest by edit distance (the trigram index picks ten candidates, plus the neighbour-swapped variants), then the one in more documents. A swap of two neighbouring letters is one edit. Nothing farther than a third of the word's length away is suggested (at least one edit), and a candidate must share enough trigrams (similarity 0.25) unless it is a swapped variant. The suggested word is the vocabulary's: lowercase, no accents.
+- **Ranking:** a search whose typo tolerance runs looks the suggestion up first, and the word a typo most likely meant (fewest edits, then at least twice the documents of the next candidate at that distance; a closer tie corrects nothing) ranks its hits above the look-alikes: that hit's word scores 0.95 (one edit, 0.05 less per further edit) instead of its trigram similarity, under an exact hit's 1.0 (`szaob` lists `Szabó` before `Szalai`, `peetr` `Péter` before `Petra`). Only the order changes: hits, total and facets are those of the search without it. Not for a restricted viewer, a tenant-scoped index, `rescue.did_you_mean: false` or a `relevance.min_score` above 0.
+- **Tenants and filters:** the vocabulary is the words of the whole index, whatever a search's filters say, so a suggestion could reveal that a word exists in documents the search may not see. Therefore a tenant-scoped index never suggests anything. On any other index with visibility filters (unpublished or private rows whose words must stay secret), switch it off: `rescue.did_you_mean: false` (with `rescue.correct_when_empty: false`).
+- The searching role needs `SELECT` on the vocabulary table; without it, or before the table exists, there is simply no suggestion (never an error).
+- The vocabulary is the words of the index's typo-tolerant fields with their document counts. A full `fuzzphony:reindex` rebuilds it (`--vocabulary` only it); single-document changes do not touch it, so it ages (the doctor reports only that it is missing or empty). The effect is mild: a new word is not "corrected" and cannot be suggested for a neighbouring misspelling. **Rebuild it on a schedule** (one pass over the index, readers never blocked):
 
   ```
   # crontab: every night at 03:15
@@ -361,8 +300,7 @@ $result->didYouMean;   // "headphones -cable": the query with the word replaced,
 
 ### Zero-result rescue
 
-A search that finds **nothing** and has a word the vocabulary can correct with certainty is run once more with the corrected words, and the result is
-the one of the corrected search, flagged:
+A search that finds **nothing** and has a word the vocabulary can correct with certainty is run once more with the corrected words; the result is that of the corrected search, flagged:
 
 ```php
 $result = $fuzzphony->in('products')->query('mpuse')->get();   // nothing contains "mpuse", one word of the index is one edit away
@@ -372,28 +310,15 @@ $result->warnings;        // ["No results for 'mpuse'; showing results for 'mous
 $result->didYouMean;      // null: the suggestion was taken
 ```
 
-Show it as a bar ("Showing results for mouse", with a link that searches the typed text as it is, for example with
-`thresholds(['rescue' => ['correct_when_empty' => false]])`). `correctedFrom` is the visitor's own text: escape it.
+Show it as a bar ("Showing results for mouse") with a link that searches the typed text as it is, for example with `thresholds(['rescue' => ['correct_when_empty' => false]])`. `correctedFrom` is the visitor's own text: escape it.
 
-- **When**: the search found nothing after everything else (a search that found something, however few hits, is never rescued), `rescue.correct_when_empty`
-  and `rescue.did_you_mean` are on (the defaults), typo tolerance is not switched off (`typo.mode: never` or a profile with `fuzzy: 0`), and the text is
-  not a search-as-you-type one.
-- **Which words**: those did-you-mean may correct. A word is corrected only when the vocabulary has **exactly one word one edit away** (replaced, missing,
-  extra or swapped letter) among its ten closest candidates: `mpuse` becomes `mouse` when nothing else is one edit from `mpuse`. A tie means no rescue at
-  all, and so does a tie in any one word of a longer query. Two edits are for the plain suggestion, never the rescue.
-- **One attempt, and the whole corrected query must match**: it is searched once, with the rescue off. When it finds nothing, or finds something only
-  after the [empty-result relaxation](#empty-result-relaxation) dropped a word, the answer is the original, empty one (with its did-you-mean); the rescue
-  never loops and never corrects the correction.
-- **Everything else is the original search's**: filters, facets (counted over the corrected search), paging, highlights (of the corrected words), the
-  tenant, the actor, the guards and a restricted viewer's fields.
-- **Never**: on a tenant-scoped index or for a restricted viewer (the vocabulary holds the words of every tenant's and every field's documents, so what a
-  viewer finds never depends on a hidden field or another tenant), with `rescue.did_you_mean: false`, or with `rescue.correct_when_empty: false`. On an
-  index whose filters hide rows whose words must stay secret, switch both off, as for did-you-mean.
-- **Observability**: `explain()` lists the rescue's statements with the label prefix `rescue: `; the counter `fuzzphony.search.rescued` counts rescued
-  searches ([Observability](observability.md#instrumentation-points)). The search log records what the visitor **typed** with the hits of the rescued
-  search, and `FederatedSearch` rescues each index on its own (the warning is prefixed `[products] ...`, and
-  `$result->results['products']->correctedFrom` says which).
-- **Cost**: nothing for a search that has results; for one with none, one more search and no extra vocabulary lookup.
+- **When**: the search found nothing after everything else (a search that found something, however few hits, is never rescued), `rescue.correct_when_empty` and `rescue.did_you_mean` are on (the defaults), typo tolerance is not off (`typo.mode: never` or a profile with `fuzzy: 0`), and the text is not a search-as-you-type one.
+- **Which words**: those did-you-mean may correct. A word is corrected only when the vocabulary has **exactly one word one edit away** (replaced, missing, extra or swapped letter) among its ten closest candidates: `mpuse` becomes `mouse` when nothing else is one edit from `mpuse`. A tie means no rescue at all, also a tie in any one word of a longer query. Two edits are for the plain suggestion, never the rescue.
+- **One attempt, and the whole corrected query must match**: it is searched once, with the rescue off. When it finds nothing, or finds something only after the [empty-result relaxation](#empty-result-relaxation) dropped a word, the answer is the original, empty one (with its did-you-mean); the rescue never loops and never corrects the correction.
+- **Everything else is the original search's**: filters, facets (counted over the corrected search), paging, highlights (of the corrected words), tenant, actor, guards and a restricted viewer's fields.
+- **Never**: on a tenant-scoped index or for a restricted viewer (the vocabulary holds the words of every tenant's and every field's documents, so what a viewer finds never depends on a hidden field or another tenant), with `rescue.did_you_mean: false`, or with `rescue.correct_when_empty: false`. On an index whose filters hide rows whose words must stay secret, switch both off, as for did-you-mean.
+- **Observability**: `explain()` lists the rescue's statements with the label prefix `rescue: `; the counter `fuzzphony.search.rescued` counts rescued searches ([Observability](observability.md#instrumentation-points)). The search log records what the visitor **typed** with the hits of the rescued search; `FederatedSearch` rescues each index on its own (the warning is prefixed `[products] ...`, and `$result->results['products']->correctedFrom` says which).
+- **Cost**: nothing for a search with results; for one with none, one more search and no extra vocabulary lookup.
 
 ## Search-as-you-type
 
@@ -517,32 +442,21 @@ foreach ($result as $hit) {
 $result->results['products']->total;   // each index's own SearchResult (facets, didYouMean, ...)
 ```
 
-- Scores of different indexes cannot be compared, so the lists are merged by **reciprocal rank fusion**: a hit's merged score is `weight / (60 + its rank
-  in its own index)`. The best hit of every index comes first, then the second best; a `weight` above 1.0 moves an index up. Ties go to the index added
-  first. `$hit->mergedScore` is the fusion score (null in a single-index search); `$hit->score` is the index's own. `kind` is the index of a hit.
+- Scores of different indexes are not comparable, so lists are merged by **reciprocal rank fusion**: a hit's merged score is `weight / (60 + its rank in its own index)`. The best hit of every index comes first, then the second best; a `weight` above 1.0 moves an index up. Ties go to the index added first. `$hit->mergedScore` is the fusion score (null in a single-index search); `$hit->score` is the index's own; `kind` is the hit's index.
 - **Weights** (finite, above 0, default 1.0): `products` hits `P1 P2 P3`, `articles` hits `A1 A2 A3`. Equal weights give `P1 A1 P2 A2 P3 A3`;
   `->index('products', weight: 2.0)` gives `P1 P2 P3 A1 A2 A3`; `weight: 0.5` gives `A1 A2 A3 P1 P2 P3`.
-- **Floors** (`->index('articles', atLeast: 3)`) guarantee that a heavy index cannot crowd out another: if the index has hits, the page holds at least
-  `min(atLeast, its hits)` of its best ones. They replace the lowest-scored hits of indexes that stay at or above their own floor; the page keeps the
-  merged order. Floors that add up to more than `limit` throw `InvalidQuery`. The hits a floor pushes out follow in merged order on the next pages, so
-  with the same `limit` no hit is shown twice or lost: use the same `limit` for every page of one search.
+- **Floors** (`->index('articles', atLeast: 3)`) keep a heavy index from crowding out another: if the index has hits, the page holds at least `min(atLeast, its hits)` of its best ones, replacing the lowest-scored hits of indexes at or above their own floor; the page keeps merged order. Floors adding up to more than `limit` throw `InvalidQuery`. The hits a floor pushes out follow in merged order on the next pages, so with the same `limit` no hit is shown twice or lost: use the same `limit` for every page of one search.
 - Each index is searched on its own: its filters, tenant, thresholds, profile and highlights are what the `configure` closure says (a tenant-scoped
   index needs `forTenant()` there).
 - **Deep pages cost more:** page N reads the first `offset + limit` hits of every index, so `offset + limit` is at most 1000. For a "load more" list
   prefer a larger `limit`.
 - `total` is the sum of the indexes' totals (`totalIsLowerBound` when any was cut off), warnings are prefixed with the index name, and ids belong to each
   index: use `$hit->kind`. It works with every engine.
-- Each index is [rescued](#zero-result-rescue) on its own empty result (a typo correction, a cut-off code): its `SearchResult` carries
-  `correctedFrom`, the warning is prefixed with its name, and its hits follow every hit of the indexes that found the typed text itself, whatever
-  their weight or merged score (a floor still brings them onto the page).
+- Each index is [rescued](#zero-result-rescue) on its own empty result: its `SearchResult` carries `correctedFrom`, the warning is prefixed with its name, and its hits follow every hit of the indexes that found the typed text itself, whatever their weight or merged score (a floor still brings them onto the page).
 - `unlogged()` keeps every per-index search out of the [search log](analytics.md#keeping-a-search-out-of-the-log) (a refusal is still recorded).
 - A [multi-source index](configuration.md#several-sources-in-one-index) can be one of the indexes: its hits carry `index` and `kind`.
 
-| | Federated search | Multi-source index |
-|---|---|---|
-| Ranking | each index ranks with its own statistics, merged by rank (weights, floors) | one ranking over all sources |
-| Per-part setup | filters, tenant, thresholds, profile per index | one configuration |
-| Use when | the parts differ (own tenant, fields, viewers) or already exist as indexes | the parts are one kind of thing to rank together |
+See [Several sources in one index](configuration.md#which-should-i-use) for federated search against a multi-source index.
 
 ## Empty-result relaxation
 
@@ -572,23 +486,9 @@ Invoice numbers, SKUs and part numbers (`INV-001`, `AB-12/3`, `INV.007`) are fou
 ->field('number', 'A', code: true)
 ```
 
-The same in YAML (`fields: { number: { weight: A, code: true } }`) and as an attribute (`#[SearchField('A', code: true)]`). The field's text is indexed
-with every run of characters that is not a letter or a digit as one space (`INV-001` as `inv`, `001`), and the code without separators is added
-(`inv001`), in the index's text configuration. `INV-001`, `inv-001`, `"INV-001"`, `001`, `INV-2024-0042`, `AB-12/3`, `INV.007` and `INV001` then find
-their row, in any case; `number:INV-001` works as for any field, and the whole code ranks first. A beginning of a code finds it up to a separator
-(`INV-2024` finds `INV-2024-0042`), and `004*` asks for the beginning of a part. A last part cut off inside (`INV-2024-004`, or `INV2024004`
-without separators) is no whole word: when the search finds nothing at all, it runs once more with its last word as a prefix on the code fields
-the viewer may search (`number:INV-2024-004*`) and answers with that, flagged like the [zero-result rescue](#zero-result-rescue)
-(`SearchResult::$correctedFrom`, `$correctedTo`, a warning). A search with results and `rescue.correct_when_empty: false` never do this;
-search-as-you-type does it only when it left the last word as typed (after a hyphen: `INV-2024-004`; `INV 2024 004` is a prefix already). Typo tolerance stays the field's own `fuzzy` flag. A
-highlight marks the whole code in the original text (a query written without separators, `INV001`, finds the row but marks nothing). A code with
-accents inside a word of letters and digits (`Ä12`) is found by the unaccented form only through its separated parts. A code whose parts are stop words
-of the language (`IT-5` in English) also finds rows that have the other parts. The flag is part of the definition: run `fuzzphony:schema --apply` and
-`fuzzphony:reindex` after adding it.
+The same in YAML (`fields: { number: { weight: A, code: true } }`) and as an attribute (`#[SearchField('A', code: true)]`). The field's text is indexed with every run of characters that is not a letter or digit as one space (`INV-001` as `inv`, `001`), plus the code without separators (`inv001`), in the index's text configuration. `INV-001`, `inv-001`, `"INV-001"`, `001`, `INV-2024-0042`, `AB-12/3`, `INV.007` and `INV001` then find their row, in any case; `number:INV-001` works as for any field, and the whole code ranks first. A beginning of a code finds it up to a separator (`INV-2024` finds `INV-2024-0042`); `004*` asks for the beginning of a part. A last part cut off inside (`INV-2024-004`, or `INV2024004`) is no whole word: when the search finds nothing at all, it runs once more with its last word as a prefix on the code fields the viewer may search (`number:INV-2024-004*`) and answers with that, flagged like the [zero-result rescue](#zero-result-rescue) (`SearchResult::$correctedFrom`, `$correctedTo`, a warning). A search with results, or with `rescue.correct_when_empty: false`, never does this; search-as-you-type does it only when it left the last word as typed (after a hyphen: `INV-2024-004`; `INV 2024 004` is a prefix already). Typo tolerance stays the field's own `fuzzy` flag. A highlight marks the whole code in the original text (a query written without separators, `INV001`, finds the row but marks nothing). A code with accents inside a word of letters and digits (`Ä12`) is found by the unaccented form only through its separated parts. A code whose parts are stop words of the language (`IT-5` in English) also finds rows that have the other parts. The flag is part of the definition: run `fuzzphony:schema --apply` and `fuzzphony:reindex` after adding it.
 
-Without the flag, PostgreSQL's parser indexes a hyphen before digits as a sign (`INV-001` becomes `inv` and `-001`) and a dot or slash between a letter
-and a digit as one token, while the query is split at every non-alphanumeric character, so the two never meet. The older workaround
-`regexp_replace(number, '[^[:alnum:]]+', ' ', 'g') AS number` in the source query still works, but `code: true` also finds `INV001`.
+Without the flag, PostgreSQL's parser indexes a hyphen before digits as a sign (`INV-001` becomes `inv` and `-001`) and a dot or slash between a letter and a digit as one token, while the query is split at every non-alphanumeric character, so the two never meet. The older workaround `regexp_replace(number, '[^[:alnum:]]+', ' ', 'g') AS number` in the source query still works, but `code: true` also finds `INV001`.
 
 ## Limits and errors
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
 use Fuzzphony\Bundle\Command\LinkageDecideCommand;
+use Fuzzphony\Bundle\Command\LinkageDecideWhereCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
 use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
@@ -29,8 +30,10 @@ use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\LinkQuery;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
+use Fuzzphony\RecordLinkage\Review\BulkCriteria;
 use Fuzzphony\RecordLinkage\Review\Decision;
 use Fuzzphony\RecordLinkage\Review\ReviewPair;
 use Fuzzphony\RecordLinkage\Scoring\Model;
@@ -670,5 +673,236 @@ final class ReviewDecisionTest extends TestCase
         self::assertSame(2, $decide->execute(['profile' => 'rvp', 'a' => '12', 'b' => '13', 'decision' => 'maybe', '--tenant' => 'a']));
         self::assertSame(2, $decide->execute(['profile' => 'rvp', 'a' => '12', 'b' => '13', 'decision' => 'same', '--undo' => true, '--tenant' => 'a']));
         self::assertSame(1, $decide->execute(['profile' => 'rvp', 'a' => 'x', 'b' => '13', 'decision' => 'same', '--tenant' => 'a']));
+    }
+
+    /** @return list<array{int, int, float}> the open review pairs of tenant a, in key order */
+    private static function openPairs(string $profile = 'rvp'): array
+    {
+        return array_map(static fn(array $r): array => [Coerce::int($r['a']), Coerce::int($r['b']), Coerce::float($r['probability'])], self::$connection->fetchAll(sprintf("SELECT a, b, probability FROM %s WHERE tenant = 'string:a' ORDER BY a, b", self::t($profile, 'review'))));
+    }
+
+    /** @return list<string> "a-b" of the decisions of tenant a, in key order */
+    private static function decided(string $profile = 'rvp', string $tenant = 'a'): array
+    {
+        return array_map(static fn(array $r): string => Coerce::int($r['a']) . '-' . Coerce::int($r['b']), self::$connection->fetchAll(sprintf("SELECT a, b FROM %s WHERE tenant = 'string:%s' ORDER BY a, b", self::t($profile, 'decisions'), $tenant)));
+    }
+
+    public function testABulkDecisionIsADryRunUntilAppliedAndDecidesExactlyTheSelection(): void
+    {
+        $linker = self::linker(self::$connection);
+        $a = $linker->profile('rvp')->asSystem()->forTenant('a');
+        $open = self::openPairs();
+        self::assertGreaterThan(3, count($open));
+        $probabilities = array_column($open, 2);
+        sort($probabilities);
+        $cut = sprintf('%.9F', $probabilities[intdiv(count($probabilities), 2)]);
+        $expected = array_map(static fn(array $p): string => $p[0] . '-' . $p[1], array_values(array_filter($open, static fn(array $p): bool => $p[2] >= (float) $cut)));
+        $criteria = BulkCriteria::parse(['>=' . $cut]);
+        $log = self::t('rvp', 'decision_log');
+        $logged = self::scalar(sprintf('SELECT count(*) FROM %s', $log));
+        $before = self::decided();
+        $records = count(self::$records);
+        try {
+            $dry = $a->decideWhere($criteria, Decision::Different);
+            self::assertFalse($dry->applied);
+            self::assertSame(count($expected), $dry->selected);
+            self::assertLessThanOrEqual(10, count($dry->sample));
+            foreach ($dry->sample as [$x, $y]) {
+                self::assertContains($x . '-' . $y, $expected);
+            }
+            self::assertEquals($dry, $a->decideWhere($criteria, Decision::Different), 'the sample is seeded: the same selection gives the same sample');
+            self::assertSame($before, self::decided(), 'a dry run decides nothing');
+            self::assertSame($logged, self::scalar(sprintf('SELECT count(*) FROM %s', $log)), 'and logs nothing');
+            self::assertStringNotContainsString('Kov', json_encode($dry, \JSON_THROW_ON_ERROR));
+
+            // over --max: refused, never a silent subset
+            try {
+                $a->decideWhere($criteria, Decision::Different, null, count($expected) - 1, true);
+                self::fail('over max');
+            } catch (InvalidQuery $e) {
+                self::assertStringContainsString('more than --max', $e->getMessage());
+            }
+            foreach ([0, LinkQuery::BULK_CEILING + 1] as $bad) {
+                try {
+                    $a->decideWhere($criteria, Decision::Different, null, $bad, true);
+                    self::fail('max range');
+                } catch (InvalidQuery $e) {
+                    self::assertStringContainsString('--max between 1 and', $e->getMessage());
+                }
+            }
+            self::assertSame($before, self::decided());
+            $mark = count(self::$records);
+
+            $bulkRows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'decide' AND has_note", $log)); // other tests of this class may have left bulk rows in the same log
+            $done = $a->decideWhere($criteria, Decision::Different, 'top of the band', 5000, true);
+            self::assertTrue($done->applied);
+            self::assertSame([count($expected), count($expected), 0], [$done->selected, $done->changed, $done->skipped]);
+            self::assertSame($expected, array_values(array_diff(self::decided(), $before)), 'exactly the selected pairs');
+            self::assertSame([], self::decided('rvp', 'b'), 'tenant b is untouched');
+            self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND note = 'bulk: top of the band' AND actor = 'system:api'", self::t('rvp', 'decisions'))));
+            self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'decide' AND has_note", $log)) - $bulkRows, 'one audit row per pair');
+            self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
+            self::assertCount(1, array_slice(self::$records, $mark), 'one gated call: one search-log row, one rate-limit token');
+            self::assertSame(0, count(self::openPairs()) - (count($open) - count($expected)), 'decided pairs left the queue');
+
+            // the same call again changes nothing; the undo reverts the same selection
+            self::assertSame(0, $a->decideWhere($criteria, Decision::Different, 'top of the band', 5000, true)->changed);
+            $undoRows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'undo'", $log));
+            $undo = $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
+            self::assertSame([count($expected), count($expected)], [$undo->selected, $undo->changed]);
+            self::assertSame($before, self::decided());
+            self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'undo'", $log)) - $undoRows);
+            self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
+            self::assertSame(0, $a->decideWhere($criteria, Decision::Same, null, 5000, false, true)->selected, 'an undo selects only the decisions of the kind given');
+        } finally {
+            $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
+            self::dedupe('rvp', 'a');
+        }
+        self::assertGreaterThan($records, count(self::$records));
+    }
+
+    public function testBulkFieldRelationsSelectOnTheSourceRowsOfTheTenant(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        $open = self::openPairs();
+        $place = self::$connection->fetchAll("SELECT id, birth_place AS v FROM fz_lkrv_person WHERE tenant = 'a'");
+        $place = array_column($place, 'v', 'id');
+        $tax = array_column(self::$connection->fetchAll("SELECT id, tax_id AS v FROM fz_lkrv_person WHERE tenant = 'a'"), 'v', 'id');
+        /** @param array{int, int, float} $p */
+        $key = static fn(array $p): string => Coerce::int($p[0]) . '-' . Coerce::int($p[1]);
+        $equal = array_map($key, array_filter($open, static fn(array $p): bool => $place[$p[0]] !== '' && $place[$p[0]] === $place[$p[1]]));
+        $different = array_map($key, array_filter($open, static fn(array $p): bool => $place[$p[0]] !== '' && $place[$p[1]] !== '' && $place[$p[0]] !== $place[$p[1]]));
+        $taxPresent = array_map($key, array_filter($open, static fn(array $p): bool => $tax[$p[0]] !== '' && $tax[$p[1]] !== ''));
+        self::assertNotSame([], $equal);
+        self::assertNotSame([], $different);
+        foreach ([['birth_place:equal', $equal], ['birth_place:different', $different], ['tax_id:both-present', $taxPresent]] as [$field, $want]) {
+            $criteria = BulkCriteria::parse(['>=0'], [$field]);
+            self::assertSame(count($want), $a->decideWhere($criteria, Decision::Same)->selected, $field);
+            try {
+                self::assertSame(count($want), $a->decideWhere($criteria, Decision::Different, null, 5000, true)->changed);
+                self::assertSame(array_values($want), self::decided(), $field . ': exactly these pairs');
+            } finally {
+                $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
+                self::dedupe('rvp', 'a');
+            }
+        }
+        self::assertSame([], self::decided());
+        // the conditions are ANDed: a field relation and an impossible bound select nothing
+        self::assertSame(0, $a->decideWhere(BulkCriteria::parse(['>=0', '<0'], ['birth_place:equal']), Decision::Same)->selected);
+        self::assertSame(count($open), $a->decideWhere(BulkCriteria::parse(['between:0,1']), Decision::Same)->selected);
+        self::assertSame(0, $a->decideWhere(BulkCriteria::parse(['>0.99999']), Decision::Same)->selected);
+    }
+
+    public function testBulkRefusals(): void
+    {
+        $linker = self::linker(self::$connection);
+        $a = $linker->profile('rvp')->asSystem()->forTenant('a');
+        $before = self::decided();
+        // no probability bound: the same helpful text from the API and the console, before anything is charged
+        $mark = count(self::$records);
+        foreach ([[], ['tax_id:equal']] as $fields) {
+            try {
+                $a->decideWhere(BulkCriteria::parse([], $fields), Decision::Same, null, 10, true);
+                self::fail('unbounded');
+            } catch (InvalidQuery $e) {
+                self::assertSame('decide-where needs a probability bound, e.g. --p=">=0.97" (review pairs only; see docs/linkage.md#bulk-decisions)', $e->getMessage());
+            }
+        }
+        self::assertCount($mark, self::$records, 'refused before the gate: no rate-limit token');
+        // an unknown field, a field that is not compared (hidden or not) and an injection attempt are the same refusal
+        $messages = [];
+        foreach (['nosuch', 'notes', "tax_id') OR 1=1 --", 'tenant'] as $field) {
+            try {
+                $a->decideWhere(BulkCriteria::parse(['>=0.5'], [$field . ':equal']), Decision::Same, null, 10, true);
+                self::fail('field');
+            } catch (InvalidQuery $e) {
+                $messages[] = str_replace($field, 'F', $e->getMessage());
+            }
+        }
+        self::assertSame([$messages[0], $messages[0], $messages[0], $messages[0]], $messages);
+        // a viewer from whom a compared field is hidden is refused wholesale (the selection can never depend on a field he may not see)
+        self::$access = ['name', 'birth_name', 'birth_place', 'birth_date', 'tax_id', 'tenant'];
+        try {
+            $linker->profile('rvp')->asActor(new Actor('a', 'jane'))->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, null, 10, true);
+            self::fail('hidden');
+        } catch (AccessDenied $e) {
+            self::assertStringContainsString('computed on fields this actor may not see', $e->getMessage());
+        }
+        self::$access = null;
+        try {
+            $linker->profile('rvp')->asActor(new Actor('a'))->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, null, 10, true);
+            self::fail('anonymous');
+        } catch (AccessDenied $e) {
+            self::assertStringContainsString('identified actor', $e->getMessage());
+        }
+        try {
+            $linker->profile('rvp')->asSystem()->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same);
+            self::fail('no tenant');
+        } catch (InvalidQuery) {
+            self::addToAssertionCount(1);
+        }
+        try {
+            $linker->profile('rvp_quiet')->asSystem()->forTenant('a')->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, 'a note');
+            self::fail('notes off');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('notes: false', $e->getMessage());
+        }
+        try {
+            $a->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, str_repeat('x', 495));
+            self::fail('note');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('494', $e->getMessage());
+        }
+        try {
+            $a->bulkCeiling(0);
+            self::fail('ceiling');
+        } catch (InvalidQuery) {
+            self::addToAssertionCount(1);
+        }
+        try {
+            $a->bulkCeiling(5)->decideWhere(BulkCriteria::parse(['>=0']), Decision::Same, null, 6);
+            self::fail('over the configured ceiling');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('at most 5', $e->getMessage());
+        }
+        self::assertSame($before, self::decided());
+        // an actor of the tenant decides in bulk as user:<id>
+        $viewer = $linker->profile('rvp')->asActor(new Actor('a', 'jane'));
+        $top = sprintf('>=%.9F', max([0.0, ...array_column(self::openPairs(), 2)]));
+        $viewer->decideWhere(BulkCriteria::parse([$top]), Decision::Different, null, 100, true);
+        self::assertSame('user:jane', self::$connection->fetchValue(sprintf("SELECT actor FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('rvp', 'decision_log'))));
+        $viewer->decideWhere(BulkCriteria::parse([$top]), Decision::Different, null, 100, true, true);
+        self::dedupe('rvp', 'a');
+    }
+
+    public function testTheBulkCommandIsADryRunUnlessConfirmed(): void
+    {
+        $linker = self::linker(self::$connection);
+        $command = new CommandTester(new LinkageDecideWhereCommand($linker));
+        $base = ['profile' => 'rvp', '--tenant' => 'a', '--decision' => 'different'];
+        self::assertSame(1, $command->execute($base));
+        self::assertStringContainsString('decide-where needs a probability bound, e.g. --p=">=0.97"', $command->getDisplay());
+        self::assertSame(2, $command->execute(['profile' => 'rvp', '--tenant' => 'a', '--p' => ['>=0.3']]));
+        self::assertSame(2, $command->execute($base + ['--p' => ['>=0.3'], '--max' => 'x']));
+        self::assertSame(1, $command->execute($base + ['--p' => ['>=oops']]));
+        self::assertSame(1, $command->execute(['profile' => 'rvp', '--decision' => 'different', '--p' => ['>=0.3']]), 'a tenant-scoped index needs --tenant');
+        $open = count(self::openPairs());
+        $before = self::decided();
+        self::assertSame(0, $command->execute($base + ['--p' => ['>=0', '<=1']]));
+        self::assertStringContainsString('Dry run: ' . $open . ' pair(s) would be decided "different"', $command->getDisplay());
+        self::assertSame($before, self::decided());
+        self::assertSame(1, $command->execute($base + ['--p' => ['>=0'], '--max' => '1', '--yes' => true]));
+        self::assertStringContainsString('more than --max 1', $command->getDisplay());
+        self::assertSame(0, $command->execute($base + ['--p' => ['>=0'], '--yes' => true, '--note' => 'cmd bulk']));
+        self::assertStringContainsString($open . ' pair(s) selected', $command->getDisplay());
+        self::assertCount($open, array_diff(self::decided(), $before));
+        $row = self::$connection->fetchAll(sprintf("SELECT actor, via FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('rvp', 'decision_log')))[0];
+        self::assertSame(['actor' => 'system:fuzzphony:linkage:decide-where', 'via' => 'bulk-command'], $row);
+        self::assertSame(0, $command->execute($base + ['--p' => ['>=0'], '--yes' => true, '--undo' => true, '--json' => true]));
+        $json = json_decode($command->getDisplay(), true);
+        self::assertIsArray($json);
+        self::assertSame([true, true, $open], [$json['applied'], $json['undo'], $json['changed']]);
+        self::assertSame($before, self::decided());
+        self::dedupe('rvp', 'a');
     }
 }

@@ -1,8 +1,6 @@
 # Production runtime checklist
 
-Fuzzphony itself is a small part of a request: on a measured 200,000-row table the PHP side is 0.25-0.7 ms of a plain search and 2-3 ms of
-a typo search (1-4 % of the time), and its memory stays flat in the worker and in reindexing. The rest is PostgreSQL and the runtime around
-it. These are the settings that matter. The [demo](../demo/README.md) does all of them; its files are the reference.
+Measured on a 200,000-row table, the PHP side is 0.25-0.7 ms of a plain search and 2-3 ms of a typo search (1-4 % of the time); memory stays flat in the worker and in reindexing. The rest is PostgreSQL and the runtime. The [demo](../demo/README.md) applies all settings below; its files are the reference.
 
 | Setting | Why | Demo reference |
 |---|---|---|
@@ -16,10 +14,7 @@ it. These are the settings that matter. The [demo](../demo/README.md) does all o
 
 ## Turn PostgreSQL JIT off for the search role
 
-JIT compiles an expression tree once a plan's estimated cost passes `jit_above_cost` (100,000). A search plan on a table of a few hundred
-thousand rows stays below it, but on 0.5-1 million rows the typo queries cross it and every one pays the compile time. Measured with
-`jit_above_cost` lowered to stand in for a large table: typo searches were 25-35 ms slower each (the sum of eight queries rose by 29 %).
-The queries are short, so the compilation never pays off. It changes the executor only, never a result.
+JIT compiles once a plan's estimated cost passes `jit_above_cost` (100,000). A few hundred thousand rows stay below it; on 0.5-1 million rows typo queries cross it and each pays the compile time. Measured with `jit_above_cost` lowered to stand in for a large table: typo searches were 25-35 ms slower each (sum of eight queries +29 %). The queries are too short for compilation to pay off. JIT changes the executor only, never a result.
 
 ```sql
 ALTER ROLE app_search SET jit = off;     -- the role PHP-FPM and the worker connect as
@@ -28,9 +23,7 @@ ALTER ROLE app_search SET jit = off;     -- the role PHP-FPM and the worker conn
 
 ## Persistent connections and PgBouncer
 
-The search path keeps no session state: tenant and hidden-field predicates are SQL parameters, the settings it changes are
-transaction-local (`set_config(..., true)`), prepared statements are emulated client-side (no server-side prepares) and temporary views
-live inside one transaction. So both are safe:
+The search path keeps no session state: tenant and hidden-field predicates are SQL parameters, changed settings are transaction-local (`set_config(..., true)`), prepared statements are emulated client-side and temporary views live inside one transaction. So both are safe:
 
 - **Persistent PDO connections** (`doctrine.dbal.persistent: true`, which DBAL's `pdo_pgsql` driver maps to `PDO::ATTR_PERSISTENT`): one
   idle connection per FPM child, so keep `pm.max_children` below `max_connections`. PDO rolls an open transaction back when the handle
@@ -46,11 +39,8 @@ One batch is one transaction and one refresh. Draining 100,000 queued ids after 
 |---|---|---|---|---|
 | seconds | 8.6-9.5 | 8.7 | 6.9 | 7.0 |
 
-About 20-25 % more throughput at 2000, nothing more beyond it; PHP memory stays at about 1.1 MB at every size. A bigger batch holds its
-row locks on the index table longer, but the latency of a single change is the same. The default is unchanged: raise it for bulk imports
-(`worker: { batch_size: 2000 }`, or `--batch=2000`) and measure on your hardware.
+About 20-25 % more throughput at 2000, nothing beyond; PHP memory stays about 1.1 MB at every size. A bigger batch holds row locks on the index table longer; single-change latency is the same. The default is unchanged: raise it for bulk imports (`worker: { batch_size: 2000 }` or `--batch=2000`) and measure.
 
 ## Long-running servers (FrankenPHP, RoadRunner, Swoole)
 
-The caches the library keeps in memory (text-config stems, empty answers) are bounded and the search log buffer flushes at 1000 records
-and on `kernel.reset`, so a worker process does not grow without bound. Doctrine's identity map is cleared by the same reset.
+The in-memory caches (text-config stems, empty answers) are bounded and the search log buffer flushes at 1000 records and on `kernel.reset`, so a worker process does not grow without bound. Doctrine's identity map is cleared by the same reset.

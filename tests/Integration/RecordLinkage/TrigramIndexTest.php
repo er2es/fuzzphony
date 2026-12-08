@@ -167,4 +167,23 @@ final class TrigramIndexTest extends TestCase
         self::assertStringContainsString('link_fz_', $plan);
         self::assertStringNotContainsString('lktri_people__fz', $plan);
     }
+
+    public function testABlockingPassOnAPlainFieldColumnIndexesAndReindexesOnEveryPostgres(): void
+    {
+        // a text pass on a field without also_against indexes the bare z_ column: such an index column takes no ALTER INDEX .. SET STATISTICS (SQLSTATE 0A000)
+        $profile = ProfileLoader::fromArray('person', [
+            'index' => 'lktri_people',
+            'locales' => ['hu'],
+            'compare' => ['name' => 'person_name', 'mother_name' => 'person_name'],
+            'block' => ['mother_name', 'name'],
+            'candidates' => 20,
+            'trigram_index' => true,
+        ]);
+        $fz = new Fuzzphony(new PostgresEngine($this->connection, indexRequirements: new LinkageIndexes(static fn(): array => [$profile])), new IndexRegistry([self::index()]));
+        $fz->schema()->apply($this->connection);
+        $fz->reindex('lktri_people');
+        $fz->schema()->apply($this->connection);
+        self::assertCount(2, $this->linkIndexes());
+        self::assertSame(['valid', 'valid'], array_map(static fn(Check $c): string => $c->message, $this->checks($fz, 'link_fz_')));
+    }
 }

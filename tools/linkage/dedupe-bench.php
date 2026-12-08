@@ -7,7 +7,7 @@ declare(strict_types=1);
  * clusters, the cluster size histogram next to the truth's, giant clusters (> cap), the time per phase, pairs scored, and the pair
  * completeness of the set-based keys (true pairs that share a key, overall and among the true pairs the lookup's blocking finds).
  *
- *   php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.5] [--block-cap=500] [--match=0.95]
+ *   php tools/linkage/dedupe-bench.php [--setup] [--profile=person] [--cap=50] [--veto=0.5] [--block-cap=500] [--match=0.99]
  *        [--review=0.5] [--batch=20000] [--sample=20000] [--random-pairs=200000] [--weights=<file>] [--priors] [--lookup=1000] [--json] [--resume] [--workers=N]
  *   (env FUZZPHONY_LINKAGE_DSN; the tables come from generate.sql; --weights caches the trained model in a file so a tuning rerun
  *   skips the training)
@@ -62,7 +62,7 @@ $companies = IndexDefinition::builder('lk_companies')
     ->field('name', 'A', fuzzy: true)->field('city', 'C', fuzzy: true)
     ->filter('tax_number', 'string')->filter('reg_number', 'string')->language('simple')->sync('manual')->build();
 $dedupe = ['max_cluster_size' => (int) $opt('cap', '50'), 'veto' => (float) $opt('veto', '0.5'), 'block_cap' => (int) $opt('block-cap', '500')];
-$thresholds = ['match' => (float) $opt('match', '0.95'), 'review' => (float) $opt('review', '0.5')];
+$thresholds = ['match' => (float) $opt('match', '0.99'), 'review' => (float) $opt('review', '0.5')];
 $profiles = [
     'person' => [
         'index' => 'lk_people', 'locales' => ['hu', 'en'],

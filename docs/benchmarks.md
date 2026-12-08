@@ -333,3 +333,12 @@ candidates. At 1M it costs 32 MB next to `fz` 61 MB (persons) and 13 MB next to 
 
 The set-based block keys find 99.6 % (person) and 98.7 % (company) of all true pairs, and 100 % / 99.5 % of the true pairs the lookup's
 blocking returns (98.7 / 98.9 % at 500k). The time is the scoring in PHP (one process, ~10-15k pairs/s); readers keep the previous run until the swap (~1 s).
+
+### Where the 1M dedupe candidates come from
+
+Measured on 1M persons, key table of 5.54M keys, 89,017,904 candidate pairs, P phase 1225 s, cand table 8.9 GB.
+
+The 267 name blocks above `block_cap` 500 are NOT the cost: after the year sub-split they add about 1.7M of the roughly 144M pair upper bound (1.2 %), so a better sub-key for them
+cannot cut the candidates by more than that. 98.8 % come from blocks of at most 500 keys (blocks of 100..500 keys: 95M of the 144M); the lever is the `block_cap` option (it changes results),
+not the sub-key. The 99 % of pairs that end as vetoes are decided by the trained score (the PHP comparators' levels plus the weights), stored with their levels and probability
+(the chaining guard reads them), so no SQL pre-filter can reproduce them exactly; none was built.

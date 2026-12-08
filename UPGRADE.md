@@ -4,6 +4,14 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.4
+
+Record linkage (experimental): the default `thresholds.match` is now **0.99** (was 0.95); `review` stays 0.50. A profile that sets `match` explicitly is unchanged.
+Without it, a dedupe run merges fewer pairs automatically and the review queue holds more pairs (the pairs between 0.95 and 0.99), lookups and
+`fuzzphony:linkage:match` report `review` instead of `match` for them, and the clusters of an existing profile change at the next batch dedupe run. To keep the old
+behaviour set `thresholds: { match: 0.95 }` (or `--match=0.95` for one run, `LinkProfile::thresholds(0.95)` in PHP). The numbers are in
+[docs/linkage-accuracy.md](docs/linkage-accuracy.md#does-the-099-match-threshold-fit-threshold-study).
+
 ## 1.1.3
 
 The golden record (`dedupe.golden`) is new, experimental and opt-in; a profile without it is unchanged. If you turn it on, run `bin/console fuzzphony:schema --apply` (one table, the manual

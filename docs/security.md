@@ -97,15 +97,11 @@ It needs `symfony/rate-limiter` (a `suggest` dependency: without it the containe
 `framework.rate_limiter` entry (a `compound` limiter works too); an unknown name fails the build with Symfony's "non-existent service limiter.<name>". The
 key is the actor's tenant, user or client IP, as configured. When exceeded the search throws `RateLimited` (429 with `Retry-After`).
 
-The limiter's state lives in the cache pool of the `framework.rate_limiter` entry (`cache.rate_limiter` unless you set `cache_pool`), and a search takes its
-lock (`lock_factory`) while it reads and writes it. With Symfony's default pools these are filesystem based, so every search touches a file. On a busy site
-point the entry at APCu (one server) or Redis, with a Redis-backed `lock_factory` when several servers must share one limit. See Symfony's
-[rate limiter documentation](https://symfony.com/doc/current/rate_limiter.html).
+The limiter's state lives in the cache pool of the `framework.rate_limiter` entry (`cache.rate_limiter` unless you set `cache_pool`), and a search takes its lock (`lock_factory`) while reading and writing it. With Symfony's default filesystem pools every search touches a file: on a busy site point the entry at APCu (one server) or Redis, with a Redis-backed `lock_factory` when several servers must share one limit ([rate limiter documentation](https://symfony.com/doc/current/rate_limiter.html)).
 
 ### Limiting anonymous visitors by IP
 
-The public search box (the Live Component, the API Platform filter) searches as the actor your `ActorResolver` returns, and for a visitor who is not signed
-in that is an anonymous actor: no tenant, no user, so `per: tenant` and `per: user` have no key for it. `per: ip` keys the bucket on the client address:
+The public search box (Live Component, API Platform filter) searches as the actor your `ActorResolver` returns; for a visitor not signed in that is anonymous, with no tenant or user, so `per: tenant` and `per: user` have no key. `per: ip` keys the bucket on the client address:
 
 ```yaml
 fuzzphony:
@@ -113,17 +109,9 @@ fuzzphony:
     per: ip             # no `limiter` needed: see the default below
 ```
 
-- **The address** is `Request::getClientIp()` of the main request, read when the actor is resolved, so `framework.trusted_proxies` applies and Fuzzphony
-  never reads `X-Forwarded-For` itself. Every actor out of the bundle's resolver carries it (a signed-in user too, and an actor of your own
-  `fuzzphony.actor.resolver`, unless it set an IP itself). The address is independent of `search_log.ip`, which only decides what the log **stores**.
-- **The bucket** of an IPv4 address is the address; of an IPv6 address its **/64** (a visitor owns a whole /64 and can rotate inside it). An IPv6 address
-  that **embeds an IPv4 address** is that IPv4 address in whatever spelling: IPv4-mapped (`::ffff:203.0.113.45`), IPv4-compatible (`::/96`), NAT64
-  (`64:ff9b::/96`: behind a NAT64 gateway one /64 carries every IPv4 visitor) and 6to4 (`2002::/16`: the IPv4 address is bits 16 to 48). So the same IPv4
-  client is one bucket however it reaches you.
-- **An address that is not exactly an IP address** (only an `ActorResolver` of your own can produce one) is normalised when safe: surrounding whitespace,
-  a port after an IPv4 address, brackets and a port around an IPv6 address, a zone id. What is still no IP address (`unknown`, a list) gets no bucket and is
-  **not limited** (fail open: a refused visitor is worse than an unlimited one), but it is reported: the counter `fuzzphony.search.rate_limit_unkeyed` and a
-  warning log line, **once per process**, never with the value. If you see it, fix your resolver.
+- **The address** is `Request::getClientIp()` of the main request, read when the actor is resolved, so `framework.trusted_proxies` applies and Fuzzphony never reads `X-Forwarded-For` itself. Every actor from the bundle's resolver carries it (a signed-in user too, and an actor of your own `fuzzphony.actor.resolver` unless it set an IP). It is independent of `search_log.ip`, which only decides what the log **stores**.
+- **The bucket** of an IPv4 address is the address; of an IPv6 address its **/64** (a visitor owns a whole /64 and can rotate inside it). An IPv6 address that **embeds an IPv4 address** is that IPv4 address: IPv4-mapped (`::ffff:203.0.113.45`), IPv4-compatible (`::/96`), NAT64 (`64:ff9b::/96`: behind a NAT64 gateway one /64 carries every IPv4 visitor) and 6to4 (`2002::/16`: the IPv4 address is bits 16 to 48). So one IPv4 client is one bucket however it reaches you.
+- **An address that is not exactly an IP address** (only your own `ActorResolver` can produce one) is normalised when safe: surrounding whitespace, a port after an IPv4 address, brackets and a port around an IPv6 address, a zone id. What is still no IP address (`unknown`, a list) gets no bucket and is **not limited** (fail open: a refused visitor is worse than an unlimited one), but is reported: the counter `fuzzphony.search.rate_limit_unkeyed` and a warning log line, **once per process**, never with the value. If you see it, fix your resolver.
 - **The default limiter.** With `per: ip` and no `limiter`, the bundle prepends this entry to `framework.rate_limiter` and uses it (service
   `limiter.fuzzphony_ip`):
 
@@ -133,42 +121,22 @@ fuzzphony:
       fuzzphony_ip: { policy: sliding_window, limit: 600, interval: '1 minute' }
   ```
 
-  It is deliberately loose: it stops a script that hammers the endpoint, not a person. To change the numbers, define your own entry and name it
-  (`rate_limit: { limiter: public_search, per: ip }`), or define an entry called `fuzzphony_ip` yourself (the bundle then prepends none). Naming a
-  `limiter` always wins.
-- **A refusal** is a `RateLimited` like any other: HTTP 429 with `Retry-After`, a `rate_limited` row in the search log, the
-  `fuzzphony.search.rate_limited` counter and the warning log line. None carries the address (the row carries one only when `search_log.ip` says so).
-- **With authorization** the order does not change: authorization first, then the rate limit. Authorization still refuses a request that has no Security
-  token, so with both settings an anonymous visitor is refused (`AccessDenied`) before the limit is looked at: `per: ip` alone is the setting for a public
-  search box. On a tenant-scoped index an anonymous visitor is refused with `ActorRequired` before any guard.
+  It is deliberately loose: it stops a script that hammers the endpoint, not a person. To change the numbers, define your own entry and name it (`rate_limit: { limiter: public_search, per: ip }`), or define an entry called `fuzzphony_ip` yourself (the bundle then prepends none). Naming a `limiter` always wins.
+- **A refusal** is a `RateLimited` like any other: HTTP 429 with `Retry-After`, a `rate_limited` row in the search log, the `fuzzphony.search.rate_limited` counter and the warning log line. None carries the address (the row only when `search_log.ip` says so).
+- **With authorization** the order does not change: authorization first, then the rate limit. Authorization still refuses a request without a Security token, so with both settings an anonymous visitor is refused (`AccessDenied`) before the limit is looked at: `per: ip` alone is the setting for a public search box. On a tenant-scoped index an anonymous visitor is refused with `ActorRequired` before any guard.
 
 What the limit by IP cannot do:
 
-- **A company network or a NAT shares one address among many people** and one bucket, which is why the default is as loose as 600 a minute. If visitors
-  sit behind a few big NATs (an office, a university, a mobile carrier's CGNAT), raise it; against a single abusive client, lower it. It is a brake against
-  scripts, not a fair share per person.
-- **Without `framework.trusted_proxies`, everyone behind a reverse proxy, CDN or load balancer shares ONE bucket**: the application sees the proxy's
-  address. Check what it sees (`dump($request->getClientIp())` behind your real proxy, or the `masked` address in `fuzzphony:analytics --recent` with
-  `search_log.ip` on); when it is the proxy's (often a private `10.x`, `172.16.x`, `192.168.x`), set `framework.trusted_proxies` to the proxy's address
-  or range and `trusted_headers` to the header it sets. Trust only addresses you control: whoever can reach the application directly from a trusted
-  address can name any client. Without a proxy in front, leave `trusted_proxies` empty: a forged `X-Forwarded-For` is then ignored (tests prove it).
-- **A call with no request cannot be limited by IP:** a plain PHP call, a console command, a worker, a message handler, an actor built with
-  `new Actor(...)` without `ip:` has no address, so `per: ip` does not limit it (nor throw).
-- **The address is read per request** and not stored unless `search_log.ip` says so. The limiter keeps its own state in its cache pool for the length of
-  the window: the bundle hands the limiter an HMAC-SHA-256 of the bucket key, keyed with `kernel.secret`, never the address, so whoever can read the pool
-  cannot recover addresses without the secret. The key is stable across requests and servers that share the secret, and **rotating `kernel.secret` resets
-  every bucket** once. Without the bundle, `RateLimitGuard` takes the secret as its third constructor argument and falls back to a fixed public default
-  (the address stays out of the pool in clear, but that is no protection against enumeration). Treat the pool as holding personal data for a minute.
+- **A company network or NAT shares one address among many people** and one bucket, which is why the default is as loose as 600 a minute. Behind a few big NATs (office, university, mobile CGNAT) raise it; against a single abusive client, lower it. It is a brake against scripts, not a fair share per person.
+- **Without `framework.trusted_proxies`, everyone behind a reverse proxy, CDN or load balancer shares ONE bucket**: the application sees the proxy's address. Check what it sees (`dump($request->getClientIp())` behind your real proxy, or the `masked` address in `fuzzphony:analytics --recent` with `search_log.ip` on); when it is the proxy's (often a private `10.x`, `172.16.x`, `192.168.x`), set `framework.trusted_proxies` to the proxy's address or range and `trusted_headers` to the header it sets. Trust only addresses you control: whoever can reach the application directly from a trusted address can name any client. Without a proxy, leave `trusted_proxies` empty: a forged `X-Forwarded-For` is then ignored (tests prove it).
+- **A call with no request cannot be limited by IP:** a plain PHP call, console command, worker, message handler, or an actor built with `new Actor(...)` without `ip:` has no address, so `per: ip` neither limits nor throws.
+- **The address is read per request** and not stored unless `search_log.ip` says so. The limiter keeps its state in its cache pool for the window: the bundle hands it an HMAC-SHA-256 of the bucket key, keyed with `kernel.secret`, never the address, so whoever reads the pool cannot recover addresses without the secret. The key is stable across requests and servers sharing the secret, and **rotating `kernel.secret` resets every bucket** once. Without the bundle, `RateLimitGuard` takes the secret as its third constructor argument and falls back to a fixed public default (the address stays out of the pool in clear, but that does not protect against enumeration). Treat the pool as holding personal data for a minute.
 
 What is and is not limited:
 
-- **An actor that has no key** (`per: user` and an actor without a user, `per: ip` and an actor without an address) is not limited. A search without
-  `asActor()` is limited as the ambient actor; `asSystem()` is never limited.
-- **One token per search.** `explain()` runs the search, so it **charges** a token too. `Fuzzphony::complete()` charges one token per call, unless you
-  pass `charge: false` (only when the same request already charged a search; the Live Component does, so a render costs one token). `useDidYouMean` is a
-  request of its own and can cost one extra token.
-- **A federated search charges once**, on the first index that has an actor; if your `configure` closures set different actors for different indexes,
-  only the first actor's bucket is charged.
+- **An actor with no key** (`per: user` and no user, `per: ip` and no address) is not limited. A search without `asActor()` is limited as the ambient actor; `asSystem()` never.
+- **One token per search.** `explain()` runs the search, so it **charges** a token too. `Fuzzphony::complete()` charges one per call unless you pass `charge: false` (only when the same request already charged a search; the Live Component does, so a render costs one). `useDidYouMean` is a request of its own and can cost one extra token.
+- **A federated search charges once**, on the first index that has an actor; if your `configure` closures set different actors per index, only the first actor's bucket is charged.
 
 ## Authorization
 
@@ -232,16 +200,7 @@ granted field, or after you change which are granted, `schema --apply` builds th
 A viewer who is not granted a field gets a search over the other fields, and nothing of the hidden one leaks. A word that exists only in a hidden field is:
 
 - **not matched**: the document is not found by it (not exactly, as a prefix, through a synonym, as a typo, or through a field-scoped `salary:high`);
-- **not ranked**: the score, the exact and prefix bonuses and the score breakdown ignore the hidden field, so two documents that differ only in a hidden
-  field score the same. A hidden [`rank: best`](configuration.md#several-values-per-document-many) field never enters the statement, and a visible one is
-  ranked with only the visible fields around its value, so its best value (`ScoreBreakdown::$bestValues`, the highlight) never depends on a hidden field.
-  [`manyMatch('single')`](searching.md#several-values-one-address-manymatch) applies only to the fields the viewer may see: a hidden field named there is
-  refused exactly like an unknown name (the message lists the visible ones), a viewer who sees none gets the default statement, and the single-value check
-  reads only the visible fields' own columns and the value rows of the named visible fields (each correlated to a document that passed the tenant and the
-  filters). A filter declared [`same_row_as`](configuration.md#several-values-per-document-many) a field is coupled to its value rows only for a viewer
-  who may see the field; for one who may not, the statement is that of a definition without the option (it never reads the field's value rows nor their
-  filter column), and its facet counts per document. The filter column on the value rows (`fr_<filter>_<hash>`) is in the values table the search role
-  already reads;
+- **not ranked**: the score, the exact and prefix bonuses and the score breakdown ignore the hidden field, so two documents that differ only in a hidden field score the same. A hidden [`rank: best`](configuration.md#several-values-per-document-many) field never enters the statement, and a visible one is ranked with only the visible fields around its value, so its best value (`ScoreBreakdown::$bestValues`, the highlight) never depends on a hidden field. [`manyMatch('single')`](searching.md#several-values-one-address-manymatch) applies only to the fields the viewer may see: a hidden field named there is refused like an unknown name (the message lists the visible ones), a viewer who sees none gets the default statement, and the single-value check reads only the visible fields' own columns and the value rows of the named visible fields (each correlated to a document that passed the tenant and the filters). A filter declared [`same_row_as`](configuration.md#several-values-per-document-many) a field is coupled to its value rows only for a viewer who may see the field; for one who may not, the statement is that of a definition without the option (it never reads the field's value rows nor their filter column), and its facet counts per document. The filter column on the value rows (`fr_<filter>_<hash>`) is in the values table the search role already reads;
 - **not highlighted**: a hit never shows a snippet of a hidden field;
 - **not suggested**: a restricted viewer gets no "did you mean" and `complete()` returns `[]`, because the vocabulary holds the words of every field; for
   the same reason a restricted viewer's search that finds nothing is never rescued with a corrected spelling ([zero-result rescue](searching.md#zero-result-rescue)).
@@ -257,21 +216,11 @@ asking to highlight an unknown or non-highlightable field is an error whatever t
 
 `SearchBuilder::with()` returns columns of the source row ([Searching](searching.md#returning-source-fields-with)); the rules are the ones of the search:
 
-- A `returnable` column that is also a `granted` index field (the field has that name, or reads that column: `field('pay', column: 'salary', granted: ...)`
-  gates `salary`) is returned only to an actor who holds it. For anyone else it is **not there**: `with('salary')` fails with the same `InvalidQuery` as a
-  name that does not exist (the message lists only the columns this actor may ask for), and `with()` with no argument leaves it out. An **alias** is gated by
-  the column it reads, by its own name and, in a multi-source index, by the column of every source. A returnable **many field** is gated by the field of that
-  name (granted: the same rule; an ungranted one is returned only to a viewer whose visible fields include it, so outside them it is refused like an unknown
-  name), and its child table is read with the search role (`SELECT` on it is part of `--dump-grants`, on the **whole** table: all its columns and every
-  tenant's rows; give the role a view if that is too wide). A tenant-scoped index repeats the tenant condition on every source SELECT of the one statement.
-  An actor without a guard answer (anonymous, a command) holds no granted field.
+- A `returnable` column that is also a `granted` index field (the field has that name, or reads that column: `field('pay', column: 'salary', granted: ...)` gates `salary`) is returned only to an actor who holds it. For anyone else it is **not there**: `with('salary')` fails with the same `InvalidQuery` as a nonexistent name (the message lists only the columns this actor may ask for), and `with()` with no argument leaves it out. An **alias** is gated by the column it reads, by its own name and, in a multi-source index, by the column of every source. A returnable **many field** is gated by the field of that name (an ungranted one is returned only to a viewer whose visible fields include it; otherwise it is refused like an unknown name), and its child table is read with the search role (`SELECT` on the **whole** table is part of `--dump-grants`: all its columns and every tenant's rows; give the role a view if that is too wide). A tenant-scoped index repeats the tenant condition on every source SELECT of the one statement. An actor without a guard answer (anonymous, a command) holds no granted field.
 - `restrictedToFields()` narrows the returned granted columns and many fields like it narrows the search.
-- The ids come from the search, which is already tenant-scoped; the tenant condition is repeated on the source query, so a row that moved to another tenant
-  since the last sync returns no data.
-- A returnable column that is not a `granted` field is returned to every viewer who may search the index. Do not list a column in `returnable` that some
-  viewers must not see unless it is also a `granted` field (by name or by column).
-- `with()` reads the **current** row, not the indexed one: between a change of the row and the next sync, a hit can return current values (for a row that
-  has since left the result set). Only the tenant condition is checked again, so do not list a column whose value must never be seen once the row stops matching.
+- The ids come from the search, which is already tenant-scoped; the tenant condition is repeated on the source query, so a row that moved to another tenant since the last sync returns no data.
+- A returnable column that is not a `granted` field is returned to every viewer who may search the index: do not list one that some viewers must not see unless it is also a `granted` field (by name or by column).
+- `with()` reads the **current** row, not the indexed one: between a change of the row and the next sync, a hit can return current values (for a row that has since left the result set). Only the tenant condition is checked again, so do not list a column whose value must never be seen once the row stops matching.
 - The statement is read with the search role, which then needs `SELECT` on the source tables ([roles](roles.md)).
 
 ### `restrictedToFields()` in your own code

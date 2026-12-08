@@ -128,60 +128,14 @@ per-field trigram index, Windows PHP 8.4 without opcache; training person 105 s,
 | flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | (any row) | 400 | 400 | 99.0 | 98.2 | 99.0 | 98.8 | 66.1 | 85.2 | 26.2 | 12.2 |
-| nickname | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 68.4 | 88.9 | 23.8 | 10.0 |
-| typo | 400 | 400 | 98.5 | 98.2 | 98.5 | 97.8 | 87.5 | 97.0 | 10.8 | 3.2 |
-| married_form | 400 | 400 | 97.8 | 97.8 | 97.8 | 97.8 | 92.8 | 97.7 | 8.0 | 1.5 |
-| second_marriage | 400 | 400 | 96.8 | 96.2 | 96.8 | 96.8 | 72.8 | 93.1 | 19.0 | 7.8 |
-| mother_married_form | 400 | 400 | 99.5 | 99.2 | 99.5 | 99.5 | 70.8 | 90.4 | 20.0 | 7.2 |
-| hyphenated_family | 400 | 400 | 99.2 | 99.2 | 99.2 | 99.2 | 65.3 | 86.2 | 28.5 | 10.5 |
-| second_given_dropped | 400 | 400 | 99.2 | 97.8 | 99.2 | 99.2 | 68.0 | 87.4 | 26.8 | 11.0 |
-| second_given_initial | 400 | 400 | 98.8 | 98.5 | 98.8 | 98.8 | 79.9 | 90.9 | 15.8 | 8.8 |
-| given_initial | 400 | 400 | 97.2 | 96.2 | 97.2 | 96.8 | 91.5 | 94.4 | 7.5 | 4.2 |
-| title_noise | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 64.0 | 87.6 | 27.0 | 11.0 |
-| place_typo | 400 | 400 | 99.8 | 99.2 | 99.8 | 99.8 | 73.4 | 91.4 | 19.8 | 8.0 |
-| place_alias | 400 | 400 | 99.5 | 98.8 | 99.5 | 99.2 | 73.7 | 92.3 | 26.5 | 8.5 |
-| twin | 400 | 309 | 99.0 | 87.4 | 99.0 | 99.0 | 33.9 | 40.8 | 92.0 | 88.0 |
-| sibling | 400 | 314 | 100.0 | 100.0 | 100.0 | 100.0 | 63.0 | 87.5 | 20.5 | 7.5 |
-| parent_child | 400 | 311 | 99.4 | 99.4 | 99.4 | 99.4 | 64.5 | 90.9 | 23.8 | 6.2 |
-| namesake | 400 | 304 | 100.0 | 97.7 | 100.0 | 99.7 | 38.7 | 53.3 | 85.5 | 61.0 |
 | (any row), tax_id hidden | 400 | 400 | 97.8 | 96.0 | 97.5 | 97.5 | 53.2 | 77.7 | 33.0 | 17.8 |
-| married_form, tax_id hidden | 400 | 400 | 91.2 | 90.5 | 91.2 | 91.0 | 85.4 | 94.2 | 14.8 | 5.5 |
-| second_marriage, tax_id hidden | 400 | 400 | 93.8 | 92.5 | 93.5 | 93.8 | 59.7 | 87.4 | 28.0 | 11.2 |
-| hyphenated_family, tax_id hidden | 400 | 400 | 98.8 | 97.8 | 98.8 | 98.5 | 58.4 | 81.8 | 33.0 | 14.5 |
-| twin, tax_id hidden | 400 | 309 | 97.4 | 75.1 | 97.4 | 97.4 | 28.6 | 38.8 | 94.0 | 91.0 |
-| sibling, tax_id hidden | 400 | 314 | 98.7 | 98.4 | 98.4 | 98.4 | 48.4 | 80.6 | 28.0 | 11.2 |
-| parent_child, tax_id hidden | 400 | 311 | 99.0 | 98.7 | 99.0 | 99.0 | 47.7 | 80.9 | 36.8 | 12.0 |
-| namesake, tax_id hidden | 400 | 304 | 100.0 | 95.7 | 100.0 | 99.7 | 31.2 | 44.2 | 92.0 | 78.2 |
 
 **trained weights** (8373 probes)
 
 | flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | (any row) | 400 | 400 | 99.0 | 98.2 | 99.0 | 99.0 | 68.4 | 83.6 | 25.8 | 13.8 |
-| nickname | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 68.6 | 84.2 | 26.8 | 12.5 |
-| typo | 400 | 400 | 98.5 | 98.2 | 98.5 | 98.5 | 76.0 | 92.6 | 14.2 | 5.5 |
-| married_form | 400 | 400 | 97.8 | 97.8 | 97.8 | 97.8 | 91.0 | 95.1 | 9.5 | 4.8 |
-| second_marriage | 400 | 400 | 96.8 | 96.2 | 96.8 | 96.8 | 72.1 | 86.8 | 18.8 | 9.8 |
-| mother_married_form | 400 | 400 | 99.5 | 99.2 | 99.5 | 99.5 | 78.5 | 90.0 | 18.2 | 10.2 |
-| hyphenated_family | 400 | 400 | 99.2 | 99.2 | 99.2 | 99.2 | 56.2 | 79.1 | 33.8 | 18.8 |
-| second_given_dropped | 400 | 400 | 99.2 | 97.8 | 99.2 | 99.2 | 75.5 | 85.9 | 22.5 | 13.2 |
-| second_given_initial | 400 | 400 | 98.8 | 98.5 | 98.8 | 98.8 | 77.3 | 88.9 | 20.2 | 10.8 |
-| given_initial | 400 | 400 | 97.2 | 96.5 | 97.2 | 97.2 | 89.8 | 92.1 | 9.0 | 6.8 |
-| title_noise | 400 | 400 | 99.5 | 99.0 | 99.5 | 99.5 | 67.8 | 85.4 | 26.8 | 13.2 |
-| place_typo | 400 | 400 | 99.8 | 99.2 | 99.8 | 99.8 | 72.5 | 85.3 | 20.8 | 11.2 |
-| place_alias | 400 | 400 | 99.5 | 98.5 | 99.5 | 99.5 | 75.3 | 88.8 | 26.5 | 10.2 |
-| twin | 400 | 309 | 99.0 | 88.0 | 99.0 | 99.0 | 34.7 | 39.9 | 92.5 | 91.2 |
-| sibling | 400 | 314 | 100.0 | 100.0 | 100.0 | 100.0 | 65.7 | 90.2 | 20.0 | 7.0 |
-| parent_child | 400 | 311 | 99.4 | 99.4 | 99.4 | 99.4 | 73.6 | 90.0 | 22.5 | 9.2 |
-| namesake | 400 | 304 | 100.0 | 97.0 | 100.0 | 99.7 | 37.5 | 45.0 | 92.0 | 82.8 |
 | (any row), tax_id hidden | 400 | 400 | 97.8 | 96.2 | 97.8 | 97.8 | 58.7 | 74.9 | 32.8 | 20.2 |
-| married_form, tax_id hidden | 400 | 400 | 91.2 | 90.5 | 91.2 | 91.2 | 85.0 | 91.6 | 14.8 | 7.8 |
-| second_marriage, tax_id hidden | 400 | 400 | 93.8 | 92.8 | 93.5 | 93.8 | 57.0 | 80.2 | 26.2 | 13.8 |
-| hyphenated_family, tax_id hidden | 400 | 400 | 98.8 | 97.8 | 98.8 | 98.8 | 46.0 | 73.7 | 44.2 | 22.2 |
-| twin, tax_id hidden | 400 | 309 | 97.4 | 76.1 | 97.4 | 97.4 | 31.7 | 38.0 | 94.0 | 92.2 |
-| sibling, tax_id hidden | 400 | 314 | 98.7 | 98.1 | 98.4 | 98.7 | 52.1 | 78.4 | 27.2 | 13.0 |
-| parent_child, tax_id hidden | 400 | 311 | 99.0 | 98.7 | 99.0 | 99.0 | 58.3 | 81.1 | 33.0 | 16.5 |
-| namesake, tax_id hidden | 400 | 304 | 100.0 | 95.7 | 100.0 | 99.7 | 32.5 | 39.7 | 96.5 | 90.5 |
 
 #### company (25000 rows): trained in 46.7 s, lambda 0.0396
 
@@ -190,32 +144,16 @@ per-field trigram index, Windows PHP 8.4 without opcache; training person 105 s,
 | flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | (any row) | 400 | 400 | 99.0 | 98.8 | 98.8 | 98.8 | 31.5 | 68.9 | 47.2 | 17.5 |
-| typo | 400 | 400 | 95.8 | 95.2 | 95.2 | 94.5 | 78.7 | 93.5 | 10.5 | 3.0 |
-| legal_form_changed | 400 | 400 | 98.0 | 97.5 | 97.5 | 97.5 | 45.5 | 82.4 | 49.5 | 15.5 |
-| legal_form_dropped | 400 | 400 | 99.2 | 98.5 | 99.2 | 99.2 | 46.4 | 81.5 | 44.0 | 14.8 |
-| renamed_company | 400 | 400 | 96.0 | 95.5 | 96.0 | 96.0 | 45.9 | 79.7 | 57.8 | 19.2 |
-| relocated | 400 | 400 | 99.2 | 96.5 | 98.0 | 98.0 | 38.6 | 72.4 | 46.5 | 21.5 |
-| namesake_company | 400 | 300 | 99.0 | 97.7 | 99.0 | 99.0 | 20.2 | 40.9 | 84.2 | 69.2 |
 | (any row), tax_number + reg_number hidden | 400 | 400 | 85.8 | 70.8 | 80.8 | 81.8 | 13.1 | 17.3 | 71.5 | 60.2 |
-| renamed_company, tax_number + reg_number hidden | 400 | 400 | 4.8 | 3.8 | 4.0 | 4.8 | 0.8 | 1.5 | 85.5 | 72.8 |
-| relocated, tax_number + reg_number hidden | 400 | 400 | 88.0 | 38.5 | 68.5 | 73.8 | 12.2 | 15.2 | 73.0 | 59.5 |
-| namesake_company, tax_number + reg_number hidden | 400 | 300 | 85.7 | 37.0 | 78.3 | 83.3 | 8.2 | 10.9 | 92.2 | 90.2 |
 
 **trained weights** (3900 probes)
 
 | flag | probes | with true | recall | top1 | top5 | review hit | prec@0.5 | prec@0.95 | fm@0.5 | fm@0.95 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | (any row) | 400 | 400 | 99.0 | 98.8 | 99.0 | 98.8 | 50.1 | 92.1 | 40.2 | 6.2 |
-| typo | 400 | 400 | 95.8 | 95.2 | 95.5 | 95.5 | 63.6 | 93.5 | 26.2 | 5.0 |
-| legal_form_changed | 400 | 400 | 98.0 | 97.5 | 98.0 | 97.8 | 53.8 | 89.3 | 48.0 | 9.5 |
-| legal_form_dropped | 400 | 400 | 99.2 | 98.8 | 99.2 | 99.2 | 54.8 | 88.0 | 43.0 | 10.2 |
-| renamed_company | 400 | 400 | 96.0 | 94.5 | 96.0 | 96.0 | 52.9 | 92.2 | 50.8 | 6.2 |
-| relocated | 400 | 400 | 99.2 | 96.8 | 98.5 | 99.0 | 49.6 | 91.9 | 42.0 | 7.2 |
-| namesake_company | 400 | 300 | 99.0 | 98.0 | 99.0 | 99.0 | 28.6 | 63.4 | 87.0 | 38.8 |
 | (any row), tax_number + reg_number hidden | 400 | 400 | 85.8 | 70.2 | 81.2 | 85.8 | 11.4 | 52.9 | 79.5 | 34.8 |
-| renamed_company, tax_number + reg_number hidden | 400 | 400 | 4.8 | 3.8 | 4.0 | 4.8 | 0.6 | 4.0 | 94.8 | 42.8 |
-| relocated, tax_number + reg_number hidden | 400 | 400 | 88.0 | 38.2 | 68.0 | 87.2 | 11.3 | 20.3 | 82.0 | 28.8 |
-| namesake_company, tax_number + reg_number hidden | 400 | 300 | 85.7 | 36.0 | 78.3 | 85.0 | 7.3 | 26.1 | 95.5 | 84.0 |
+
+Only the `(any row)` rows are kept here. The per-flag baseline is the "before" side of the tables of the next section (a single value there means unchanged); the `probes`, `with true`, `top5` and `review hit` columns of the per-flag rows are not kept.
 
 What the baseline says (percent; trained | priors where they differ):
 
@@ -412,7 +350,7 @@ independence); `name` reaches it through `alsoAgainst`.
 Measured at 20k rows, seed 42, default samples (throwaway postgres:17, Windows PHP 8.4 without opcache): training person 129.8 s,
 company 27.1 s before phase 5; now 38.5 s / 11.8 s with the per-field trigram index (the default), 77.0 s / 19.0 s with
 `trigram_index: false`. The trained weights are byte-identical (`--dump=<prefix>` writes the whole model; old and new diff empty).
-Where the time went: the planner, not the round trips. Each `<%` condition on `fz` costs about 1 ms of planning (pg_trgm's selectivity
+The time was the planner, not the round trips. Each `<%` condition on `fz` costs about 1 ms of planning (pg_trgm's selectivity
 runs word_similarity() over the column's 100 most common values and histogram), so a name pass planned in 2.2 ms and ran in 0.7 ms.
 The trigram index's expression gets statistics target 10 (planning 0.14 ms per condition) and the training sends its blocking
 statements in batches of 50 (one transaction, one pg_trgm setting). u from 200 000 random pairs takes ~11-20 s of the rest
@@ -429,11 +367,10 @@ statements in batches of 50 (one transaction, one pg_trgm setting). u from 200 0
 family_given_close 0.10 vs 0.15 is capped by the monotonic order). Trained person precision is below the priors at P>=0.99, trained
 company precision below them at P>=0.80; recall is never lower.
 
-Company lambda was an identifiability artefact, not "the data": EM on the candidate union with the blocking key in the likelihood
-took look-alikes (same name and city, other or missing ids) for matches: lambda 0.44 against a true share <= 0.24, trained precision
-59.7 / 72.4 / 81.3 / 82.7 / 94.6 (below the priors from P>=0.80). The final lambda now leaves out what the passes that found a pair
-blocked on (lambda 0.19); holding the identifiers at their prior m instead made it worse (0.57). The generator's company names still
-come from small word pools, so many different companies share name and city and differ only in often missing ids: company
+Company lambda was an identifiability artefact: EM on the candidate union with the blocking key in the likelihood
+took look-alikes (same name and city, other or missing ids) for matches (lambda 0.44 against a true share <= 0.24, trained precision
+59.7 / 72.4 / 81.3 / 82.7 / 94.6, below the priors from P>=0.80). The final lambda leaves out what the passes that found a pair
+blocked on (0.19); holding the identifiers at their prior m made it worse (0.57). The generator's company names come from small word pools, so many different companies share name and city and differ only in often missing ids: company
 precision stays the lowest. A training with lambda above `TrainOptions::$lambdaWarning` (0.3) warns in the train output and the doctor.
 
 The mother names carry typos (`mother_typo`); `mother_other` = 0.02 (a wrong mother name 2 % of the time) lowered person precision
@@ -536,7 +473,7 @@ least two compared fields present, vetoes P < `veto` kept only inside a componen
 carried over by the largest overlap, live members and review queue replaced). Each batch commits with the cursor; `--resume` continues.
 
 Seed 42, trained weights (default samples), throwaway postgres:17, Windows PHP 8.4 without opcache; defaults `max_cluster_size` 50,
-`veto` 0.5, `block_cap` 500, thresholds match 0.95 / review 0.5. All rows count (a row outside every cluster is a cluster of one):
+`veto` 0.5, `block_cap` 500, thresholds match 0.95 / review 0.5 (the match default is 0.99 since 1.1.4; these tables were measured at 0.95). All rows count (a row outside every cluster is a cluster of one):
 
 | rows | profile | pairwise P / R / F1 | B-cubed P / R / F1 | clusters > cap | largest (truth max 4) | candidate pairs | run s (keys / pairs / score / cluster / swap) | key completeness (all / of lookup's) |
 |---|---|---|---|---|---|---|---|---|
@@ -545,11 +482,8 @@ Seed 42, trained weights (default samples), throwaway postgres:17, Windows PHP 8
 | 500k | person (375k), `block_cap` 50 | 90.16 / 98.55 / 94.17 | 97.21 / 99.33 / 98.26 | 0 | 13 | 6 914 430 | 1 088 (30 / 39 / 829 / 185 / 5) | 98.68 / 98.85 % |
 
 500k with the default `block_cap` 500 did not fit: the pair phase's self-join spilled more than the 2.5 GB left on the container's tmpfs
-(the candidate pairs grow about quadratically with the rows while the name keys keep their width: 1.1M at 75k persons, ~7M at 375k with
-cap 50). The first 500k attempt also showed the cluster phase loading all 6.6M vetoes into PHP (out of memory at 2 GB): fixed, they are
-streamed now, and the run was finished with `--resume` from its cluster phase (the cursor kept keys, pairs and scoring). Phase 8 (10M)
-has to narrow the name keys (the birth year in the key, not only as the split) or score in parallel parts; until then a large index
-sets a smaller `block_cap`. Company at 500k was not run.
+(candidate pairs grow about quadratically with the rows while the name keys keep their width: 1.1M at 75k persons, ~7M at 375k with
+cap 50). A large index sets a smaller `block_cap`; narrowing the name keys (the birth year in the key, not only as the split) is the next lever. Company at 500k was not run.
 
 Cluster sizes at 100k (person, predicted vs truth): 1: 16 318 / 16 767, 2: 18 170 / 18 984, 3: 5 180 / 5 119, 4: 1 393 / 1 227, 5-12: 210 / 0.
 The run time is the scoring of the candidate pairs in PHP (~10-15k pairs/s per process on this machine, about 14.6 candidates per person
@@ -610,8 +544,6 @@ what linkage holds about it; `fuzzphony:linkage:purge` applies `fuzzphony.linkag
 `fuzzphony:linkage:audit person --tenant=hu [--anchor|--check-anchor=<seq>:<hash>]` verifies the chain. Everything is in
 [docs/linkage-privacy.md](../../docs/linkage-privacy.md); `tests/Integration/RecordLinkage/GdprTest.php` is the proof (forget leaves
 nothing in any linkage table, a forget during a run, restore + import, purge, roles, concurrency).
-- Roles: the search role reads `__clusters` and `__review` only; the worker role writes `__decisions` and `__decision_log` (only the hash
-  columns updatable) and deletes the decided pair from `__review` (`fuzzphony:schema --dump-grants`).
 
 ## Evaluating on your own data
 
@@ -677,12 +609,7 @@ review queue and from the matches is a better yardstick than random pairs, which
 3 : 1). A dev tool: nothing here runs or changes anything for an install without a `linkage:` profile, and the tool refuses a database whose name does not start with
 `fz_scale` or `lk_`. The method is in `.superpowers/v099/spec-scale-1.1.3.md`, the numbers in `docs/benchmarks.md`.
 
-### Where the dedupe candidates come from (1M persons, key table of 5.54M keys, 89,017,904 candidate pairs, P phase 1225 s, cand table 8.9 GB)
-
-The 267 name blocks above `block_cap` 500 are NOT the cost: after the year sub-split they add about 1.7M of the roughly 144M pair upper bound (1.2 %), so a better sub-key for them
-cannot cut the candidates by more than that. 98.8 % come from blocks of at most 500 keys (blocks of 100..500 keys: 95M of the 144M); the lever is the `block_cap` option (it changes results),
-not the sub-key. The 99 % of pairs that end as vetoes are decided by the trained score (the PHP comparators' levels plus the weights), stored with their levels and probability
-(the chaining guard reads them), so no SQL pre-filter can reproduce them exactly; none was built.
+The dedupe candidate analysis at 1M persons (89,017,904 candidate pairs; why `block_cap` is the lever) is in [docs/benchmarks.md](../../docs/benchmarks.md#where-the-1m-dedupe-candidates-come-from).
 
 ```bash
 # a throwaway PostgreSQL: own NAMED volume (a bind mount hangs on Windows), 2 GB shared_buffers (a 7.75 GiB Docker host)
@@ -702,3 +629,8 @@ docker rm -fv fz-scale-pg && docker volume rm fz-scale-pgdata                   
 * Generator scale mode: `psql -v rows=1000000 -v seed=42 -v scale=1 [-v unlogged=1] -f tools/linkage/generate.sql` turns autovacuum off for the load and writes `lk_scale_stats` (top 20 family
   names, full names and company base names with counts and shares, the share of the top 10 families, the share of one-word company names). Without `scale` the output is byte-identical to before.
 * Limits: synthetic data (the real-data benchmark comes later), one run on a shared machine, warm cache only, the trigger sync measured (not the queue), no chunked generation (not needed at 1M).
+
+## Real-data benchmark (experimental, local only)
+
+`real/bench.php <ncvoters|musicbrainz|affiliations>` measures the linkage on public CC BY 4.0 benchmark data (local only; refuses to run when `CI` is set). Setup, method, numbers and weak spots: [docs/linkage-accuracy.md](../../docs/linkage-accuracy.md).
+Sources, checksums, dropped candidates, `real/show-errors.php` and the baseline check: [real/DATASETS.md](real/DATASETS.md).
