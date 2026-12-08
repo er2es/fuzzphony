@@ -30,7 +30,7 @@ final class SwapPhase
         $next = $this->x->t('clusters_next');
         $live = $this->x->t('clusters');
         $this->x->connection->transactional(function (Connection $c) use ($next, $live): void {
-            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($this->x->profile->name, $this->x->tenantKey)]);
+            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->x->names, $this->x->profile->name, $this->x->tenantKey)]);
             $c->execute('SET LOCAL statement_timeout = 0');
             // keys on the block list are never taken in, whenever they were listed (an erasure committed after the key phase read the list,
             // a long transaction, an import): ONE anti-join of the run's output against the current list, no time gate (GDPR review H1)

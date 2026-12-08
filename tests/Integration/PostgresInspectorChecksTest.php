@@ -409,8 +409,20 @@ final class PostgresInspectorChecksTest extends TestCase
         self::assertEquals(Check::ok('Sync queue', '1 item waiting'), $check(60), 'exactly the limit is not over it');
         $late = $check(61);
         self::assertSame(CheckStatus::Warning, $late->status);
-        self::assertSame('1 item waiting, oldest 61s: is the worker running?', $late->message);
-        self::assertSame('bin/console fuzzphony:worker   (or from cron: bin/console fuzzphony:worker --once)', $late->fix);
+        self::assertStringStartsWith('1 item waiting, oldest 61s: the worker is not running or cannot drain', $late->message);
+        self::assertStringStartsWith('bin/console fuzzphony:worker   (or from cron: bin/console fuzzphony:worker --once);', (string) $late->fix);
+        self::assertStringContainsString('ROLLBACK PREPARED', (string) $late->fix);
+
+        // an open transaction that has an xid is named, with its age and never its query
+        $holder = PostgresTestCase::connect();
+        $holder->execute('BEGIN');
+        try {
+            $holder->execute('CREATE TEMP TABLE fz_holder AS SELECT 1 AS x');
+            $holder->fetchValue('SELECT txid_current()');
+            self::assertMatchesRegularExpression('/oldest 61s: the worker is not running or cannot drain \(oldest open transaction: pid \d+, xid \d+, idle in transaction, open \d+s/', $check(61)->message);
+        } finally {
+            $holder->execute('ROLLBACK');
+        }
     }
 
     public function testACandidateLimitAboveFiveThousandWarns(): void
@@ -490,7 +502,7 @@ final class PostgresInspectorChecksTest extends TestCase
 
         self::assertEquals(Check::ok('Sync queue', '3 items waiting'), $check(3));
         self::assertSame(CheckStatus::Warning, $check(4)->status);
-        self::assertSame('4 items waiting, oldest 0s: is the worker running?', $check(4)->message);
+        self::assertStringStartsWith('4 items waiting, oldest 0s: the worker is not running or cannot drain', $check(4)->message);
     }
 
     public function testTypoToleranceThatCannotWorkIsAWarning(): void

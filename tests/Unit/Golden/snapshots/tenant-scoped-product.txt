@@ -6,7 +6,7 @@
 
 ### index()
 -- Refuse while a full reindex of "tenant_scoped_products" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.tenant_scoped_products')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "tenant_scoped_products" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.tenant_scoped_products', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "tenant_scoped_products" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Sidecar index table of "tenant_scoped_products"
 CREATE TABLE IF NOT EXISTS "public"."fuzzphony_tenant_scoped_products" (
@@ -311,7 +311,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
 
 ### drop()
 -- Refuse while a full reindex of "tenant_scoped_products" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.tenant_scoped_products')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "tenant_scoped_products" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.tenant_scoped_products', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "tenant_scoped_products" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Remove the watches of "tenant_scoped_products" and the shared triggers nobody needs any more
 DO $fuzzphony$
@@ -588,7 +588,7 @@ SELECT set_config('fuzzphony.transaction_probe', 'on', true)
 
 SELECT current_setting('fuzzphony.transaction_probe', true)
 
-SELECT pg_try_advisory_lock(hashtext(:key))
+SELECT pg_try_advisory_lock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.tenant_scoped_products"}
 
 SELECT "public"."fuzzphony_drain_tenant_scoped_products"()
@@ -605,7 +605,7 @@ FROM pg_class AS c
 WHERE c.oid = to_regclass(:sidecar)
 -- params: {"schema":"public","owner_schema":"public","refresh":"\"public\".\"fuzzphony_refresh_tenant_scoped_products__next\"(bigint[])","track":"\"public\".\"fuzzphony_track_tenant_scoped_products\"()","sidecar":"\"public\".\"fuzzphony_tenant_scoped_products\""}
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.tenant_scoped_products"}
 
 SELECT "public"."fuzzphony_refresh_tenant_scoped_products__next"(CAST(:ids AS bigint[]))
@@ -671,7 +671,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL TH
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.tenant_scoped_products"}
 
 -- result: null
@@ -685,7 +685,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_tenant_scoped_products"
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.tenant_scoped_products"}
 
 -- result: null

@@ -6,7 +6,7 @@ b4d74639cf15b0a3a7d8f6f4d4c3f306bf161f640d4286be9d037f9b6dce1514
 
 ### index()
 -- Refuse while a full reindex of "legacy_orders" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.legacy_orders')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "legacy_orders" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.legacy_orders', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "legacy_orders" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Sidecar index table of "legacy_orders"
 CREATE TABLE IF NOT EXISTS "public"."fuzzphony_legacy_orders" (
@@ -255,7 +255,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
 
 ### drop()
 -- Refuse while a full reindex of "legacy_orders" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.legacy_orders')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "legacy_orders" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.legacy_orders', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "legacy_orders" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Remove the watches of "legacy_orders" and the shared triggers nobody needs any more
 DO $fuzzphony$
@@ -514,7 +514,7 @@ SELECT set_config('fuzzphony.transaction_probe', 'on', true)
 
 SELECT current_setting('fuzzphony.transaction_probe', true)
 
-SELECT pg_try_advisory_lock(hashtext(:key))
+SELECT pg_try_advisory_lock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.legacy_orders"}
 
 SELECT clock_timestamp()::text
@@ -529,7 +529,7 @@ FROM pg_class AS c
 WHERE c.oid = to_regclass(:sidecar)
 -- params: {"schema":"public","owner_schema":"public","refresh":"\"public\".\"fuzzphony_refresh_legacy_orders__next\"(text[])","track":"\"public\".\"fuzzphony_track_legacy_orders\"()","sidecar":"\"public\".\"fuzzphony_legacy_orders\""}
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.legacy_orders"}
 
 SELECT "public"."fuzzphony_refresh_legacy_orders__next"(CAST(:ids AS text[]))
@@ -592,7 +592,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL TH
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.legacy_orders"}
 
 -- result: null
@@ -606,7 +606,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_legacy_orders"') IS NOT
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.legacy_orders"}
 
 -- result: null

@@ -356,7 +356,7 @@ final class IncrementalRun
     {
         $busy = false;
         $counts = $this->connection->transactional(function (Connection $c) use ($x, $processor, $keys, &$busy): array {
-            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($x->profile->name, $x->tenantKey)]) !== true) {
+            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($x->names, $x->profile->name, $x->tenantKey)]) !== true) {
                 $busy = true;
 
                 return [];

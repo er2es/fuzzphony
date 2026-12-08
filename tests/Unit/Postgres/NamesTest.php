@@ -15,6 +15,12 @@ use PHPUnit\Framework\TestCase;
 
 final class NamesTest extends TestCase
 {
+    public function testLinkageLockKeysCarryTheSchemaSoTwoInstallsDoNotShareALock(): void
+    {
+        self::assertSame("fuzzphony:public:linkage-dedupe:pt", (new Names())->linkageLockKey('linkage-dedupe', 'p', 't'));
+        self::assertNotSame((new Names())->linkageLockKey('lk-inc', 'p', 't'), (new Names('public', 'other'))->linkageLockKey('lk-inc', 'p', 't'));
+    }
+
     public function testObjectNames(): void
     {
         $names = new Names();

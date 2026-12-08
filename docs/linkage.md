@@ -127,6 +127,7 @@ $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden(
 
 ## Operating it
 
+- **Connection:** `linkage:dedupe`, `linkage:train` (and the worker's retrain) hold a session-level advisory lock per profile and tenant (the key carries the schema): run them on a direct or session-pooled connection, not behind a transaction-mode pooler ([production](production.md#persistent-connections-and-pgbouncer)).
 - **Training and freshness:** the weights are learned from your rows and retrained by the worker when they are out of date
   ([keeping it fresh](linkage-freshness.md)). A profile that is not trained, or whose comparators changed, refuses lookups.
 - **Incremental clustering (opt-in):** `dedupe.incremental: true` keeps clusters, pairs and the review queue current between batch runs; the worker

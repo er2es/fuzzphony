@@ -60,7 +60,7 @@ final class ShadowSwapTest extends TestCase
         self::assertSame([], $this->connection->fetchAll("SELECT 1 FROM pg_trigger WHERE tgrelid = 'fuzzphony_products'::regclass AND NOT tgisinternal"), 'the change log trigger went with the old table');
         self::assertCount(5, $this->documents($index));
         $other = PostgresTestCase::connect();
-        self::assertTrue((bool) $other->fetchValue("SELECT pg_try_advisory_lock(hashtext('fuzzphony:public.products'))"), 'the lock is released');
+        self::assertTrue((bool) $other->fetchValue("SELECT pg_try_advisory_lock(hashtextextended('fuzzphony:public.products', 0))"), 'the lock is released');
         $other->fetchValue('SELECT pg_advisory_unlock_all()');
         foreach ($this->engine->inspect($index)->checks as $check) {
             if (str_starts_with($check->name, 'Index ') || str_starts_with($check->name, 'Rebuild')) {
