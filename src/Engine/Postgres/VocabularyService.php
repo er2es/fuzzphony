@@ -36,6 +36,9 @@ final class VocabularyService
     /** What each edit takes off the score of a correction's hit (1.0, the score of an exact hit, less this per edit). */
     private const float CORRECTION_STEP = 0.05;
 
+    /** The vocabulary word as a LIKE pattern for itself (backslash is the default escape): a word with a percent sign or underscore matches only itself. */
+    private const string LIKE_ESCAPED = "replace(replace(replace(v.word, chr(92), chr(92) || chr(92)), '%', chr(92) || '%'), '_', chr(92) || '_')";
+
     /** @var array<string, true> vocabulary tables this service has seen exist and be readable; only a positive answer is kept (see suggest()) */
     private array $readable = [];
 
@@ -88,6 +91,54 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
                 return Coerce::int($c->fetchValue(sprintf('SELECT count(*) FROM %s', $vocabulary)));
             });
         }, $hint);
+    }
+
+    /**
+     * Deletes the words no row of the sidecar contains. $words narrows the check to those (normalised like the vocabulary's words);
+     * each is one lookup in the trigram index. Without them one anti-join of the vocabulary against the words of every row (the scan a
+     * rebuild does, minus the insert). Nothing is added and no count changes; the advisory lock is the rebuild's, so the two never race.
+     *
+     * @param list<string> $words
+     */
+    public function prune(IndexDefinition $index, array $words = []): int
+    {
+        $vocabulary = $this->names->vocabulary($index);
+        $hint = sprintf('Run "bin/console fuzzphony:schema --apply" to create %1$s, and give the role SELECT and DELETE on it.', $vocabulary);
+
+        return $this->guard->run('vocabulary', function () use ($index, $vocabulary, $words): int {
+            $norm = $this->names->normFunction();
+            $stale = $words === []
+                ? self::unusedWord($this->names->sidecar($index))
+                : sprintf("v.word IN (SELECT %s(x) FROM unnest(string_to_array(:words, chr(31))) AS x) AND NOT EXISTS (SELECT 1 FROM %s AS s WHERE s.fz LIKE '%%' || %s || '%%' AND ' ' || s.fz || ' ' LIKE '%% ' || %s || ' %%')", $norm, $this->names->sidecar($index), self::LIKE_ESCAPED, self::LIKE_ESCAPED);
+            $params = $words === [] ? [] : ['words' => implode(chr(31), $words)];
+
+            return Coerce::int($this->connection->transactional(function (Connection $c) use ($vocabulary, $stale, $params): int {
+                $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => $vocabulary]);
+
+                return $c->execute(sprintf('DELETE FROM %s AS v WHERE %s', $vocabulary, $stale), $params);
+            }));
+        }, $hint);
+    }
+
+    /** How many words of the vocabulary no row of the sidecar contains (what prune() would delete). */
+    public function stale(IndexDefinition $index): int
+    {
+        return Coerce::int($this->connection->fetchValue(self::staleCountSql($this->names, $index)));
+    }
+
+    /** The statement behind stale(), for the doctor. */
+    public static function staleCountSql(Names $names, IndexDefinition $index): string
+    {
+        return sprintf(
+            'SELECT count(*) FROM %s AS v WHERE %s',
+            $names->vocabulary($index),
+            self::unusedWord($names->sidecar($index)),
+        );
+    }
+
+    private static function unusedWord(string $sidecar): string
+    {
+        return sprintf("NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT w FROM %s AS s CROSS JOIN LATERAL unnest(string_to_array(s.fz, ' ')) AS w) AS x WHERE x.w = v.word)", $sidecar);
     }
 
     /** @return list<string> */

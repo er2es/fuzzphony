@@ -29,6 +29,7 @@ use Fuzzphony\Engine\Postgres\Schema\WatchSql;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
 use Fuzzphony\Engine\Postgres\Sql\KeySql;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
+use Fuzzphony\Engine\Postgres\VocabularyService;
 
 /**
  * @internal "fuzzphony:doctor": verifies that the database matches the definition and says how to fix
@@ -105,7 +106,7 @@ final readonly class PostgresInspector
             $checks[] = $this->orphans($index, $options);
         }
         if ($sidecarExists && $index->hasFuzzy()) {
-            $checks[] = $this->vocabulary($index);
+            $checks[] = $this->vocabulary($index, $options);
         }
         if ($index->hasMany()) {
             array_push($checks, ...(new ManyCheck($this->connection, $this->names))->check($index, $sidecarExists, $options->deep));
@@ -157,7 +158,7 @@ final readonly class PostgresInspector
     }
 
     /** The words "did you mean" suggests from: created by the schema, filled by a full reindex. */
-    private function vocabulary(IndexDefinition $index): Check
+    private function vocabulary(IndexDefinition $index, InspectOptions $options): Check
     {
         $table = $this->names->vocabulary($index);
         if (!$this->regclass($table)) {
@@ -175,9 +176,15 @@ final readonly class PostgresInspector
         }
         $words = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s', $table)));
 
-        return $words === 0
-            ? Check::warning('Vocabulary', 'The vocabulary is empty, so "did you mean" has nothing to suggest from.', 'bin/console fuzzphony:reindex ' . $index->name . ' --vocabulary')
-            : Check::ok('Vocabulary', sprintf('%s words', number_format($words)));
+        if ($words === 0) {
+            return Check::warning('Vocabulary', 'The vocabulary is empty, so "did you mean" has nothing to suggest from.', 'bin/console fuzzphony:reindex ' . $index->name . ' --vocabulary');
+        }
+        // words of deleted or changed documents stay in it until a rebuild; "did you mean" and completion offer them (erasure!). Reads every document: --deep only.
+        $stale = $options->deep ? Coerce::int($this->connection->fetchValue(VocabularyService::staleCountSql($this->names, $index))) : 0;
+
+        return $stale > 0
+            ? Check::warning('Vocabulary', sprintf('%s words, %s of them in no indexed document any more (a deleted or changed document leaves its words; "did you mean" and completion still offer them).', number_format($words), number_format($stale)), 'bin/console fuzzphony:vocabulary:prune ' . $index->name)
+            : Check::ok('Vocabulary', sprintf('%s words%s', number_format($words), $options->deep ? ', all in an indexed document' : ''));
     }
 
     /** @return list<Check> */

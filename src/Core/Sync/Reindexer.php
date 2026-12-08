@@ -96,6 +96,16 @@ final readonly class Reindexer
         return $this->engine->rebuildVocabulary($index);
     }
 
+    /** Removes the vocabulary words no indexed document contains (Fuzzphony::pruneVocabulary()). */
+    public function pruneVocabulary(IndexDefinition $index, array $words = []): int
+    {
+        if (!$index->hasFuzzy()) {
+            throw new InvalidArgument(sprintf('Index "%s" has no fuzzy field, so it has no vocabulary.', $index->name));
+        }
+
+        return $this->engine->pruneVocabulary($index, $words);
+    }
+
     private function inPlace(IndexDefinition $index, ReindexOptions $options): ReindexResult
     {
         [$written, $seen, $perSource] = $this->batches($index, $options, $this->engine->refresh(...));
