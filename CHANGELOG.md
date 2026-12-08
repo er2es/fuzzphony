@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Documentation
+
+* **Linkage accuracy tables re-measured at the 0.99 match default** (NC Voters 1M, MusicBrainz, Affiliations in [docs/linkage-accuracy.md](docs/linkage-accuracy.md); the generator 100k person and company rows in [tools/linkage/README.md](tools/linkage/README.md)). No code change; benchmark data only, no real-world accuracy claim.
+
 ## [1.1.4] - 2026-12-07
 
 A bug-fix and tooling release of the experimental record linkage, with one default change (the match threshold). No change to search.

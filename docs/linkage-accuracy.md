@@ -26,14 +26,14 @@ locale pack is measured on synthetic data only ([tools/linkage/README.md](../too
 
 ## Results
 
-Windows 11, PHP 8.4, PostgreSQL 17.12 in Docker (`shared_buffers` 2 GB), 4 score workers where noted. Runner commit `c894cbae`+. The 100k NC row is re-measured at the 0.99 default (1.1.4); the other rows were measured at 0.95 and not repeated.
+Windows 11, PHP 8.4, PostgreSQL 17.12 in Docker (`shared_buffers` 2 GB), 4 score workers where noted. Runner commit `c894cbae`+. All rows are measured at the 0.99 default (1.1.4; the 1M NC, MusicBrainz and Affiliations rows re-measured for 1.1.5, runner commit `1edbbf65`, 4 workers except Affiliations).
 
 | dataset (nature) | rows | pairwise P / R / **F1** | B-cubed F1 | pairs completeness | review pairs (truly same) | time: train + dedupe |
 |---|---|---|---|---|---|---|
 | NC Voters, subsample (real names, synthetic duplicates) | 100 000 | 98.8 / 83.5 / **90.5** | 97.3 | 85.2 % | 25 251 (1 576) | 34 s + 9 s (4 workers), 2 100 rows/s end to end |
-| NC Voters, subsample (real names, synthetic duplicates) | 1 000 000 | 88.2 / 83.3 / **85.7** | 95.8 | not measured at this size | 70 585 (12 978) | 149 s + 270 s (4 workers), PHP peak 1.1 GB |
-| MusicBrainz 200K (real records and noise, not people) | 193 750 | 16.7 / 22.0 / **19.0** | 68.3 | 22.1 % | 332 775 (114) | 162 s + 43 s (4 workers) |
-| Affiliations (real organisation strings, tiny) | 2 260 | 90.5 / 5.1 / **9.6** | 33.6 | 32.1 % | 480 (392) | 20 s + 5 s |
+| NC Voters, subsample (real names, synthetic duplicates) | 1 000 000 | 88.2 / 83.2 / **85.7** | 95.8 | not measured at this size | 70 786 (13 059) | 167 s + 326 s (4 workers; the 0.95 run of 1.1.3 took 149 s + 270 s, a different load of the machine) |
+| MusicBrainz 200K (real records and noise, not people) | 193 750 | 17.0 / 22.0 / **19.2** | 68.7 | 22.1 % | 358 201 (188) | 178 s + 55 s (4 workers) |
+| Affiliations (real organisation strings, tiny) | 2 260 | 94.2 / 3.6 / **6.9** | 31.8 | 32.1 % | 784 (643) | 18 s + 4 s |
 
 ## Does the 0.99 match threshold fit? (threshold study)
 
@@ -71,20 +71,19 @@ move into the review queue; almost none are true, so the merge loses little and 
 the NC queue doubles, so plan the review capacity; the generator sets grow by 4 to 8 %.) **To restore the old behaviour set
 `thresholds: { match: 0.95 }` in the profile** (or `--match=0.95` for one run); an explicit value is never changed by the default.
 
-**1M rows (NC Voters):** the whole run (load of the 5M-row archive into a staging table, sample, index, train, dedupe, scoring) took 8.5 minutes
+**1M rows (NC Voters):** the whole run (load of the 5M-row archive into a staging table, sample, index, train, dedupe, scoring) took about 9 minutes at 0.95 (dedupe 270 s; re-run at 0.99: train 167 s, dedupe 326 s)
 on the machine above: load 59 s, key/sidecar build 29 s, train 149 s (a 20 000-pair sample, so training time hardly grows with size),
-dedupe 270 s (keys 35 s, pairs 47 s, score 156 s with 4 workers, cluster 24 s, swap 8 s), PHP peak 1.1 GB, database about 2 GB. Precision rises
-with size (88.2 against 81.5 at 100k: more people per name block is offset by a better trained model), recall falls a little (83.3 against 85.3); the
+dedupe 270 s (keys 35 s, pairs 47 s, score 156 s with 4 workers, cluster 24 s, swap 8 s), PHP peak 1.1 GB, database about 2 GB. Precision at 1M (88.2) is lower than at 100k (98.8) at the same 0.99 default: more people share a name block; recall is 83.2 against 83.5. The figures at 0.99 and 0.95 are nearly the same at 1M (the 0.95 run gave 88.2 / 83.3); the
 sweep and the key completeness hold every pair in PHP memory and are skipped above 300 000 rows.
 
 ## Where it is weak (read this)
 
 * **MusicBrainz is a poor fit.** The profile uses the generic `string` comparator on titles, artists and albums; titles carry the artist and
   the year in many forms and many fields are empty, so only 22 % of the true pairs share a blocking key and many false merges follow
-  (19 000 clusters hold more than one true entity). The engine does not claim to be a general entity resolver; no tuning was done to lift it.
-* **Affiliations: very low recall** (5 %). One organisation's strings differ in word order, abbreviations and language ("Univ. of X, Dept. of CS"
+  (the largest predicted cluster holds 18 131 records). The engine does not claim to be a general entity resolver; no tuning was done to lift it.
+* **Affiliations: very low recall** (3.6 %). One organisation's strings differ in word order, abbreviations and language ("Univ. of X, Dept. of CS"
   against "Computer Science Department, University of X"); the company-name comparator and a name-only block find a third of the pairs. 330
-  clusters, so wide error bars. 392 of the 480 review pairs are true: a human review would help much (F1 17.7 with all of them merged).
+  clusters, so wide error bars. 643 of the 784 review pairs are true: a human review would help much (F1 17.7 with all of them merged).
 * **NC Voters: common names in the same place look alike.** At the old 0.95 default precision was 81 %; the 1.1.4 default 0.99 gives 98.8 with
   recall 83.5, at the price of a review queue twice as large. Treat the probabilities as ranking evidence and check the threshold on your own labels. 15 % of the true pairs share no blocking key (typo in both name tokens, swapped
   fields), and 3 187 of 68 501 clusters mix people.
