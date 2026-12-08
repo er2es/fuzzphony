@@ -88,6 +88,20 @@ jobs:
       - name: Tests
         if: ${{ !matrix.coverage }}
         run: vendor/bin/phpunit --exclude-group slow
+      # Trial (1.1.5): the same suite in four ParaTest workers, each on its own PostgreSQL server (ports 5441-5444, worker N uses
+      # 5440+N): a snapshot's xmin is cluster-wide, so workers sharing one server delay each other's change-log drains and the
+      # queue-sync tests fail at random. Not required: a failure here does not turn the leg red.
+      - name: Tests in parallel (ParaTest, trial)
+        if: ${{ !matrix.coverage && matrix.postgres == '18' }}
+        continue-on-error: true
+        env:
+          FUZZPHONY_TEST_PORT_BASE: '5440'
+        run: |
+          for i in 1 2 3 4; do
+            docker run -d --name fz-pt-$i -e POSTGRES_DB=fuzzphony_test -e POSTGRES_USER=fuzzphony -e POSTGRES_PASSWORD=fuzzphony               -p 544$i:5432 postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          done
+          for i in 1 2 3 4; do until docker exec fz-pt-$i pg_isready -U fuzzphony -d fuzzphony_test; do sleep 1; done; done
+          vendor/bin/paratest --processes=4 --exclude-group slow --no-progress
       - name: Tests with coverage
         if: ${{ matrix.coverage }}
         run: vendor/bin/phpunit --coverage-clover=coverage.xml
