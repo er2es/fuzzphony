@@ -46,10 +46,10 @@ final readonly class DedupeDoctor
         $unfinished = $this->connection->fetchAll(sprintf("SELECT tenant, run_id, status, cursor->>'phase' AS phase FROM %s WHERE status IN ('running', 'failed') ORDER BY tenant, run_id", $runs));
         foreach ($unfinished as $row) {
             $tenant = Coerce::str($row['tenant']);
-            $lock = 'fuzzphony:linkage-dedupe:' . $profile->name . "\x1f" . $tenant;
-            $free = $this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:k))', ['k' => $lock]) === true;
+            $lock = $this->names->linkageLockKey('linkage-dedupe', $profile->name, $tenant);
+            $free = $this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtextextended(:k, 0))', ['k' => $lock]) === true;
             if ($free) {
-                $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => $lock]);
+                $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => $lock]);
             }
             $what = sprintf('run #%d%s', Coerce::int($row['run_id']), $tenant === '' ? '' : ' (' . $tenant . ')');
             $checks[] = $free

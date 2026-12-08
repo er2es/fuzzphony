@@ -6,7 +6,7 @@ ae7f0e76b1a9500a0e6f1623884d6cf3c021a2823294300cd5dc5e1cde0cc660
 
 ### index()
 -- Refuse while a full reindex of "site" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.site')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "site" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.site', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "site" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Sidecar index table of "site"
 CREATE TABLE IF NOT EXISTS "public"."fuzzphony_site" (
@@ -458,7 +458,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
 
 ### drop()
 -- Refuse while a full reindex of "site" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.site')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "site" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.site', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "site" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Remove the watches of "site" and the shared triggers nobody needs any more
 DO $fuzzphony$
@@ -814,7 +814,7 @@ SELECT set_config('fuzzphony.transaction_probe', 'on', true)
 
 SELECT current_setting('fuzzphony.transaction_probe', true)
 
-SELECT pg_try_advisory_lock(hashtext(:key))
+SELECT pg_try_advisory_lock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.site"}
 
 SELECT clock_timestamp()::text
@@ -829,7 +829,7 @@ FROM pg_class AS c
 WHERE c.oid = to_regclass(:sidecar)
 -- params: {"schema":"public","owner_schema":"public","refresh":"\"public\".\"fuzzphony_refresh_site__next\"(text[])","track":"\"public\".\"fuzzphony_track_site\"()","sidecar":"\"public\".\"fuzzphony_site\""}
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.site"}
 
 SELECT "public"."fuzzphony_refresh_site__next"(CAST(:ids AS text[]))
@@ -901,7 +901,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL TH
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.site"}
 
 -- result: null
@@ -915,7 +915,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_site"') IS NOT NULL THE
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.site"}
 
 -- result: null

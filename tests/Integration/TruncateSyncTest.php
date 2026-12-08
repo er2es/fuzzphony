@@ -90,7 +90,7 @@ final class TruncateSyncTest extends TestCase
             self::assertSame('1 item waiting, one of them a full rebuild (queued by a TRUNCATE)', $check->message);
             $backlog = array_find($fuzzphony->inspect('noted', new InspectOptions(maxQueueBacklog: 0))->checks, static fn(Check $c): bool => $c->name === 'Sync queue') ?? self::fail('no queue check');
             self::assertSame(CheckStatus::Warning, $backlog->status);
-            self::assertMatchesRegularExpression('/^1 item waiting, one of them a full rebuild \(queued by a TRUNCATE\), oldest \d+s: is the worker running\?$/', $backlog->message);
+            self::assertMatchesRegularExpression('/^1 item waiting, one of them a full rebuild \(queued by a TRUNCATE\), oldest \d+s: the worker is not running or cannot drain/', $backlog->message);
             self::assertEqualsCanonicalizing([1, 3], $search('fragile'), 'nothing changes before the worker runs');
             self::assertSame(1, $this->converge($index));
             self::assertFalse($this->engine->rebuildRequested($index));

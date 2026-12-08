@@ -321,14 +321,14 @@ final class WeightsStorageTest extends TestCase
     public function testATrainingRunsOnceAtATimePerProfileAndTenant(): void
     {
         $other = PostgresTestCase::connect();
-        $other->fetchValue('SELECT pg_advisory_lock(hashtext(:k))', ['k' => "fuzzphony:linkage-train:person\x1f"]);
+        $other->fetchValue('SELECT pg_advisory_lock(hashtextextended(:k, 0))', ['k' => "fuzzphony:public:linkage-train:person\x1f"]);
         try {
             $this->store->exclusively('person', '', static fn(): int => 1);
             self::fail('locked');
         } catch (TrainingRefused $e) {
             self::assertSame('A training of linkage profile "person" is already running.', $e->getMessage());
         } finally {
-            $other->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => "fuzzphony:linkage-train:person\x1f"]);
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => "fuzzphony:public:linkage-train:person\x1f"]);
         }
         self::assertSame(2, $this->store->exclusively('person', '', static fn(): int => 2));
         self::assertSame(3, $this->store->exclusively('tenants', 'string:a', static fn(): int => 3), 'released after a run');

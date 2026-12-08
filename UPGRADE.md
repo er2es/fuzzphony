@@ -4,6 +4,14 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## Unreleased
+
+All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the
+linkage locks include the schema. During a rolling upgrade an old and a new worker (or an old `fuzzphony:reindex` and a new one) do **not** exclude each other:
+stop the old workers before starting the new ones, or do not start a rebuild or a dedupe run while both versions are running. Nothing to migrate afterwards.
+
+A search by a viewer without a `granted` field's grant that uses a filter over the same column (`where`, `whereIn`, `facets`) is now refused with `AccessDenied`.
+
 ## 1.1.4
 
 Record linkage (experimental): the default `thresholds.match` is now **0.99** (was 0.95); `review` stays 0.50. A profile that sets `match` explicitly is unchanged.

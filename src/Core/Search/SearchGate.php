@@ -21,6 +21,7 @@ use Fuzzphony\Core\Exception\RateLimited;
 use Fuzzphony\Core\Exception\SearchRefused;
 use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
+use Fuzzphony\Core\Query\Filter\Condition;
 use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Support\ErrorSummary;
 use Psr\Log\LoggerInterface;
@@ -184,6 +185,11 @@ final readonly class SearchGate
      */
     public function access(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
+        if ($actor->ip === null && $this->actors !== null && $this->guards !== []) {
+            // an actor the caller named (asActor(new Actor(user: ...))) carries no address: the request's own, as the ambient actor's, keys the per-IP rate limit
+            $ip = $this->actors->resolve()->ip;
+            $actor = $ip === null ? $actor : new Actor($actor->tenant, $actor->user, $ip);
+        }
         $access = Access::all();
         foreach ($this->guards as $guard) {
             $access = $access->intersect($guard->check($index, $actor, $charge));
@@ -261,6 +267,7 @@ final readonly class SearchGate
                     $allowed = $query->allowedFields === null ? $access->fields : array_values(array_intersect($query->allowedFields, $access->fields));
                     $query = $query->restrictedTo($allowed);
                 }
+                self::assertNoGrantedFilter($index, $query);
             }
         } catch (SearchRefused $e) {
             $this->refused($index, $asked, $e, $typed);
@@ -284,6 +291,34 @@ final readonly class SearchGate
         }
 
         return $result;
+    }
+
+    /**
+     * A filter over the column of a `granted` field the viewer does not hold would leak the values of that field through where()
+     * and the facet counts (a filter is no field, so restrictedTo() does not reach it): refused like a hidden field.
+     *
+     * @throws AccessDenied
+     */
+    private static function assertNoGrantedFilter(IndexDefinition $index, SearchQuery $query): void
+    {
+        if ($query->allowedFields === null) {
+            return;
+        }
+        $hidden = [];
+        foreach ($index->fields as $field) {
+            if ($field->granted !== null && !in_array($field->name, $query->allowedFields, true)) {
+                $hidden[$field->column()] = $field->name;
+            }
+        }
+        if ($hidden === []) {
+            return;
+        }
+        $used = [...array_map(static fn(Condition $c): string => $c->filter, $query->conditions), ...$query->facets];
+        foreach ($index->filters as $filter) {
+            if (in_array($filter->name, $used, true) && isset($hidden[$filter->column()])) {
+                throw AccessDenied::hiddenFilter($index->name, $filter->name, $hidden[$filter->column()]);
+            }
+        }
     }
 
     private function recordOf(IndexDefinition $index, SearchQuery $query, ?string $typed, int $hits, float $tookMs, bool $usedFuzzy, RecordStatus $status, bool $rescued): SearchRecord

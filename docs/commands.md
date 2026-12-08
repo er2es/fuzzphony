@@ -60,7 +60,7 @@ bin/console fuzzphony:doctor --fail-on=warning
   ✔ Filter price             price (integer)
   ✘ Sidecar columns          Schema drift, missing: f_in_stock.
   ✘ Index fuzzphony_products__fz   INVALID (an interrupted concurrent build)
-  ! Sync queue               12840 items waiting, oldest 900s: is the worker running?
+  ! Sync queue               12840 items waiting, oldest 900s: the worker is not running or cannot drain (oldest open transaction: pid 4121, xid 8812, idle in transaction, open 3100s)
   ✔ Coverage                 999 812 of 1 000 000 documents indexed (100.0%, estimated)
 
  Fix for "Sidecar columns": bin/console fuzzphony:schema --apply

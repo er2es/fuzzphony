@@ -104,7 +104,7 @@ final readonly class GoldenStore
         $tables = $this->tables();
 
         return $this->write->transactional(function (Connection $c) use ($canonical, $field, $actor, $via, $tables): bool {
-            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($this->profile->name, $this->tenantKey)]);
+            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $this->profile->name, $this->tenantKey)]);
             $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $tables->t('clusters'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical]);
             if ($cluster === null || $cluster === false) {
                 throw new InvalidQuery('That row is in no cluster of the last completed run: nothing to override.');

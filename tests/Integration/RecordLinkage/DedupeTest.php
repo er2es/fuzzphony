@@ -666,14 +666,14 @@ final class DedupeTest extends TestCase
     public function testTheRunIsRefusedWhenItCannotRun(): void
     {
         $other = PostgresTestCase::connect();
-        $other->fetchValue('SELECT pg_advisory_lock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_secret\x1f"]);
+        $other->fetchValue('SELECT pg_advisory_lock(hashtextextended(:k, 0))', ['k' => "fuzzphony:public:linkage-dedupe:ddp_secret\x1f"]);
         try {
             self::runner()->run('ddp_secret', null);
             self::fail('a second run must be refused');
         } catch (DedupeRefused $e) {
             self::assertStringContainsString('already running', $e->getMessage());
         } finally {
-            $other->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_secret\x1f"]);
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => "fuzzphony:public:linkage-dedupe:ddp_secret\x1f"]);
         }
         try {
             self::runner()->run('ddp_off', null);
@@ -826,9 +826,9 @@ final class DedupeTest extends TestCase
         self::assertSame(CheckStatus::Warning, $left[0]->status);
         self::assertStringContainsString('left failed in phase score', $left[0]->message);
         $other = PostgresTestCase::connect();
-        $other->fetchValue('SELECT pg_advisory_lock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_resume"]);
+        $other->fetchValue('SELECT pg_advisory_lock(hashtextextended(:k, 0))', ['k' => "fuzzphony:public:linkage-dedupe:ddp_resume"]);
         self::assertSame(CheckStatus::Ok, $doctor->checks(self::$profiles->get('ddp_resume'))[0]->status);
-        $other->fetchValue('SELECT pg_advisory_unlock(hashtext(:k))', ['k' => "fuzzphony:linkage-dedupe:ddp_resume"]);
+        $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => "fuzzphony:public:linkage-dedupe:ddp_resume"]);
         self::$connection->execute(sprintf("DELETE FROM %s WHERE status = 'failed'", $runs));
         self::$connection->execute(sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('ddp_resume', '', 7, true, 'lkdd_people', 1, 1, '{}', '{}')", self::$names->linkageWeights()));
         self::$connection->execute(sprintf("UPDATE %s SET stats = stats || '{\"decision_conflicts\": 2, \"giant_blocks_skipped\": 3, \"edges\": 100, \"guard_cuts\": 15}' WHERE status = 'done'", $runs));

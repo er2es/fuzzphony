@@ -80,7 +80,7 @@ final class ShadowRebuild
         if ($this->inTransaction()) {
             return false;
         }
-        if (!(bool) $this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:key))', ['key' => $this->names->rebuildLockKey($index)])) {
+        if (!(bool) $this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtextextended(:key, 0))', ['key' => $this->names->rebuildLockKey($index)])) {
             throw new RebuildAlreadyRunning(sprintf('A rebuild of "%s" is already running.', $index->name));
         }
         try {
@@ -196,7 +196,7 @@ final class ShadowRebuild
         $this->start($index);
 
         return $this->onLiveTable($index, function (Connection $c) use ($index): bool {
-            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtext(:key))', ['key' => $this->names->rebuildLockKey($index)]) !== true) {
+            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => $this->names->rebuildLockKey($index)]) !== true) {
                 return false;
             }
             $leftOver = $c->fetchValue(
@@ -386,6 +386,6 @@ final class ShadowRebuild
 
     private function unlock(IndexDefinition $index): void
     {
-        $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:key))', ['key' => $this->names->rebuildLockKey($index)]);
+        $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:key, 0))', ['key' => $this->names->rebuildLockKey($index)]);
     }
 }

@@ -21,6 +21,17 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Documentation
 
 * **Linkage accuracy tables re-measured at the 0.99 match default** (NC Voters 1M, MusicBrainz, Affiliations in [docs/linkage-accuracy.md](docs/linkage-accuracy.md); the generator 100k person and company rows in [tools/linkage/README.md](tools/linkage/README.md)). No code change; benchmark data only, no real-world accuracy claim.
+### Security
+
+- **A filter over the column of a `granted` field is hidden with it:** a viewer without the grant is refused (`AccessDenied`) when `where()`, `whereIn()` or `facets()` uses such a filter; before, its values and counts leaked the field ([security](docs/security.md#granted-a-field-only-some-viewers-may-search)).
+- **`per: ip` limits an explicit `asActor()` actor too:** the gate fills the request's address into an actor without one; a non-address is counted as `fuzzphony.search.rate_limit_unkeyed`.
+- The synonym-expander cache of a long-running process is capped at 64 entries; `explain()` of a tenant-scoped search says why it shows no plan.
+
+### Fixed
+
+- NaN and infinity are refused as `typo.similarity`, `relevance.min_score`, `recency_half_life_days` and label weights (a definition error, not an SQL error); a string filter value, a decision note or a lookup probe with invalid UTF-8 or a NUL byte is an `InvalidQuery`; `page()` past the integer range is an `InvalidQuery`, not offset 0.
+- **Advisory locks are 64-bit** (`hashtextextended`; the 32-bit `hashtext` let two tenants or indexes share a lock) and the linkage lock keys carry the schema. See [UPGRADE.md](UPGRADE.md#unreleased).
+- The doctor names the oldest open transaction and the prepared transactions when the sync queue is old; docs: the drain horizon is cluster-wide, a swap can stall reads up to 3 s, linkage dedupe and train need a direct connection (not a transaction pooler).
 
 ## [1.1.4] - 2026-12-07
 

@@ -73,9 +73,9 @@ final class DedupeRun
     }
 
     /** The lock key every mutation of a profile's clusters for one tenant takes (batch swap now; incremental and forget later). */
-    public static function mutationLock(string $profile, string $tenantKey): string
+    public static function mutationLock(Names $names, string $profile, string $tenantKey): string
     {
-        return 'fuzzphony:lk-inc:' . $profile . "\x1f" . $tenantKey;
+        return $names->linkageLockKey('lk-inc', $profile, $tenantKey);
     }
 
     /**
@@ -117,8 +117,8 @@ final class DedupeRun
             throw new DedupeRefused(sprintf('The dedupe tables of linkage profile "%s" are missing: run bin/console fuzzphony:schema --apply.', $profile->name));
         }
         $this->pepper->assert($this->connection, $this->names, true);
-        $lock = 'fuzzphony:linkage-dedupe:' . $profile->name . "\x1f" . $tenantKey;
-        if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtext(:key))', ['key' => $lock]) !== true) {
+        $lock = $this->names->linkageLockKey('linkage-dedupe', $profile->name, $tenantKey);
+        if ($this->connection->fetchValue('SELECT pg_try_advisory_lock(hashtextextended(:key, 0))', ['key' => $lock]) !== true) {
             throw new DedupeRefused(sprintf('A dedupe run of linkage profile "%s"%s is already running.', $profile->name, $tenantKey === '' ? '' : ' for this tenant'));
         }
         try {
@@ -128,7 +128,7 @@ final class DedupeRun
 
             return (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $this->pepper))->execute();
         } finally {
-            $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtext(:key))', ['key' => $lock]);
+            $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:key, 0))', ['key' => $lock]);
         }
     }
 

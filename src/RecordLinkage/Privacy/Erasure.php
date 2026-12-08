@@ -115,7 +115,7 @@ final readonly class Erasure
 
         return $this->maybeDry($dryRun, function (Connection $c) use ($actor, $via): array {
             $this->lock($c);
-            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtext(:k))', ['k' => 'fuzzphony:linkage-dedupe:' . $this->profile->name . "\x1f" . $this->tenantKey]) !== true) {
+            if ($c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => $this->names->linkageLockKey('linkage-dedupe', $this->profile->name, $this->tenantKey)]) !== true) {
                 throw new InvalidQuery(sprintf('A dedupe run of linkage profile "%s" is running for this tenant: offboard after it ends.', $this->profile->name));
             }
             $t = ['t' => $this->tenantKey];
@@ -279,7 +279,7 @@ final readonly class Erasure
 
     private function lock(Connection $c): void
     {
-        $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($this->profile->name, $this->tenantKey)]);
+        $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $this->profile->name, $this->tenantKey)]);
     }
 
     /** The erasure digest of the bound key (:dk) for the bound tenant (:dt), as the batch run computes it over CAST(id AS text). */

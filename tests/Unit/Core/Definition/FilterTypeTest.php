@@ -126,4 +126,24 @@ final class FilterTypeTest extends TestCase
         $this->expectExceptionMessage('Filter "f" expects a ' . $message . '.');
         $type->normalize($value, 'f');
     }
+
+    #[DataProvider('badStrings')]
+    public function testAStringFilterValueWithInvalidUtf8OrANulByteIsAQueryError(string $value): void
+    {
+        $this->expectException(InvalidQuery::class);
+        $this->expectExceptionMessage('Filter "f" got a string that is not valid UTF-8 text');
+        FilterType::String->normalize($value, 'f');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function badStrings(): iterable
+    {
+        yield 'nul byte' => ["a\0b"];
+        yield 'invalid utf-8' => ["a\xC3\x28"];
+    }
+
+    public function testAGoodUnicodeStringPasses(): void
+    {
+        self::assertSame("árvíz\u{1F600}", FilterType::String->normalize("árvíz\u{1F600}", 'f'));
+    }
 }

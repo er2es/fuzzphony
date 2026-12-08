@@ -167,7 +167,7 @@ final readonly class LinkagePrivacy
         $t = fn(string $o): string => $this->names->linkageDedupe($profile->name, $o);
         $r = $this->retention;
         $work = function (Connection $c) use ($profile, $dedupe, $index, $fp, $t, $r, $tenantKey): array {
-            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:k))', ['k' => DedupeRun::mutationLock($profile->name, $tenantKey)]);
+            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $profile->name, $tenantKey)]);
             $tk = ['t' => $tenantKey];
             $keyType = $index->hasCompositeKey() ? 'text' : Types::id($index->idType);
             $counts = ['orphans_marked' => 0, 'orphan_decisions' => 0, 'decisions' => 0, 'review' => 0, 'clusters' => 0, 'audit' => 0, 'orphan_guard' => 0];

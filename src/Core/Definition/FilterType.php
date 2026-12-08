@@ -40,10 +40,20 @@ enum FilterType: string
                 : (is_string($value) && preg_match('/^-?\d+$/', $value) === 1 ? (int) $value : throw self::mismatch($filter, 'int', $value)),
             self::Float => is_int($value) || is_float($value) ? (float) $value
                 : (is_string($value) && is_numeric($value) ? (float) $value : throw self::mismatch($filter, 'float', $value)),
-            self::String => is_string($value) || $value instanceof \Stringable ? (string) $value : throw self::mismatch($filter, 'string', $value),
+            self::String => is_string($value) || $value instanceof \Stringable ? self::text((string) $value, $filter) : throw self::mismatch($filter, 'string', $value),
             self::Date => self::toDate($value, 'Y-m-d') ?? throw self::mismatch($filter, 'date (DateTimeInterface or Y-m-d string)', $value),
             self::DateTime => self::toDate($value, \DateTimeInterface::ATOM) ?? throw self::mismatch($filter, 'datetime (DateTimeInterface or ISO-8601 string)', $value),
         };
+    }
+
+    /** PostgreSQL text cannot hold a NUL byte or invalid UTF-8: refuse them as a query error, not a SQL error. */
+    private static function text(string $value, string $filter): string
+    {
+        if (!mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0")) {
+            throw new InvalidQuery(sprintf('Filter "%s" got a string that is not valid UTF-8 text (invalid bytes or a NUL byte).', $filter));
+        }
+
+        return $value;
     }
 
     private static function toDate(mixed $value, string $format): ?string

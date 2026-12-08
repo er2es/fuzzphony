@@ -342,10 +342,16 @@ final readonly class Names
         return $this->qualify($name);
     }
 
-    /** The advisory lock key of an index's full rebuild (pg_advisory_lock(hashtext(key))). */
+    /** The advisory lock key of an index's full rebuild (pg_advisory_lock(hashtextextended(key, 0))). */
     public function rebuildLockKey(IndexDefinition $index): string
     {
         return 'fuzzphony:' . $this->schema . '.' . $index->name;
+    }
+
+    /** The advisory lock key of a linkage job (kind: linkage-dedupe, linkage-train, linkage-weights, lk-inc): the schema keeps two installs in one database apart. */
+    public function linkageLockKey(string $kind, string $profile, string $tenantKey): string
+    {
+        return 'fuzzphony:' . $this->schema . ':' . $kind . ':' . $profile . "\x1f" . $tenantKey;
     }
 
     /** "" = the row-level trigger (named like its function); "_ins", "_upd", "_del", "_trn" = the others. */

@@ -29,7 +29,19 @@ The search path keeps no session state: tenant and hidden-field predicates are S
   idle connection per FPM child, so keep `pm.max_children` below `max_connections`. PDO rolls an open transaction back when the handle
   is reused. Do not use it for the worker or for `fuzzphony:reindex`, which hold session advisory locks (CLI processes do not benefit anyway).
 - **PgBouncer in transaction mode** for the search. Keep the worker and the rebuild commands on a direct connection (or session pooling):
-  an advisory lock must stay on one server connection, see [Keeping the index in sync](sync.md).
+  an advisory lock must stay on one server connection, see [Keeping the index in sync](sync.md). The same holds for the record-linkage commands
+  `fuzzphony:linkage:dedupe` and `fuzzphony:linkage:train` (and the worker's retrain job): they take a session-level advisory lock per profile and tenant
+  (`pg_try_advisory_lock`) and release it with `pg_advisory_unlock`. Behind a transaction pooler the lock and the unlock can run on different server
+  connections, so a second run is not excluded and a lock can stay held on a pooled connection; give these commands a direct (or session-pooled) connection.
+  `fuzzphony:doctor` probes the same lock to tell a running dedupe from a dead one, so run it on a direct connection too.
+
+## The drain horizon is cluster-wide
+
+The worker (and the shared change log) only takes changes whose transaction is older than every open transaction of the **whole cluster**
+(`pg_snapshot_xmin`), not only those of your database or of Fuzzphony's tables. One forgotten `idle in transaction` session in another database,
+a stuck logical-replication slot consumer or a prepared transaction (`pg_prepared_xacts`) holds the drain back, and the queue backlog grows although
+the worker runs. When the backlog is old the doctor names the oldest open transaction (`pid`, xid, state, age) and the prepared transactions;
+end the session (`pg_terminate_backend`) or `ROLLBACK PREPARED` it. Set `idle_in_transaction_session_timeout` for the application roles.
 
 ## Worker batch size
 

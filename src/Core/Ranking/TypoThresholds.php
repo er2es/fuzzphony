@@ -24,7 +24,7 @@ final readonly class TypoThresholds
         public int $fallbackBelow = 5,
     ) {
         $violations = [];
-        if ($similarity !== null && ($similarity <= 0.0 || $similarity > 1.0)) {
+        if ($similarity !== null && !($similarity > 0.0 && $similarity <= 1.0)) {
             $violations[] = '"similarity" must be in (0, 1]. Typical values: 0.3 (tolerant) .. 0.6 (strict).';
         }
         if ($minLength < 1) {

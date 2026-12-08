@@ -125,6 +125,20 @@ final class EmptyQueriesCacheTest extends TestCase
         self::assertSame('(tv OR television)', $fuzzphony->in('products')->query('tv')->get()->interpretedAs, 'and it keeps expanding');
     }
 
+    public function testTheExpanderCacheKeepsAtMostSixtyFourAndDropsTheOldest(): void
+    {
+        $thresholds = new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false));
+        for ($i = 1; $i <= 70; ++$i) {
+            $index = Indexes::products('manual')->withSynonyms(Synonyms::fromEntries([['tv', 'television' . $i]]))->withThresholds($thresholds);
+            (new Fuzzphony($this->engine, new IndexRegistry([$index])))->in('products')->query('tv')->get();
+        }
+        /** @var array<string, mixed> $expanders */
+        $expanders = (new \ReflectionProperty(TextConfigCache::class, 'expanders'))->getValue($this->cache());
+        self::assertCount(64, $expanders);
+        $last = Indexes::products('manual')->withSynonyms(Synonyms::fromEntries([['tv', 'television70']]))->withThresholds($thresholds);
+        self::assertSame('(tv OR television70)', (new Fuzzphony($this->engine, new IndexRegistry([$last])))->in('products')->query('tv')->get()->interpretedAs);
+    }
+
     public function testTheCacheIsBoundedAndStartsOverWhenFull(): void
     {
         $first = $this->ids('wireles mose');

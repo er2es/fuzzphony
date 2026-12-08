@@ -77,7 +77,7 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
             }
 
             return $this->connection->transactional(function (Connection $c) use ($index, $vocabulary): int {
-                $c->fetchValue('SELECT pg_advisory_xact_lock(hashtext(:key))', ['key' => $vocabulary]);
+                $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => $vocabulary]);
                 $c->execute(sprintf('DELETE FROM %s', $vocabulary));
                 $c->execute(sprintf(
                     "INSERT INTO %s (word, freq) SELECT w, count(*)::integer FROM (SELECT DISTINCT s.id, w FROM %s AS s CROSS JOIN LATERAL unnest(string_to_array(s.fz, ' ')) AS w WHERE char_length(w) >= :min) AS t GROUP BY w",

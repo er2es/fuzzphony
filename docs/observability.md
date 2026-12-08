@@ -71,7 +71,7 @@ The worker drains the change log; if it is not running or cannot apply the log, 
   expr: fuzzphony_watch_log_oldest_age_seconds > 300
   for: 5m
   annotations:
-    summary: 'Index {{ $labels.index }}: changes wait in the change log for more than 5 minutes (is the worker running?)'
+    summary: 'Index {{ $labels.index }}: changes wait in the change log for more than 5 minutes (the worker is not running, or an old transaction holds the drain back: see fuzzphony:doctor)'
 - alert: FuzzphonyQuarantinedRows
   expr: increase(fuzzphony_watch_bad_rows[1h]) > 0
 ```

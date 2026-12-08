@@ -6,7 +6,7 @@ f542ef2736a0b9eadc8db45c6c6cdbb17684a7ab83668044eebcb0eda0440b75
 
 ### index()
 -- Refuse while a full reindex of "customers" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.customers')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "customers" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.customers', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "customers" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Sidecar index table of "customers"
 CREATE TABLE IF NOT EXISTS "public"."fuzzphony_customers" (
@@ -465,7 +465,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
 
 ### drop()
 -- Refuse while a full reindex of "customers" runs
-DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtext('fuzzphony:public.customers')) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "customers" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
+DO $fuzzphony$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:public.customers', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of "customers" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END $fuzzphony$;
 
 -- Remove the watches of "customers" and the shared triggers nobody needs any more
 DO $fuzzphony$
@@ -787,7 +787,7 @@ SELECT set_config('fuzzphony.transaction_probe', 'on', true)
 
 SELECT current_setting('fuzzphony.transaction_probe', true)
 
-SELECT pg_try_advisory_lock(hashtext(:key))
+SELECT pg_try_advisory_lock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.customers"}
 
 SELECT "public"."fuzzphony_drain_customers"()
@@ -804,7 +804,7 @@ FROM pg_class AS c
 WHERE c.oid = to_regclass(:sidecar)
 -- params: {"schema":"public","owner_schema":"public","refresh":"\"public\".\"fuzzphony_refresh_customers__next\"(bigint[])","track":"\"public\".\"fuzzphony_track_customers\"()","sidecar":"\"public\".\"fuzzphony_customers\""}
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.customers"}
 
 SELECT "public"."fuzzphony_refresh_customers__next"(CAST(:ids AS bigint[]))
@@ -874,7 +874,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_queue"') IS NOT NULL TH
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.customers"}
 
 -- result: null
@@ -888,7 +888,7 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_customers"') IS NOT NUL
 
 COMMIT
 
-SELECT pg_advisory_unlock(hashtext(:key))
+SELECT pg_advisory_unlock(hashtextextended(:key, 0))
 -- params: {"key":"fuzzphony:public.customers"}
 
 -- result: null
