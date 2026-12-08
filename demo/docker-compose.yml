@@ -195,8 +195,6 @@ services:
       target: web
     environment:
       NGINX_ENTRYPOINT_QUIET_LOGS: "1" # the stock entrypoint's "no files found in /docker-entrypoint.d/" line
-    depends_on:
-      php: { condition: service_healthy }
     ports:
       - "${DEMO_BIND:-127.0.0.1}:${DEMO_PORT:-8000}:8080"
     networks: [frontend]

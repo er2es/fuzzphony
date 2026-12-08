@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Changed
+
+- **Demo: a self-refreshing "demo is starting" page while `php` is not up yet.** nginx answers 502/503/504 with it and `web` no longer waits for `php`; demo only, no library change.
+
 ## [1.1.4] - 2026-12-07
 
 A bug-fix and tooling release of the experimental record linkage, with one default change (the match threshold). No change to search.

@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="10">
+<title>Fuzzphony demo is starting</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;color:#222}
+.bar{height:6px;background:#e3e3e3;overflow:hidden;border-radius:3px}.bar i{display:block;height:100%;width:30%;background:#2b6cb0;animation:m 1.6s ease-in-out infinite}
+@keyframes m{0%{margin-left:-30%}100%{margin-left:100%}}code{background:#f1f1f1;padding:0 .3em}</style></head>
+<body><h1>The demo is starting</h1><div class="bar"><i></i></div>
+<p>The database is being prepared: schema, search catalogue, and the record-linkage data set (generate, train, deduplicate). With the default 200&nbsp;000 linkage rows this takes several minutes.</p>
+<p>This page reloads itself every 10 seconds and the demo appears as soon as it is ready. Progress: <code>docker compose logs -f init</code>.</p></body></html>
