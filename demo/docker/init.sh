@@ -37,8 +37,10 @@ START=$(date +%s)
 # where to watch: the published address (localhost for the loopback / all-interfaces binds), never guessed
 case "${DEMO_BIND:-127.0.0.1}" in 127.*|0.0.0.0|localhost) WATCH_HOST=localhost ;; *) WATCH_HOST=$DEMO_BIND ;; esac
 WATCH_URL="http://$WATCH_HOST:${DEMO_PORT:-8000}"
-sanitise() { # lines on stdin -> JSON-safe, secret-free lines
-    tr -d '\000-\010\013-\037\177' | sed -E 's#://[^/[:space:]@]*@[^[:space:]]*#://<hidden>#g; s/(password|PASSWORD|Password|passwd|secret|SECRET|token|TOKEN)[=:][^[:space:]]*/\1=<hidden>/g' | cut -c1-200 | sed 's/\\/\\\\/g; s/"/\\"/g'
+sanitise() { # lines on stdin -> JSON-safe, secret-free lines (self-check: docker/test-sanitise.sh)
+    tr -d '\000-\037\177' | sed -E '
+        s#://[^[:space:]]*@#://<hidden>@#g
+        s/([A-Za-z_-]*([Pp][Aa][Ss][Ss]|[Pp][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn])[A-Za-z_-]*["'"'"']?[[:space:]]*[=:][[:space:]]*)(Bearer[[:space:]]+)?["'"'"']?[^[:space:]"'"'"',;&]*/\1<hidden>/g' | cut -c1-200 | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 write_status() { # <running|done|failed>
     [ -d "$STATUS_DIR" ] && [ -w "$STATUS_DIR" ] || return 0
@@ -75,6 +77,7 @@ on_exit() {
     fi
 }
 trap on_exit EXIT
+trap 'exit 143' TERM INT # a stopped init ends as failed, never as a stale "running"
 log() { printf '[init] %s\n' "$*"; printf '%s\n' "$*" | sanitise >> "$ST/log"; write_status running || true; }
 watch_hint() {
     printf '[init] +----------------------------------------------------------+\n[init] |  Follow the progress at %-33s|\n[init] +----------------------------------------------------------+\n' "$WATCH_URL"
