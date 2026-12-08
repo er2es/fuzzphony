@@ -295,6 +295,13 @@ final class IncrementalTest extends TestCase
         self::assertSame('join', $log[0]['action']);
         self::assertSame('new', $log[0]['event']);
         self::assertNotNull($log[0]['other'], 'the deciding edge is named');
+        // the subject access (Art. 15) names the membership trail and the ledger row too, never a value
+        $report = (new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection))->profile('inp')->asSystem()->subjectReport(900001);
+        self::assertSame(['join', 'new'], [$report->membership[0]['action'] ?? null, $report->membership[0]['event'] ?? null]);
+        self::assertSame(false, $report->ledger['pending'] ?? null);
+        $other = self::$connection->fetchValue(sprintf('SELECT CAST(other AS text) FROM %s WHERE id = 900001', self::$names->linkageDedupe('inp', 'membership_log')));
+        $viaOther = (new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection))->profile('inp')->asSystem()->subjectReport((int) $other);
+        self::assertContains(900001, array_column($viaOther->membership, 'other'), 'the deciding row sees the step too');
         // refreshing the row again (indexed_at moves, nothing compared changes) is a no-op
         self::$fuzzphony->refresh('lkin_people', [900001]);
         self::assertSame(0, self::drain());

@@ -183,6 +183,9 @@ final class GoldenTest extends TestCase
         $q = self::linker()->profile('gld')->asActor(new Actor('a', 'editor'))->forTenant('a');
         self::assertTrue($q->overrideGolden(1, 'name'));
         self::assertFalse($q->overrideGolden(1, 'name'), 'idempotent');
+        $subject = $q->subjectReport(1);
+        self::assertSame(['name'], array_column($subject->overrides, 'field'), 'the subject access lists the override naming the key');
+        self::assertSame([], $q->subjectReport(2)->overrides);
         $field = $q->golden(2)?->fields['name'];
         self::assertSame(['Kovács J.', 1, 'manual'], [$field?->value, $field?->sourceKey, $field?->rule]);
         // another member replaces it (one override per field and cluster)
@@ -320,6 +323,18 @@ final class GoldenTest extends TestCase
         self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s WHERE member = 2', self::t('golden_override'))));
         $privacy->erasure(self::profiles($fz, $plain)->get('gld'), 'string:a')->offboard('system:test', 'command');
         self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('golden_override'))));
+    }
+
+    public function testAnErasedKeyOnlyAnOverrideNamesIsFoundByTheImportScan(): void
+    {
+        $a = self::linker()->profile('gld')->asSystem()->forTenant('a');
+        $a->overrideGolden(3, 'city');
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND id = 3", self::t('clusters')));
+        $fz = self::fuzzphony();
+        $privacy = new LinkagePrivacy($fz, self::$connection, self::profiles($fz), new Retention());
+        $salt = sprintf("(SELECT value FROM %s WHERE name = 'salt')", self::$names->linkageMeta());
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, digest, actor, reason) VALUES ('string:a', %s, 'system:test', 'erasure')", self::t('erased'), \Fuzzphony\RecordLinkage\Dedupe\Fingerprint::digestSql($salt, "'string:a'", "'3'")));
+        self::assertContains(['3', 'erasure'], $privacy->listedKeys(self::profiles($fz)->get('gld'), 'string:a'), 'a restored override is a remnant the import erases again');
     }
 
     public function testTenantsStayApartAndAProfileWithoutGoldenRefuses(): void
