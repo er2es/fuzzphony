@@ -121,7 +121,7 @@ final readonly class Erasure
             $t = ['t' => $this->tenantKey];
             foreach ($c->fetchAll(sprintf('SELECT run_id FROM %s WHERE tenant = :t', $this->linkageTables()->t('runs')), $t) as $run) {
                 $id = Coerce::int($run['run_id']);
-                $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s', $this->linkageTables()->t('keys_' . $id), $this->linkageTables()->t('cand_' . $id), $this->linkageTables()->t('veto_' . $id)));
+                $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s, %s', $this->linkageTables()->t('keys_' . $id), $this->linkageTables()->t('cand_' . $id), $this->linkageTables()->t('veto_' . $id), $this->linkageTables()->t('parts_' . $id)));
             }
             $counts = [];
             foreach ([...['pairs', 'clusters', 'clusters_next', 'cluster_ids', 'review', 'review_next', 'decisions', 'runs'], ...($this->dedupe->incremental === null ? [] : ['rows', 'rows_next', 'state', 'membership_log']), ...($this->hasOverrides($c) ? ['golden_override'] : [])] as $table) {
@@ -133,6 +133,61 @@ final readonly class Erasure
 
             return $counts;
         });
+    }
+
+    /**
+     * The run-time tables (keys_N, cand_N, veto_N, parts_N), the run's own build tables and the cursor of a run that is not finished hold the
+     * key in clear text. No dedupe run of the tenant is alive (the run lock is free): every running (crashed) or failed run is aborted (its
+     * tables dropped, its rows in the build tables and its cursor cleared; the next run starts clean). A run that is alive keeps going: the
+     * key is deleted from its tables (the swap filters the block list anyway).
+     *
+     * @return int the runs aborted, or the rows deleted from the tables of the live run
+     */
+    private function unfinishedRuns(Connection $c, string $key): int
+    {
+        $tables = $this->linkageTables();
+        $t = ['t' => $this->tenantKey];
+        $alive = $c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => $this->names->linkageLockKey('linkage-dedupe', $this->profile->name, $this->tenantKey)]) !== true;
+        $next = ['clusters_next' => ['id'], 'review_next' => ['a', 'b'], ...($this->dedupe->incremental === null ? [] : ['rows_next' => ['id']])];
+        $n = 0;
+        foreach ($c->fetchAll(sprintf("SELECT run_id FROM %s WHERE tenant = :t AND status IN ('running', 'failed') ORDER BY run_id", $tables->t('runs')), $t) as $run) {
+            $id = Coerce::int($run['run_id']);
+            if (!$alive) {
+                foreach (array_keys($next) as $table) {
+                    $n += $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $tables->t($table)), $t + ['r' => $id]);
+                }
+                $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s, %s', $tables->t('keys_' . $id), $tables->t('cand_' . $id), $tables->t('veto_' . $id), $tables->t('parts_' . $id)));
+                $c->execute(sprintf("UPDATE %s SET status = 'aborted', finished_at = now(), cursor = '{}' WHERE tenant = :t AND run_id = :r", $tables->t('runs')), $t + ['r' => $id]);
+                ++$n;
+                continue;
+            }
+            foreach ($next as $table => $columns) {
+                $n += $this->deleteKey($c, $table, $columns, $key, ' AND run_id = :r', ['r' => $id]);
+            }
+            foreach (['keys_' => ['id'], 'cand_' => ['a', 'b'], 'veto_' => ['a', 'b']] as $prefix => $columns) {
+                if ($c->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $tables->t($prefix . $id)]) === true) {
+                    $n += $this->deleteKey($c, $prefix . $id, $columns, $key, '', [], false);
+                }
+            }
+        }
+
+        return $n;
+    }
+
+    /**
+     * @param list<string>               $columns
+     * @param array<string, scalar|null> $extra
+     */
+    private function deleteKey(Connection $c, string $object, array $columns, string $key, string $and, array $extra, bool $tenant = true): int
+    {
+        $params = $extra + ($tenant ? ['t' => $this->tenantKey] : []);
+        $parts = [];
+        foreach ($columns as $i => $column) {
+            $parts[] = sprintf('%s = %s', $column, $this->linkageTables()->keyExpr('k' . $i));
+            $params['k' . $i] = $key;
+        }
+
+        return $c->execute(sprintf('DELETE FROM %s WHERE %s(%s)%s', $this->linkageTables()->t($object), $tenant ? 'tenant = :t AND ' : '', implode(' OR ', $parts), $and), $params);
     }
 
     private function hasOverrides(Connection $c): bool
@@ -160,6 +215,7 @@ final readonly class Erasure
         if ($this->dedupe->incremental !== null) {
             $members += Ledger::forget($c, $this->linkageTables(), $this->tenantKey, $key);
         }
+        $members += $this->unfinishedRuns($c, $key);
         $redacted = AuditChain::redact($c, $this->linkageTables()->t('decision_log'), $this->tenantKey, $this->linkageTables()->keyExpr('ka'), $this->linkageTables()->keyExpr('kb'), ['ka' => $key, 'kb' => $key]);
         [$split, $dissolved] = $cluster === null ? [0, false] : $this->recluster($c, Coerce::int($cluster));
         $changed = $listed || $pairs + $review + $decisions + $members + $redacted > 0;

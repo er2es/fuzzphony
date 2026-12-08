@@ -347,12 +347,29 @@ final readonly class LinkagePrivacy
         $t = fn(string $o): string => $this->names->linkageDedupe($profile->name, $o);
         $salt = $this->pepper->salt($this->names);
         $union = [];
-        foreach ([['clusters', 'id'], ['pairs', 'a'], ['pairs', 'b'], ['review', 'a'], ['review', 'b'], ['decisions', 'a'], ['decisions', 'b'], ['decision_log', 'a'], ['decision_log', 'b']] as $i => [$table, $column]) {
-            $union[] = sprintf('SELECT CAST(%s AS text) AS k FROM %s WHERE tenant = :t%d AND %1$s IS NOT NULL', $column, $t($table), $i);
+        $sources = [['clusters', 'id'], ['pairs', 'a'], ['pairs', 'b'], ['review', 'a'], ['review', 'b'], ['decisions', 'a'], ['decisions', 'b'], ['decision_log', 'a'], ['decision_log', 'b'], ['clusters_next', 'id'], ['review_next', 'a'], ['review_next', 'b']];
+        foreach ([['rows', 'id'], ['rows_next', 'id'], ['membership_log', 'id'], ['membership_log', 'other'], ['golden_override', 'member']] as $optional) { // incremental and golden tables exist only when the profile uses them
+            if ($this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $t($optional[0])]) === true) {
+                $sources[] = $optional;
+            }
+        }
+        $runs = $this->connection->fetchAll(sprintf("SELECT run_id FROM %s WHERE tenant = :t", $t('runs')), ['t' => $tenantKey]); // the run-time tables of the tenant's runs (any status: a finished run's are dropped, a crashed one's hold keys)
+        foreach ($runs as $run) {
+            $id = Coerce::int($run['run_id']);
+            foreach ([['keys_', 'id'], ['cand_', 'a'], ['cand_', 'b'], ['veto_', 'a'], ['veto_', 'b']] as [$prefix, $column]) {
+                if ($this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL', ['t' => $t($prefix . $id)]) === true) {
+                    $sources[] = [$prefix . $id, $column, false];
+                }
+            }
+        }
+        foreach ($sources as $i => $source) {
+            $union[] = sprintf('SELECT CAST(%s AS text) AS k FROM %s WHERE %s%s IS NOT NULL', $source[1], $t($source[0]), ($source[2] ?? true) ? sprintf('tenant = :t%d AND ', $i) : '', $source[1]);
         }
         $params = ['e' => $tenantKey, 'dt' => $tenantKey] + $this->pepper->params();
-        foreach (array_keys($union) as $i) {
-            $params['t' . $i] = $tenantKey;
+        foreach ($sources as $i => $source) {
+            if ($source[2] ?? true) {
+                $params['t' . $i] = $tenantKey;
+            }
         }
 
         return array_map(static fn(array $r): array => [Coerce::str($r['k']), Coerce::str($r['reason'])], $this->connection->fetchAll(

@@ -74,8 +74,8 @@ final readonly class PrivacyDoctor
             }
         }
         $runtime = Coerce::int($this->connection->fetchValue(
-            sprintf("SELECT count(*) FROM pg_class c WHERE c.relkind = 'r' AND c.relname ~ :p AND c.relnamespace = to_regnamespace(:s) AND NOT EXISTS (SELECT 1 FROM %s r WHERE r.status IN ('running', 'failed') AND c.relname ~ ('_' || r.run_id || '$'))", $this->names->linkageDedupe($profile->name, 'runs')),
-            ['p' => '^' . preg_quote($this->names->linkageDedupeName($profile->name, ''), '/') . '(keys|cand|veto)_[0-9]+$', 's' => $this->schema()],
+            sprintf("SELECT count(*) FROM pg_class c WHERE c.relkind = 'r' AND c.relname ~ :p AND c.relnamespace = to_regnamespace(:s) AND NOT EXISTS (SELECT 1 FROM %s r WHERE r.status IN ('running', 'failed') AND CAST(substring(c.relname FROM '[0-9]+$') AS bigint) = r.run_id)", $this->names->linkageDedupe($profile->name, 'runs')),
+            ['p' => '^' . preg_quote($this->names->linkageDedupeName($profile->name, ''), '/') . '(keys|cand|veto|parts)_[0-9]+$', 's' => $this->schema()],
         ));
         if ($runtime > 0) {
             $checks[] = Check::warning($label . ': run-time tables', sprintf('%d table(s) of finished or crashed dedupe runs still hold keys', $runtime), sprintf('the next bin/console fuzzphony:linkage:dedupe %s drops those of its last runs; or drop them by hand', $profile->name));
