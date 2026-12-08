@@ -37,6 +37,9 @@ final class TextConfigCache
     /** How many words are stemmed per round trip when a whole synonym list is prepared (see stemSynonyms()). */
     private const int STEM_BATCH = 5_000;
 
+    /** The expanders kept at most (the oldest goes first): the key follows the synonyms' content. */
+    private const int EXPANDER_CACHE = 64;
+
     /** @var array<string, SynonymExpander> an expander per index definition, built once */
     private array $expanders = [];
     /** @var array<string, array<string, string>> text configuration => lowercase word => stem */
@@ -251,6 +254,9 @@ final class TextConfigCache
         $memberWords = isset($this->expanders[$key]) || $prepared ? [] : SynonymExpander::wordsOf($index->synonyms);
         $missing = array_values(array_unique(array_filter([...$memberWords, ...$queryWords], fn(string $word): bool => !isset($this->stems[$config][$word]))));
         $this->fetchStems($config, $missing);
+        if (!isset($this->expanders[$key]) && count($this->expanders) >= self::EXPANDER_CACHE) {
+            array_shift($this->expanders); // a long-running worker that edits synonyms keeps the newest ones, not every digest it ever saw
+        }
         $this->expanders[$key] ??= new SynonymExpander($index->synonyms, $prepared ? $index->synonyms->stems : array_intersect_key($this->stems[$config] ?? [], array_flip($memberWords)));
         $truncated = false;
         $expanded = $this->expanders[$key]->expand($root, array_intersect_key($this->stems[$config] ?? [], array_flip($queryWords)), $thresholds->limits->maxTerms * 4, $truncated);

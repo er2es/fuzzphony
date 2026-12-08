@@ -129,7 +129,7 @@ What the limit by IP cannot do:
 
 - **A company network or NAT shares one address among many people** and one bucket, which is why the default is as loose as 600 a minute. Behind a few big NATs (office, university, mobile CGNAT) raise it; against a single abusive client, lower it. It is a brake against scripts, not a fair share per person.
 - **Without `framework.trusted_proxies`, everyone behind a reverse proxy, CDN or load balancer shares ONE bucket**: the application sees the proxy's address. Check what it sees (`dump($request->getClientIp())` behind your real proxy, or the `masked` address in `fuzzphony:analytics --recent` with `search_log.ip` on); when it is the proxy's (often a private `10.x`, `172.16.x`, `192.168.x`), set `framework.trusted_proxies` to the proxy's address or range and `trusted_headers` to the header it sets. Trust only addresses you control: whoever can reach the application directly from a trusted address can name any client. Without a proxy, leave `trusted_proxies` empty: a forged `X-Forwarded-For` is then ignored (tests prove it).
-- **A call with no request cannot be limited by IP:** a plain PHP call, console command, worker, message handler, or an actor built with `new Actor(...)` without `ip:` has no address, so `per: ip` neither limits nor throws.
+- **A call with no request cannot be limited by IP:** a plain PHP call, console command, worker, message handler, or a search that is not part of a request has no address, so `per: ip` neither limits nor throws. An actor you build with `new Actor(...)` without `ip:` and pass to `asActor()` (or `federated()->asActor()`) inside a request is limited by that request's address (the gate fills it from the request); an address that is not an IP address is not limited and is counted once per process as `fuzzphony.search.rate_limit_unkeyed`.
 - **The address is read per request** and not stored unless `search_log.ip` says so. The limiter keeps its state in its cache pool for the window: the bundle hands it an HMAC-SHA-256 of the bucket key, keyed with `kernel.secret`, never the address, so whoever reads the pool cannot recover addresses without the secret. The key is stable across requests and servers sharing the secret, and **rotating `kernel.secret` resets every bucket** once. Without the bundle, `RateLimitGuard` takes the secret as its third constructor argument and falls back to a fixed public default (the address stays out of the pool in clear, but that does not protect against enumeration). Treat the pool as holding personal data for a minute.
 
 What is and is not limited:
@@ -164,6 +164,8 @@ index they search** needs the index attribute granted. A voter that supports onl
 the attribute for all indexes, or name an existing attribute such as `ROLE_USER` (`PUBLIC_ACCESS` grants nothing to a logged-out visitor here).
 
 ### `granted`: a field only some viewers may search
+
+A `filter` that reads the column of a `granted` field (the same column, under any filter name) is hidden with it: a viewer without the grant is refused with `AccessDenied` when `where()`, `whereIn()` or `facets()` uses that filter, because its values and counts would show what the field holds. Declare such a filter only when you accept that, or give the filter its own column.
 
 `granted` takes a Symfony attribute (a role such as `ROLE_HR`, or anything a voter decides), in all four definition styles:
 
