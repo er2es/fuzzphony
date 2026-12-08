@@ -17,6 +17,8 @@ final readonly class FederatedResult implements \IteratorAggregate, \Countable
      * @param list<Hit>                   $hits     the requested page of the merged list, each with its `mergedScore`
      * @param array<string, SearchResult> $results  each index's own result (its first offset + limit hits, facets, didYouMean, ...), keyed by index name
      * @param list<string>                $warnings those of every index, each prefixed with the index name. Plain text, not HTML.
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public array $hits,

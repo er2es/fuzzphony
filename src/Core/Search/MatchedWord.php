@@ -19,6 +19,8 @@ final readonly class MatchedWord implements \JsonSerializable
     /**
      * @param string     $via        exact (the word as typed), stem (another form of it), prefix (the typed word starts it), typo (a close spelling) or synonym
      * @param float|null $similarity for a typo: how close it is (1.0 = the same), else null
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public string $field,

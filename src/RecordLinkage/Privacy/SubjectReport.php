@@ -21,6 +21,8 @@ final readonly class SubjectReport implements \JsonSerializable
      * @param list<array{other: int|string, probability: ?float, fields: array<string, string>, guard_cut: bool, previous: ?string}>         $review
      * @param list<array{other: int|string, decision: string, decided_at: string, actor: string, has_note: bool}>                             $decisions
      * @param list<array{seq: int, at: string, action: string, other: int|string|null, decision: ?string, previous: ?string, actor: string, via: string, has_note: bool}> $audit
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public int|string $key,

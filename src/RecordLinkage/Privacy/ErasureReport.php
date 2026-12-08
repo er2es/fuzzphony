@@ -10,6 +10,7 @@ namespace Fuzzphony\RecordLinkage\Privacy;
  */
 final readonly class ErasureReport implements \JsonSerializable
 {
+    /** @internal Built by the engine, not by application code (its parameters may change in a minor release). */
     public function __construct(
         /** erasure or objection */
         public string $reason,

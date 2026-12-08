@@ -16,6 +16,8 @@ final readonly class LinkResult implements \JsonSerializable
      * @param list<Candidate>       $candidates
      * @param array<string, string> $ignored
      * @param list<string>          $capped
+     *
+     * @internal Built by the engine, not by application code.
      */
     public function __construct(
         public string $profile,

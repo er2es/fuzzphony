@@ -6,6 +6,7 @@ namespace Fuzzphony\Core\Schema;
 
 final readonly class Statement
 {
+    /** @internal Built by the engine, not by application code (its parameters may change in a minor release). */
     public function __construct(
         public string $sql,
         public string $description,

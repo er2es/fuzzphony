@@ -10,6 +10,7 @@ namespace Fuzzphony\Core\Analytics;
  */
 final readonly class LoggedSearch
 {
+    /** @internal Built by the engine, not by application code (its parameters may change in a minor release). */
     public function __construct(
         public \DateTimeImmutable $at,
         public string $index,

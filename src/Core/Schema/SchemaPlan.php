@@ -12,7 +12,11 @@ use Fuzzphony\Core\Support\ErrorSummary;
 /** Ordered DDL. Idempotent: every statement can be re-run safely. */
 final readonly class SchemaPlan
 {
-    /** @param list<Statement> $statements */
+    /**
+     * @param list<Statement> $statements
+     *
+     * @internal Built by the engine, not by application code.
+     */
     public function __construct(public array $statements = []) {}
 
     public function merge(self $other): self
