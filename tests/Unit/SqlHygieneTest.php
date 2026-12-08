@@ -57,6 +57,10 @@ final class SqlHygieneTest extends TestCase
         self::assertFalse(self::offends('$sql = "SELECT a FROM " . Ident::quote($t) . " LIMIT " . (int) $n;'));
         self::assertFalse(self::offends('$sql = sprintf("SELECT a FROM %s", $this->names->docs());'));
         self::assertFalse(self::offends('$sql = "SELECT a FROM t WHERE x = :x";'));
+        self::assertFalse(self::offends('$sql = sprintf("DELETE FROM %s WHERE tenant = :t", $tables->t("runs"));'));
+        self::assertFalse(self::offends('$sql = "DELETE FROM " . $t("runs") . " WHERE tenant = :t";'));
+        self::assertTrue(self::offends('$sql = sprintf("DELETE FROM %s WHERE tenant = :t", $runs);'));
+        self::assertTrue(self::offends('$sql = "DELETE FROM " . $runs . " WHERE tenant = :t";'));
         self::assertFalse(self::offends('$label = sprintf("%s was not found", $name);'));
     }
 
@@ -101,7 +105,7 @@ final class SqlHygieneTest extends TestCase
         // sprintf: a %s (or %1$s) conversion fed by anything but a typed helper
         if (preg_match('/%(?:\d+\$)?s/', $line) === 1 && preg_match('/sprintf\(/', $line) === 1) {
             $args = substr($line, (int) strpos($line, 'sprintf('));
-            $stripped = (string) preg_replace('/(?:Ident::quote|Sql::ident|Sql::string|Sql::float|Sql::arrayLiteral|\$this->names->[a-zA-Z]+|\$n->[a-zA-Z]+|\$names->[a-zA-Z]+|\$this->qualify|\(int\)|\(string\) \$this->names)\([^()]*(?:\([^()]*\)[^()]*)*\)/', '', $args);
+            $stripped = (string) preg_replace('/(?:Ident::quote|Sql::ident|Sql::string|Sql::float|Sql::arrayLiteral|\$this->names->[a-zA-Z]+|\$n->[a-zA-Z]+|\$names->[a-zA-Z]+|\$this->qualify|\$t|\$tables->t|\$this->t|\$this->tables\(\)->t|\$this->linkageTables\(\)->t|\$this->keyExpr|\$tables->keyExpr|\(int\)|\(string\) \$this->names)\([^()]*(?:\([^()]*\)[^()]*)*\)/', '', $args);
 
             return preg_match('/\$[a-zA-Z_]/', (string) preg_replace('/^sprintf\((?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')/', '', $stripped)) === 1 && preg_match('/%(?:\d+\$)?s/', $line) === 1;
         }
@@ -111,7 +115,7 @@ final class SqlHygieneTest extends TestCase
         }
 
         // a variable concatenated onto the literal, unless it is cast to int or comes from a typed helper
-        $rest = (string) preg_replace('/(?:Ident::quote|Sql::ident|Sql::string|Sql::float|Sql::arrayLiteral|\$this->names->[a-zA-Z]+|\$names->[a-zA-Z]+)\([^()]*(?:\([^()]*\)[^()]*)*\)|\(int\) *\$[a-zA-Z_>-]+/', '', $line);
+        $rest = (string) preg_replace('/(?:Ident::quote|Sql::ident|Sql::string|Sql::float|Sql::arrayLiteral|\$this->names->[a-zA-Z]+|\$names->[a-zA-Z]+|\$t|\$tables->t|\$this->t|\$this->tables\(\)->t|\$this->linkageTables\(\)->t|\$this->keyExpr|\$tables->keyExpr)\([^()]*(?:\([^()]*\)[^()]*)*\)|\(int\) *\$[a-zA-Z_>-]+/', '', $line);
 
         return preg_match('/["\']\s*\.\s*\$[a-zA-Z_]|\$[a-zA-Z_][a-zA-Z0-9_>\[\]\'-]*\s*\.\s*["\'][^"\']*\b(?:FROM|WHERE|AND|ON|SET)\b/', $rest) === 1;
     }

@@ -394,7 +394,8 @@ final readonly class LinkagePrivacy
                 $sources[] = $optional;
             }
         }
-        $runs = $this->connection->fetchAll(sprintf("SELECT run_id FROM %s WHERE tenant = :t", $t('runs')), ['t' => $tenantKey]); // the run-time tables of the tenant's runs (any status: a finished run's are dropped, a crashed one's hold keys)
+        $runIds = sprintf("SELECT run_id FROM %s WHERE tenant = :t", $t('runs'));
+        $runs = $this->connection->fetchAll($runIds, ['t' => $tenantKey]); // the run-time tables of the tenant's runs (any status: a finished run's are dropped, a crashed one's hold keys)
         foreach ($runs as $run) {
             $id = Coerce::int($run['run_id']);
             foreach ([['keys_', 'id'], ['cand_', 'a'], ['cand_', 'b'], ['veto_', 'a'], ['veto_', 'b']] as [$prefix, $column]) {

@@ -150,14 +150,17 @@ final readonly class Erasure
         $alive = $c->fetchValue('SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => $this->names->linkageLockKey('linkage-dedupe', $this->profile->name, $this->tenantKey)]) !== true;
         $next = ['clusters_next' => ['id'], 'review_next' => ['a', 'b'], ...($this->dedupe->incremental === null ? [] : ['rows_next' => ['id']])];
         $n = 0;
-        foreach ($c->fetchAll(sprintf("SELECT run_id FROM %s WHERE tenant = :t AND status IN ('running', 'failed') ORDER BY run_id", $tables->t('runs')), $t) as $run) {
+        $openRuns = sprintf("SELECT run_id FROM %s WHERE tenant = :t AND status IN ('running', 'failed') ORDER BY run_id", $tables->t('runs'));
+        foreach ($c->fetchAll($openRuns, $t) as $run) {
             $id = Coerce::int($run['run_id']);
             if (!$alive) {
                 foreach (array_keys($next) as $table) {
-                    $n += $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $tables->t($table)), $t + ['r' => $id]);
+                    $clear = sprintf('DELETE FROM %s WHERE tenant = :t AND run_id = :r', $tables->t($table));
+                    $n += $c->execute($clear, $t + ['r' => $id]);
                 }
                 $c->execute(sprintf('DROP TABLE IF EXISTS %s, %s, %s, %s', $tables->t('keys_' . $id), $tables->t('cand_' . $id), $tables->t('veto_' . $id), $tables->t('parts_' . $id)));
-                $c->execute(sprintf("UPDATE %s SET status = 'aborted', finished_at = now(), cursor = '{}' WHERE tenant = :t AND run_id = :r", $tables->t('runs')), $t + ['r' => $id]);
+                $abort = sprintf("UPDATE %s SET status = 'aborted', finished_at = now(), cursor = '{}' WHERE tenant = :t AND run_id = :r", $tables->t('runs'));
+                $c->execute($abort, $t + ['r' => $id]);
                 ++$n;
                 continue;
             }

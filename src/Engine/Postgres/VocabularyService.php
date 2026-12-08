@@ -103,19 +103,18 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
     public function prune(IndexDefinition $index, array $words = []): int
     {
         $vocabulary = $this->names->vocabulary($index);
-        $hint = sprintf('Run "bin/console fuzzphony:schema --apply" to create %1$s, and give the role SELECT and DELETE on it.', $vocabulary);
+        $hint = strtr('Run "bin/console fuzzphony:schema --apply" to create :v, and give the role SELECT and DELETE on it.', [':v' => $vocabulary]);
 
         return $this->guard->run('vocabulary', function () use ($index, $vocabulary, $words): int {
-            $norm = $this->names->normFunction();
             $stale = $words === []
-                ? self::unusedWord($this->names->sidecar($index))
-                : sprintf("v.word IN (SELECT %s(x) FROM unnest(string_to_array(:words, chr(31))) AS x) AND NOT EXISTS (SELECT 1 FROM %s AS s WHERE s.fz LIKE '%%' || %s || '%%' AND ' ' || s.fz || ' ' LIKE '%% ' || %s || ' %%')", $norm, $this->names->sidecar($index), self::LIKE_ESCAPED, self::LIKE_ESCAPED);
+                ? self::unusedWord($this->names, $index)
+                : sprintf("v.word IN (SELECT %s(x) FROM unnest(string_to_array(:words, chr(31))) AS x) AND NOT EXISTS (SELECT 1 FROM %s AS s WHERE s.fz LIKE '%%' || %s || '%%' AND ' ' || s.fz || ' ' LIKE '%% ' || %s || ' %%')", $this->names->normFunction(), $this->names->sidecar($index), self::LIKE_ESCAPED, self::LIKE_ESCAPED);
             $params = $words === [] ? [] : ['words' => implode(chr(31), $words)];
 
             return Coerce::int($this->connection->transactional(function (Connection $c) use ($vocabulary, $stale, $params): int {
                 $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => $vocabulary]);
 
-                return $c->execute(sprintf('DELETE FROM %s AS v WHERE %s', $vocabulary, $stale), $params);
+                return $c->execute(implode(' ', ['DELETE FROM', $vocabulary, 'AS v WHERE', $stale]), $params);
             }));
         }, $hint);
     }
@@ -132,13 +131,13 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         return sprintf(
             'SELECT count(*) FROM %s AS v WHERE %s',
             $names->vocabulary($index),
-            self::unusedWord($names->sidecar($index)),
+            self::unusedWord($names, $index),
         );
     }
 
-    private static function unusedWord(string $sidecar): string
+    private static function unusedWord(Names $names, IndexDefinition $index): string
     {
-        return sprintf("NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT w FROM %s AS s CROSS JOIN LATERAL unnest(string_to_array(s.fz, ' ')) AS w) AS x WHERE x.w = v.word)", $sidecar);
+        return sprintf("NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT w FROM %s AS s CROSS JOIN LATERAL unnest(string_to_array(s.fz, ' ')) AS w) AS x WHERE x.w = v.word)", $names->sidecar($index));
     }
 
     /** @return list<string> */

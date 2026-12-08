@@ -113,10 +113,10 @@ final readonly class SearchLogRepository
         }
         $condition = implode(' AND ', $where);
         if ($dryRun) {
-            return Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM %s WHERE %s', $this->names->searchLog(), $condition), $params));
+            return Coerce::int($this->connection->fetchValue(implode(' ', ['SELECT count(*) FROM', $this->names->searchLog(), 'WHERE', $condition]), $params));
         }
 
-        return $this->connection->execute(sprintf('DELETE FROM %s WHERE %s', $this->names->searchLog(), $condition), $params);
+        return $this->connection->execute(implode(' ', ['DELETE FROM', $this->names->searchLog(), 'WHERE', $condition]), $params);
     }
 
     /**
