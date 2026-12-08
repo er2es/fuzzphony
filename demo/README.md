@@ -25,7 +25,7 @@ is removed on any exit or Ctrl-C. Between the two web servers there is a switch-
 `docker compose up --build` still works, but the page then exists only once the `web` container is up (right after the build; the URL is not
 reachable during the build itself), and `init` prints the same `Follow the progress at ...` box as its first log line.
 
-The page (terminal look, plain JS and CSS, nothing external; keys `l` log, `j` raw JSON, `?` help; click a step for details) polls
+The page (sober light/dark design, plain JS and CSS, nothing external; a link shows the raw JSON, click a step for details) polls
 `/init-status.json`: `init` writes `status.json` (phase list with state and seconds, the last 15 log lines with URL credentials, passwords and
 control characters removed) atomically into the named volume `initstatus`, which `web` mounts read-only and serves as that one file (`no-store`).
 The ETA uses the phase times of the previous successful start when there are any. On a failure the page turns red and shows
