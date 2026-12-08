@@ -18,6 +18,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Added
 
 - **BC check for the public API**: `php tools/bc-check.php` compares the public classes, the configuration tree and the console commands with `tests/bc-baseline.json` (CI job `bc`, not required yet). Contributors only; see [CONTRIBUTING.md](CONTRIBUTING.md#backward-compatibility).
+### Documentation
+
+* **Linkage accuracy tables re-measured at the 0.99 match default** (NC Voters 1M, MusicBrainz, Affiliations in [docs/linkage-accuracy.md](docs/linkage-accuracy.md); the generator 100k person and company rows in [tools/linkage/README.md](tools/linkage/README.md)). No code change; benchmark data only, no real-world accuracy claim.
 
 ## [1.1.4] - 2026-12-07
 
