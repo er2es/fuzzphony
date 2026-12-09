@@ -53,6 +53,7 @@ It proposes a comparator per recognised field and one blocking pass, and prints 
 ```yaml
 fuzzphony:
   linkage:
+    pepper: "%env(FUZZPHONY_LINKAGE_PEPPER)%"   # required since 1.1.8, see ../linkage-privacy.md#the-pepper
     profiles:
       erp_company:
         index: erp_dupes

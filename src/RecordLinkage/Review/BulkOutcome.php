@@ -19,7 +19,7 @@ final readonly class BulkOutcome implements \JsonSerializable
     public function __construct(
         public bool $applied,
         public bool $undo,
-        public Decision $decision,
+        public ReviewDecision $decision,
         public int $selected,
         public array $sample,
         public ?float $minProbability,

@@ -6,7 +6,7 @@ namespace Fuzzphony\RecordLinkage\Definition;
 
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Support\Closest;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 
 /**
  * @experimental Public, but without a BC promise until declared stable. A link profile, validated for structure only: which index it links against and how its fields are compared.
@@ -36,7 +36,7 @@ final readonly class ProfileDefinition
         public array $locales,
         /** @internal the blocking passes (Block is not public API) */
         public array $blocks,
-        public Thresholds $thresholds = new Thresholds(),
+        public MatchThresholds $thresholds = new MatchThresholds(),
         public int $candidates = self::DEFAULT_CANDIDATES,
         /** @internal the dedupe options (Dedupe is not public API) */
         public ?Dedupe $dedupe = null,

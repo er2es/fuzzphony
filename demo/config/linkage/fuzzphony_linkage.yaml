@@ -51,6 +51,7 @@ fuzzphony:
       sync: manual
   # The link profiles of the /linkage pages; the worker retrains them by itself (linkage.retrain, on by default).
   linkage:
+    pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'   # required; see docs/linkage-privacy.md#the-pepper
     retention: '%app.linkage.retention%'
     profiles:
       person:

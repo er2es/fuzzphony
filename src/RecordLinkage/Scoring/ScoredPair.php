@@ -16,7 +16,7 @@ final readonly class ScoredPair
     ) {}
 
     /** The only probability-to-verdict mapping. */
-    public function verdict(Thresholds $thresholds): Verdict
+    public function verdict(MatchThresholds $thresholds): Verdict
     {
         return $thresholds->verdict($this->score->probability);
     }

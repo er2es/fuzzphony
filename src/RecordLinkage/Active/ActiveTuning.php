@@ -88,7 +88,7 @@ final readonly class ActiveTuning
     }
 
     /**
-     * @return array{array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int}, array<string, list<string>>, \Fuzzphony\RecordLinkage\Scoring\Thresholds}
+     * @return array{array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int}, array<string, list<string>>, \Fuzzphony\RecordLinkage\Scoring\MatchThresholds}
      */
     private function context(string $profile, string $tenantKey): array
     {

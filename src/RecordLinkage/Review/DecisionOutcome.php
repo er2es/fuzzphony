@@ -19,8 +19,8 @@ final readonly class DecisionOutcome implements \JsonSerializable
     public function __construct(
         public int|string $a,
         public int|string $b,
-        public ?Decision $decision,
-        public ?Decision $previous,
+        public ?ReviewDecision $decision,
+        public ?ReviewDecision $previous,
         public bool $changed,
         public ?int $decisionId = null,
         public array $conflicts = [],

@@ -15,6 +15,7 @@ A profile names an index, the fields to compare (with a comparator for each), an
 ```yaml
 fuzzphony:
   linkage:
+    pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'   # required since 1.1.8: a secret kept outside the database ([the pepper](linkage-privacy.md#the-pepper))
     profiles:
       person:
         index: people            # an index with these fields
@@ -118,7 +119,7 @@ bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" -
   (`via` is `bulk-api` or `bulk-command`), the note is stored as `bulk: <note>` (or `bulk` without one; no note when the profile keeps none). A pair whose row is gone or erased
   since the review run is skipped and counted. Decisions apply at the next dedupe run, as always.
 - **Rate limit:** the whole call is one gated call and takes one rate-limit token (a dry run too), however many pairs it covers; `--max` bounds the work instead. A call without a probability bound, with `--max` out of range or with a note that is too long is refused before the gate and costs no token.
-- **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), Decision::Same, apply: true)`; it needs
+- **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), ReviewDecision::Same, options: new BulkOptions(apply: true))`; it needs
   `FUZZPHONY_LINK_DECIDE` and an identified actor, and returns a `BulkOutcome`.
 - **Demo:** with `DEMO_ALLOW_DECIDE=1` the Review tab has a "Bulk decisions" panel: the answer, a relation (equal, different, both-present) per compared field, probability bounds, max pairs (at most 1000) and a note. A dry run shows the count and ten pairs and unlocks the apply button for exactly those criteria; after an apply, an undo button (with its own dry run) reverts the last run, hand-made decisions of the same pairs included, as `--undo` does.
 

@@ -231,7 +231,7 @@ final readonly class DecisionStore
                 Coerce::int($row['run_id']),
                 $version,
                 $row['guard_cut'] === true,
-                is_string($row['previous']) ? Decision::tryFrom($row['previous']) : null,
+                is_string($row['previous']) ? ReviewDecision::tryFrom($row['previous']) : null,
             );
         }
 
@@ -289,7 +289,7 @@ final readonly class DecisionStore
     /**
      * @throws InvalidQuery a key that is no row of the tenant, the same row twice, a note too long or notes switched off
      */
-    public function decide(mixed $a, mixed $b, Decision $decision, ?string $note, string $actor, string $via): DecisionOutcome
+    public function decide(mixed $a, mixed $b, ReviewDecision $decision, ?string $note, string $actor, string $via): DecisionOutcome
     {
         $note = $note === null || trim($note) === '' ? null : trim($note);
         if ($note !== null && !$this->dedupe->notes) {
@@ -313,7 +313,7 @@ final readonly class DecisionStore
                 throw new InvalidQuery(sprintf('A decision names two rows of index "%s"%s: a key given is not one of them.', $this->index->name, $this->tenantKey === '' ? '' : ' (of this tenant)'));
             }
             $existing = $this->existing($c, $a, $b);
-            $previous = $existing === null ? null : Decision::from($existing['decision']);
+            $previous = $existing === null ? null : ReviewDecision::from($existing['decision']);
             if ($existing !== null && $previous === $decision && $existing['note'] === $note && $existing['fa'] === $fp['fa'] && $existing['fb'] === $fp['fb']) {
                 // unchanged, but a run that read the decisions before it was made may have put the pair back in the queue: take it out
                 $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND a = %s AND b = %s', $this->t('review'), $this->keyExpr('a'), $this->keyExpr('b')), ['t' => $this->tenantKey, 'a' => $a, 'b' => $b]);
@@ -363,7 +363,7 @@ final readonly class DecisionStore
             $this->touch($c, $a, $b);
             AuditChain::append($c, $this->t('decision_log'), $this->dedupe->auditChain, $this->tenantKey, 'undo', $a, $b, $this->keyType(), null, $existing['decision'], $existing['id'], $actor, $via, false);
 
-            return new DecisionOutcome($this->typed($a), $this->typed($b), null, Decision::from($existing['decision']), true, $existing['id']);
+            return new DecisionOutcome($this->typed($a), $this->typed($b), null, ReviewDecision::from($existing['decision']), true, $existing['id']);
         });
     }
 
@@ -377,7 +377,7 @@ final readonly class DecisionStore
      *
      * @throws InvalidQuery no probability bound, an unknown or hidden field, a note too long or not allowed, $max outside 1..$ceiling, more pairs than $max
      */
-    public function decideWhere(BulkCriteria $criteria, Decision $decision, ?string $note, int $max, int $ceiling, bool $apply, bool $undo, array $visible, string $actor, string $via): BulkOutcome
+    public function decideWhere(BulkCriteria $criteria, ReviewDecision $decision, ?string $note, int $max, int $ceiling, bool $apply, bool $undo, array $visible, string $actor, string $via): BulkOutcome
     {
         $criteria->assertBounded();
         if ($max < 1 || $max > $ceiling) {
@@ -435,7 +435,7 @@ final readonly class DecisionStore
      *
      * @throws InvalidQuery more pairs than $max when $strict
      */
-    private function bulkPreview(Connection $c, BulkCriteria $criteria, array $columns, Decision $decision, bool $undo, int $max, bool $strict): BulkOutcome
+    private function bulkPreview(Connection $c, BulkCriteria $criteria, array $columns, ReviewDecision $decision, bool $undo, int $max, bool $strict): BulkOutcome
     {
         $params = [];
         $from = $this->bulkFrom($criteria, $columns, $decision, $undo, $params);
@@ -463,7 +463,7 @@ final readonly class DecisionStore
      *
      * @return list<array{string, string}>
      */
-    private function bulkPairs(Connection $c, BulkCriteria $criteria, array $columns, Decision $decision, bool $undo, ?array $after, int $limit): array
+    private function bulkPairs(Connection $c, BulkCriteria $criteria, array $columns, ReviewDecision $decision, bool $undo, ?array $after, int $limit): array
     {
         $params = [];
         $from = $this->bulkFrom($criteria, $columns, $decision, $undo, $params);
@@ -486,7 +486,7 @@ final readonly class DecisionStore
      * @param array<string, int>         $columns
      * @param array<string, scalar|null> $params
      */
-    private function bulkFrom(BulkCriteria $criteria, array $columns, Decision $decision, bool $undo, array &$params): string
+    private function bulkFrom(BulkCriteria $criteria, array $columns, ReviewDecision $decision, bool $undo, array &$params): string
     {
         $sql = sprintf('FROM %s r', $this->t($undo ? 'decisions' : 'review'));
         $params = ['t' => $this->tenantKey];
@@ -600,25 +600,25 @@ final readonly class DecisionStore
      *
      * @return array{list<array{int|string, int|string}>, ?string}
      */
-    private function conflicts(Connection $c, string $a, string $b, Decision $decision): array
+    private function conflicts(Connection $c, string $a, string $b, ReviewDecision $decision): array
     {
         $component = array_map(static fn(array $r): string => Coerce::str($r['k']), $c->fetchAll(
             sprintf("WITH RECURSIVE c(k) AS (SELECT %s UNION SELECT CASE WHEN d.a = c.k THEN d.b ELSE d.a END FROM %s d JOIN c ON d.a = c.k OR d.b = c.k WHERE d.tenant = :t AND d.decision = 's') SELECT CAST(k AS text) AS k FROM c LIMIT 10001", $this->keyExpr('k'), $this->t('decisions')),
             ['k' => $a, 't' => $this->tenantKey],
         ));
-        if ($decision === Decision::Different && !in_array($b, $component, true)) {
+        if ($decision === ReviewDecision::Different && !in_array($b, $component, true)) {
             return [[], null];
         }
         $rows = $c->fetchAll(
             sprintf('SELECT CAST(a AS text) AS a, CAST(b AS text) AS b FROM %s WHERE tenant = :t AND decision = :d AND CAST(a AS text) = ANY(CAST(:c AS text[])) AND CAST(b AS text) = ANY(CAST(:e AS text[])) ORDER BY a, b LIMIT %d', $this->t('decisions'), self::MAX_CONFLICTS),
-            ['t' => $this->tenantKey, 'd' => $decision === Decision::Same ? 'd' : 's', 'c' => PgArray::of($component), 'e' => PgArray::of($component)],
+            ['t' => $this->tenantKey, 'd' => $decision === ReviewDecision::Same ? 'd' : 's', 'c' => PgArray::of($component), 'e' => PgArray::of($component)],
         );
         if ($rows === []) {
             return [[], null];
         }
         $conflicts = array_map(fn(array $r): array => [$this->typed(Coerce::str($r['a'])), $this->typed(Coerce::str($r['b']))], $rows);
 
-        return [$conflicts, $decision === Decision::Same
+        return [$conflicts, $decision === ReviewDecision::Same
             ? sprintf('"different" wins: %d "different" decision(s) between the rows this "same" decision joins keep those rows apart at the next dedupe run, and a "same" decision of the chain is left out (the run counts it as a conflict).', count($conflicts))
             : 'this "different" decision wins: the two rows are joined by a chain of "same" decisions (listed); the next dedupe run keeps them apart and leaves out a "same" decision of the chain (the run counts it as a conflict).'];
     }

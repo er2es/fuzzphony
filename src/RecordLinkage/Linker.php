@@ -46,7 +46,7 @@ use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
 use Fuzzphony\RecordLinkage\Review\MembershipTrail;
 use Fuzzphony\RecordLinkage\Review\ReviewPage;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
 use Fuzzphony\RecordLinkage\Security\LinkGate;
@@ -206,7 +206,7 @@ final class Linker
      *
      * @param array<mixed, mixed> $input
      */
-    public function run(ProfileDefinition $profile, SearchQuery $query, array $input, Thresholds $thresholds, int $limit, bool $nonMatches): LinkResult
+    public function run(ProfileDefinition $profile, SearchQuery $query, array $input, MatchThresholds $thresholds, int $limit, bool $nonMatches): LinkResult
     {
         $index = $this->index($profile);
         [, $lookup, $pack] = $this->built($profile, $index);

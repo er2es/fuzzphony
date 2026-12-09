@@ -31,7 +31,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Lookup\LinkageIndexes;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Training\TrainOptions;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
@@ -280,7 +280,7 @@ if (in_array($phase, ['all', 'dedupe'], true)) {
         }
         $write("review/$profile-subject.ndjson", $sub);
         foreach (array_slice($seen, 0, 6) as $i => $pair) {
-            $linker->profile($profile)->asSystem()->decide($pair->a, $pair->b, $i % 2 === 0 ? Decision::Same : Decision::Different, 'harness');
+            $linker->profile($profile)->asSystem()->decide($pair->a, $pair->b, $i % 2 === 0 ? ReviewDecision::Same : ReviewDecision::Different, 'harness');
         }
     }
 

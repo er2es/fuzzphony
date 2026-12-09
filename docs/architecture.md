@@ -76,7 +76,7 @@ added to a result is not a breaking change.
   `Fuzzphony\Core\Search\FederatedSearch`, `Fuzzphony\Core\Search\FederatedResult`, `Fuzzphony\Core\Query\ManyMatch`
 - Search log: `Fuzzphony\Core\Analytics\SearchLog`, `Fuzzphony\Core\Analytics\SearchRecord`,
   `Fuzzphony\Core\Analytics\RecordStatus`, `Fuzzphony\Core\Analytics\QueryRedactor`,
-  `Fuzzphony\Core\Analytics\SearchAnalytics`, `Fuzzphony\Core\Analytics\IpMode`,
+  `Fuzzphony\Core\Analytics\SearchAnalytics`, `Fuzzphony\Core\Analytics\IpMode`, `Fuzzphony\Core\Analytics\LogOptions`, `Fuzzphony\Core\Analytics\ForgetOptions`,
   `Fuzzphony\Core\Analytics\QueryStat`, `Fuzzphony\Core\Analytics\LoggedSearch`
 - Ranking and thresholds: `Fuzzphony\Core\Ranking\RankingProfile`, `Fuzzphony\Core\Ranking\Thresholds`,
   `Fuzzphony\Core\Ranking\RelevanceThresholds`, `Fuzzphony\Core\Ranking\TypoThresholds`,
@@ -88,13 +88,13 @@ added to a result is not a breaking change.
 - Record linkage (experimental): `Fuzzphony\RecordLinkage\Attribute\AsLinkProfile`, `Fuzzphony\RecordLinkage\Definition\LinkProfile`,
   `Fuzzphony\RecordLinkage\Definition\Comparator`, `Fuzzphony\RecordLinkage\Definition\ProfileDefinition`, `Fuzzphony\RecordLinkage\Definition\Rule`, `Fuzzphony\RecordLinkage\Linker`,
   `Fuzzphony\RecordLinkage\LinkQuery`, `Fuzzphony\RecordLinkage\LinkResult`, `Fuzzphony\RecordLinkage\Candidate`, `Fuzzphony\RecordLinkage\Active\Advice`, `Fuzzphony\RecordLinkage\Active\NextLabel`,
-  `Fuzzphony\RecordLinkage\Scoring\FieldComparison`, `Fuzzphony\RecordLinkage\Scoring\Verdict`, `Fuzzphony\RecordLinkage\Scoring\Thresholds`,
+  `Fuzzphony\RecordLinkage\Scoring\FieldComparison`, `Fuzzphony\RecordLinkage\Scoring\Verdict`, `Fuzzphony\RecordLinkage\Scoring\MatchThresholds`,
   `Fuzzphony\RecordLinkage\LinkExplanation`, `Fuzzphony\RecordLinkage\LinkWeights`, `Fuzzphony\RecordLinkage\Exception\LinkageNotTrained`,
   `Fuzzphony\RecordLinkage\Security\LinkAuthorizer`, `Fuzzphony\RecordLinkage\Weights\WeightsProvider`,
-  `Fuzzphony\RecordLinkage\Review\BulkCriteria`, `Fuzzphony\RecordLinkage\Review\BulkOutcome`, `Fuzzphony\RecordLinkage\Review\ClusterInfo`, `Fuzzphony\RecordLinkage\Review\Decision`, `Fuzzphony\RecordLinkage\Review\DecisionOutcome`,
+  `Fuzzphony\RecordLinkage\Review\BulkCriteria`, `Fuzzphony\RecordLinkage\Review\BulkOutcome`, `Fuzzphony\RecordLinkage\Review\BulkOptions`, `Fuzzphony\RecordLinkage\Review\ClusterInfo`, `Fuzzphony\RecordLinkage\Review\ReviewDecision`, `Fuzzphony\RecordLinkage\Review\DecisionOutcome`,
   `Fuzzphony\RecordLinkage\Review\MembershipStep`, `Fuzzphony\RecordLinkage\Review\MembershipTrail`, `Fuzzphony\RecordLinkage\Review\ReviewPage`, `Fuzzphony\RecordLinkage\Review\ReviewPair`,
   `Fuzzphony\RecordLinkage\Golden\GoldenField`, `Fuzzphony\RecordLinkage\Golden\GoldenRecord`,
-  `Fuzzphony\RecordLinkage\Privacy\ErasureReport`, `Fuzzphony\RecordLinkage\Privacy\SubjectReport`
+  `Fuzzphony\RecordLinkage\Privacy\ErasureReport`, `Fuzzphony\RecordLinkage\Privacy\ErasureOptions`, `Fuzzphony\RecordLinkage\Privacy\SubjectReport`
 - Doctor: `Fuzzphony\Core\Inspection\InspectOptions`, `Fuzzphony\Core\Inspection\InspectionReport`,
   `Fuzzphony\Core\Inspection\Check`, `Fuzzphony\Core\Inspection\CheckStatus`
 - Observability: `Fuzzphony\Core\Observability\MetricsCollector`

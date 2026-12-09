@@ -7,6 +7,7 @@ namespace Fuzzphony\Core;
 use Fuzzphony\Core\Analytics\EngineSearchLog;
 use Fuzzphony\Core\Analytics\IpMode;
 use Fuzzphony\Core\Analytics\LoggedSearch;
+use Fuzzphony\Core\Analytics\LogOptions;
 use Fuzzphony\Core\Analytics\NullSearchLog;
 use Fuzzphony\Core\Analytics\PatternQueryRedactor;
 use Fuzzphony\Core\Analytics\SearchAnalytics;
@@ -135,6 +136,7 @@ final readonly class Fuzzphony
      * @param bool $rescued the search was answered by the zero-result rescue (SearchResult::$correctedFrom)
      * @param bool $system  as SearchBuilder::asSystem()
      * @param mixed $forTenant as SearchBuilder::forTenant(): the tenant of a system record on a tenant-scoped index; for an actor it must be the actor's
+     * @param LogOptions|null $options the four flags above as one named object; when given it replaces them (`new LogOptions(rescued: true)`)
      *
      * @return LoggedSearch what was recorded (the stored, redacted text)
      *
@@ -143,8 +145,11 @@ final readonly class Fuzzphony
      * @throws ActorRequired   a tenant-scoped index needs the tenant of the actor
      * @throws AccessDenied    asSystem() while `authorization.allow_system` is false, or a tenant that is not the actor's
      */
-    public function logSearch(string $index, string $text, int $hits, float $tookMs = 0.0, ?Actor $actor = null, bool $usedFuzzy = false, bool $rescued = false, bool $system = false, mixed $forTenant = null): LoggedSearch
+    public function logSearch(string $index, string $text, int $hits, float $tookMs = 0.0, ?Actor $actor = null, bool $usedFuzzy = false, bool $rescued = false, bool $system = false, mixed $forTenant = null, ?LogOptions $options = null): LoggedSearch
     {
+        if ($options !== null) {
+            [$usedFuzzy, $rescued, $system, $forTenant] = [$options->usedFuzzy, $options->rescued, $options->system, $options->forTenant];
+        }
         $definition = $this->registry->get($index);
         if ($this->gate === null) {
             throw new InvalidArgument(SearchGate::LOG_OFF);
