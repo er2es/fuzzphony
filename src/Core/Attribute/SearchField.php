@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Core\Attribute;
 
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\Weight;
 
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
