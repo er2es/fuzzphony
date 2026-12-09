@@ -47,6 +47,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - Demo: the Linkage menu shows an "experimental" tag and a one-line note; the config wizard picker leaves out the demo's own and the library's technical tables.
 - Demo: the Security page says the rate-limit count is shared per demo user, Analytics says its log is shared by all visitors, the footer documentation link follows the page, the wizard marks the Japanese sample experimental.
 - Demo flows: the Tune info-button count is no longer hard-coded; the en-typo chip and bulk dry run checks skip with a reason on small data.
+### Added
+
+- **Demo, Linkage > Live changes** (experimental, opt-in): the person profile sets `dedupe.incremental`, and `/linkage/live` lets a visitor add, edit or delete a demo person row (`DEMO_ALLOW_LIVE`, auto like the other switches) and watch the `worker` pick it up: the ledger row, watermark and backlog, the cluster before and after (`LinkQuery::clusterOf()`) and the membership log (`LinkQuery::whyClustered()`). See the [demo README](demo/README.md).
 
 ## [1.1.7] - 2026-12-09
 

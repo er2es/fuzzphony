@@ -36,7 +36,7 @@ if (process.env.LINKAGE_OFF) {
     await go(pg, BASE + '/');
     check('linkage off: the menu has no Linkage dropdown and no separator before it', (await pg.locator('.menu-linkage').count()) === 0 && (await pg.locator('.nav .nav-sep').count()) === 0);
     check('linkage off: no link to a linkage page anywhere in the menu', (await pg.locator('.toolbar a[href*="/linkage"]').count()) === 0);
-    for (const path of ['/linkage', '/linkage?view=clusters', '/linkage/processing', '/linkage/security']) {
+    for (const path of ['/linkage', '/linkage?view=clusters', '/linkage/processing', '/linkage/live', '/linkage/security']) {
         const res = await pg.goto(BASE + path);
         check(`linkage off: ${path} is a plain "linkage is off" page (200, no error, no table)`, res?.status() === 200 && /Linkage is off in this demo/.test(await pg.locator('h1').innerText()) && (await pg.locator('main table').count()) === 0, String(res?.status()));
     }
@@ -1682,7 +1682,7 @@ await secContext.close();
     const errors = [];
     lk.on('pageerror', (e) => errors.push(e.message));
     await go(lk, BASE + '/linkage');
-    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy|Processing|Security' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
+    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy|Processing|Live changes|Security' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
     const chipCount = await lk.locator('.lk-examples .chip').count();
     check('linkage: the examples show the Hungarian chips first (a Hungarian | English switch, switch at the top beside Person | Company, above the form)', chipCount >= 5 && (await lk.evaluate(() => { const sw = document.querySelector('[aria-label="Language of the examples"]'); return sw.getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top; })) && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'Hungarian' && !new URL(lk.url()).searchParams.has('lang'), String(chipCount));
     const huChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
@@ -1942,6 +1942,74 @@ await secContext.close();
         check(`linkage processing: no AA contrast violation (${theme})`, !axe.violations.some((v) => v.id === 'color-contrast'), axe.violations.map((v) => v.id).join());
         await c3.close();
     }
+}
+
+// ---- Live changes (/linkage/live): a change of a person row, the worker's incremental cycle, the cluster before / after, the membership log
+{
+    const ctx = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 900 } });
+    const lv = await ctx.newPage();
+    lv.setDefaultTimeout(15000);
+    await go(lv, BASE + '/linkage/live');
+    const intro = await lv.locator('main').innerText();
+    check('linkage live: the Live changes entry of the Linkage dropdown is the current page and the page is marked experimental', (await lv.locator('.menu-linkage .menu-panel a[aria-current=page]').allTextContents()).map((t) => t.trim()).join() === 'Live changes' && (await lv.locator('.badge.experimental').count()) === 1);
+    check('linkage live: the text says what it shows, that incremental is experimental and opt-in, the p95, and the batch difference with the drift', /Experimental and opt-in/.test(intro) && /p95/.test(intro) && /Batch versus incremental/.test(intro) && /0\.5 points/.test(intro));
+    const form = lv.locator('form[action$="/linkage/live/change"]');
+    if ((await form.count()) === 0) {
+        console.log('skip linkage live: the form is off (DEMO_ALLOW_LIVE off or no ledger), the page says why');
+        check('linkage live: without the form the page says why (off, or no ledger)', /Live changes are off|no incremental ledger/.test(intro));
+    } else {
+        const chips = lv.locator('a.chip[href*="/linkage/live?row="]');
+        if ((await chips.count()) === 0) {
+            console.log('skip linkage live: the seeded data has no small cluster to start from (a tiny data set)');
+        } else {
+            const handled = async () => lv.waitForFunction(() => /Outcome\./.test(document.querySelector('[data-sync-target=panel]')?.innerText ?? ''), null, { timeout: 60000 });
+            await chips.first().click();
+            const rowId = (new URL(lv.url())).searchParams.get('row');
+            check('linkage live: an example opens the edit form of a person of a cluster', Number(rowId) > 0 && /Edit person #/.test(await lv.locator('h2#live-form').innerText()));
+            const ids = ['name', 'birth_date', 'birth_place', 'mother_name', 'tax_id'];
+            const before = {};
+            for (const f of ids) before[f] = await lv.locator('#lc-' + f).inputValue();
+            for (const [f, v] of Object.entries({ name: 'Zzyzx Qwertzuiop', birth_date: '1901-01-01', birth_place: 'Nowhere', mother_name: 'Qq Ww', tax_id: '' })) await lv.fill('#lc-' + f, v);
+            await lv.locator('button[value=update]').click();
+            await handled();
+            let panel = await lv.locator('[data-sync-target=panel]').innerText();
+            check('linkage live: after an edit the worker handles the event (ledger, backlog, watermark shown) and the outcome names the cluster', /handled/.test(panel) && /events waiting/.test(panel) && /watermark/.test(panel) && /Outcome\./.test(panel) && /Before the change/.test(panel));
+            check('linkage live: changing every field makes the row leave its cluster, with the same-cluster before / after comparison', /Left cluster #\d+/.test(panel) && /cluster\s+#\d+/.test(panel.split('Before the change')[1] ?? ''), panel.slice(0, 400));
+            await go(lv, BASE + '/linkage/live?row=' + rowId);
+            for (const f of ids) await lv.fill('#lc-' + f, before[f]);
+            await lv.locator('button[value=update]').click();
+            await handled();
+            panel = await lv.locator('[data-sync-target=panel]').innerText();
+            check('linkage live: putting the fields back returns the row to a cluster (membership log shown)', /Joined cluster #\d+|Moved from|Stayed in|Merged/.test(panel) && /Membership log/.test(panel) && /\bjoin|merge|split|leave|new/i.test(panel), panel.slice(0, 500));
+            await go(lv, BASE + '/linkage/live?row=' + rowId);
+            await lv.locator('button[value=insert]').click();
+            await handled();
+            panel = await lv.locator('[data-sync-target=panel]').innerText();
+            check('linkage live: a copy of a clustered person joins its cluster', /^insert #\d+/m.test(panel) && /Joined cluster #\d+/.test(panel), panel.slice(0, 500));
+            const newId = (panel.match(/insert #(\d+)/) ?? [])[1];
+            await go(lv, BASE + '/linkage/live?row=' + newId);
+            check('linkage live: a row added here can be deleted, a seeded row cannot', (await lv.locator('button[value=delete]').isEnabled()) && !(await (async () => { await go(lv, BASE + '/linkage/live?row=' + rowId); return lv.locator('button[value=delete]').isEnabled(); })()));
+            await go(lv, BASE + '/linkage/live?row=' + newId);
+            await lv.locator('button[value=delete]').click();
+            await handled();
+            panel = await lv.locator('[data-sync-target=panel]').innerText();
+            check('linkage live: a delete leaves the cluster and the ledger', /left cluster #\d+|left the register/i.test(panel), panel.slice(0, 400));
+        }
+    }
+    await ctx.close();
+    for (const theme of ['light', 'dark']) {
+        const c3 = await browser.newContext({ bypassCSP, colorScheme: theme });
+        const q = await c3.newPage();
+        await go(q, BASE + '/linkage/live');
+        const axe = await new AxeBuilder({ page: q }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        check(`linkage live: no a11y violation (${theme})`, axe.violations.length === 0, axe.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+        await c3.close();
+    }
+    const c4 = await browser.newContext({ bypassCSP, viewport: { width: 390, height: 800 } });
+    const ph = await c4.newPage();
+    await go(ph, BASE + '/linkage/live');
+    check('linkage live: at 390 px nothing overflows', await ph.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await c4.close();
 }
 
 await browser.close();

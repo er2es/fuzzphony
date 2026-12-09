@@ -50,6 +50,8 @@ x-app-env: &app-env
   DEMO_ALLOW_DECIDE: ${DEMO_ALLOW_DECIDE:-}
   DEMO_ALLOW_FORGET: ${DEMO_ALLOW_FORGET:-}
   DEMO_ALLOW_EXPORT: ${DEMO_ALLOW_EXPORT:-}
+  # LIVE writes one table of the demo: the person rows of the /linkage/live page (init grants the writes only when it is on).
+  DEMO_ALLOW_LIVE: ${DEMO_ALLOW_LIVE:-}
   # Record linkage is opt-in: 0 = no Linkage menu, pages, tables or doctor lines (src/Kernel.php reads it in every container, init in the seeding).
   DEMO_LINKAGE: ${DEMO_LINKAGE:-1}
 

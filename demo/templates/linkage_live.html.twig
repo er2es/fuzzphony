@@ -1,0 +1,65 @@
+{% extends 'base.html.twig' %}
+{% block title %}Live changes · Linkage · Fuzzphony{% endblock %}
+
+{% block body %}
+<div class="page stack">
+    <div class="hero">
+        <p class="crumb">Linkage <span class="badge experimental">Experimental</span></p>
+        <h1>Live changes</h1>
+        <p class="lede">Incremental clustering between batch runs. The clusters of the other Linkage pages come from one batch run; the person profile of this demo also sets <code>dedupe.incremental</code>, so the <code>worker</code> container keeps its clusters current when a row changes. Add, edit or delete a person below and watch the worker pick it up.</p>
+    </div>
+
+    <section class="stack" aria-labelledby="live-what">
+        <h2 id="live-what" class="list-title">What this page shows, and what it does not</h2>
+        <ul>
+            <li>A write goes to the person table and <code>refresh()</code> syncs the index. The worker's incremental cycle reads the rows changed since its watermark, scores the candidates of the row with the same scorer as the batch, and joins, creates, merges or splits clusters. Below you see the ledger row, the watermark and the backlog of the cycle, the membership steps (<code>LinkQuery::whyClustered()</code>, keys and numbers only) and the cluster before and after (<code>LinkQuery::clusterOf()</code>).</li>
+            <li><strong>Experimental and opt-in.</strong> Without <code>dedupe.incremental</code> a changed row waits for the next batch run, and linkage as a whole stays opt-in (<code>DEMO_LINKAGE=0</code> removes it).</li>
+            <li><strong>Cost.</strong> Measured on 150 000 persons: a new row takes about 32 ms (p50) and 94 to 106 ms (p95), an update 186 ms at p95, a delete 12 ms; a worker drains about 25 events a second per tenant. This page is slower than that because it polls and the worker cycle runs every few seconds.</li>
+            <li><strong>Batch versus incremental.</strong> Incremental sees the changes in arrival order and with its own lookup's blocking, a batch run scores in probability order; they can differ near the cluster size cap. Building the clusters from empty with events ends about 0.5 points of F1 below the batch run (97 % of the clusters identical); the next batch run reconciles it. A batch run stays the right tool for bulk changes. Details: <code>docs/linkage-freshness.md</code> and <code>docs/benchmarks.md</code>.</li>
+        </ul>
+    </section>
+
+    {% if flash %}<p class="callout is-warn" role="alert">{{ flash }}</p>{% endif %}
+
+    {% if not ready %}
+        <p class="callout" role="status">The person clusters have no incremental ledger on this stack (the batch dedupe did not run: <code>DEMO_LINKAGE_DEDUPE=0</code>, or it has not finished). Nothing can be shown here until it has.</p>
+    {% elseif not allowed %}
+        <p class="callout" role="status">Live changes are off in this demo: the form writes person rows, so it is on only for a loopback stack by default (<code>DEMO_ALLOW_LIVE=1</code> enables it, <code>docker compose down -v</code> resets the data). The panel below still shows the last change of the stack's database if you made one from a session that could.</p>
+    {% else %}
+        <section class="stack" aria-labelledby="live-form">
+            <h2 id="live-form" class="list-title">{{ row ? 'Edit person #' ~ row.id : 'Add a person' }}</h2>
+            <p class="muted">Demo data: a row added here is a new person of its own in the ground truth. Tips: open a person of a cluster, change the name to something else and save to watch it leave the cluster; or open one and press "Add as a new person" to add a copy of it and watch the copy join that cluster. {{ row and not row.live ? 'This is a seeded row: you can edit it but not delete it.' : '' }}</p>
+            {% if examples %}
+                <p class="muted">Start from a person who is in a cluster:
+                    {% for e in examples %}<a class="chip" href="{{ path('linkage_live', {row: e.id}) }}">#{{ e.id }} (cluster of {{ e.members|length }})</a> {% endfor %}
+                </p>
+            {% endif %}
+            <form method="post" action="{{ path('linkage_live_change') }}" class="stack" data-loading-message="Writing the change…">
+                <input type="hidden" name="_token" value="{{ csrf_token('live_change') }}">
+                <input type="hidden" name="id" value="{{ row ? row.id : '' }}">
+                <div class="lk-run">
+                    {% for field, spec in fields %}
+                        <p><label for="lc-{{ field }}">{{ spec[0] }}</label><br><input id="lc-{{ field }}" name="{{ field }}" type="text" maxlength="{{ spec[1] }}" value="{{ row ? (row[field] ?? '') : '' }}"{% if field == 'name' %} required{% endif %}{% if field == 'birth_date' %} placeholder="1975-03-12"{% endif %}></p>
+                    {% endfor %}
+                </div>
+                <div class="chips">
+                    {% if row %}
+                        <button type="submit" name="action" value="update" class="button primary">Save the change</button>
+                        <button type="submit" name="action" value="delete" class="button"{% if not row.live %} disabled{% endif %}>Delete this person</button>
+                        <button type="submit" name="action" value="insert" class="button">Add as a new person</button>
+                        <a class="button" href="{{ path('linkage_live') }}">Clear the form</a>
+                    {% else %}
+                        <button type="submit" name="action" value="insert" class="button primary">Add this person</button>
+                    {% endif %}
+                </div>
+            </form>
+        </section>
+    {% endif %}
+
+    <section class="stack" aria-labelledby="live-status" data-controller="sync" data-sync-url-value="{{ path('linkage_live_status') }}" data-sync-active-value="{{ status and not status.done ? 'true' : 'false' }}">
+        <h2 id="live-status" class="list-title">The worker and the cluster</h2>
+        <p class="sr-only" role="status" aria-live="polite" data-sync-target="status"></p>
+        <div data-sync-target="panel">{{ include('linkage_live/_status.html.twig') }}</div>
+    </section>
+</div>
+{% endblock %}

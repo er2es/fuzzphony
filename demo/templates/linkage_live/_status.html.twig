@@ -1,0 +1,47 @@
+{# The polled part of Live changes (sync_controller.js replaces it until the worker has handled the change). #}
+{% macro members(c) %}{% if c is null %}<span class="muted">none: a single row, in no cluster of two or more</span>{% else %}cluster <strong>#{{ c.id }}</strong>, {{ c.size }} {{ c.size == 1 ? 'member' : 'members' }}{% if c.size > 1 %}: {% for m in c.members|slice(0, 12) %}<a href="{{ path('linkage_live', {row: m}) }}">{{ m }}</a>{{ not loop.last ? ', ' }}{% endfor %}{% if c.size > 12 %}, … ({{ c.size - 12 }} more){% endif %}{% endif %}{% endif %}{% endmacro %}
+{% import _self as t %}
+{% if status is null %}
+    <p class="muted">No change made yet in this session. Add or edit a person above: the state of the worker's cycle appears here.</p>
+{% else %}
+    <div {% if not status.done %}data-syncing{% endif %} class="stack">
+        <p hidden data-status>{% if status.done %}Done: the worker handled the change.{% elseif status.slow %}Still waiting: the worker is slow.{% else %}Waiting for the worker.{% endif %}</p>
+        {% if status.slow %}
+            <p class="callout is-warn">Still waiting: the worker has not handled the change yet ({{ status.elapsed|round }} s). It is safe in the sidecar and the next cycle takes it; this panel keeps looking for a while. Reload later to check again.{% if status.parked %} The tenant is parked ({{ status.parked }}): a batch run is the way on.{% endif %}</p>
+        {% elseif not status.done %}
+            <p class="callout" aria-hidden="true"><span class="spinner"></span> Waiting for the worker's next cycle ({{ status.elapsed|round(1) }} s since the change)…</p>
+        {% endif %}
+        <ul class="lk-run" aria-label="The incremental cycle">
+            <li><strong>{{ status.action }} #{{ status.id }}</strong><span>the change</span></li>
+            <li><strong>{{ (status.lag ?? status.elapsed)|round(1) }} s</strong><span>{{ status.lag is not null ? 'from the change to the worker\'s event' : (status.done ? 'since the change (the row left the ledger)' : 'since the change, still waiting') }}</span></li>
+            <li><strong>{{ status.done ? 'handled' : 'waiting' }}</strong><span>event {{ status.seen ? 'ledger row stamped ' ~ status.seen ~ ' UTC' : (status.action == 'delete' and status.done ? 'ledger row removed' : 'not in the ledger as handled') }}</span></li>
+            <li><strong>{{ status.backlog ?? '?' }}</strong><span>events waiting (backlog of the cycle){{ status.dirty ? ', ' ~ status.dirty ~ ' rows marked dirty' }}</span></li>
+            <li><strong>{{ status.watermark ?? '?' }}</strong><span>watermark (UTC){{ status.cycle ? ', last cycle ' ~ status.cycle ~ ' UTC' }}</span></li>
+        </ul>
+        {% if status.done %}
+            <p class="callout" role="status"><strong>Outcome.</strong> {{ status.outcome }}</p>
+        {% endif %}
+        <table class="erp-table">
+            <caption class="sr-only">The cluster of the row before and after the change</caption>
+            <thead><tr><th scope="col"></th><th scope="col">Cluster of #{{ status.id }}</th></tr></thead>
+            <tbody>
+                <tr><th scope="row">Before the change</th><td>{{ t.members(status.before) }}</td></tr>
+                <tr><th scope="row">{{ status.done ? 'After' : 'Now' }}</th><td>{% if status.action == 'delete' %}<span class="muted">the row is deleted</span>{% else %}{{ t.members(status.after) }}{% if not status.done %} <span class="muted">(the cluster of the last batch or event; it changes when the worker handles this change)</span>{% endif %}{% endif %}</td></tr>
+            </tbody>
+        </table>
+        <h3 class="list-title">Membership log</h3>
+        {% if status.steps is empty %}
+            <p class="muted">{{ status.done ? 'The event wrote no membership step: the row stayed where it was.' : 'No step yet.' }}</p>
+        {% else %}
+            <table class="erp-table">
+                <caption class="sr-only">Membership steps of the row since the change (LinkQuery::whyClustered)</caption>
+                <thead><tr><th scope="col">Step</th><th scope="col">At (UTC)</th><th scope="col">Action</th><th scope="col">Cluster</th><th scope="col">Deciding row</th><th scope="col">Probability</th><th scope="col">Weights</th></tr></thead>
+                <tbody>
+                    {% for s in status.steps %}
+                        <tr><td>{{ s.seq }}</td><td>{{ s.at|slice(11, 12) }}</td><td><code>{{ s.action }}</code> ({{ s.event }})</td><td>{{ s.cluster_id ? '#' ~ s.cluster_id : '' }}</td><td>{{ s.other is null ? '' : '#' ~ s.other }}</td><td>{{ s.probability is null ? '' : (s.probability * 100)|round(1) ~ ' %' }}</td><td>{{ s.weights_version is null ? '' : 'v' ~ s.weights_version }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </div>
+{% endif %}
