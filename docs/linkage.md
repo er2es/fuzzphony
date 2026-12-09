@@ -99,6 +99,9 @@ dedupe:
       name: [manual, most_frequent, most_recent]
       birth_date: [manual, most_frequent]
       # a field that is not listed uses [manual, most_frequent, most_complete, most_recent]
+    recent_filters:
+      # most_recent of `address` only looks at members whose `type` is one of these (the field needs a most_recent rule)
+      address: {field: type, in: [home, billing]}
 ```
 
 The rules narrow the candidates left to right, the next one breaks the ties: `manual` (an override), `source_priority` (the order of the sources of a
@@ -114,7 +117,16 @@ $golden->hiddenFields;               // fields left out because this viewer may 
 $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden($key, 'name');  // this member's value wins `name` from now on
 ```
 
-`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--json]` is the operator view (it runs as system and shows every field).
+```php
+$q = $linker->profile('person')->asActor($actor)->forTenant($tenant);
+$q->goldenOfCluster(7);                  // by cluster id; null when there is no such cluster
+foreach ($q->goldenExport(['name']) as $record) { /* every cluster, keyset-paged, constant memory */ }
+$q->clearGoldenOverride($key, 'name');   // back to the rules; needs FUZZPHONY_LINK_DECIDE, audit action golden_clear
+```
+
+`recent_filters` narrows the candidates of a `most_recent` rule to the members whose other field has one of the listed values; the filter field follows the same visibility rule (if the viewer may not see it, the target field is hidden too).
+
+`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--clear-override=name] [--cluster=7] [--json]` is the operator view (it runs as system and shows every field); `fuzzphony:linkage:golden:export person --format=csv|jsonl [--tenant=hu] [--cluster=7] [-f name]...` streams every golden record.
 
 - **Gate and cost.** `golden()` is gated like `clusterOf()` (`FUZZPHONY_LINK`, the tenant, one rate-limit token, `golden:<profile>` in the search log, never a
   value); `overrideGolden()` needs `FUZZPHONY_LINK_DECIDE` and an identified actor. A viewer from whom a compared field is hidden is refused, as for every
@@ -125,7 +137,7 @@ $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden(
 - **Overrides.** An override stores the member and the field, never a typed value (no new personal data); one per field and cluster, replaced by the next;
   it follows the member through merges and splits and is ignored (the doctor counts it) once the member is in no cluster. Every override is an audit
   row (`golden`, the actor, the member). A forget of a key and the offboarding of a tenant delete their overrides.
-- **Not included.** A bulk export, golden-value search and a demo panel are not there yet; `golden()` is one cluster at a time.
+- **Not included.** Golden-value search and a demo panel are not there yet.
 
 ## Operating it
 

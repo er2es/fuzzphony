@@ -9,6 +9,12 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [Unreleased]
+
+### Added
+
+- **Golden record: export, lookup by cluster, clear override, `recent_filters` (experimental, opt-in):** `goldenOfCluster()`, `goldenExport()` (streaming), `clearGoldenOverride()`, `fuzzphony:linkage:golden --cluster/--clear-override`, `fuzzphony:linkage:golden:export`, and `dedupe.golden.recent_filters` to narrow `most_recent`. Additive; no config change needed. See [docs/linkage.md](docs/linkage.md#golden-record-experimental-opt-in).
+
 ## [1.1.5] - 2026-12-09
 
 A hardening release: erasure and retention gaps closed, a hidden-field filter leak, locks, error handling, parallel-safe tests and a BC check of the public API. See [UPGRADE.md](UPGRADE.md#115) for the two behaviour notes.
