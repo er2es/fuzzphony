@@ -11,6 +11,7 @@ use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Sql\Delete;
 
 /**
  * @internal The SQL of the search log: one batched INSERT, a purge by age and the two reports.
@@ -116,7 +117,7 @@ final readonly class SearchLogRepository
             return Coerce::int($this->connection->fetchValue(implode(' ', ['SELECT count(*) FROM', $this->names->searchLog(), 'WHERE', $condition]), $params));
         }
 
-        return $this->connection->execute(implode(' ', ['DELETE FROM', $this->names->searchLog(), 'WHERE', $condition]), $params);
+        return $this->connection->execute(Delete::where($this->names->searchLog(), $condition), $params);
     }
 
     /**

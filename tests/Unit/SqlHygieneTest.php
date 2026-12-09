@@ -20,6 +20,7 @@ final class SqlHygieneTest extends TestCase
         'src/Engine/Postgres/IndexMaintenance.php',
         'src/Engine/Postgres/Schema/SharedWatch.php',
         'src/Engine/Postgres/Schema/WatchSql.php',
+        'src/Engine/Postgres/Sql/Delete.php',
         'src/Engine/Postgres/Sql/Ident.php',
         'src/Engine/Postgres/Sql/Sql.php',
         'src/RecordLinkage/Weights/Trainer.php',
