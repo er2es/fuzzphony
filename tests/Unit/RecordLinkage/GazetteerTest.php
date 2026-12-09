@@ -176,38 +176,78 @@ final class GazetteerTest extends TestCase
         self::assertSame(2, $g->rows);
     }
 
-    public function testFileLimitsAndHeaderAndPhpForm(): void
+    public function testFileLimitsHeaderAndNoPhpFiles(): void
     {
         $rejected = 0;
-        foreach (["id,name
-x,y
-", "id,name,kind,extra
-x,y,alias,z
-", str_repeat('x', GazetteerLoader::MAX_BYTES + 1)] as $bad) {
+        foreach (["id,name\nx,y\n", "id,name,kind,extra\nx,y,alias,z\n", "id,name,kind,name\nx,y,alias,z\n", str_repeat('x', GazetteerLoader::MAX_BYTES + 1)] as $bad) {
             try {
                 GazetteerLoader::read($this->write($bad));
             } catch (InvalidDefinition) {
                 ++$rejected;
             }
         }
-        self::assertSame(3, $rejected);
+        self::assertSame(4, $rejected, 'a duplicate header column is a header error too');
         unlink($this->dir . '/hu.places.csv');
-        file_put_contents($this->dir . '/hu.places.php', "<?php return [['id' => 'a', 'name' => 'Aa', 'kind' => 'canonical']];");
-        self::assertSame('a', GazetteerLoader::load([$this->dir], ['hu'])?->canonical('aa'));
-        unlink($this->dir . '/hu.places.php');
-        self::assertNull(GazetteerLoader::load([$this->dir], ['hu']));
-        file_put_contents($this->dir . '/hu.places.php', '<?php return 5;');
-        $this->expectException(InvalidDefinition::class);
-        GazetteerLoader::read($this->dir . '/hu.places.php');
+        file_put_contents($this->dir . '/hu.places.php', "<?php throw new \\Exception('executed');");
+        self::assertNull(GazetteerLoader::load([$this->dir], ['hu']), 'a .php file is never read, let alone executed');
     }
 
-    public function testMergeFirstWinsAndFingerprintTracksContent(): void
+    public function testMergeReportsAmbiguousIdsAcrossFilesInsteadOfWinning(): void
     {
-        $a = Gazetteer::fromRows([['id' => 'a', 'name' => 'Xx', 'kind' => 'canonical']], 'a');
-        $b = Gazetteer::fromRows([['id' => 'b', 'name' => 'Xx', 'kind' => 'canonical']], 'b');
+        $a = Gazetteer::fromRows([['id' => 'x1', 'name' => 'Xx', 'kind' => 'canonical'], ['id' => 'k', 'name' => 'Kk', 'kind' => 'canonical']], 'a');
+        $b = Gazetteer::fromRows([['id' => 'x2', 'name' => 'Xx', 'kind' => 'canonical']], 'b');
+        $c = Gazetteer::fromRows([['id' => 'x3', 'name' => 'Xx', 'kind' => 'canonical']], 'c');
 
-        self::assertSame('a', Gazetteer::merge($a, $b)->canonical('xx'));
+        $merged = Gazetteer::merge($a, $b, $c);
+        self::assertNull($merged->canonical('xx'), 'dropped, not revived by a third file');
+        self::assertSame('k', $merged->canonical('kk'));
+        self::assertStringContainsString('ambiguous name "xx"', $merged->warnings[0]);
         self::assertNotSame($a->fingerprint(), $b->fingerprint());
-        self::assertSame($a->fingerprint(), Gazetteer::fromRows([['id' => 'a', 'name' => 'XX', 'kind' => 'alias']], 'a')->fingerprint());
+        self::assertSame($a->fingerprint(), Gazetteer::fromRows([['id' => 'x1', 'name' => 'XX', 'kind' => 'alias'], ['id' => 'k', 'name' => 'KK', 'kind' => 'alias']], 'a')->fingerprint());
+    }
+
+    public function testMergeReportsACycleOnlyTheCombinationMakes(): void
+    {
+        $a = Gazetteer::fromRows([['id' => 'a', 'name' => 'Aa', 'kind' => 'canonical', 'parent' => 'b'], ['id' => 'b', 'name' => 'Bb', 'kind' => 'canonical']], 'one');
+        $b = Gazetteer::fromRows([['id' => 'b', 'name' => 'Bb', 'kind' => 'canonical', 'parent' => 'a'], ['id' => 'a', 'name' => 'Aa', 'kind' => 'canonical']], 'two');
+
+        $merged = Gazetteer::merge($a, $b);
+        self::assertSame([], $merged->ancestors('a'));
+        self::assertSame([], $merged->ancestors('b'));
+        self::assertStringContainsString('cycle', implode(' ', $merged->warnings));
+    }
+
+    public function testMergeReportsADifferentParentInALaterFile(): void
+    {
+        $a = Gazetteer::fromRows([['id' => 'a', 'name' => 'Aa', 'kind' => 'canonical', 'parent' => 'p'], ['id' => 'p', 'name' => 'Pp', 'kind' => 'canonical'], ['id' => 'q', 'name' => 'Qq', 'kind' => 'canonical']], 'one');
+        $b = Gazetteer::fromRows([['id' => 'a', 'name' => 'Aa', 'kind' => 'canonical', 'parent' => 'q'], ['id' => 'q', 'name' => 'Qq', 'kind' => 'canonical']], 'two');
+
+        $merged = Gazetteer::merge($a, $b);
+        self::assertSame(['p'], $merged->ancestors('a'));
+        self::assertStringContainsString('first is kept', implode(' ', $merged->warnings));
+    }
+
+    public function testTheLabelDoesNotDependOnTheRowOrder(): void
+    {
+        $rows = [['id' => 'a', 'name' => 'Bp', 'kind' => 'alias'], ['id' => 'a', 'name' => 'Budapest', 'kind' => 'canonical'], ['id' => 'a', 'name' => 'Pest', 'kind' => 'district'], ['id' => 'a', 'name' => 'Aa', 'kind' => 'alias']];
+        $forward = Gazetteer::fromRows($rows, 'x');
+        $backward = Gazetteer::fromRows(array_reverse($rows), 'x');
+
+        self::assertSame('budapest', $forward->label('a'));
+        self::assertSame('budapest', $backward->label('a'), 'canonical wins whatever the order');
+        self::assertSame($forward->fingerprint(), $backward->fingerprint());
+        $noCanonical = Gazetteer::fromRows([['id' => 'a', 'name' => 'Zz', 'kind' => 'alias'], ['id' => 'a', 'name' => 'Aa', 'kind' => 'alias']], 'x');
+        self::assertSame('aa', $noCanonical->label('a'), 'a tie goes to the smallest name');
+    }
+
+    public function testASharedRootCountsAsSameRegionSoTheTopLevelShouldBeARegion(): void
+    {
+        $g = Gazetteer::fromRows([
+            ['id' => 'hu', 'name' => 'Hungary', 'kind' => 'canonical'],
+            ['id' => 'a', 'name' => 'Alpha', 'kind' => 'canonical', 'parent' => 'hu'],
+            ['id' => 'b', 'name' => 'Beta', 'kind' => 'canonical', 'parent' => 'hu'],
+        ], 'x');
+
+        self::assertSame(['hu'], array_intersect($g->ancestors('a'), $g->ancestors('b')), 'documented: every in-country pair shares the country root, keep the top level at region size');
     }
 }

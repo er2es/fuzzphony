@@ -35,6 +35,11 @@ final class PlaceParser
         return $this->pack->places[$place] ?? $place;
     }
 
+    public function fingerprint(): ?string
+    {
+        return $this->pack->gazetteer?->fingerprint();
+    }
+
     public function hasGazetteer(): bool
     {
         return $this->pack->gazetteer !== null;
