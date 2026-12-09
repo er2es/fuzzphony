@@ -102,6 +102,20 @@ once these "piece of two words" queries are counted (precision, details below). 
 - A space separates words, so Hangul keeps its spaces (unlike Han and kana).
 - Measured (22 designed queries, 16 documents): every expected document found; 14 judged queries: recall 1.00, precision 0.82.
 
+### Japanese: what to expect (work in progress)
+
+Japanese search here is a first, honest version, and we are still working on it. `cjk` cuts an unspaced run into overlapping two-character tokens; it has **no word
+segmentation** (分かち書き), no dictionary and no morphology. What that means in practice:
+
+- Common words are found well, also inside longer runs; synonyms work and are the way to join kanji and kana spellings or different words for one thing.
+- Short words (one or two characters) and words that happen to share two characters with another word give weaker precision than a segmenter would.
+- Inflection and compounds are not dictionary based; a different form of a word can be missed, a glued neighbour can be matched.
+- Measured so far: 36 designed queries recall 1.00, precision 0.82 on a small corpus, and 4 of the 74 Japanese pairs of the [review kit](review-kits/cjk-review-kit.md) differ
+  from the ideal answer. No real-text corpus has been measured yet.
+
+Planned for 1.2.0: a measurement on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable segmenter (a Sudachi or MeCab style dictionary),
+off by default. Native-speaker review of the kit is under way; feedback is welcome.
+
 ### What is not verified
 
 No native speaker has reviewed the results (a [review kit](review-kits/cjk-review-kit.md) is ready for one). Open questions: whether bigram hits feel acceptable for product and person search, how Korean endings
