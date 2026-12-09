@@ -19,7 +19,19 @@ final class PairPhase
         $cand = $this->x->t('cand_' . $this->x->run);
         $cap = $this->x->dedupe->blockCap;
         // no primary key while the pairs are inserted (the UNION already dedupes them); it is built once afterwards, about 20% faster at 10M pairs
-        $this->x->connection->execute(sprintf("DROP TABLE IF EXISTS %1\$s; CREATE UNLOGGED TABLE %1\$s (tenant text NOT NULL DEFAULT '', a %2\$s NOT NULL, b %2\$s NOT NULL)", $cand, $this->x->type));
+        $this->x->connection->execute(sprintf(
+            <<<'SQL'
+                DROP TABLE IF EXISTS %s
+                SQL,
+            $cand,
+        ));
+        $this->x->connection->execute(sprintf(
+            <<<'SQL'
+                CREATE UNLOGGED TABLE %1$s (tenant text NOT NULL DEFAULT '', a %2$s NOT NULL, b %2$s NOT NULL)
+                SQL,
+            $cand,
+            $this->x->type,
+        ));
         $this->x->connection->transactional(function (Connection $c) use ($keys, $cand, $cap): void {
             $c->execute("SET LOCAL work_mem = '256MB'");
             $c->execute('SET LOCAL statement_timeout = 0');
