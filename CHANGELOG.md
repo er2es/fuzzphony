@@ -20,6 +20,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 - **The watch trigger logs one row per updated document** when its key did not change (was two); a changed key still logs the old and the new one. Run `fuzzphony:schema --apply`.
 - **Batch dedupe builds the candidate table's primary key after the pairs are inserted** (the UNION already removes duplicates): the candidate phase is about 20% faster at 10M pairs.
+### Documentation
+
+- **Run PostgreSQL from a glibc image, not `-alpine`.** `ts_rank_cd`, which ranks every match of a common word, is 20-40 times slower in the musl builds (892 ms against 95 ms for `wireless` on 500 000 rows). This affects anyone on an `-alpine` image. No change in the library. See [benchmarks](docs/benchmarks.md#use-a-glibc-postgresql-image-not--alpine) and [production](docs/production.md).
 
 ## [1.1.7] - 2026-12-09
 

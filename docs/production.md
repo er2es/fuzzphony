@@ -8,6 +8,7 @@ Measured on a 200,000-row table, the PHP side is 0.25-0.7 ms of a plain search a
 | `composer dump-autoload --classmap-authoritative` | no filesystem lookups by the autoloader | [`Dockerfile`](../demo/Dockerfile) |
 | `bin/console cache:warmup` at build time | the registry cache of discovered `#[Searchable]` entities is built once; after editing a definition or a `query_file` run `cache:clear` (see [limitations](limitations.md)) | [`Dockerfile`](../demo/Dockerfile) |
 | Persistent connections or a pooler | a new connection with SCRAM authentication costs about 10 ms against 1 ms for a reused one (measured, loopback client) | [`doctrine.yaml`](../demo/config/packages/doctrine.yaml) |
+| PostgreSQL from a glibc build (`postgres:17`, `-bookworm`), not `-alpine` | `ts_rank_cd` runs 20-40 times slower under musl: a common word on 500,000 rows takes 892 ms instead of 95 ms ([benchmarks](benchmarks.md#use-a-glibc-postgresql-image-not--alpine)) | [`docker-compose.yml`](../demo/docker-compose.yml) |
 | PostgreSQL `jit = off` | see below | [`docker-compose.yml`](../demo/docker-compose.yml) |
 | Worker `--memory-limit`, `--time-limit` and `batch_size` | see below | [`docker-compose.yml`](../demo/docker-compose.yml) |
 | `pm.max_requests` and a bounded `pm.max_children` | recycles a leaking extension, and `max_children` times your connection use must fit `max_connections` | [`php-fpm.conf`](../demo/docker/php/php-fpm.conf) |
