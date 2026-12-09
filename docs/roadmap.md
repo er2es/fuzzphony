@@ -74,7 +74,7 @@ New record-linkage features, in this order. Linkage stays **opt-in and experimen
    golden record per cluster (`dedupe.golden`, computed on read, respects field visibility, [how it works](linkage.md#golden-record-experimental-opt-in)) are available as experimental opt-ins;
    a bulk export and golden-value search are next. A name-change graph in the clustering and company rename and relocation handling without identifiers.
 4. **Active learning and a tuning advisor.** The review queue learns from the decisions made in it; a blocking advisor (`fuzzphony:linkage:tune`).
-5. **A place gazetteer** (aliases, historical names, districts).
+5. **A place gazetteer** (aliases, historical names, districts): done in 1.1.7 as an opt-in (CSV files you bring); canonical-id blocking and importers (GeoNames) are later.
 6. **A simulator and a review screen.** The public-data runner is done (1.1.4); more metrics, a review screen (Symfony UX),
    and a what-if threshold simulator (parallel scoring is done).
 7. **A CJK analyzer (Japanese, Chinese, Korean), opt-in, for the whole search and for linkage.** Plan only, the spec comes first: an `analyzer: cjk`
