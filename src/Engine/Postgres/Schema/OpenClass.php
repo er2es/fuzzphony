@@ -23,8 +23,11 @@ final readonly class OpenClass
 {
     public const string TRIGRAM = 'open_fz';
     public const string VECTOR = 'open_tsv';
-    /** The end of an open-class index name: kind and the hash of the definition (a PostgreSQL regex too). */
-    public const string NAME_TAIL = 'open_(fz|tsv)_[0-9a-f]{8}';
+    /** The per-field indexes (fieldIndexes()) of the same two kinds, named apart from the open-class ones. */
+    public const string FIELD_TRIGRAM = 'fld_fz';
+    public const string FIELD_VECTOR = 'fld_tsv';
+    /** The end of an open-class or per-field index name: kind and the hash of the definition (a PostgreSQL regex too). */
+    public const string NAME_TAIL = '(?:open|fld)_(?:fz|tsv)_[0-9a-f]{8}';
 
     /** @return list<FieldDefinition> the fields that are not granted, when the index has a granted field; else none */
     public static function fields(IndexDefinition $index): array
@@ -93,8 +96,8 @@ final readonly class OpenClass
      *                               fields and not all (a plain GIN over each field's `t_` column, a trigram GIN over each typo-tolerant
      *                               field's `z_` column, in the same expressions the lookups use, see FuzzyQueryCompiler::perField()):
      *                               each word is then looked up in the allowed fields' own columns instead of in `fz` / `tsv`, where a
-     *                               common word of a hidden field would make it read every row. Same names and shape as indexes(): an
-     *                               index the open class already has (an index with one open field) is the same index. None without a granted field.
+     *                               common word of a hidden field would make it read every row. Same shape as indexes(), under
+     *                               other names; one the open class already has (an index with one open field) is not repeated. None without a granted field.
      */
     public static function fieldIndexes(IndexDefinition $index, Names $names): array
     {
@@ -102,12 +105,17 @@ final readonly class OpenClass
             return [];
         }
         $indexes = [];
+        $open = array_values(self::indexes($index, $names)); // an index with one open field has the open-class index already
         foreach ($index->fields as $field) {
             $definition = sprintf('USING gin ((%s))', $names->fieldVector($index, $field->name, ''));
-            $indexes[self::VECTOR . '_' . hash('crc32b', $definition)] = $definition;
+            if (!in_array($definition, $open, true)) {
+                $indexes[self::FIELD_VECTOR . '_' . hash('crc32b', $definition)] = $definition;
+            }
             if ($field->fuzzy) {
                 $definition = sprintf('USING gin ((%s) %s.gin_trgm_ops)', $names->fieldFuzzy($index, $field->name, ''), $names->extension());
-                $indexes[self::TRIGRAM . '_' . hash('crc32b', $definition)] = $definition;
+                if (!in_array($definition, $open, true)) {
+                    $indexes[self::FIELD_TRIGRAM . '_' . hash('crc32b', $definition)] = $definition;
+                }
             }
         }
 

@@ -611,7 +611,7 @@ DROP INDEX CONCURRENTLY IF EXISTS {name};
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_customers__vocab_prefix" ON "public"."fuzzphony_customers__vocab" (word text_pattern_ops);
 
 -- Drop an open-class index built for other granted fields (run outside a transaction, once for each name this returns when the plan is applied)
--- SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass('"public"."fuzzphony_customers"') AND c.relname ~ '_open_(fz|tsv)_[0-9a-f]{8}$' AND c.relname <> ALL (ARRAY['']::text[])
+-- SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass('"public"."fuzzphony_customers"') AND c.relname ~ '_(?:open|fld)_(?:fz|tsv)_[0-9a-f]{8}$' AND c.relname <> ALL (ARRAY['']::text[])
 DROP INDEX CONCURRENTLY IF EXISTS {name};
 
 -- Drop a values index of a field that is no longer declared with many: { rank: best } (run outside a transaction, once for each name this returns when the plan is applied)

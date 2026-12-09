@@ -47,7 +47,7 @@ final class OpenClassSqlTest extends TestCase
         self::assertCount(12, $names);
         self::assertContains('fuzzphony_items__f_price', $names);
         foreach (array_slice($names, 4, -1) as $name) {
-            self::assertMatchesRegularExpression('/^fuzzphony_items__open_(fz|tsv)_[0-9a-f]{8}$/', $name);
+            self::assertMatchesRegularExpression('/^fuzzphony_items__(open|fld)_(fz|tsv)_[0-9a-f]{8}$/', $name);
         }
         self::assertSame(['fuzzphony_items__tsv', 'fuzzphony_items__fz'], array_slice($names, 0, 2));
         self::assertMatchesRegularExpression('/^fuzzphony_items__open_fz_[0-9a-f]{8}$/', $names[2]);

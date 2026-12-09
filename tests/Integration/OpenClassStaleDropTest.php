@@ -48,7 +48,7 @@ final class OpenClassStaleDropTest extends TestCase
     {
         return array_map(
             static fn(array $row): string => Coerce::str($row['indexname']),
-            $this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = '" . self::TABLE . "' AND indexname ~ '_open_(fz|tsv)_[0-9a-f]{8}$' ORDER BY indexname"),
+            $this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = '" . self::TABLE . "' AND indexname ~ '_(open|fld)_(fz|tsv)_[0-9a-f]{8}$' ORDER BY indexname"),
         );
     }
 
@@ -57,7 +57,7 @@ final class OpenClassStaleDropTest extends TestCase
         $first = $this->fuzzphony(true);
         $first->schema()->apply($this->connection);
         $old = $this->openIndexes();
-        self::assertCount(2, $old);
+        self::assertCount(4, $old);
         foreach ($old as $name) {
             self::assertLessThanOrEqual(63, strlen($name));
         }
@@ -65,7 +65,7 @@ final class OpenClassStaleDropTest extends TestCase
 
         $second = $this->fuzzphony(false);
         $stale = array_filter($second->inspect(self::NAME)->checks, static fn($check): bool => $check->status === CheckStatus::Error && str_contains($check->message, 'STALE'));
-        self::assertCount(2, $stale, 'the doctor finds the stale indexes of a long name');
+        self::assertCount(4, $stale, 'the doctor finds the stale indexes of a long name (open-class and per-field)');
         foreach ($stale as $check) {
             self::assertStringContainsString('DROP INDEX CONCURRENTLY "public"."', (string) $check->fix);
         }
