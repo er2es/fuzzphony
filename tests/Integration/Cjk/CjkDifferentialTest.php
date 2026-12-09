@@ -26,8 +26,9 @@ final class CjkDifferentialTest extends TestCase
         self::$connection = PostgresTestCase::connect();
         self::$connection->execute('DROP TABLE IF EXISTS fz_cjk_diff CASCADE');
         self::$connection->execute('CREATE TABLE fz_cjk_diff (id bigint PRIMARY KEY, title text, zh text)');
-        $index = IndexDefinition::builder('cjk_diff')->fromTable('fz_cjk_diff')->field('title', 'A', analyzer: 'cjk')->field('zh', 'B', analyzer: 'cjk_zh')->language('simple')->sync('manual')->build();
-        (new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry([$index])))->schema()->apply(self::$connection);
+        $index = IndexDefinition::builder('cjk_diff')->fromTable('fz_cjk_diff')->field('title', 'A', analyzer: 'cjk')->language('simple')->sync('manual')->build();
+        $zh = IndexDefinition::builder('cjk_diff_zh')->fromTable('fz_cjk_diff')->field('zh', 'B', analyzer: 'cjk_zh')->language('simple')->sync('manual')->build();
+        (new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry([$index, $zh])))->schema()->apply(self::$connection);
         self::$names = new Names();
     }
 
