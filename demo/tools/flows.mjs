@@ -963,6 +963,8 @@ await page.locator('nav[aria-label=Language] a[lang=hu]').click();
 await page.waitForURL(/lang=hu/);
 check('languages: switching the language empties the box, drops q from the address and shows the examples of that language',
     !page.url().includes('q=') && (await page.inputValue('input[type=search]')) === '' && /Try, in Hungarian/.test(await page.locator('main').innerText()) && (await page.locator('#contrast').count()) === 0, page.url());
+await go(page, `${BASE}/languages?lang=ja&q=ﾏｳｽ`);
+check('languages: a Japanese search sets lang=ja on the box and the hits, and folds half-width kana', (await page.locator('input[type=search]').getAttribute('lang')) === 'ja' && (await page.locator('.hit-row .row-title').first().getAttribute('lang')) === 'ja' && (await page.locator('.hit-row').count()) > 0);
 await go(page, `${BASE}/languages?lang=hu&q=zene`);
 check('languages: ?lang=xx&q=... typed or linked directly still searches', (await page.inputValue('input[type=search]')) === 'zene' && (await page.locator('#contrast').count()) === 1);
 

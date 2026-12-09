@@ -780,3 +780,6 @@
 @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
 }
+
+    /* the polled fragments change height while they fill: reserve room so the page below does not jump */
+    [data-sync-target="panel"] { min-height: 22rem; }

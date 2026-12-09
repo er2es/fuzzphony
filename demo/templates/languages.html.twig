@@ -18,7 +18,7 @@
             {% endfor %}
         </nav>
 
-        {{ ui.search_field(path('languages'), q, language.index, 'Search the ' ~ language.name ~ ' catalogue', {lang: code == 'en' ? null : code}) }}
+        {{ ui.search_field(path('languages'), q, language.index, 'Search the ' ~ language.name ~ ' catalogue', {lang: code == 'en' ? null : code}, false, true, true, code) }}
     </div>
 
     {% if q == '' %}

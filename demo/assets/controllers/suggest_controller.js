@@ -59,7 +59,10 @@ export default class extends Controller {
         document.addEventListener('click', this.onOutside);
     }
 
-    update() {
+    update(event) {
+        if (event?.isComposing) {
+            return; // an IME is still composing (kana, hanzi, hangul): the finished text is searched on compositionend
+        }
         clearTimeout(this.timer);
         this.timer = setTimeout(() => this.load(), 120);
     }
@@ -187,6 +190,9 @@ export default class extends Controller {
     }
 
     key(event) {
+        if (event.isComposing) {
+            return; // the keys belong to the IME (candidate choice, Enter that commits)
+        }
         if (event.key === 'Escape') {
             // closes the panel; a search field would otherwise also empty itself and leave the results of a text that is gone
             event.preventDefault();

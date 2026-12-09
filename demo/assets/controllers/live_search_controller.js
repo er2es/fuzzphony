@@ -33,7 +33,10 @@ export default class extends Controller {
         document.addEventListener('visibilitychange', this.onLeave);
     }
 
-    update() {
+    update(event) {
+        if (event?.isComposing) {
+            return; // an IME is still composing: the finished text is searched on compositionend
+        }
         this.markExample();
         this.cancelSettle();
         clearTimeout(this.timer);
