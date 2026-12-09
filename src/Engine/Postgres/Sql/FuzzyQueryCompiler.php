@@ -165,7 +165,7 @@ final class FuzzyQueryCompiler
                 }
             }
             $params = new ParameterBag();
-            $norm = sprintf('%s(%s)', $this->names->normFunction(), $params->add($needle));
+            $norm = sprintf('%s(%s)', $this->names->normFunction($this->index->hasCjk()), $params->add($needle));
             $threshold = $this->thresholds->typo->similarity === null ? self::similaritySql($norm, $this->isPrefix($leaf)) : null;
             $where = $this->trigram($leaf, $norm, $threshold)['condition'];
             if (($this->variants[$key] ?? []) !== []) {
@@ -607,13 +607,13 @@ final class FuzzyQueryCompiler
         if ($needle === null) {
             return ['predicate' => $exact, 'score' => sprintf('CASE WHEN %s THEN 1.0 ELSE 0.0 END', $exact), 'partial' => false];
         }
-        $norm = $this->column('fn', sprintf('%s(%s)', $this->names->normFunction(), $params->add($needle)));
+        $norm = $this->column('fn', sprintf('%s(%s)', $this->names->normFunction($this->index->hasCjk()), $params->add($needle)));
         $exactScore = sprintf('CASE WHEN %s THEN 1.0 ELSE 0.0 END', $exact);
         // "<%" uses the session's similarity (the lowest any word of the statement needs, so GIN finds every
         // candidate). By default each word is also rechecked against the similarity of its own length, which
         // PostgreSQL measures on the normalised word (q.th<n>); a word below it does not score either.
         $threshold = $this->thresholds->typo->similarity === null
-            ? $this->column('th', self::similaritySql(sprintf('%s(%s)', $this->names->normFunction(), $params->add($needle)), $this->isPrefix($node)))
+            ? $this->column('th', self::similaritySql(sprintf('%s(%s)', $this->names->normFunction($this->index->hasCjk()), $params->add($needle)), $this->isPrefix($node)))
             : null;
         $trigram = $this->trigram($node, $norm, $threshold);
         $score = $threshold === null ? $trigram['similarity'] : sprintf('CASE WHEN %1$s >= %2$s THEN %1$s ELSE 0.0 END', $trigram['similarity'], $threshold);

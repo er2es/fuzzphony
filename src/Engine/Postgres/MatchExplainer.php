@@ -58,7 +58,7 @@ final readonly class MatchExplainer
         }
 
         $params = new ParameterBag();
-        $norm = $this->names->normFunction();
+        $norm = $this->names->normFunction($index->hasCjk());
         $config = $this->names->regconfig($index->text);
         $similarity = sprintf('%s.word_similarity', $this->names->extension());
 
