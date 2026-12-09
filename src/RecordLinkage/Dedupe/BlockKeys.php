@@ -30,19 +30,19 @@ use Fuzzphony\RecordLinkage\Text\Normalizer;
  *
  * Keys are strings `<kind>|<key>`; kind = 4 x block position + variant. Nothing here reads the truth, and the same row gives the same keys.
  */
-final class BlockKeys
+final readonly class BlockKeys
 {
     public const int PREFIX = 3;
 
-    private readonly PersonNameParser $names;
-    private readonly CompanyNameParser $companies;
-    private readonly DateParser $dates;
-    private readonly IdSchemes $schemes;
-    private readonly ?string $yearField;
+    private PersonNameParser $names;
+    private CompanyNameParser $companies;
+    private DateParser $dates;
+    private IdSchemes $schemes;
+    private ?string $yearField;
 
     public function __construct(
-        private readonly ProfileDefinition $profile,
-        private readonly LocalePack $pack,
+        private ProfileDefinition $profile,
+        private LocalePack $pack,
     ) {
         $this->names = new PersonNameParser($pack);
         $this->companies = new CompanyNameParser($pack);

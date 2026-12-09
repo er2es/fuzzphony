@@ -7,9 +7,9 @@ namespace Fuzzphony\RecordLinkage\Dedupe;
 use Fuzzphony\Core\Support\Coerce;
 
 /** @internal The decisions of the tenant between rows that still exist and are on no erasure block list: applied ones and, under on_change: suspend, the suspended ones. */
-final class DecisionReader
+final readonly class DecisionReader
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     /**
      * The tenant's decisions between rows that still exist and are on no erasure block list (an erased key never comes back through a

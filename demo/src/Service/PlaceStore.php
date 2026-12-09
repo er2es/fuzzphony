@@ -13,7 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * before it are stale until the profile is re-trained. A save is validated by the library's own loader (a malformed file is never written) and
  * replaced atomically. Writes follow DEMO_ALLOW_PLACES (off on a public bind).
  */
-final class PlaceStore
+final readonly class PlaceStore
 {
     /** The locales of the demo's person profile that have a sample. */
     public const array LOCALES = ['hu' => 'Hungarian', 'en' => 'English'];
@@ -29,10 +29,10 @@ final class PlaceStore
     private const int MAX_FIELD = 120;
 
     public function __construct(
-        #[Autowire('%app.places_dir%')] private readonly string $dir,
-        #[Autowire('%kernel.project_dir%')] private readonly string $projectDir,
-        #[Autowire('%env(demoflag:DEMO_ALLOW_PLACES)%')] private readonly bool $allowed = false,
-        private readonly ?PlaceTool $tool = null,
+        #[Autowire('%app.places_dir%')] private string $dir,
+        #[Autowire('%kernel.project_dir%')] private string $projectDir,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_PLACES)%')] private bool $allowed = false,
+        private ?PlaceTool $tool = null,
     ) {}
 
     public function allowed(): bool

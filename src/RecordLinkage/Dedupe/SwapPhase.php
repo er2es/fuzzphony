@@ -11,9 +11,9 @@ use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /** @internal The R phase of a dedupe run: the erasure anti-join, the re-clustering after an erased key, the carry-over of cluster ids, the audit of suspended decisions and the live swap. */
-final class SwapPhase
+final readonly class SwapPhase
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     public function run(): void
     {

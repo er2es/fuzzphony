@@ -40,20 +40,20 @@ use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
  *
  * Events run in transactions of `batch` rows under the profile's mutation lock (try-lock: a busy tenant is skipped, never waited for).
  */
-final class IncrementalRun
+final readonly class IncrementalRun
 {
     /** The pages the scans read (rows per statement). */
     private const int PAGE = 500;
 
-    private readonly Names $names;
-    private readonly DedupeRun $dedupe;
+    private Names $names;
+    private DedupeRun $dedupe;
 
     public function __construct(
-        private readonly Fuzzphony $fuzzphony,
-        private readonly Connection $connection,
-        private readonly ProfileRegistry $profiles,
-        private readonly WeightsProvider $weights,
-        private readonly Pepper $pepper = new Pepper(),
+        private Fuzzphony $fuzzphony,
+        private Connection $connection,
+        private ProfileRegistry $profiles,
+        private WeightsProvider $weights,
+        private Pepper $pepper = new Pepper(),
     ) {
         $engine = $fuzzphony->engine();
         if (!$engine instanceof PostgresEngine) {

@@ -26,15 +26,15 @@ use Fuzzphony\RecordLinkage\Weights\Weights;
  * usable visible values), row b the candidate, the same comparators, the same model, the same marginalisation of a hidden field. Built by
  * Linker::evaluate() after the gate, so only the fields the viewer may see are read, and only inside the actor's tenant.
  */
-final class PairScorer
+final readonly class PairScorer
 {
-    private readonly Blocking $blocking;
-    private readonly ScoringPolicy $policy;
+    private Blocking $blocking;
+    private ScoringPolicy $policy;
     /** @var array<string, string> field => result column */
-    private readonly array $columns;
+    private array $columns;
     /** @var array<string, string> field => result column of its alsoAgainst */
-    private readonly array $alt;
-    private readonly string $select;
+    private array $alt;
+    private string $select;
 
     /**
      * @param array<string, Comparator>  $comparators
@@ -43,15 +43,15 @@ final class PairScorer
      * @param bool|int|float|string|null $tenant      normalised for the tenant filter
      */
     public function __construct(
-        private readonly PostgresEngine $engine,
-        public readonly IndexDefinition $index,
-        public readonly ProfileDefinition $profile,
-        private readonly LocalePack $pack,
-        private readonly array $comparators,
-        public readonly Weights $weights,
-        private readonly array $visible,
+        private PostgresEngine $engine,
+        public IndexDefinition $index,
+        public ProfileDefinition $profile,
+        private LocalePack $pack,
+        private array $comparators,
+        public Weights $weights,
+        private array $visible,
         ?array $allowed,
-        public readonly bool|int|float|string|null $tenant,
+        public bool|int|float|string|null $tenant,
     ) {
         $this->blocking = new Blocking($index, $engine->names(), $profile, $pack);
         [$this->select, $this->columns, $this->alt] = $this->blocking->select($visible, $allowed);

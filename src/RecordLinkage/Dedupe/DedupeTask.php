@@ -20,9 +20,9 @@ use Fuzzphony\RecordLinkage\Weights\Weights;
  * @internal (experimental) One dedupe run of one profile and tenant: the phases of DedupeRun, their cursor and their stats. Built per call
  * of DedupeRun::run() (which holds the run's advisory lock).
  */
-final class DedupeTask
+final readonly class DedupeTask
 {
-    private readonly RunContext $x;
+    private RunContext $x;
 
     /**
      * @param array<string, Working>    $comparators

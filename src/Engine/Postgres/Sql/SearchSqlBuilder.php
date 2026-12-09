@@ -36,7 +36,7 @@ use Fuzzphony\Engine\Postgres\Schema\Types;
  * Only user-derived values are bound; weights and limits come from validated configuration
  * and are inlined so that EXPLAIN output is readable.
  */
-final class SearchSqlBuilder
+final readonly class SearchSqlBuilder
 {
     /**
      * @param list<string>|null $allowedFields the fields a restricted viewer may see (SearchQuery::$allowedFields); null =
@@ -46,29 +46,29 @@ final class SearchSqlBuilder
      *                                         is allowed, and the full-text branch needs the parsed query ($scopedRoot)
      */
     public function __construct(
-        private readonly IndexDefinition $index,
-        private readonly Names $names = new Names(),
+        private IndexDefinition $index,
+        private Names $names = new Names(),
         /** @var array<string, list<int|string>> the ids the trigram words match, from FuzzyQueryCompiler::probes() */
-        private readonly array $candidates = [],
-        private readonly ?array $allowedFields = null,
+        private array $candidates = [],
+        private ?array $allowedFields = null,
         /** Whether a typed word also matches with two neighbouring letters swapped (FuzzyQueryCompiler, Transpositions). */
-        private readonly bool $transpositions = false,
+        private bool $transpositions = false,
         /**
          * How many matches the ordered selection scores (see scored()). The production value is the constant; the parameter is the
          * seam of the tests that prove the budget bounds the work (a small one cuts the scan, a large one shows the division by words).
          *
          * @var positive-int
          */
-        private readonly int $scanBudget = self::SCAN_BUDGET,
+        private int $scanBudget = self::SCAN_BUDGET,
         /** @var (\Closure(bool=): bool)|null whether the open-class indexes may serve a restricted viewer's lookups (FuzzyQueryCompiler, OpenClass) */
-        private readonly ?\Closure $openClass = null,
+        private ?\Closure $openClass = null,
         /**
          * The rank: best fields whose best value's position the ranked statement reports for the page's rows (`bv_<field>` columns:
          * explainMatches()' ScoreBreakdown::$bestValues, the highlight's shown value); only the ones the viewer may see take part.
          *
          * @var list<string>
          */
-        private readonly array $bestValues = [],
+        private array $bestValues = [],
         /**
          * manyMatch('single'): the rank: best fields (visible to the viewer, ManyMatchFields::resolve()) of which ONE value must hold
          * every word the document needs from the field (singleValue()); [] keeps every statement as it was. Needs the parsed query
@@ -76,7 +76,7 @@ final class SearchSqlBuilder
          *
          * @var list<string>
          */
-        private readonly array $single = [],
+        private array $single = [],
         /**
          * The `same_row_as` filters of the single-value check (SameRow::coupled(): their field is in `$single`): a positive condition on one
          * holds for the value row that holds the field's words (couplings()), and its facet counts per that row (facets()). [] keeps every
@@ -84,14 +84,14 @@ final class SearchSqlBuilder
          *
          * @var array<string, string> filter name => field name
          */
-        private readonly array $coupled = [],
+        private array $coupled = [],
         /**
          * Typed word (lowercase) => the word it most likely meant and the score of the hits that have it (Suggestion::$corrections): only
          * the ranked statement's typo scores read it (FuzzyQueryCompiler::leaf()). [] keeps every statement as it was.
          *
          * @var array<string, array{word: string, score: float}>
          */
-        private readonly array $corrections = [],
+        private array $corrections = [],
     ) {}
 
     /**

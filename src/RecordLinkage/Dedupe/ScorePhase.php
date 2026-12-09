@@ -11,12 +11,12 @@ use Fuzzphony\RecordLinkage\Scoring\LevelCodec;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /** @internal The S phase of a dedupe run: streams the candidate pairs, compares and scores them through the ScoringPolicy, stores matches and review pairs and keeps the vetoes. */
-final class ScorePhase
+final readonly class ScorePhase
 {
     /** The minimum of compared fields present on both sides for a pair to be an edge (a row of empty fields never links two entities). */
     public const int MIN_PRESENT = EdgeScoring::MIN_PRESENT;
 
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     public function run(): void
     {
