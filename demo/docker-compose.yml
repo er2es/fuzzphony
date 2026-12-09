@@ -47,6 +47,7 @@ x-app-env: &app-env
   DEMO_ALLOW_EXACT: ${DEMO_ALLOW_EXACT:-}
   DEMO_ALLOW_DECIDE: ${DEMO_ALLOW_DECIDE:-}
   DEMO_ALLOW_FORGET: ${DEMO_ALLOW_FORGET:-}
+  DEMO_ALLOW_EXPORT: ${DEMO_ALLOW_EXPORT:-}
   # Record linkage is opt-in: 0 = no Linkage menu, pages, tables or doctor lines (src/Kernel.php reads it in every container, init in the seeding).
   DEMO_LINKAGE: ${DEMO_LINKAGE:-1}
 

@@ -23,6 +23,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Documentation
 
 - **Run PostgreSQL from a glibc image, not `-alpine`.** `ts_rank_cd`, which ranks every match of a common word, is 20-40 times slower in the musl builds (892 ms against 95 ms for `wireless` on 500 000 rows). This affects anyone on an `-alpine` image. No change in the library. See [benchmarks](docs/benchmarks.md#use-a-glibc-postgresql-image-not--alpine) and [production](docs/production.md).
+- Active learning: a refit candidate keeps the active weights' gazetteer fingerprint and its frequent-value counts (the doctor warned "trained without this gazetteer" after activation); the place comparator hash now covers the gazetteer, so labels made before a gazetteer change are stale. The docs say the stored refit is fit on all labels while the reported held-out log loss belongs to the train split.
+- Golden export: every CSV cell (not only `value`) is defused against spreadsheet formulas, `=`, `+`, `-`, `@`, tab and CR, with one public `CsvCell` helper shared by the command and the demo; the gate runs before the header or the 200 is sent, and the demo download needs `DEMO_ALLOW_EXPORT` (off on a public bind).
+- Gazetteer: the display label is canonical-first and independent of the row order and is part of the fingerprint; merging files reports cross-file ambiguous names, different parents and cycles instead of silently winning; a duplicate header column is a header error; `.php` gazetteer files are no longer read (nothing is `require`d); a shared country root is documented as `same_region`.
 
 ## [1.1.7] - 2026-12-09
 

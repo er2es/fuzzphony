@@ -311,9 +311,9 @@ The stack is published on `127.0.0.1` only. `DEMO_BIND=0.0.0.0` (web) and `DEMO_
 are the documented defaults (generate values with `openssl rand -hex 32`). php-fpm and the worker
 connect as `fuzzphony_app` (not a superuser, no DDL, read-only on the catalogue, read/write on the
 `fuzzphony` schema's tables, `statement_timeout = 5s`); `init` uses the
-owner role without a timeout, so seeding and reindexing are unaffected. The five switches
-`DEMO_ALLOW_ANALYZE`, `DEMO_ALLOW_DEEP_DOCTOR`, `DEMO_ALLOW_EXACT`, `DEMO_ALLOW_DECIDE` and
-`DEMO_ALLOW_FORGET` follow one rule: unset, empty or `auto` means **on when the web port is published on
+owner role without a timeout, so seeding and reindexing are unaffected. The six switches
+`DEMO_ALLOW_ANALYZE`, `DEMO_ALLOW_DEEP_DOCTOR`, `DEMO_ALLOW_EXACT`, `DEMO_ALLOW_DECIDE`,
+`DEMO_ALLOW_FORGET` and `DEMO_ALLOW_EXPORT` follow one rule: unset, empty or `auto` means **on when the web port is published on
 loopback only** (`DEMO_BIND` 127.x, `localhost`, `::1`: the demo shows everything) and **off on any other
 `DEMO_BIND`** (`0.0.0.0` counts as public); an explicit `1` or `0` always wins. A public stack must therefore
 set `DEMO_BIND` (and a real `DEMO_APP_SECRET`) and keeps the writes off unless you force them. **Warning:
@@ -334,6 +334,7 @@ Several stacks side by side (a second checkout, a test run): `docker compose -p 
 | `DEMO_BIND` / `DEMO_DB_BIND` | `127.0.0.1` / `127.0.0.1` | address the ports are published on (see Security defaults) |
 | `DEMO_ALLOW_ANALYZE` | auto (on with a loopback `DEMO_BIND`, off otherwise; `1` / `0` force) | EXPLAIN ANALYZE in the playground and on the Linkage SQL tab (re-runs every query) |
 | `DEMO_ALLOW_DEEP_DOCTOR` | auto | `/doctor?deep=1`: exact row counts (scans the whole catalogue) |
+| `DEMO_ALLOW_EXPORT` | auto | the golden-record download (`/linkage/golden/export`), which streams the whole register; off on a public bind |
 | `DEMO_ALLOW_EXACT` | auto | exact totals and facets over every match in the playground, instead of the candidate-limited ones |
 | `DEMO_ALLOW_DECIDE` | auto | the same / different buttons (also in the Active learning panel) and the Bulk decisions panel of the Linkage Review tab, and the Clear override button of the golden record in the Clusters tab: they **write** as the system actor |
 | `DEMO_ALLOW_FORGET` | auto | "Erase for real" on the Privacy tab (`LinkQuery::forget`): it **erases data**; `docker compose down -v` resets it |

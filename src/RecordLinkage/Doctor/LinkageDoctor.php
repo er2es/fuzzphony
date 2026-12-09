@@ -118,7 +118,7 @@ final readonly class LinkageDoctor
         $fingerprint = $gazetteer->fingerprint();
         $untrained = array_filter($versions, static fn(array $v): bool => $v['active'] && ($v['stats']['gazetteer'] ?? null) !== $fingerprint);
         if ($untrained !== []) {
-            return Check::warning($name, 'the active weights were trained without this gazetteer: the place levels now mean something else, re-train (or accept the old weights)', 'run bin/console fuzzphony:linkage:train ' . $profile->name);
+            return Check::warning($name, 'the active weights were trained without this gazetteer: the place levels now mean something else, the weights stay refused for the place field until you re-train', 'run bin/console fuzzphony:linkage:train ' . $profile->name);
         }
         if ($gazetteer->warnings !== []) {
             return Check::warning($name, sprintf('%d warning(s), first: %s', count($gazetteer->warnings), $gazetteer->warnings[0]), 'fix the data (fuzzphony:linkage:places:check <file> lists them all)');

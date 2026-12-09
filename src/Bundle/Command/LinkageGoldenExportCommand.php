@@ -6,6 +6,7 @@ namespace Fuzzphony\Bundle\Command;
 
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\RecordLinkage\Golden\CsvCell;
 use Fuzzphony\RecordLinkage\Golden\GoldenRecord;
 use Fuzzphony\RecordLinkage\Linker;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -71,16 +72,19 @@ final class LinkageGoldenExportCommand extends Command
             if ($out === false) {
                 throw new \RuntimeException('Cannot open the output stream.');
             }
+            // the gate (access, actor, rate limit) runs at the first read: take it before a byte of the header is written
+            $records->valid();
             if ($format === 'csv') {
                 fputcsv($out, ['cluster_id', 'size', 'field', 'value', 'source_key', 'rule', 'candidates', 'at'], ',', '"', '');
             }
-            foreach ($records as $record) {
+            for (; $records->valid(); $records->next()) {
+                $record = $records->current();
                 if ($format === 'jsonl') {
                     fwrite($out, json_encode($record, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) . "\n");
                     continue;
                 }
                 foreach ($record->fields as $name => $f) {
-                    fputcsv($out, [$record->clusterId, $record->size, $name, self::cell((string) $f->value), (string) $f->sourceKey, $f->rule, $f->candidates, $f->at ?? ''], ',', '"', '');
+                    fputcsv($out, CsvCell::row([$record->clusterId, $record->size, $name, $f->value, $f->sourceKey, $f->rule, $f->candidates, $f->at ?? '']), ',', '"', '');
                 }
             }
         } catch (\InvalidArgumentException|FuzzphonyException|\RuntimeException $e) {
@@ -90,11 +94,5 @@ final class LinkageGoldenExportCommand extends Command
         }
 
         return Command::SUCCESS;
-    }
-
-    /** A value a spreadsheet would run as a formula gets a leading apostrophe (CSV injection). */
-    private static function cell(string $value): string
-    {
-        return $value !== '' && str_contains("=+-@\t\r", $value[0]) ? "'" . $value : $value;
     }
 }

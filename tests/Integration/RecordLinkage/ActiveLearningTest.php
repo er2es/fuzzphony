@@ -305,4 +305,24 @@ final class ActiveLearningTest extends TestCase
             self::$connection->execute(sprintf("DELETE FROM %s WHERE version IN (2, 4, 5) AND profile = 'alp'", $weights));
         }
     }
+
+    public function testTheRefitCandidateKeepsTheGazetteerFingerprintAndFrequentValueCounts(): void
+    {
+        [$store, $trainer, $profiles] = self::tuning();
+        $weights = self::$names->linkageWeights();
+        self::$connection->execute(sprintf("UPDATE %s SET stats = CAST(:s AS jsonb) WHERE profile = 'alp' AND tenant = 'string:a' AND version = 3", $weights), ['s' => '{"gazetteer":"abc123"}']);
+        self::seedLabels(60, 60);
+        try {
+            $refit = new CommandTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles));
+            self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
+            $stored = self::n(sprintf("SELECT max(version) FROM %s WHERE profile = 'alp' AND tenant = 'string:a'", $weights));
+            $stats = self::a(json_decode(Coerce::str(self::$connection->fetchAll(sprintf("SELECT CAST(stats AS text) AS s FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND version = %d", $weights, $stored))[0]['s']), true));
+            self::assertSame('abc123', $stats['gazetteer'], 'the candidate carries the active weights gazetteer fingerprint (the doctor reads it)');
+            self::assertIsArray($stats['frequent_values']);
+        } finally {
+            self::clearLabels();
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE version > 3 AND profile = 'alp'", $weights));
+            self::$connection->execute(sprintf("UPDATE %s SET stats = '{}' WHERE profile = 'alp' AND tenant = 'string:a' AND version = 3", $weights));
+        }
+    }
 }

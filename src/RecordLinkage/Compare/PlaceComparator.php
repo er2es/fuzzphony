@@ -27,6 +27,12 @@ final class PlaceComparator implements Comparator
         $this->parser = new PlaceParser($pack);
     }
 
+    /** The content fingerprint of the gazetteer this comparator reads, null without one (part of Weights::hashes()). */
+    public function gazetteerFingerprint(): ?string
+    {
+        return $this->parser->fingerprint();
+    }
+
     public function levels(): array
     {
         return self::LEVELS;

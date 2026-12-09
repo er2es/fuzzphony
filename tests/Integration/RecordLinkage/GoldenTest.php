@@ -528,6 +528,13 @@ final class GoldenTest extends TestCase
         self::assertSame(1, $tester->execute(['profile' => 'nope', '--tenant' => 'a']));
     }
 
+    public function testAFailingExportWritesNoHeaderFirst(): void
+    {
+        $tester = new CommandTester(new LinkageGoldenExportCommand(self::linker()));
+        self::assertSame(1, $tester->execute(['profile' => 'gld', '--tenant' => 'a', '--field' => ['nope']]));
+        self::assertStringNotContainsString('cluster_id', $tester->getDisplay(), 'the gate/validation runs before the CSV header is written');
+    }
+
     public function testACsvCellThatLooksLikeAFormulaIsDefused(): void
     {
         self::$connection->execute("UPDATE fz_lkgo_person SET name = '=HYPERLINK(1)' WHERE id = 5");

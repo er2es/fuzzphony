@@ -19,6 +19,7 @@ final readonly class GoldenDesk
     public function __construct(
         private Linker $linker,
         #[Autowire('%env(demoflag:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_EXPORT)%')] private bool $exportAllowed = false,
     ) {}
 
     /** Whether the profile computes golden records at all (dedupe.golden), so that the panel can stay away from one that does not. */
@@ -75,6 +76,12 @@ final readonly class GoldenDesk
         }
 
         return $row;
+    }
+
+    /** The whole-register download (DEMO_ALLOW_EXPORT; off by default on a public bind). */
+    public function exportAllowed(): bool
+    {
+        return $this->exportAllowed;
     }
 
     public function decideAllowed(): bool

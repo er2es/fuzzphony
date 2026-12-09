@@ -67,10 +67,11 @@ final readonly class Gazetteer
             }
             $declared[$id] = true;
             $claims[$name][$id] = true;
-            if (($kind === 'canonical' || $kind === 'district') && !isset($labels[$id])) {
-                $labels[$id] = $name;
+            // the display name does not depend on the row order: canonical, then district, then any other; the smallest name breaks a tie
+            $rank = ['canonical' => 0, 'district' => 1][$kind] ?? 2;
+            if (!isset($labels[$id]) || [$rank, $name] < $labels[$id]) {
+                $labels[$id] = [$rank, $name];
             }
-            $labels[$id] ??= $name;
             if ($parent !== '') {
                 if (isset($parents[$id]) && $parents[$id] !== $parent) {
                     $problems[] = sprintf('%s: id "%s" has two different parents', $where, $id);
@@ -105,7 +106,7 @@ final readonly class Gazetteer
             }
         }
 
-        return new self($names, $labels, $parents, $warnings, count($rows));
+        return new self($names, array_map(static fn(array $l): string => $l[1], $labels), $parents, $warnings, count($rows));
     }
 
     /** The id of a normalised name, null when unknown or ambiguous. */
@@ -131,21 +132,58 @@ final readonly class Gazetteer
         return $out;
     }
 
-    /** Several gazetteers in order: the first wins on a name or a parent conflict. */
+    /**
+     * Several gazetteers in order. A name that two files give to different ids is ambiguous (dropped and reported, as inside one file), the first file
+     * names the display label of an id and its parent; a different parent in a later file, or a cycle that only the combination makes (a->b in one file,
+     * b->a in another), is reported and the cyclic links are ignored.
+     */
     public static function merge(self $first, self ...$rest): self
     {
-        $merged = $first;
+        $names = $first->names;
+        $labels = $first->labels;
+        $parents = $first->parents;
+        $warnings = $first->warnings;
+        $rows = $first->rows;
+        $dropped = [];
         foreach ($rest as $next) {
-            $merged = new self(
-                $merged->names + $next->names,
-                $merged->labels + $next->labels,
-                $merged->parents + $next->parents,
-                [...$merged->warnings, ...$next->warnings],
-                $merged->rows + $next->rows,
-            );
+            foreach ($next->names as $name => $id) {
+                if (isset($dropped[$name])) {
+                    continue;
+                }
+                if (isset($names[$name]) && $names[$name] !== $id) {
+                    $warnings[] = sprintf('ambiguous name "%s" (%s, %s) across files: dropped', $name, $names[$name], $id);
+                    unset($names[$name]);
+                    $dropped[$name] = true;
+                    continue;
+                }
+                $names[$name] = $id;
+            }
+            foreach ($next->parents as $id => $parent) {
+                if (isset($parents[$id]) && $parents[$id] !== $parent) {
+                    $warnings[] = sprintf('id "%s" has the parent "%s" in one file and "%s" in another: the first is kept', $id, $parents[$id], $parent);
+                    continue;
+                }
+                $parents[$id] = $parent;
+            }
+            $labels += $next->labels;
+            array_push($warnings, ...$next->warnings);
+            $rows += $next->rows;
+        }
+        foreach (array_keys($parents) as $id) {
+            $seen = [$id => true];
+            for ($at = $parents[$id] ?? null; $at !== null; $at = $parents[$at] ?? null) {
+                if (isset($seen[$at])) {
+                    $warnings[] = sprintf('the hierarchy has a cycle through "%s" across files: the links of the cycle are ignored', $at);
+                    foreach (array_keys($seen) as $member) {
+                        unset($parents[$member]);
+                    }
+                    break;
+                }
+                $seen[$at] = true;
+            }
         }
 
-        return $merged;
+        return new self($names, $labels, $parents, $warnings, $rows);
     }
 
     public function names(): int
@@ -157,11 +195,13 @@ final readonly class Gazetteer
     public function fingerprint(): string
     {
         $names = $this->names;
+        $labels = $this->labels;
         $parents = $this->parents;
         ksort($names);
+        ksort($labels);
         ksort($parents);
 
-        return substr(hash('sha256', serialize([$names, $parents])), 0, 16);
+        return substr(hash('sha256', serialize([$names, $labels, $parents])), 0, 16);
     }
 
     private static function text(mixed $value): string

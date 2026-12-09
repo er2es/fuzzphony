@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 /**
- * The five DEMO_ALLOW_* switches (ANALYZE, DEEP_DOCTOR, EXACT, DECIDE, FORGET): "the demo shows everything" on a
+ * The six DEMO_ALLOW_* switches (ANALYZE, DEEP_DOCTOR, EXACT, DECIDE, FORGET, EXPORT): "the demo shows everything" on a
  * loopback-only stack, nothing that expensive or writing on a stack other machines can reach.
  * An explicit 0/1 (also true/false/yes/no/on/off) always wins; unset, empty or "auto" follows DEMO_BIND.
  */
