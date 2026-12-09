@@ -1,5 +1,6 @@
-<tr>
-    <td>{{ r.label }}<br><code class="muted">{{ r.q }}</code></td>
+{% set comparable = r.without.value|length > 0 and r.with.value.hits|length > 0 %}
+<tr{% if not comparable %} class="muted"{% endif %}>
+    <td>{{ r.label }}{% if not comparable %} <span class="badge" title="ILIKE found nothing, so the speeds measure different work">not comparable</span>{% endif %}<br><code class="muted">{{ r.q }}</code></td>
     <td class="num">{{ r.without.cold|number_format(1) }} ms</td>
     <td class="num">{{ r.without.warm|number_format(1) }} ms</td>
     <td class="num {{ r.without.value|length == 0 ? 's-error' : 's-ok' }}">{{ r.without.value|length }}</td>

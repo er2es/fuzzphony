@@ -89,7 +89,7 @@
                                         <span class="row-title">{{ row.name ?? c.id }}</span>
                                         {% if loop.first %}<span class="badge best">best match</span>{% endif %}
                                         <span class="badge verdict-{{ c.verdict.value }}">{{ c.verdict.value == 'non_match' ? 'non-match' : c.verdict.value }}</span>
-                                        {% if item.same %}<span class="badge truth">Ground truth: same entity</span>{% endif %}
+                                        {% if item.same %}<span class="badge truth">Demo only, the generator's truth: same entity</span>{% endif %}
                                         {% if item.source %}<span class="badge source">source row</span>{% endif %}
                                         {% if row.entity_id is defined and this.activeChip and not item.same and not item.source %}<span class="badge other">different entity</span>{% endif %}
                                     </div>

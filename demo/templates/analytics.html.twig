@@ -31,7 +31,7 @@
     {% if error %}
         <p class="callout is-bad" role="alert">The search log cannot be read. A demo database created before 0.9 has no log table yet: run <code>bin/console fuzzphony:schema --apply</code> (in Docker: <code>docker compose run --rm init</code>) and reload this page.</p>
     {% elseif top is empty %}
-        <p class="callout" role="status">Nothing searched yet: <a href="{{ path('search') }}">search the catalogue</a> and come back.</p>
+        <p class="callout" role="status">Nothing searched in the product catalogue in the last seven days: <a href="{{ path('search') }}">search the catalogue</a> and come back. These two summaries count the <code>catalog</code> index only; the list below shows the searches of every index (including the Linkage lookups).</p>
     {% else %}
         <section aria-labelledby="top">
             <h2 id="top" class="list-title">Most searched</h2>

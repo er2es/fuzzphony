@@ -21,11 +21,12 @@
                     {% for locale, localeLabel in {hu: 'Hungarian', en: 'English'} %}
                         <a href="{{ path('linkage', (p == 'person' ? {} : {p: p})|merge(locale == 'hu' ? {} : {lang: locale})) }}"{% if lang == locale %} aria-current="page"{% endif %} data-loading-message="Opening the {{ localeLabel|lower }} examples…">{{ localeLabel }}</a>
                     {% endfor %}
-                <span class="lang-soon" aria-disabled="true" title="More example languages are planned">More languages coming</span>
                 </div>
+                <span class="lang-note muted">Hungarian and English examples only (see the docs for other languages)</span>
                 {% endif %}
             </div>
         </div>
+        <p class="muted" role="note" data-testid="synthetic">All records on these pages are generated, with invented names. The numbers show how the method behaves, not what it would find in your data.</p>
         <twig:Linkage />
     </div>
 {% endblock %}

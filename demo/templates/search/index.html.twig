@@ -10,7 +10,14 @@
         <h1 id="title">Search {{ rowEstimate > 0 ? rowEstimate|number_format : 'the' }} products</h1>
         <p class="lede">It finds what you meant: typos, accents, half-typed words and synonyms included.</p>
         <p class="about muted">This is the demo of <strong>Fuzzphony</strong>, a search library for PHP that runs inside the PostgreSQL you already have (no search server to add):
-            <a href="https://github.com/er2es/fuzzphony">GitHub</a> · <a href="https://github.com/er2es/fuzzphony/tree/main/docs">documentation</a>.</p>
+            <a href="https://github.com/er2es/fuzzphony">GitHub</a> · <a href="https://github.com/er2es/fuzzphony/tree/main/docs">documentation</a>.
+            All the data here is generated: the products and the people are invented, so the numbers show how the method behaves, not what it would find in your data.</p>
+        <details class="about muted" data-testid="story">
+            <summary>What this demo shows, and what it does not</summary>
+            <p><strong>It is:</strong> typo-tolerant, accent-insensitive, ranked search, plus optional record linkage, running as a PHP library inside PostgreSQL (the <code>pg_trgm</code> extension), with the same database transaction as your data.
+                <strong>It is not:</strong> a search server, a semantic or vector search, or a replacement for a dedicated engine at web scale. Linkage is experimental and opt-in. The Japanese, Chinese and Korean analyzer (2-gram, opt-in) is experimental too.</p>
+            <p>A short tour: <a href="{{ path('search') }}">Search</a> (this page), <a href="{{ path('relevance') }}">Relevance</a> (why a product ranks where it does), <a href="{{ path('languages') }}">Languages</a>, <a href="{{ path('erp') }}">ERP</a> (several tables in one search), <a href="{{ path('tune') }}">Tune</a> (expert settings), then the pages under <em>Under the hood</em>{% if linkage_enabled|default(false) %} and last <a href="{{ path('linkage') }}">Linkage</a> (experimental){% endif %}.</p>
+        </details>
 
         <form method="get" action="{{ path('search') }}" role="search" class="field-wrap" data-live-search-target="form">
             <div class="search-field">
