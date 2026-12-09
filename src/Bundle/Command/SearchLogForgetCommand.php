@@ -42,6 +42,7 @@ final class SearchLogForgetCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = self::wantsJson($input, $output, true); // validated before anything is changed
         $io = new SymfonyStyle($input, $output);
         $user = self::text($input->getOption('user')) ?? self::text($input->getOption('actor'));
         $dry = $input->getOption('dry-run') === true;
@@ -56,7 +57,7 @@ final class SearchLogForgetCommand extends Command
 
             return Command::FAILURE;
         }
-        if (self::wantsJson($input, $output, true)) {
+        if ($json) {
             $output->writeln(json_encode(['dry_run' => $dry, 'records' => $count], \JSON_THROW_ON_ERROR));
 
             return Command::SUCCESS;

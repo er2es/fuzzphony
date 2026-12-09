@@ -260,7 +260,7 @@ final class SchemaCommand extends Command
         ));
 
         if (!$input->isInteractive()) {
-            $io->writeln('<error>Refusing to drop without confirmation: pass --yes (or --force) in non-interactive runs.</error>');
+            $io->writeln('<error>Refusing to drop without confirmation: pass --force in non-interactive runs.</error>');
 
             return false;
         }

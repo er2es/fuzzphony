@@ -60,6 +60,7 @@ final class LinkageDecideWhereCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = self::wantsJson($input, $output); // validated before anything is changed
         $io = new SymfonyStyle($input, $output);
         $label = $input->getOption('decision');
         $decision = is_string($label) ? Decision::fromLabel($label) : null;
@@ -88,7 +89,7 @@ final class LinkageDecideWhereCommand extends Command
 
             return Command::FAILURE;
         }
-        if (self::wantsJson($input, $output)) {
+        if ($json) {
             $output->writeln(json_encode($outcome, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

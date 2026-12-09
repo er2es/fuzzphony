@@ -40,6 +40,7 @@ final class VocabularyPruneCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = self::wantsJson($input, $output, true); // validated before anything is changed
         $io = new SymfonyStyle($input, $output);
         if ($this->fuzzphony->registry()->all() === []) {
             $io->writeln(IndexArgument::NONE);
@@ -60,7 +61,7 @@ final class VocabularyPruneCommand extends Command
                 return Command::FAILURE;
             }
         }
-        if (self::wantsJson($input, $output, true)) {
+        if ($json) {
             $output->writeln(json_encode(['removed' => $results], \JSON_THROW_ON_ERROR));
 
             return Command::SUCCESS;

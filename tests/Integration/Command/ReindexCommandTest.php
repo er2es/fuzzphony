@@ -175,7 +175,7 @@ final class ReindexCommandTest extends TestCase
     {
         $this->context->connection->execute('DELETE FROM fz_product');
 
-        $status = $this->tester->execute(['index' => 'products', '--prune-empty' => true, '--force' => true], ['interactive' => true]);
+        $status = $this->tester->execute(['index' => 'products', '--prune-empty' => true, '--yes' => true], ['interactive' => true]);
 
         self::assertSame(Command::SUCCESS, $status, $this->tester->getDisplay(true));
         self::assertStringNotContainsString('Prune every document of an empty source?', $this->tester->getDisplay(true));

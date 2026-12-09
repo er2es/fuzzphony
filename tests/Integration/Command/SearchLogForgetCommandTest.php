@@ -72,10 +72,20 @@ final class SearchLogForgetCommandTest extends TestCase
 
     public function testQueryMatchesTheNormalisedFormForEveryone(): void
     {
-        $t = $this->exec(['--query' => 'zsigmond aladar', '--json' => true]);
+        $t = $this->exec(['--query' => 'zsigmond aladar', '--format' => 'json']);
 
         self::assertSame('{"dry_run":false,"records":2}', trim($t->getDisplay()));
         self::assertSame(['laptop', 'laptop'], $this->queries());
+    }
+
+    public function testTheOldJsonOptionStillWorksButWarns(): void
+    {
+        $t = $this->exec(['--query' => 'laptop', '--dry-run' => true, '--json' => true]);
+
+        self::assertStringContainsString('{"dry_run":true,"records":2}', $t->getDisplay());
+        self::assertStringContainsString('--json option is deprecated, use --format=json', $t->getDisplay());
+        $this->expectException(\Symfony\Component\Console\Exception\InvalidOptionException::class);
+        $this->exec(['--query' => 'laptop', '--format' => 'xml']);
     }
 
     public function testFiltersCombineWithAnd(): void

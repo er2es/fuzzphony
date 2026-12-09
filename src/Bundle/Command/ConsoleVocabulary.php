@@ -6,6 +6,7 @@ namespace Fuzzphony\Bundle\Command;
 
 use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -24,7 +25,7 @@ trait ConsoleVocabulary
         }
         $alias = $input->getOption('json') === true;
         if ($alias && $deprecated) {
-            (method_exists($output, 'getErrorOutput') ? $output->getErrorOutput() : $output)->writeln('<comment>The --json option is deprecated, use --format=json (removed in 2.0).</comment>');
+            ($output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output)->writeln('<comment>The --json option is deprecated, use --format=json (removed in 2.0).</comment>');
         }
 
         return $alias || $format === 'json';

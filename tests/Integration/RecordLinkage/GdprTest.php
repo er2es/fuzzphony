@@ -791,7 +791,7 @@ final class GdprTest extends TestCase
         $forget = new CommandTester(new LinkageForgetCommand($linker, $privacy));
         self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16', '17'], '--tenant' => 'a', '--dry-run' => true]));
         self::assertStringContainsString('Dry run', $forget->getDisplay());
-        self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16'], '--tenant' => 'a', '--json' => true]));
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16'], '--tenant' => 'a', '--format' => 'json']));
         $json = json_decode($forget->getDisplay(), true);
         self::assertIsArray($json);
         self::assertIsArray($json[0]);
@@ -805,7 +805,9 @@ final class GdprTest extends TestCase
 
         // --all without --yes is a dry run
         $clusters = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters')));
-        self::assertSame(0, $forget->execute(['profile' => 'gdp', '--all' => true, '--tenant' => 'a']));
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', '--offboard' => true, '--tenant' => 'a']));
+        self::assertStringContainsString('with --yes to do it', $forget->getDisplay());
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', '--all' => true, '--tenant' => 'a']), 'the old spelling');
         self::assertStringContainsString('with --yes to do it', $forget->getDisplay());
         self::assertSame($clusters, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters'))));
 

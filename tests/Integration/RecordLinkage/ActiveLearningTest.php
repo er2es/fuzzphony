@@ -218,7 +218,7 @@ final class ActiveLearningTest extends TestCase
         $tester = new CommandTester(new LinkageNextLabelsCommand(self::linker()));
         self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--limit' => '3']));
         self::assertStringContainsString('fuzzphony:linkage:decide alp', $tester->getDisplay());
-        self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
+        self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--format' => 'json']));
         $json = self::a(json_decode($tester->getDisplay(), true));
         self::assertArrayHasKey('probability', self::a($json[0]));
         self::assertSame(2, $tester->execute(['profile' => 'alp', '--limit' => 'x']));
@@ -284,7 +284,7 @@ final class ActiveLearningTest extends TestCase
             $refit = new CommandTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles));
             self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--dry-run' => true]));
             self::assertSame(0, self::n(sprintf("SELECT count(*) FROM %s WHERE version = 4", $weights)), 'a dry run stores nothing');
-            self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
+            self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--format' => 'json']));
             $report = self::a(json_decode($refit->getDisplay(), true));
             self::assertSame(4, $report['stored']);
             self::assertSame(3, $report['base_version']);

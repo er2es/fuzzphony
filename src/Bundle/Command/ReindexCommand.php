@@ -193,7 +193,7 @@ final class ReindexCommand extends Command
         $io->writeln('This will remove every indexed document of any index whose source returns no row this run (row-level security, search_path, or the source is genuinely empty); an index with at least one source row is pruned as usual.');
 
         if (!$input->isInteractive()) {
-            $io->writeln('<error>Refusing to prune an empty source without confirmation: pass --yes (or --force) in non-interactive runs.</error>');
+            $io->writeln('<error>Refusing to prune an empty source without confirmation: pass --force in non-interactive runs.</error>');
 
             return false;
         }

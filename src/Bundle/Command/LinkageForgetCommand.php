@@ -54,6 +54,7 @@ final class LinkageForgetCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = self::wantsJson($input, $output); // validated before anything is changed
         $io = new SymfonyStyle($input, $output);
         $keys = array_map(Coerce::str(...), array_values((array) $input->getArgument('keys')));
         $all = $input->getOption('offboard') === true || $input->getOption('all') === true;
@@ -92,7 +93,7 @@ final class LinkageForgetCommand extends Command
 
             return Command::FAILURE;
         }
-        if (self::wantsJson($input, $output)) {
+        if ($json) {
             $output->writeln(json_encode($results, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT));
 
             return Command::SUCCESS;
