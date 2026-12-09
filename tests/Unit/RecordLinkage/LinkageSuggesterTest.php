@@ -127,7 +127,7 @@ final class LinkageSuggesterTest extends TestCase
 
         self::assertStringContainsString('company_name: company_name', $yaml);
         self::assertStringNotContainsString('rules', $yaml);
-        self::assertStringNotContainsString('pepper', $yaml);
+        self::assertStringNotContainsString('Personal data', $yaml);
     }
 
     public function testAnIdentifierGetsTheGenericSchemeAndABlockWhenItIsTheOnlyKey(): void

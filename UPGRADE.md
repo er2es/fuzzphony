@@ -4,6 +4,15 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.8
+
+Record linkage is experimental, so these are clean breaks (no aliases); nothing in the core search API breaks.
+
+- **Renamed types.** `Fuzzphony\RecordLinkage\Scoring\Thresholds` -> `Fuzzphony\RecordLinkage\Scoring\MatchThresholds`, `Fuzzphony\RecordLinkage\Review\Decision` -> `Fuzzphony\RecordLinkage\Review\ReviewDecision` (they shared a short name with the core `Ranking\Thresholds` and `Wizard\Decision`, which are unchanged). Change the `use` lines and the type hints; the enum's string values and everything stored are unchanged.
+- **Options objects.** `$query->decideWhere($criteria, $decision, $note, $max, $apply, $undo)` is now `decideWhere($criteria, $decision, $note, new BulkOptions(max: 1000, apply: true, undo: false))`; `$query->forget($key, $reason, $dryRun)` is now `forget($key, $reason, new ErasureOptions(dryRun: true))`.
+- **The pepper is required.** `fuzzphony.linkage.pepper` no longer defaults to the kernel secret; the container refuses to build with `linkage:` configured and no pepper. An install that ran on the old default must keep its erasure digests valid: set the pepper to the **current value of `APP_SECRET`** (`pepper: '%kernel.secret%'`, or a new environment variable holding that same value) and leave it unchanged; only then rotate `APP_SECRET` if you must. A new install: any secret outside the database (`pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'`), never changed afterwards. See [the pepper](docs/linkage-privacy.md#the-pepper).
+- Additive in the core: `Fuzzphony::logSearch(..., options: new LogOptions(rescued: true))` and `SearchAnalytics::forget(..., options: new ForgetOptions(dryRun: true))`; the loose parameters keep working.
+
 ## 1.1.5
 
 All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the

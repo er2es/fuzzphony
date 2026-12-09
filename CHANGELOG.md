@@ -11,6 +11,15 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Breaking
+
+- **Record linkage (experimental): two types renamed, no aliases.** `RecordLinkage\Scoring\Thresholds` is `MatchThresholds` and the enum `RecordLinkage\Review\Decision` is `ReviewDecision` (the core `Ranking\Thresholds` and `Wizard\Decision` keep their names); backed values and stored data are unchanged. `LinkQuery::decideWhere()` takes a `BulkOptions` (`max`, `apply`, `undo`) and `LinkQuery::forget()` an `ErasureOptions` (`dryRun`) instead of loose booleans. See UPGRADE.md.
+- **`fuzzphony.linkage.pepper` is required** when linkage is configured (the bundle refuses to boot without it; it used to default to `%kernel.secret%`). Install on the old default: set it to the current kernel secret, unchanged, so the erasure block list stays valid.
+
+### Changed
+
+- `Fuzzphony::logSearch()` takes a `LogOptions` (`usedFuzzy`, `rescued`, `system`, `forTenant`) and `SearchAnalytics::forget()` a `ForgetOptions` (`dryRun`); additive, the loose parameters keep working and the object wins when both are given.
+
 ## [1.1.7] - 2026-12-09
 
 ### Fixed
