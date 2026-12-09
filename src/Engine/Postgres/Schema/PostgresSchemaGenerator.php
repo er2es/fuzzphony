@@ -16,7 +16,6 @@ use Fuzzphony\Core\Definition\TriggerLevel;
 use Fuzzphony\Core\Definition\Watch;
 use Fuzzphony\Core\Schema\SchemaPlan;
 use Fuzzphony\Core\Schema\Statement;
-use Fuzzphony\Core\Text\CjkTokenizer;
 use Fuzzphony\Engine\Postgres\SameRow;
 use Fuzzphony\Engine\Postgres\Sql\DocumentSql;
 use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
@@ -132,7 +131,7 @@ final readonly class PostgresSchemaGenerator
             ), 'Layout and definition each index was built from'),
         );
         if (array_any($indexes, static fn(IndexDefinition $i): bool => $i->hasCjk())) {
-            array_push($statements, ...$this->cjkFunctions());
+            array_push($statements, ...CjkFunctions::statements($this->names));
         }
         foreach (['rebuild_failed_at' => 'timestamptz', 'rebuild_failures' => 'integer', 'rebuild_error' => 'text'] as $column => $type) {
             $statements[] = $this->addColumn($this->names->meta(), $column, $type, 'The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)');
@@ -181,37 +180,6 @@ final readonly class PostgresSchemaGenerator
         $statements[] = $this->recordApply('*', Fingerprint::shared($this->names), 'Record the layout of the shared objects');
 
         return new SchemaPlan($statements);
-    }
-
-    /**
-     * The functions of the `cjk` analyzer, created only when an index has a cjk field (PHP twin: CjkTokenizer; the differential test keeps them equal).
-     *
-     * @return list<Statement>
-     */
-    private function cjkFunctions(): array
-    {
-        $schema = $this->names->extensionSchema;
-        [$hira, $kata] = CjkTokenizer::kanaPair();
-        $head = "LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT\nSET search_path = pg_catalog, pg_temp\nAS " . self::TAG . ' ';
-        $fold = $this->names->cjkFoldFunction();
-        $run = CjkTokenizer::runClass();
-        $hanKana = CjkTokenizer::hanKanaClass();
-        $tokens = "SELECT coalesce(string_agg(CASE WHEN m.g[1] IS NOT NULL THEN ' ' || (SELECT string_agg(substr(m.g[1], i, CASE WHEN i < length(m.g[1]) THEN 2 ELSE 1 END), ' ' ORDER BY i) FROM generate_series(1, length(m.g[1])) AS i) || ' ' ELSE m.g[2] END, '' ORDER BY m.n), '') "
-            . 'FROM regexp_matches(regexp_replace(' . $fold . '($1), \'([' . $hanKana . '])[ \t\n\r\f\v]+(?=[' . $hanKana . '])\', \'\1\', \'g\'), \'([' . $run . ']+)|([^' . $run . ']+)\', \'g\') WITH ORDINALITY AS m(g, n)';
-
-        return [
-            new Statement(sprintf("CREATE OR REPLACE FUNCTION %s(text) RETURNS text\n%s SELECT translate(normalize($1, NFKC), %s, %s) %s", $fold, $head, Sql::string($hira), Sql::string($kata), self::TAG), 'CJK fold: NFKC (full-width and half-width forms), hiragana to katakana'),
-            new Statement(sprintf("CREATE OR REPLACE FUNCTION %s(text) RETURNS text\n%s %s %s", $this->names->cjkTokensFunction(), $head, $tokens, self::TAG), 'CJK tokens: every run of CJK characters as overlapping two-character tokens, the last character on its own (cjk analyzer)'),
-            new Statement(sprintf(
-                "CREATE OR REPLACE FUNCTION %s(text) RETURNS text\n%s SELECT btrim(regexp_replace(lower(%s.unaccent(%s::regdictionary, %s($1))), '[^[:alnum:]]+', ' ', 'g')) %s",
-                $this->names->normFunction(true),
-                $head,
-                Sql::ident($schema),
-                Sql::string(Sql::ident($schema) . '.unaccent'),
-                $fold,
-                self::TAG,
-            ), 'Normaliser of an index with a cjk field: the CJK fold, lowercase, no accents, alphanumerics only'),
-        ];
     }
 
     /**

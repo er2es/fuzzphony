@@ -90,8 +90,7 @@ final class CjkTokenizer
         $han = self::HAN_KANA;
         $folded = self::fold($text);
 
-        return preg_replace('/([' . $han . '])[
-]+(?=[' . $han . '])/u', '$1', $folded) ?? $folded;
+        return preg_replace('/([' . $han . '])[ \t\n\r\f\v]+(?=[' . $han . '])/u', '$1', $folded) ?? $folded;
     }
 
     /** What the SQL function `fz_cjk_tokens` returns for the text: the stored form of a cjk field. */

@@ -227,6 +227,9 @@ final readonly class Grants
     private function search(array $indexes): array
     {
         $grants = [new Grant(Grant::FUNCTION, $this->names->normFunction() . '(text)', ['EXECUTE'], 'the query normaliser')];
+        if (array_any($indexes, static fn(IndexDefinition $i): bool => $i->hasCjk())) {
+            $grants[] = new Grant(Grant::FUNCTION, $this->names->normFunction(true) . '(text)', ['EXECUTE'], 'the query normaliser of an index with a cjk field');
+        }
         foreach ($indexes as $index) {
             $grants[] = new Grant(Grant::TABLE, $this->names->sidecar($index), ['SELECT'], sprintf('search "%s"', $index->name));
             if ($index->hasFuzzy()) {
@@ -300,6 +303,11 @@ final readonly class Grants
         $n = $this->names;
         $grants = [
             new Grant(Grant::FUNCTION, $n->normFunction() . '(text)', ['EXECUTE'], 'the normaliser the refresh uses'),
+            ...(array_any($indexes, static fn(IndexDefinition $i): bool => $i->hasCjk()) ? [
+                new Grant(Grant::FUNCTION, $n->normFunction(true) . '(text)', ['EXECUTE'], 'the normaliser the refresh uses for an index with a cjk field'),
+                new Grant(Grant::FUNCTION, $n->cjkFoldFunction() . '(text)', ['EXECUTE'], 'the CJK fold'),
+                new Grant(Grant::FUNCTION, $n->cjkTokensFunction() . '(text)', ['EXECUTE'], 'the CJK tokens of a cjk field the refresh stores'),
+            ] : []),
             new Grant(Grant::TABLE, $n->queue(), ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'the queue: drained into, taken from, failures recorded'),
             new Grant(Grant::TABLE, $n->watchLog(), ['SELECT', 'UPDATE', 'DELETE'], 'the shared change log: read, then trimmed (DELETE ... FOR UPDATE needs UPDATE too)'),
             new Grant(Grant::TABLE, $n->watches(), ['SELECT'], 'who watches which table'),
