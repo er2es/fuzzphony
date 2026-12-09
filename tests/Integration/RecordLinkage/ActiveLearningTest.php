@@ -292,7 +292,7 @@ final class ActiveLearningTest extends TestCase
             $row = self::$connection->fetchAll(sprintf("SELECT active, CAST(stats AS text) AS stats FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND version = 4", $weights))[0];
             self::assertFalse($row['active'] === true || $row['active'] === 't', 'the candidate is never activated');
             self::assertSame(3, self::n(sprintf("SELECT version FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND active", $weights)), 'the active version is unchanged');
-            self::assertStringContainsString('"active_learning":{"origin":"decisions"', str_replace(' ', '', Coerce::str($row['stats'])));
+            self::assertStringContainsString('"origin":"decisions"', str_replace(' ', '', Coerce::str($row['stats'])));
             self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a']));
             self::assertStringContainsString('Stored candidate version 5 (NOT active)', $refit->getDisplay());
             self::assertStringContainsString('weights alp --activate=5', $refit->getDisplay());

@@ -139,15 +139,15 @@ $drift = isset($o['drift-only']);
 $f1 = (float) ($o['ref-f1'] ?? 0);
 $ref = [];
 if (!$drift && !isset($o['latency-only'])) {
-fwrite(STDERR, "reference batch on all rows\n");
-$report['persons'] = $persons();
-$reset('person_ref');
-$t = microtime(true);
-$batch->run('person_ref', null);
-$report['reference_batch_s'] = round(microtime(true) - $t, 1);
-$ref = $clusters('person_ref');
-[$p, $r, $f1, $nc, $nr] = $score('person_ref');
-$report['reference'] = ['precision' => $p, 'recall' => $r, 'f1' => $f1, 'clusters' => $nc, 'rows' => $nr];
+    fwrite(STDERR, "reference batch on all rows\n");
+    $report['persons'] = $persons();
+    $reset('person_ref');
+    $t = microtime(true);
+    $batch->run('person_ref', null);
+    $report['reference_batch_s'] = round(microtime(true) - $t, 1);
+    $ref = $clusters('person_ref');
+    [$p, $r, $f1, $nc, $nr] = $score('person_ref');
+    $report['reference'] = ['precision' => $p, 'recall' => $r, 'f1' => $f1, 'clusters' => $nc, 'rows' => $nr];
 }
 
 // ---- drift: batch on N-k rows + incremental of the k rows
@@ -155,18 +155,18 @@ if (isset($o['latency-only'])) {
     goto latency;
 }
 if (!$drift) {
-fwrite(STDERR, "hold $k rows out, batch on the rest\n");
-$connection->execute('DROP TABLE IF EXISTS lk_person_hold');
-$connection->execute(sprintf('CREATE TABLE lk_person_hold AS SELECT * FROM lk_person WHERE id IN (SELECT id FROM lk_person ORDER BY md5(CAST(id AS text) || :s) LIMIT %d)', $k), ['s' => $seed]);
-$held = array_map(static fn(array $r): int => Coerce::int($r['id']), $connection->fetchAll('SELECT id FROM lk_person_hold ORDER BY id'));
-$connection->execute('DELETE FROM lk_person WHERE id IN (SELECT id FROM lk_person_hold)');
-$fuzzphony->refresh('lk_people', $held);
-$reset('person_inc');
-$batch->run('person_inc', null);
-if (isset($o['prepare-drift'])) {
-    echo json_encode(['ref_f1' => $f1, 'reference' => $report['reference'] ?? null]), "\n";
-    exit(0);
-}
+    fwrite(STDERR, "hold $k rows out, batch on the rest\n");
+    $connection->execute('DROP TABLE IF EXISTS lk_person_hold');
+    $connection->execute(sprintf('CREATE TABLE lk_person_hold AS SELECT * FROM lk_person WHERE id IN (SELECT id FROM lk_person ORDER BY md5(CAST(id AS text) || :s) LIMIT %d)', $k), ['s' => $seed]);
+    $held = array_map(static fn(array $r): int => Coerce::int($r['id']), $connection->fetchAll('SELECT id FROM lk_person_hold ORDER BY id'));
+    $connection->execute('DELETE FROM lk_person WHERE id IN (SELECT id FROM lk_person_hold)');
+    $fuzzphony->refresh('lk_people', $held);
+    $reset('person_inc');
+    $batch->run('person_inc', null);
+    if (isset($o['prepare-drift'])) {
+        echo json_encode(['ref_f1' => $f1, 'reference' => $report['reference'] ?? null]), "\n";
+        exit(0);
+    }
 }
 $held = array_map(static fn(array $r): int => Coerce::int($r['id']), $connection->fetchAll('SELECT id FROM lk_person_hold ORDER BY id'));
 $connection->execute('INSERT INTO lk_person OVERRIDING SYSTEM VALUE SELECT * FROM lk_person_hold');
