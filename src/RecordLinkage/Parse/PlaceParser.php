@@ -14,10 +14,10 @@ final class PlaceParser
     public function __construct(private readonly LocalePack $pack) {}
 
     /** The canonical place, '' when nothing is left. */
-    public function parse(string $raw): string
+    public function parse(string $raw, bool $withGazetteer = true): string
     {
         $place = Normalizer::normalize($raw);
-        $gazetteer = $this->pack->gazetteer;
+        $gazetteer = $withGazetteer ? $this->pack->gazetteer : null;
         if ($gazetteer !== null) {
             $id = $this->lookup($gazetteer, $place);
             if ($id !== null) {
@@ -33,6 +33,11 @@ final class PlaceParser
         }
 
         return $this->pack->places[$place] ?? $place;
+    }
+
+    public function hasGazetteer(): bool
+    {
+        return $this->pack->gazetteer !== null;
     }
 
     /** The gazetteer id of a place (spelling, alias, historical name, district), null without a gazetteer or for an unknown name. */

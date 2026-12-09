@@ -8,13 +8,16 @@ use Fuzzphony\Core\Exception\InvalidDefinition;
 
 /**
  * @internal (experimental) Reads `<locale>.places.csv` (or `.php`, a list of row arrays) from the configured directories. CSV only, UTF-8 (BOM and CRLF
- * tolerated), header required; no includes. Limits: 5 MB and 200 000 rows per file.
+ * tolerated), header required; no includes. Limits: 20 MB and 200 000 rows per file.
  */
 final class GazetteerLoader
 {
-    public const int MAX_BYTES = 5_000_000;
+    public const int MAX_BYTES = 20_000_000;
     public const int MAX_ROWS = 200_000;
     private const array COLUMNS = ['id', 'name', 'kind', 'parent', 'valid_to'];
+
+    /** @var array<string, Gazetteer> parsed files by path, size and mtime (a long-running worker re-reads a changed file, a command parses each once) */
+    private static array $cache = [];
 
     /**
      * @param list<string> $paths directories; empty = no gazetteer (null)
@@ -44,6 +47,13 @@ final class GazetteerLoader
 
     /** @throws InvalidDefinition */
     public static function read(string $file): Gazetteer
+    {
+        $key = $file . '|' . (int) @filesize($file) . '|' . (int) @filemtime($file);
+
+        return self::$cache[$key] ??= self::parse($file);
+    }
+
+    private static function parse(string $file): Gazetteer
     {
         $size = @filesize($file);
         if ($size === false || $size > self::MAX_BYTES) {
