@@ -353,6 +353,11 @@ GRANT INSERT (locale, name, mother_name, birth_place, birth_date, tax_id, entity
 GRANT UPDATE (name, mother_name, birth_place, birth_date, tax_id) ON lk_person TO :"role";
 GRANT DELETE ON lk_person TO :"role";
 SQL
+elif [ "$DEMO_LINKAGE" != 0 ]; then
+    # a stack that had the switch on and now has it off (or a public bind) must not keep the writes of an earlier start
+    psql -q -v ON_ERROR_STOP=1 -v role="$APP_ROLE" <<'SQL'
+REVOKE INSERT, UPDATE, DELETE ON lk_person FROM :"role";
+SQL
 fi
 
 php bin/console fuzzphony:doctor --no-interaction

@@ -58,9 +58,7 @@ final class LinkageLiveController extends AbstractController
         $session = $request->getSession();
         $back = fn(?int $row = null): Response => $this->redirectToRoute('linkage_live', $row ? ['row' => $row] : [], Response::HTTP_SEE_OTHER);
         if (!$live->allowed()) {
-            $session->getFlashBag()->add('live_change', 'Live changes are off in this demo (DEMO_ALLOW_LIVE=1 enables them).');
-
-            return $back();
+            return new Response('Live changes are off in this demo (DEMO_ALLOW_LIVE=1 enables them).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
         }
         if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
             $session->getFlashBag()->add('live_change', 'Too many changes: the demo allows a few a minute. Wait a moment and try again.');
