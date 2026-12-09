@@ -22,6 +22,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - **Test suite**: a CI job `random-order` (not required) runs the tests in a random order and prints the seed; ReviewDecisionTest no longer depends on decisions left by other tests. No effect on users; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Golden record: export, lookup by cluster, clear override, `recent_filters` (experimental, opt-in):** `goldenOfCluster()`, `goldenExport()` (streaming), `clearGoldenOverride()`, `fuzzphony:linkage:golden --cluster/--clear-override`, `fuzzphony:linkage:golden:export`, and `dedupe.golden.recent_filters` to narrow `most_recent`. Additive; no config change needed. See [docs/linkage.md](docs/linkage.md#golden-record-experimental-opt-in).
 - **Active learning for record linkage (experimental, opt-in):** `fuzzphony:linkage:next-labels` lists the pairs most worth labelling (uncertain, diverse), `fuzzphony:linkage:refit` stores a candidate model fitted from the decisions (inactive, held-out check, `--dry-run`), `fuzzphony:linkage:advise` recommends match and review thresholds with a Wilson interval; `LinkQuery::nextLabels()`. Nothing is activated automatically. See [linkage](docs/linkage.md#active-learning-experimental-opt-in).
+### Changed
+
+- **Incremental candidate-cap study (dev tool, no library change):** `tools/linkage/incremental-bench.php` can prepare a batch state once and measure latency or drift per setting; the measured result (cap is not the lever for the new-row p95) is in [docs/benchmarks.md](docs/benchmarks.md#incremental-linkage-the-candidate-cap-and-the-per-event-p95).
 
 ## [1.1.5] - 2026-12-09
 

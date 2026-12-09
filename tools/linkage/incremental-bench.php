@@ -30,7 +30,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tools\Linkage\ScaleReport;
 
 ini_set('memory_limit', '4G');
-$o = getopt('', ['dsn:', 'weights:', 'k:', 'events:', 'drain:', 'seed:', 'out:', 'from-empty']);
+$o = getopt('', ['dsn:', 'weights:', 'k:', 'events:', 'drain:', 'seed:', 'out:', 'from-empty', 'prepare-latency', 'prepare-drift', 'latency-only', 'drift-only', 'ref-f1:']);
 $dsn = (string) ($o['dsn'] ?? '');
 ScaleReport::guardDsn($dsn);
 $k = (int) ($o['k'] ?? 1000);
@@ -130,6 +130,15 @@ $drainAll = static function (string $profile) use ($inc): array {
 };
 $persons = static fn(): int => Coerce::int($q('SELECT count(*) FROM lk_person'));
 
+if (isset($o['prepare-latency'])) { // candidate-cap study: a finished batch of person_inc, snapshot it as a template database afterwards
+    $reset('person_inc');
+    $batch->run('person_inc', null);
+    exit(0);
+}
+$drift = isset($o['drift-only']);
+$f1 = (float) ($o['ref-f1'] ?? 0);
+$ref = [];
+if (!$drift && !isset($o['latency-only'])) {
 fwrite(STDERR, "reference batch on all rows\n");
 $report['persons'] = $persons();
 $reset('person_ref');
@@ -139,8 +148,13 @@ $report['reference_batch_s'] = round(microtime(true) - $t, 1);
 $ref = $clusters('person_ref');
 [$p, $r, $f1, $nc, $nr] = $score('person_ref');
 $report['reference'] = ['precision' => $p, 'recall' => $r, 'f1' => $f1, 'clusters' => $nc, 'rows' => $nr];
+}
 
 // ---- drift: batch on N-k rows + incremental of the k rows
+if (isset($o['latency-only'])) {
+    goto latency;
+}
+if (!$drift) {
 fwrite(STDERR, "hold $k rows out, batch on the rest\n");
 $connection->execute('DROP TABLE IF EXISTS lk_person_hold');
 $connection->execute(sprintf('CREATE TABLE lk_person_hold AS SELECT * FROM lk_person WHERE id IN (SELECT id FROM lk_person ORDER BY md5(CAST(id AS text) || :s) LIMIT %d)', $k), ['s' => $seed]);
@@ -149,6 +163,12 @@ $connection->execute('DELETE FROM lk_person WHERE id IN (SELECT id FROM lk_perso
 $fuzzphony->refresh('lk_people', $held);
 $reset('person_inc');
 $batch->run('person_inc', null);
+if (isset($o['prepare-drift'])) {
+    echo json_encode(['ref_f1' => $f1, 'reference' => $report['reference'] ?? null]), "\n";
+    exit(0);
+}
+}
+$held = array_map(static fn(array $r): int => Coerce::int($r['id']), $connection->fetchAll('SELECT id FROM lk_person_hold ORDER BY id'));
 $connection->execute('INSERT INTO lk_person OVERRIDING SYSTEM VALUE SELECT * FROM lk_person_hold');
 $fuzzphony->refresh('lk_people', $held);
 fwrite(STDERR, "incremental of the $k rows\n");
@@ -171,7 +191,13 @@ if (isset($o['from-empty'])) {
     $batch->run('person_inc', null);
 }
 
+if ($drift) {
+    echo json_encode($report, \JSON_PRETTY_PRINT | \JSON_PRESERVE_ZERO_FRACTION), "\n";
+    exit(0);
+}
+
 // ---- latency on the live state
+latency:
 fwrite(STDERR, "per-event latency\n");
 $run = $inc->runner('person_inc', null);
 $sample = static fn(int $n, string $salt): array => array_map(static fn(array $r): int => Coerce::int($r['id']), $connection->fetchAll(sprintf('SELECT id FROM lk_person WHERE id < 100000000 ORDER BY md5(CAST(id AS text) || :s) LIMIT %d', $n), ['s' => $seed . $salt]));
