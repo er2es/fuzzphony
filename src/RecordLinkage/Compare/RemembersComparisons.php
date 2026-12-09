@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fuzzphony\RecordLinkage\Compare;
 
+use Fuzzphony\Core\Text\CjkTokenizer;
+
 /**
  * @internal A comparator's results remembered by their values: a comparison is a pure function of (probe, candidate, alt), and a lookup
  * compares one probe with many candidates that often share a value (a frequent name, a big city), a training the same pairs per pass.
@@ -14,8 +16,23 @@ trait RemembersComparisons
     /** @var array<string, Comparison> */
     private array $remembered = [];
 
+    private bool $cjkFold = false;
+
+    /** The `fold: cjk` option: both values are folded (width forms, hiragana to katakana, no space between Han / kana characters) before they are compared. */
+    public function foldCjk(): static
+    {
+        $this->cjkFold = true;
+
+        return $this;
+    }
+
     public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
     {
+        if ($this->cjkFold) {
+            $probe = is_string($probe) ? CjkTokenizer::linkageText($probe) : $probe;
+            $candidate = is_string($candidate) ? CjkTokenizer::linkageText($candidate) : $candidate;
+            $alt = $alt !== null ? CjkTokenizer::linkageText($alt) : null;
+        }
         if ($probe instanceof \DateTimeInterface || $candidate instanceof \DateTimeInterface) {
             return $this->compute($probe, $candidate, $alt);
         }

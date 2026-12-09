@@ -8,6 +8,7 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Text\CjkTokenizer;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Names;
@@ -66,7 +67,7 @@ final class CjkDifferentialTest extends TestCase
     public function testSamplesAgree(string $text): void
     {
         self::assertSame(CjkTokenizer::indexText($text), $this->sql($text), 'tokens of ' . json_encode($text, JSON_UNESCAPED_UNICODE));
-        self::assertSame(CjkTokenizer::fold($text), self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkFoldFunction()), ['t' => $text]));
+        self::assertSame(CjkTokenizer::fold($text), Coerce::str(self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkFoldFunction()), ["t" => $text])));
     }
 
     /** One batch per range: every code point alone, between two Latin letters, and doubled (a bigram). */
@@ -85,7 +86,7 @@ final class CjkDifferentialTest extends TestCase
             $rows = self::$connection->fetchAll(sprintf("SELECT t, %s(t) AS tokens, %s(t) AS folded FROM unnest(string_to_array(:all, chr(30))) AS t", self::$names->cjkTokensFunction(), self::$names->cjkFoldFunction()), ['all' => implode("\x1E", $inputs)]);
             self::assertCount(count($inputs), $rows);
             foreach ($rows as $row) {
-                $t = (string) $row['t'];
+                $t = Coerce::str($row['t']);
                 if (CjkTokenizer::indexText($t) !== $row['tokens'] || CjkTokenizer::fold($t) !== $row['folded']) {
                     self::fail(sprintf('U+%04X differs: php %s / sql %s', mb_ord(mb_substr($t, 1, 1, 'UTF-8'), 'UTF-8'), json_encode(CjkTokenizer::indexText($t), JSON_UNESCAPED_UNICODE), json_encode($row['tokens'], JSON_UNESCAPED_UNICODE)));
                 }
@@ -97,6 +98,6 @@ final class CjkDifferentialTest extends TestCase
 
     private function sql(string $text): string
     {
-        return (string) self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkTokensFunction()), ['t' => $text]);
+        return Coerce::str(self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkTokensFunction()), ['t' => $text]));
     }
 }

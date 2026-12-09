@@ -24,7 +24,7 @@ final class ComparatorFactory
         $schemes = new IdSchemes($pack);
         $built = [];
         foreach ($profile->compare as $field => $spec) {
-            $built[$field] = match ($spec->type) {
+            $comparator = match ($spec->type) {
                 Comparator::PERSON_NAME => new PersonNameComparator($pack),
                 Comparator::COMPANY_NAME => new CompanyNameComparator($pack),
                 Comparator::DATE => new DateComparator($pack),
@@ -33,6 +33,10 @@ final class ComparatorFactory
                 Comparator::EXACT => new ExactComparator(),
                 default => new IdentifierComparator($schemes->get($spec->scheme ?? 'generic')),
             };
+            if ($spec->cjkFold) {
+                $comparator->foldCjk();
+            }
+            $built[$field] = $comparator;
         }
 
         return $built;

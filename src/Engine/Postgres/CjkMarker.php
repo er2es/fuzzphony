@@ -50,8 +50,9 @@ final class CjkMarker
 
                 continue;
             }
-            if (!$bang && $negatedDepth === null && $token[1] !== '') {
-                $out[] = $token[1];
+            $word = $token[1] ?? '';
+            if (!$bang && $negatedDepth === null && $word !== '') {
+                $out[] = $word;
             }
             $bang = false;
         }

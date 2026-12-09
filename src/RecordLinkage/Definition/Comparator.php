@@ -29,6 +29,8 @@ final readonly class Comparator
         public string $type,
         public ?string $scheme = null,
         public ?string $alsoAgainst = null,
+        /** `fold: cjk` (text comparators): both values are folded for Japanese / Chinese / Korean text before they are compared (see CjkTokenizer::linkageText). */
+        public bool $cjkFold = false,
     ) {}
 
     public static function personName(): self
@@ -74,7 +76,17 @@ final readonly class Comparator
             throw new InvalidDefinition('linkage comparator', [sprintf('alsoAgainst() is for person_name comparators, not %s.', $this->type)]);
         }
 
-        return new self($this->type, $this->scheme, $field);
+        return new self($this->type, $this->scheme, $field, $this->cjkFold);
+    }
+
+    /** Text comparators: fold Japanese / Chinese / Korean text (width forms, hiragana to katakana, no space between Han / kana characters) before comparing. */
+    public function foldCjk(): self
+    {
+        if (!in_array($this->type, [...self::TEXT_TYPES, self::EXACT], true)) {
+            throw new InvalidDefinition('linkage comparator', [sprintf('foldCjk() is for text comparators, not %s.', $this->type)]);
+        }
+
+        return new self($this->type, $this->scheme, $this->alsoAgainst, true);
     }
 
     /**
@@ -94,7 +106,8 @@ final readonly class Comparator
         }
         $allowed = ['comparator', ...match ($type) {
             self::IDENTIFIER => ['scheme'],
-            self::PERSON_NAME => ['also_against'],
+            self::PERSON_NAME => ['also_against', 'fold'],
+            self::COMPANY_NAME, self::PLACE, self::STRING, self::EXACT => ['fold'],
             default => [],
         }];
         $before = count($problems);
@@ -111,9 +124,15 @@ final readonly class Comparator
         if (count($problems) > $before) {
             return null;
         }
+        if (isset($config['fold']) && $config['fold'] !== 'cjk') {
+            $problems[] = sprintf('%s: "fold" must be "cjk" (the only fold there is)', $where);
+        }
+        if (count($problems) > $before) {
+            return null;
+        }
         $scheme = is_string($config['scheme'] ?? null) ? $config['scheme'] : null;
         $also = is_string($config['also_against'] ?? null) ? $config['also_against'] : null;
 
-        return new self($type, $type === self::IDENTIFIER ? ($scheme ?? 'generic') : null, $also);
+        return new self($type, $type === self::IDENTIFIER ? ($scheme ?? 'generic') : null, $also, ($config['fold'] ?? null) === 'cjk');
     }
 }

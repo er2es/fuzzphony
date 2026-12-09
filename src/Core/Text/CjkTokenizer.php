@@ -26,6 +26,9 @@ final class CjkTokenizer
     /** @var array{string, string}|null */
     private static ?array $kana = null;
 
+    /** @var array<string, string>|null */
+    private static ?array $map = null;
+
     /** The characters of a CJK run, as the ranges of a bracket expression (raw characters, for the SQL twin). */
     public static function runClass(): string
     {
@@ -55,17 +58,40 @@ final class CjkTokenizer
         return self::$kana = [$from, $to];
     }
 
+    /** @return array<string, string> */
+    private static function kanaMap(): array
+    {
+        if (self::$map === null) {
+            self::$map = array_combine(mb_str_split(self::kanaPair()[0]), mb_str_split(self::kanaPair()[1]));
+        }
+
+        return self::$map;
+    }
+
     public static function fold(string $text): string
     {
         $text = mb_scrub($text, 'UTF-8');
         if (class_exists(\Normalizer::class)) {
             $normal = \Normalizer::normalize($text, \Normalizer::FORM_KC);
-            $text = $normal === false ? $text : $normal;
+            $text = is_string($normal) ? $normal : $text;
         } else {
             $text = mb_convert_kana($text, 'KVa', 'UTF-8');
         }
 
-        return strtr($text, array_combine(mb_str_split(self::kanaPair()[0]), mb_str_split(self::kanaPair()[1])));
+        return strtr($text, self::kanaMap());
+    }
+
+    /**
+     * A value for record linkage (the `fold: cjk` option of a comparator): folded, and a space between two Han / kana characters
+     * dropped, so `山田 太郎` and `山田太郎` are the same text.
+     */
+    public static function linkageText(string $text): string
+    {
+        $han = self::HAN_KANA;
+        $folded = self::fold($text);
+
+        return preg_replace('/([' . $han . '])[
+]+(?=[' . $han . '])/u', '$1', $folded) ?? $folded;
     }
 
     /** What the SQL function `fz_cjk_tokens` returns for the text: the stored form of a cjk field. */
