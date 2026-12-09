@@ -9,6 +9,12 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [Unreleased]
+
+### Added
+
+- **Active learning for record linkage (experimental, opt-in):** `fuzzphony:linkage:next-labels` lists the pairs most worth labelling (uncertain, diverse), `fuzzphony:linkage:refit` stores a candidate model fitted from the decisions (inactive, held-out check, `--dry-run`), `fuzzphony:linkage:advise` recommends match and review thresholds with a Wilson interval; `LinkQuery::nextLabels()`. Nothing is activated automatically. See [linkage](docs/linkage.md#active-learning-experimental-opt-in).
+
 ## [1.1.5] - 2026-12-09
 
 A hardening release: erasure and retention gaps closed, a hidden-field filter leak, locks, error handling, parallel-safe tests and a BC check of the public API. See [UPGRADE.md](UPGRADE.md#115) for the two behaviour notes.

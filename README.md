@@ -170,7 +170,7 @@ See [Tables with a composite key](https://github.com/er2es/fuzzphony/blob/main/d
 
 "Is this record already in the register?" An opt-in part that scores whether two rows describe the same person or company from the fields you choose
 (names with nicknames and married names, birth dates, places, tax numbers, company registers). It uses the same sidecar index, and every result explains itself field by field in bits.
-You get a lookup, batch deduplication into clusters, a review queue with decisions and an audit log, weights trained on your data,
+You get a lookup, batch deduplication into clusters, a review queue with decisions and an audit log, weights trained on your data (and refitted from your decisions, with threshold advice),
 erasure and retention tools, and `fuzzphony:linkage:evaluate` for precision and recall on your own labelled pairs. Hungarian and English name rules and identifier checksums are included.
 
 **Experimental:** the linkage types, the `fuzzphony.linkage.*` configuration and the `fuzzphony:linkage:*` commands are public and documented,
