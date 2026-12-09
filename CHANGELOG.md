@@ -11,45 +11,43 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
-### Fixed
+## [1.1.8] - 2026-12-10
 
-- **A viewer who holds some, not all, of an index's `granted` fields no longer scans the table** for a word that is common in a field it may not see (was 21 to 31 s at
-  500 000 rows): each word is looked up in the allowed fields' own indexes, built by `fuzzphony:schema --apply` for an index with a `granted` field. See [UPGRADE.md](UPGRADE.md#118).
-
-### Changed
-
-- **The watch trigger logs one row per updated document** when its key did not change (was two); a changed key still logs the old and the new one. Run `fuzzphony:schema --apply`.
-- **Batch dedupe builds the candidate table's primary key after the pairs are inserted** (the UNION already removes duplicates): the candidate phase is about 20% faster at 10M pairs.
-### Documentation
-
-- **Run PostgreSQL from a glibc image, not `-alpine`.** `ts_rank_cd`, which ranks every match of a common word, is 20-40 times slower in the musl builds (892 ms against 95 ms for `wireless` on 500 000 rows). This affects anyone on an `-alpine` image. No change in the library. See [benchmarks](docs/benchmarks.md#use-a-glibc-postgresql-image-not--alpine) and [production](docs/production.md).
-- Active learning: a refit candidate keeps the active weights' gazetteer fingerprint and its frequent-value counts (the doctor warned "trained without this gazetteer" after activation); the place comparator hash now covers the gazetteer, so labels made before a gazetteer change are stale. The docs say the stored refit is fit on all labels while the reported held-out log loss belongs to the train split.
-- Golden export: every CSV cell (not only `value`) is defused against spreadsheet formulas, `=`, `+`, `-`, `@`, tab and CR, with one public `CsvCell` helper shared by the command and the demo; the gate runs before the header or the 200 is sent, and the demo download needs `DEMO_ALLOW_EXPORT` (off on a public bind).
-- Gazetteer: the display label is canonical-first and independent of the row order and is part of the fingerprint; merging files reports cross-file ambiguous names, different parents and cycles instead of silently winning; a duplicate header column is a header error; `.php` gazetteer files are no longer read (nothing is `require`d); a shared country root is documented as `same_region`.
 ### Breaking
 
-- **Record linkage (experimental): two types renamed, no aliases.** `RecordLinkage\Scoring\Thresholds` is `MatchThresholds` and the enum `RecordLinkage\Review\Decision` is `ReviewDecision` (the core `Ranking\Thresholds` and `Wizard\Decision` keep their names); backed values and stored data are unchanged. `LinkQuery::decideWhere()` takes a `BulkOptions` (`max`, `apply`, `undo`) and `LinkQuery::forget()` an `ErasureOptions` (`dryRun`) instead of loose booleans. See UPGRADE.md.
-- **`fuzzphony.linkage.pepper` is required** when linkage is configured (the bundle refuses to boot without it; it used to default to `%kernel.secret%`). Install on the old default: set it to the current kernel secret, unchanged, so the erasure block list stays valid.
+- **Record linkage (experimental): two types renamed, no aliases.** `RecordLinkage\Scoring\Thresholds` is `MatchThresholds` and `RecordLinkage\Review\Decision` is `ReviewDecision`;
+  stored data is unchanged. `LinkQuery::decideWhere()` takes a `BulkOptions` and `LinkQuery::forget()` an `ErasureOptions` instead of loose booleans. See [UPGRADE.md](UPGRADE.md#118).
+- **`fuzzphony.linkage.pepper` is required** when linkage is configured (it used to default to `%kernel.secret%`). Install on the old default: set it to the current kernel secret, unchanged,
+  so the erasure block list stays valid. See [UPGRADE.md](UPGRADE.md#118).
 
-### Changed
+### Added
 
-- `Fuzzphony::logSearch()` takes a `LogOptions` (`usedFuzzy`, `rescued`, `system`, `forTenant`) and `SearchAnalytics::forget()` a `ForgetOptions` (`dryRun`); additive, the loose parameters keep working and the object wins when both are given.
+- **Demo, Linkage > Live changes** (experimental, opt-in): the person profile sets `dedupe.incremental`, and `/linkage/live` lets a visitor add, edit or delete a demo person row
+  (`DEMO_ALLOW_LIVE`) and watch the `worker` pick it up. See the [demo README](demo/README.md).
+- `Fuzzphony::logSearch()` takes a `LogOptions` and `SearchAnalytics::forget()` a `ForgetOptions`; additive, the loose parameters keep working and the object wins when both are given.
+
 ### Changed
 
 - **Console options, one vocabulary**: `--format=json` (was `--json`), `--apply` (was `--yes` on `decide-where`), `--offboard`, `--include-review`, `--probability`;
   every old spelling still works, `--json` warns on the two core commands. See [UPGRADE.md](UPGRADE.md#118) and [commands](docs/commands.md#one-option-vocabulary).
-### Changed
+- **The watch trigger logs one row per updated document** when its key did not change (was two). Run `fuzzphony:schema --apply`.
+- **Batch dedupe builds the candidate table's primary key after the pairs are inserted**: the candidate phase is about 20% faster at 10M pairs.
+- Demo: every Linkage view says that all data is generated; the Quality, Clusters, Review, Analytics, Benchmark, Privacy and Security pages explain their numbers and shared state.
+- Demo: Linkage is marked experimental in the menu; the wizard picker leaves out technical tables and marks the Japanese sample experimental; the footer documentation link follows the page.
 
-- Demo: the home page and every Linkage view say that all data is generated; a collapsible "what this demo shows and does not show" with a short tour was added.
-- Demo: the Linkage Quality tab leads with a note that its headline numbers come from a balanced sample, defines precision, recall and F1, and labels the 100k F1 figure as a recorded benchmark; the Clusters and Review tabs say the truth badges are demo only.
-- Demo: Analytics says its summaries count the catalogue index only; the Benchmark marks rows where ILIKE found nothing as not comparable; a large typo-tolerant hit count is explained.
-- Demo: the Privacy tab opens on a subject report of a clustered row; "More languages coming" (which overflowed 390 px phones) is a plain note; Linkage is marked experimental in the menu.
-- Demo: the Linkage menu shows an "experimental" tag and a one-line note; the config wizard picker leaves out the demo's own and the library's technical tables.
-- Demo: the Security page says the rate-limit count is shared per demo user, Analytics says its log is shared by all visitors, the footer documentation link follows the page, the wizard marks the Japanese sample experimental.
+### Fixed
+
+- **A viewer who holds some, not all, of an index's `granted` fields no longer scans the table** for a word that is common in a field it may not see (was 21 to 31 s at 500 000 rows):
+  each word is looked up in the allowed fields' own indexes, built by `fuzzphony:schema --apply`. See [UPGRADE.md](UPGRADE.md#118).
+- Active learning: a refit candidate keeps the active weights' gazetteer fingerprint and frequent-value counts (the doctor warned "trained without this gazetteer" after activation).
+- Golden export: every CSV cell is defused against spreadsheet formulas, with one public `CsvCell` helper; the demo download needs `DEMO_ALLOW_EXPORT`.
+- Gazetteer: the display label is canonical-first and part of the fingerprint; merging files reports cross-file ambiguities and cycles; `.php` gazetteer files are no longer read.
 - Demo flows: the Tune info-button count is no longer hard-coded; the en-typo chip and bulk dry run checks skip with a reason on small data.
-### Added
 
-- **Demo, Linkage > Live changes** (experimental, opt-in): the person profile sets `dedupe.incremental`, and `/linkage/live` lets a visitor add, edit or delete a demo person row (`DEMO_ALLOW_LIVE`, auto like the other switches) and watch the `worker` pick it up: the ledger row, watermark and backlog, the cluster before and after (`LinkQuery::clusterOf()`) and the membership log (`LinkQuery::whyClustered()`). See the [demo README](demo/README.md).
+### Documentation
+
+- **Run PostgreSQL from a glibc image, not `-alpine`.** `ts_rank_cd` is 20-40 times slower in the musl builds (892 ms against 95 ms on 500 000 rows). No change in the library.
+  See [benchmarks](docs/benchmarks.md#use-a-glibc-postgresql-image-not--alpine) and [production](docs/production.md).
 
 ## [1.1.7] - 2026-12-09
 
@@ -1706,7 +1704,10 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.8...HEAD
+[1.1.8]: https://github.com/er2es/fuzzphony/compare/v1.1.7...v1.1.8
+[1.1.7]: https://github.com/er2es/fuzzphony/compare/v1.1.6...v1.1.7
+[1.1.6]: https://github.com/er2es/fuzzphony/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/er2es/fuzzphony/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/er2es/fuzzphony/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/er2es/fuzzphony/compare/v1.1.2...v1.1.3
