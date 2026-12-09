@@ -169,7 +169,18 @@ buffers; indicative, not a benchmark of the hardware.
 | the same, phrase / typo | 1 427 / 757 ms | 1 462 / 1 623 ms |
 | unrestricted, typo / 3 common words | 1 174 / 638 ms | 1 453 / 955 ms |
 
-A viewer who holds a granted field has the statements it always had (byte for byte); the differences in those rows are the machine's. Size and build time
+A viewer who holds some, not all, of the granted fields looks each word up in the allowed fields' own indexes (a plain GIN over each `t_` column, a trigram GIN over each
+typo-tolerant `z_` column; built only for an index with a `granted` field), so a common word of a hidden field costs it nothing. The rows above `+ brand` were measured before they
+existed; at 500 000 rows (PostgreSQL 15, Debian image, `benchmarks/run.php`, `bench_granted`, name + category + brand, `battery ideal office`):
+
+| viewer and search, 500 000 rows | before (cold / warm) | with the per-field indexes (cold / warm) |
+|---|---:|---:|
+| + brand (description hidden), 3 words | 21 465 / 31 434 ms | 277 / 240 ms |
+| the same, 1 word / typo `batery ideal` | not measured | 7.6 / 14.6 ms |
+
+The per-field indexes add about 100 MB at 500 000 rows (the table's other indexes: 100 MB); the open-class ones stay (the viewer who holds none of the granted fields is not slower
+with them). A phrase over two fields of this viewer keeps the `tsv` lookup. A viewer who holds a granted field and has no per-field index yet (before the apply) has the statements it always had.
+Size and build time
 (`fuzzphony:schema --apply`, `CREATE INDEX CONCURRENTLY`, both indexes):
 
 | | 200 000 | 1 000 000 |
@@ -215,6 +226,7 @@ filters). The sidecar table is 342 MB: 265 MB of heap (about 530 bytes a row) an
 | primary key | | | 11 MB |
 | five filter indexes | one btree per filter | | 23 MB |
 | open-class indexes | only for an index with a `granted` field: a trigram and a full-text index over the open fields | | +25 to 34% of the two indexes they sit beside |
+| per-field indexes | only for an index with a `granted` field: a full-text index per field and a trigram index per typo-tolerant field | | about +100 MB at 500 000 rows (the `bench_granted` index) |
 
 Reading it: the stored `tsv` costs about 28% of the heap row, and a SQL-function variant that avoids it made common searches 25 to 49% slower
 ([why it stays](architecture.md#why-the-combined-vector-is-stored)). The per-field columns are what make field scoping exact and a restricted viewer's search

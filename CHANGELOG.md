@@ -11,6 +11,16 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Fixed
+
+- **A viewer who holds some, not all, of an index's `granted` fields no longer scans the table** for a word that is common in a field it may not see (was 21 to 31 s at
+  500 000 rows): each word is looked up in the allowed fields' own indexes, built by `fuzzphony:schema --apply` for an index with a `granted` field. See [UPGRADE.md](UPGRADE.md#118).
+
+### Changed
+
+- **The watch trigger logs one row per updated document** when its key did not change (was two); a changed key still logs the old and the new one. Run `fuzzphony:schema --apply`.
+- **Batch dedupe builds the candidate table's primary key after the pairs are inserted** (the UNION already removes duplicates): the candidate phase is about 20% faster at 10M pairs.
+
 ## [1.1.7] - 2026-12-09
 
 ### Fixed

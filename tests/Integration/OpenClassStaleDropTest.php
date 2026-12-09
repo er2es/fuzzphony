@@ -48,7 +48,7 @@ final class OpenClassStaleDropTest extends TestCase
     {
         return array_map(
             static fn(array $row): string => Coerce::str($row['indexname']),
-            $this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = '" . self::TABLE . "' AND indexname ~ '_open_(fz|tsv)_[0-9a-f]{8}$' ORDER BY indexname"),
+            $this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = '" . self::TABLE . "' AND indexname ~ '_(open|fld)_(fz|tsv)_[0-9a-f]{8}$' ORDER BY indexname"),
         );
     }
 
@@ -57,7 +57,7 @@ final class OpenClassStaleDropTest extends TestCase
         $first = $this->fuzzphony(true);
         $first->schema()->apply($this->connection);
         $old = $this->openIndexes();
-        self::assertCount(2, $old);
+        self::assertCount(4, $old);
         foreach ($old as $name) {
             self::assertLessThanOrEqual(63, strlen($name));
         }
@@ -65,7 +65,7 @@ final class OpenClassStaleDropTest extends TestCase
 
         $second = $this->fuzzphony(false);
         $stale = array_filter($second->inspect(self::NAME)->checks, static fn($check): bool => $check->status === CheckStatus::Error && str_contains($check->message, 'STALE'));
-        self::assertCount(2, $stale, 'the doctor finds the stale indexes of a long name');
+        self::assertCount(4, $stale, 'the doctor finds the stale indexes of a long name (open-class and per-field)');
         foreach ($stale as $check) {
             self::assertStringContainsString('DROP INDEX CONCURRENTLY "public"."', (string) $check->fix);
         }
@@ -75,7 +75,7 @@ final class OpenClassStaleDropTest extends TestCase
         // SymfonyStyle::warning() word-wraps its block at the terminal width (80 columns on CI): compare with the whitespace collapsed
         self::assertStringContainsString('restart long-running processes', (string) preg_replace('/\s+/', ' ', $tester->getDisplay(true)), 'the reminder is printed for a long name too');
         $now = $this->openIndexes();
-        self::assertCount(2, $now);
+        self::assertCount(4, $now);
         self::assertSame([], array_intersect($old, $now));
 
         for ($i = 0; $i < 2; ++$i) {
@@ -158,7 +158,7 @@ final class OpenClassStaleDropTest extends TestCase
         }
         self::assertSame(0, $code, $out);
         $left = $this->openIndexes();
-        self::assertCount(2, $left);
+        self::assertCount(4, $left);
         self::assertSame([], array_filter($left, static fn(string $name): bool => str_ends_with($name, 'deadbeef')));
     }
 }

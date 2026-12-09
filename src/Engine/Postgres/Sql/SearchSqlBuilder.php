@@ -60,7 +60,7 @@ final class SearchSqlBuilder
          * @var positive-int
          */
         private readonly int $scanBudget = self::SCAN_BUDGET,
-        /** @var (\Closure(): bool)|null whether the open-class indexes may serve a restricted viewer's lookups (FuzzyQueryCompiler, OpenClass) */
+        /** @var (\Closure(bool=): bool)|null whether the open-class indexes may serve a restricted viewer's lookups (FuzzyQueryCompiler, OpenClass) */
         private readonly ?\Closure $openClass = null,
         /**
          * The rank: best fields whose best value's position the ranked statement reports for the page's rows (`bv_<field>` columns:
@@ -293,6 +293,9 @@ final class SearchSqlBuilder
         $scope = $scopedRoot === null ? null : $compiler->scope($scopedRoot, $params, $emptyQueries);
         if ($scope !== null) {
             array_push($q, ...$scope['columns']);
+            if ($lookup !== null && $compiler->perFieldLookups()) {
+                $lookup = null; // each word is looked up in the allowed fields' own GINs by its predicate: no whole-query `tsv` condition
+            }
         }
         $strict = array_values(array_filter([
             $lookup,

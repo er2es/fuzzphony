@@ -204,4 +204,48 @@ final class OpenClassIndependenceTest extends TestCase
         self::assertSame([3], $this->ids($fuzzphony, 'zzqq', 'description', 'name'));
         self::assertSame([1], $this->ids($fuzzphony, '"alpha beta"', 'name', 'category'), 'a phrase across two open fields');
     }
+
+    /**
+     * @param list<string> $allowed
+     *
+     * @return array{outcomes: array<string, mixed>, perField: bool}
+     */
+    private function perFieldRun(Fuzzphony $f, array $allowed): array
+    {
+        $found = false;
+        $outcomes = [];
+        foreach (self::QUERIES as $text) {
+            foreach (['fallback', 'never'] as $mode) {
+                $explained = $f->in('oc_items')->query($text)->thresholds(['typo' => ['mode' => $mode]])->facets('cat')->limit(5)->restrictedToFields(...$allowed)->explain();
+                $outcomes[$text . ' | ' . $mode] = ResultSnapshot::of($explained->result);
+                foreach ($explained->statements as $statement) {
+                    $found = $found || (str_contains($statement['sql'], 's."t_' . $allowed[0] . '" @@ q.') && !str_contains($statement['sql'], 's.tsv @@'));
+                }
+            }
+        }
+
+        return ['outcomes' => $outcomes, 'perField' => $found];
+    }
+
+    /** A viewer who holds some of the granted fields looks each word up in the allowed fields' own indexes: the same outcomes as on `fz` / `tsv`, no read of the hidden text. */
+    public function testAViewerWhoHoldsSomeGrantedFieldsUsesThePerFieldIndexesAndFindsTheSame(): void
+    {
+        $fuzzphony = $this->fuzzphony();
+        $fuzzphony->schema()->apply($this->connection);
+        $this->load($fuzzphony, 'base', []);
+        $viewers = [['name', 'brand'], ['name', 'category', 'brand'], ['description', 'category'], ['brand'], ['description']];
+        $with = [];
+        foreach ($viewers as $i => $allowed) {
+            $with[$i] = $this->perFieldRun($this->fuzzphony(), $allowed);
+            self::assertTrue($with[$i]['perField'], 'viewer ' . json_encode($allowed) . ' uses the per-field indexes');
+        }
+        foreach ($this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = 'fuzzphony_oc_items' AND indexname ~ '_fld_(fz|tsv)_[0-9a-f]{8}\$'") as $row) {
+            $this->connection->execute('DROP INDEX ' . Coerce::str($row['indexname']));
+        }
+        foreach ($viewers as $i => $allowed) {
+            $without = $this->perFieldRun($this->fuzzphony(), $allowed);
+            self::assertFalse($without['perField'], 'without the indexes: the statements on fz / tsv');
+            self::assertSame($without['outcomes'], $with[$i]['outcomes'], 'viewer ' . json_encode($allowed) . ': the per-field lookup changed an outcome');
+        }
+    }
 }

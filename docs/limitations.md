@@ -158,13 +158,14 @@ Results are the same with or without them, and an index without a `granted` fiel
 
 **What stays slow.**
 
-- A viewer who holds **some** of the granted fields: its words are looked up in `fz` and `tsv` as before (an index per combination would multiply the size).
+- A viewer who holds **some** of the granted fields: each word is looked up in the allowed fields' own indexes (one plain and one trigram GIN per field, built with the open-class ones; no
+  index per combination). Until they are built and valid it uses `fz` and `tsv`. A phrase over two of its fields is looked up in `tsv`, so a common word of a hidden field can still make that one slow.
 - A word that is common in a field the viewer **can** see costs what it costs an unrestricted viewer.
 - A phrase over fields of both classes, or with a synonym alternative, is rechecked on the fields' own columns.
 - A viewer restricted by hand (`restrictedToFields()`) on an index with no `granted` field has no open class.
 - When no granted field is typo-tolerant the viewer's typos are looked up in `fz`, which may still hold a now-granted field's text in rows an earlier
   definition wrote until the reindex; the recheck removes those rows, they only cost time.
-- The open-class indexes are used only when they exist, are valid and are smaller than the index they replace; the engine asks once per process, so after
+- The open-class and per-field indexes are used only when they exist, are valid and (open-class) are smaller than the index they replace; the engine asks once per process, so after
   an apply built them restart long-running workers (or call `Fuzzphony::resetCaches()`).
 - A typo-tolerant search of a word the viewer's own tenant does not have, while other tenants do, can be slow for a restricted viewer. Nothing of the other tenant is returned or counted; the time is the cost.
 - Changing which fields are `granted` makes the open-class indexes stale: run `fuzzphony:schema --apply` (it builds the new ones and drops the old with

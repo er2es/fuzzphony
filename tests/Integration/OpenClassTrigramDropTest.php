@@ -128,12 +128,14 @@ final class OpenClassTrigramDropTest extends TestCase
     /** @return list<string> the open-class indexes the table has */
     private function openIndexes(): array
     {
-        return array_map(Coerce::str(...), array_column($this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = 'fuzzphony_otd' AND indexname ~ '_open_(fz|tsv)_[0-9a-f]{8}$' ORDER BY 1"), 'indexname'));
+        return array_map(Coerce::str(...), array_column($this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = 'fuzzphony_otd' AND indexname ~ '_(open|fld)_(fz|tsv)_[0-9a-f]{8}$' ORDER BY 1"), 'indexname'));
     }
 
     private function dropOpenClass(): void
     {
-        foreach ($this->openIndexes() as $name) {
+        // only the open-class ones: the per-field indexes (fld_) serve the viewers who hold a granted field, and, finding by the allowed field's own
+        // columns, may find a row an earlier definition wrote that `fz` does not hold the text of; they have their own test (OpenClassIndependenceTest)
+        foreach (array_filter($this->openIndexes(), static fn(string $n): bool => str_contains($n, '_open_')) as $name) {
             $this->connection->execute('DROP INDEX ' . $name);
         }
     }
@@ -203,7 +205,7 @@ final class OpenClassTrigramDropTest extends TestCase
         $fuzzphony->schema()->apply($this->connection);
         $fuzzphony->reindex(self::NAME);
         $this->connection->execute('ANALYZE ' . self::TABLE);
-        self::assertCount(1, $this->openIndexes());
+        self::assertCount(1, array_filter($this->openIndexes(), static fn(string $n): bool => str_contains($n, "_open_")));
 
         $sql = implode("\n", array_column($fuzzphony->in(self::NAME)->query('kettel red')->thresholds(['typo' => ['mode' => 'always']])->restrictedToFields('name', 'category')->explain(false)->statements, 'sql'));
         self::assertMatchesRegularExpression('/\(s\."t_name" \|\| s\."t_category"\) @@ q\.ts/', $sql, 'the open-class vector lookup (the gate is on now)');
@@ -262,7 +264,7 @@ final class OpenClassTrigramDropTest extends TestCase
             $fuzzphony->schema()->apply($this->connection);
             self::assertNotContains($old[0], $this->openIndexes(), 'the apply dropped it');
             $fuzzphony->schema()->apply($this->connection);
-            self::assertSame(array_map(static fn(string $n): string => $n, OpenClass::expectedNames($definition, new Names())), $this->openIndexes(), 'idempotent: the expected ones, nothing else');
+            self::assertSame(self::sorted(OpenClass::expectedNames($definition, new Names())), $this->openIndexes(), 'idempotent: the expected ones, nothing else');
         }
         $this->connection->execute('ANALYZE ' . self::TABLE);
 
@@ -328,7 +330,7 @@ final class OpenClassTrigramDropTest extends TestCase
             $this->connection->execute('ANALYZE ' . self::TABLE);
             $grantedFuzzy = array_any($definition->fields, static fn(FieldDefinition $f): bool => $f->granted !== null && $f->fuzzy);
             self::assertSame($grantedFuzzy, array_any($this->openIndexes(), static fn(string $n): bool => str_contains($n, '_open_fz_')), sprintf('step %d (%s): the trigram index exactly when a granted field is fuzzy', $i + 2, $shape));
-            self::assertSame(OpenClass::expectedNames($definition, new Names()), $this->openIndexes(), 'nothing stale is left');
+            self::assertSame(self::sorted(OpenClass::expectedNames($definition, new Names())), $this->openIndexes(), 'nothing stale is left');
 
             $now = $this->found($fuzzphony);
             self::assertNothingHidden($now, sprintf('step %d (%s), before the reindex', $i + 2, $shape));
@@ -385,5 +387,17 @@ final class OpenClassTrigramDropTest extends TestCase
         self::assertSame($before, $this->connection->fetchAll($statement), 'the 0.12.4 lookup on the expression runs without its index');
         self::assertSame($results, $reader->get()->ids(), 'the process with the cached gate runs and finds the same');
         self::assertNotEmpty($results);
+    }
+
+    /**
+     * @param list<string> $names
+     *
+     * @return list<string> in the order the database lists them (ORDER BY 1)
+     */
+    private static function sorted(array $names): array
+    {
+        sort($names, \SORT_STRING);
+
+        return $names;
     }
 }
