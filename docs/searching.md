@@ -494,7 +494,7 @@ Without the flag, PostgreSQL's parser indexes a hyphen before digits as a sign (
 
 ## Japanese, Chinese and Korean
 
-A field with `analyzer: cjk` is searched as bigrams (experimental, [languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)): the query syntax is the same. `東京都` is a phrase of `東京` and `京都`, `猫` alone is a prefix, `東京 -タワー` excludes, `title:東京` scopes, a quoted phrase `"東京 タワー"` matches `東京タワー` (a space between Han or kana characters is no gap), and `りんご` finds `リンゴ`. There is no word segmentation, so a short query is noisy (`京都` is also in `東京都`), and a synonym applies to whole words.
+A field with `analyzer: cjk` is searched as bigrams (experimental, [languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)): the query syntax is the same. `東京都` is a phrase of `東京` and `京都`, `猫` alone is a prefix, `東京 -タワー` excludes, `title:東京` scopes, a quoted phrase `"東京 タワー"` matches `東京タワー` (a space between Han or kana characters is no gap), and `りんご` finds `リンゴ` (`cjk_zh` also folds traditional to simplified Han). There is no word segmentation, so a short query is noisy (`京都` is also in `東京都`), and a synonym applies to whole words.
 
 ## Limits and errors
 

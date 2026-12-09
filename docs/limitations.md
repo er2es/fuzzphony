@@ -246,13 +246,14 @@ on an index whose visibility filters make the existence of a word a secret. See 
 
 ### Text without spaces between words (Japanese, Chinese, Korean)
 
-Without the opt-in `analyzer: cjk` on a field, PostgreSQL's `simple` configuration leaves an unspaced run of text as one token, so a word inside it is
-only found through the trigram (typo) path, and there is no kana or width folding. With `analyzer: cjk` ([languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)) the text is folded and split into
-two-character tokens: no word segmentation, so a bigram match is noisy (`京都` also matches `東京都`). Experimental, and only Japanese is claimed: Korean and
-Chinese run through the same mechanics but need a review by someone who reads them (Korean particles, simplified against traditional). Kanji variants of one
-word (`林檎` / `りんご`) are only matched through [synonyms](configuration.md#synonyms), which compare whole words. Completion and "did you mean" work on whole
-runs, not on words inside them. Rare ideographs above U+FFFF and extended jamo are not tokenised as CJK. Record linkage only gets a text fold
-(`fold: cjk` on a comparator), no `ja` locale pack.
+Without the opt-in `analyzer: cjk` (or `cjk_zh` for Chinese) on a field, PostgreSQL's `simple` configuration leaves an unspaced run of text as one token, so
+a word inside it is only found through the trigram (typo) path, and there is no kana or width folding. With the analyzer ([languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk))
+the text is folded and split into two-character tokens: there is no word segmentation, so a query that is a piece of two words matches both (`京都` is also in `東京都`).
+Experimental: measured on small test corpora only, no native speaker has reviewed it. Kanji and kana spellings of one word (`林檎` / `りんご`) and the
+vocabulary of Chinese regions (`软件` / `軟體`) are only matched through [synonyms](configuration.md#synonyms), which compare whole words. Typo tolerance is
+good for Korean (jamo based) and weak for Han text, and words of two characters are not typo-searched. Completion and "did you mean" work on whole runs,
+not on words inside them. Rare ideographs above U+FFFF and extended jamo are not tokenised as CJK. Record linkage gets a text fold (`fold: cjk`), no `ja`
+locale pack, and no reading lookup.
 
 ## Record linkage (experimental)
 

@@ -653,7 +653,7 @@ change and no reindex, and does nothing until `authorization` is enabled.
 
 ### `analyzer: cjk` on a field
 
-`analyzer: cjk` (`#[SearchField('A', analyzer: 'cjk')]`, `->field('title', 'A', analyzer: 'cjk')`, YAML `title: { weight: A, analyzer: cjk }`) reads the field's text as Japanese, Chinese or Korean: folded, and split into two-character tokens (experimental, opt-in, see [languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)). The index needs `language: simple`; a cjk field cannot be `code` or `many`. The first `schema --apply` creates the functions `fuzzphony_cjk_fold`, `fuzzphony_cjk_tokens` and `fuzzphony_norm_cjk`; adding the analyzer to a field changes the definition, so reindex. `analyzer: none` is the default and changes nothing.
+`analyzer: cjk` (`#[SearchField('A', analyzer: 'cjk')]`, `->field('title', 'A', analyzer: 'cjk')`, YAML `title: { weight: A, analyzer: cjk }`) reads the field's text as Japanese or Korean: folded, and split into two-character tokens (experimental, opt-in, see [languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)). `analyzer: cjk_zh` is the same for Chinese and also folds traditional Han characters to simplified ones. The index needs `language: simple`; a cjk field cannot be `code` or `many`; do not mix `cjk` and `cjk_zh` in one index. The first `schema --apply` creates the functions `fuzzphony_cjk_fold`, `fuzzphony_cjk_tokens`, `fuzzphony_cjk_jamo` and `fuzzphony_norm_cjk` (and the `_zh` ones); adding the analyzer to a field changes the definition, so reindex. `analyzer: none` is the default and changes nothing.
 
 ## Building an index
 

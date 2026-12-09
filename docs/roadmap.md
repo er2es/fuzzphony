@@ -46,7 +46,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
 | Release | Content |
 |---|---|
 | **1.1.6** | Active learning and a tuning advisor for record linkage, a study of the candidate cap for slow incremental events, the rest of the golden record (export, lookup by cluster id, clearing an override, `most_recent` by a filter). |
-| **1.1.7** | A place gazetteer; the CJK analyzer (opt-in, experimental, Japanese claimed) is in. |
+| **1.1.7** | A place gazetteer; the CJK analyzer (opt-in, experimental, Japanese, Chinese and Korean) is in. |
 | **1.1.8** | A bug review, preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), other enterprise items. |
 | **1.1.9** | Bug fixes and performance. |
 | **1.2.0** | An enterprise release in which **record linkage is under the backward-compatibility promise** and no longer experimental. |
@@ -77,8 +77,8 @@ New record-linkage features, in this order. Linkage stays **opt-in and experimen
 5. **A place gazetteer** (aliases, historical names, districts).
 6. **A simulator and a review screen.** The public-data runner is done (1.1.4); more metrics, a review screen (Symfony UX),
    and a what-if threshold simulator (parallel scoring is done).
-7. **The CJK analyzer: done in 1.1.7** (`analyzer: cjk` per field, bigram tokens, NFKC and kana fold, opt-in, experimental, Japanese claimed; a fold option for linkage
-   comparators). Left: a review by native speakers (Japanese first, then Korean and Chinese), then the claim can widen; a real word segmenter is on the "After 1.0" list.
+7. **The CJK analyzer: done in 1.1.7** (`analyzer: cjk` / `cjk_zh` per field, bigram tokens, NFKC, kana and traditional-to-simplified fold, jamo typo path for Korean, opt-in, experimental; a fold option for
+   linkage comparators). Left: a review by native speakers of all three languages; a real word segmenter is on the "After 1.0" list.
 
 ## After 1.0
 

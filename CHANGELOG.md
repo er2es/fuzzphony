@@ -13,12 +13,13 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Added
 
-- **CJK analyzer (experimental, opt-in): `analyzer: cjk` on a field** makes Japanese text without spaces searchable in the whole core search (words, phrases,
-  prefixes, exclusions, field scopes, synonyms, highlighting, typo tolerance, completion): NFKC and kana fold, bigram tokens, no word segmentation. An index
-  without it is byte-identical to 1.1.6. Needs `language: simple`; `ext-intl` is optional (`fuzzphony:doctor` reports it). Korean and Chinese run through the same
-  mechanics but are not claimed. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
-- **Linkage: `fold: cjk` on a text comparator** folds both values (width forms, hiragana to katakana, no space between Han or kana characters) before the comparison.
-  No `ja` locale pack yet. [Linkage](docs/linkage.md).
+- **CJK analyzer (experimental, opt-in): `analyzer: cjk` (Japanese, Korean) and `analyzer: cjk_zh` (Chinese, simplified and traditional) on a field** make text
+  without spaces searchable in the whole core search (words, phrases, prefixes, exclusions, field scopes, synonyms, highlighting, typo tolerance, completion):
+  NFKC and kana fold, bigram tokens, a traditional-to-simplified table for `cjk_zh`, a jamo-level typo path for Korean, no word segmentation. An index
+  without it is byte-identical to 1.1.6. Needs `language: simple`; `ext-intl` is optional (`fuzzphony:doctor` reports it). Measured on small corpora, no native-speaker
+  review yet. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
+- **Linkage: `fold: cjk` / `fold: cjk_zh` on a text comparator** folds both values and compares them with and without the spaces between characters (names in
+  the three scripts). No `ja` locale pack, no reading lookup. [Linkage](docs/linkage.md).
 
 ## [1.1.6] - 2026-12-09
 
