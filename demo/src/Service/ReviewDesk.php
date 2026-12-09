@@ -6,9 +6,13 @@ namespace App\Service;
 
 use App\Linkage\Tables;
 use Doctrine\DBAL\Connection as Dbal;
+use Fuzzphony\RecordLinkage\Active\ActiveTuning;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
 use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -32,6 +36,8 @@ final readonly class ReviewDesk
         #[Autowire(service: 'app.linkage_cache')] private CacheItemPoolInterface $cache,
         private Tables $tables,
         private DemoRecords $records,
+        #[Autowire(service: 'fuzzphony.linkage.store')] private WeightsStore $store,
+        private ProfileRegistry $profiles,
         #[Autowire('%env(demoflag:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
     ) {}
 
@@ -84,6 +90,59 @@ final readonly class ReviewDesk
             return;
         }
         $this->linker->profile($profile)->asSystem()->unlogged()->decide($a, $b, $same ? Decision::Same : Decision::Different, 'demo review');
+    }
+
+    /** How many pairs the Active learning panel offers (the library allows 1 to 50). */
+    public const int NEXT_LABELS = 8;
+
+    /**
+     * The Active learning panel: the pairs most worth a human label (`LinkQuery::nextLabels()`, with both rows), the decisions counted as
+     * labels (`LinkQuery::labels()`) and the read-only threshold advice computed from them (the logic of `fuzzphony:linkage:advise`).
+     * Nothing here changes a weight or a threshold.
+     *
+     * @return array{next: list<array<string, mixed>>, labels: array{same: int, different: int}, advice: \Fuzzphony\RecordLinkage\Active\Advice|null, error: string}
+     */
+    public function activeLearning(string $profile): array
+    {
+        $query = $this->linker->profile($profile)->asSystem()->unlogged();
+        $labels = $query->labels();
+        $same = count(array_filter($labels, static fn($l): bool => $l->same));
+        $next = $query->nextLabels(self::NEXT_LABELS);
+        $keys = [];
+        foreach ($next as $n) {
+            $keys[] = (int) $n->a;
+            $keys[] = (int) $n->b;
+        }
+        $rows = $this->records->records($profile, array_values(array_unique($keys)));
+        $pairs = [];
+        foreach ($next as $n) {
+            $pairs[] = [
+                'a' => $rows[(int) $n->a] ?? ['id' => $n->a], 'b' => $rows[(int) $n->b] ?? ['id' => $n->b],
+                'probability' => $n->probability, 'reason' => $n->reason, 'fields' => array_map(static fn($f): array => $f->toArray(), $n->fields),
+            ];
+        }
+        $advice = null;
+        $error = '';
+        try {
+            $advice = (new ActiveTuning($this->store, $this->profiles))->advise($profile, '', $labels);
+        } catch (FuzzphonyException $e) {
+            $error = $e->getMessage();
+        }
+
+        return ['next' => $pairs, 'labels' => ['same' => $same, 'different' => count($labels) - $same], 'advice' => $advice, 'error' => $error];
+    }
+
+    /**
+     * The refit as a dry run only (`fuzzphony:linkage:refit --dry-run`): the held-out check of a candidate fitted from the decisions. It
+     * stores nothing and activates nothing, whatever the result.
+     *
+     * @return array<string, mixed>
+     */
+    public function refitDry(string $profile): array
+    {
+        $labels = $this->linker->profile($profile)->asSystem()->unlogged()->labels();
+
+        return (new ActiveTuning($this->store, $this->profiles))->refit($profile, '', $labels, dryRun: true);
     }
 
     /**

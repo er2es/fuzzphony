@@ -76,6 +76,8 @@ final class Linkage
     /** @var array<string, mixed>|null the form of the last applied (not undone) bulk decision of this page */
     #[LiveProp] public ?array $bulkLast = null;
     #[LiveProp] public string $bulkError = '';
+    /** @var array<string, mixed>|null the last dry-run refit report of the Active learning panel */
+    #[LiveProp] public ?array $refitResult = null;
 
     /** @var array<string, mixed>|null */
     private ?array $outcome = null;
@@ -295,6 +297,23 @@ final class Linkage
     {
         try {
             $this->reviewDesk->decide($this->getActiveProfile(), $a, $b, $answer === 'same');
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+        }
+    }
+
+    /** @return array{next: list<array<string, mixed>>, labels: array{same: int, different: int}, advice: \Fuzzphony\RecordLinkage\Active\Advice|null, error: string} */
+    public function getActive(): array
+    {
+        return $this->reviewDesk->activeLearning($this->getActiveProfile());
+    }
+
+    /** The refit as a dry run (nothing is stored, nothing is activated): the held-out check of a candidate fitted from the decisions. */
+    #[LiveAction]
+    public function refitDry(): void
+    {
+        try {
+            $this->refitResult = $this->reviewDesk->refitDry($this->getActiveProfile());
         } catch (FuzzphonyException $e) {
             $this->error = $e->getMessage();
         }
