@@ -11,6 +11,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-09
+
 ### Added
 
 - **Demo, Review tab, bulk decisions** (only with `DEMO_ALLOW_DECIDE=1`): answer, field relations, probability bounds, max pairs and a note; a dry run first (count, ten pairs), then apply, then undo of the last run, through `LinkQuery::decideWhere()`. See [docs/linkage.md](docs/linkage.md#bulk-decisions).
