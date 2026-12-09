@@ -92,7 +92,7 @@ once these "piece of two words" queries are counted (precision, details below). 
 
 ### Korean
 
-- Particles and endings attached to a word are normal: `서울` finds `서울에`, `서울의`, `서울시청`; a query with a particle (`문법을`) finds only text that has it,
+- Particles and endings attached to a word are normal: `서울` finds `서울에`, `서울의`, `서울시청`; a query with a particle (`문법을`) finds only text that has it by an exact match (typo tolerance can still reach a close form, as the demo's Languages page shows),
   so search the stem (`문법`). A one-syllable query is a prefix (`서`).
 - Typo tolerance compares jamo, not syllables: in the typo path every syllable is split into its jamo (`서` is `ㅅㅓ`), so one wrong jamo is a small
   difference, not a wrong syllable. Measured trigram similarity (`word_similarity`, 1.0 is equal) typed against the intended text: `서욷` for `서울` 0.33
