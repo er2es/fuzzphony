@@ -80,7 +80,7 @@ COPY tools/linkage/generate.sql tools/linkage/pools.sql /app/tools/linkage/
 COPY demo/docker/php/fpm.ini /usr/local/etc/php/fpm.d/20-preload.ini
 COPY --chmod=0755 demo/docker/init.sh /usr/local/bin/demo-init
 # the live progress file of init (volume initstatus: written by init, read-only for web, see the starting page)
-RUN mkdir -p /status && chown app:app /status
+RUN mkdir -p /status /places && chown app:app /status /places
 USER app
 WORKDIR /app/demo
 EXPOSE 9000
@@ -108,7 +108,7 @@ RUN apk add --no-cache git unzip
 COPY demo/docker/php/dev.ini /usr/local/etc/php/conf.d/20-dev.ini
 COPY --chmod=0755 demo/docker/init.sh /usr/local/bin/demo-init
 # The bind mount (..:/app) hides the app; vendor lives in a named volume that composer fills on first start.
-RUN mkdir -p -m 0777 /app/demo/vendor /home/app /status && chmod 0777 /home/app /status
+RUN mkdir -p -m 0777 /app/demo/vendor /home/app /status /places && chmod 0777 /home/app /status /places
 ENV APP_ENV=dev APP_DEBUG=1 COMPOSER_HOME=/tmp/composer HOME=/tmp
 WORKDIR /app/demo
 EXPOSE 9000

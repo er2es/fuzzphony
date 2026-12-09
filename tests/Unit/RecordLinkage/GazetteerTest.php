@@ -112,6 +112,34 @@ final class GazetteerTest extends TestCase
         self::assertNull((new PlaceParser(PackLoader::load(['hu'])))->id('Budapest'));
     }
 
+    /** @return iterable<string, array{string, string, string}> */
+    public static function englishLevels(): iterable
+    {
+        yield 'exonym = endonym' => ['Vienna', 'Wien', 'exact'];
+        yield 'Cologne / Koeln' => ['Cologne', 'Koeln', 'exact'];
+        yield 'Florence / Firenze' => ['florence', 'FIRENZE', 'exact'];
+        yield 'a historical name' => ['Danzig', 'Gdansk', 'exact'];
+        yield 'two cities of one county' => ['Leeds', 'Bradford', 'same_region'];
+        yield 'a borough and its city' => ['Brooklyn', 'New York City', 'close'];
+        yield 'two cities of one state' => ['Houston', 'Austin', 'same_region'];
+        yield 'two far cities' => ['Leeds', 'Houston', 'disagree'];
+    }
+
+    #[DataProvider('englishLevels')]
+    public function testEnglishSampleLevels(string $a, string $b, string $level): void
+    {
+        $dir = $this->dir . '/en';
+        mkdir($dir);
+        copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/en.sample.csv', $dir . '/en.places.csv');
+        try {
+            self::assertSame([], GazetteerLoader::read($dir . '/en.places.csv')->warnings);
+            self::assertSame($level, (new PlaceComparator(PackLoader::load(['en'], [], [$dir])))->compare($a, $b)->level);
+        } finally {
+            unlink($dir . '/en.places.csv');
+            rmdir($dir);
+        }
+    }
+
     public function testSampleLoadsCleanAndCanonicalIsIdempotent(): void
     {
         $gazetteer = GazetteerLoader::read($this->dir . '/hu.places.csv');

@@ -12,6 +12,10 @@ parameters:
         - demo/src/Service/SettingHelp.php
         - demo/src/Service/Examples.php
         - demo/src/Service/Languages.php
+        - demo/src/Service/PlaceTool.php
+        - demo/src/Service/PlaceStore.php
+        - demo/src/Service/ConsoleRunner.php
+        - demo/src/Service/ConsolePlaceTool.php
     excludePaths:
         - tools/linkage/refactor-diff.php
         - tools/linkage/scale-bench.php

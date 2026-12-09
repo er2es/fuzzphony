@@ -68,8 +68,9 @@
                 <div class="menu-panel">
                     <p class="menu-note muted">Experimental and opt-in: public and documented, but it may change in a minor release.</p>
                     {% set lkview = route == 'linkage' ? app.request.query.get('view', 'lookup') : '' %}
-                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', processing: 'Processing', live: 'Live changes', security: 'Security'} %}
-                        <a href="{{ key == 'security' ? path('linkage_security') : (key == 'live' ? path('linkage_live') : (key == 'processing' ? path('linkage_processing') : path('linkage', key == 'lookup' ? {} : {view: key}))) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if key == 'security' ? route == 'linkage_security' : (key == 'live' ? route == 'linkage_live' : (key == 'processing' ? route == 'linkage_processing' : route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy'])))) %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% set lkroutes = {security: 'linkage_security', live: 'linkage_live', processing: 'linkage_processing', places: 'linkage_places'} %}
+                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', processing: 'Processing', live: 'Live changes', places: 'Places', security: 'Security'} %}
+                        <a href="{{ lkroutes[key] is defined ? path(lkroutes[key]) : path('linkage', key == 'lookup' ? {} : {view: key}) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if lkroutes[key] is defined ? route == lkroutes[key] : (route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy']))) %} aria-current="page"{% endif %}>{{ label }}</a>
                     {% endfor %}
                 </div>
             </details>

@@ -27,6 +27,12 @@ framework:
             limit: 12
             interval: '1 minute'
             cache_pool: app.rate_limit_cache
+        # The Places page (/linkage/places): an edit of the demo's place gazetteer, twelve a minute for each client address.
+        fuzzphony_places:
+            policy: fixed_window
+            limit: 12
+            interval: '1 minute'
+            cache_pool: app.rate_limit_cache
         # The header's search box (/magic) searches six indexes at once on every keystroke: sixty requests in ten seconds for each client address.
         fuzzphony_magic:
             policy: fixed_window
