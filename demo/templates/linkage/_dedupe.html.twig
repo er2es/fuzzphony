@@ -66,6 +66,30 @@
                                 <thead><tr><th scope="col">#</th><th scope="col">Entity</th>{% for f, control in this.controls %}<th scope="col">{{ control.label }}</th>{% endfor %}</tr></thead>
                                 <tbody>{% for m in c.members %}<tr><td>{{ m.id }}</td><td>{{ m.entity_id }}</td>{% for f, control in this.controls %}<td>{{ m[f] ?? '' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
                             </table></div>
+                            {% if this.goldenOn %}
+                                {% set g = this.golden %}
+                                <section class="lk-golden" aria-label="Golden record of cluster {{ c.id }}">
+                                    <h4>Golden record <small class="muted">(best value per field, from the members' current values)</small></h4>
+                                    {% if g is null %}
+                                        <p class="muted">No golden record for this cluster.</p>
+                                    {% else %}
+                                        <div class="table-scroll"><table class="erp-table lk-golden-table">
+                                            <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source row</th><th scope="col">Rule</th><th scope="col">Candidates</th>{% if this.decideAllowed %}<th scope="col">Action</th>{% endif %}</tr></thead>
+                                            <tbody>{% for name, f in g.fields %}<tr>
+                                                <th scope="row">{{ name }}</th><td>{{ f.value }}</td><td>{{ f.sourceKey }}</td><td><span class="badge {{ f.rule == 'manual' ? 'truth' : 'other' }}">{{ f.rule }}</span></td><td>{{ f.candidates }}</td>
+                                                {% if this.decideAllowed %}<td>{% if f.rule == 'manual' %}<button type="button" class="chip" data-action="live#action" data-live-action-param="clearOverride" data-live-source-param="{{ f.sourceKey }}" data-live-field-param="{{ name }}">Clear override</button>{% endif %}</td>{% endif %}
+                                            </tr>{% endfor %}</tbody>
+                                        </table></div>
+                                        {% if g.hiddenFields > 0 %}<p class="muted">{{ g.hiddenFields }} field(s) left out: not visible to this viewer.</p>{% endif %}
+                                    {% endif %}
+                                    <p class="lk-golden-export">Export:
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv', cluster: c.id}) }}" download>this cluster, CSV</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl', cluster: c.id}) }}" download>this cluster, JSONL</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv'}) }}" download>all clusters, CSV</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl'}) }}" download>all clusters, JSONL</a>
+                                    </p>
+                                </section>
+                            {% endif %}
                         {% endif %}
                     </li>
                 {% else %}

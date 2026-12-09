@@ -64,7 +64,7 @@ fuzzphony:
           tax_id: { comparator: identifier, scheme: hu.tax_id }
         block: [tax_id, { key: birth_date, swapped: true, with: name }, { key: birth_date, swapped: true, with: mother_name }, name]
         # the scoring rules of the hard-case bench (tools/linkage/rules-person.php): a bonus, a penalty, a floor or a cap in bits, shown as `rule:<name>` lines
-        dedupe: true
+        dedupe: { golden: true }
         rules:
           id_and_date: { all: { tax_id: exact_valid, birth_date: exact }, floor: match }
           id_veto: { all: { tax_id: both_valid }, bits: -10, cap: review }
@@ -94,7 +94,7 @@ fuzzphony:
           reg_number: { comparator: identifier, scheme: hu.company_reg }
           city: place
         block: [tax_number, reg_number, name]
-        dedupe: true
+        dedupe: { golden: true }
         rules:
           ids_agree: { all: { tax_number: exact_valid, reg_number: exact_valid }, floor: match }
           id_conflict: { any: { tax_number: disagree, reg_number: disagree }, none: { tax_number: agree, reg_number: agree }, cap: review }

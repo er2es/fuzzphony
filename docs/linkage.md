@@ -160,7 +160,7 @@ $q->clearGoldenOverride($key, 'name');   // back to the rules; needs FUZZPHONY_L
 - **Overrides.** An override stores the member and the field, never a typed value (no new personal data); one per field and cluster, replaced by the next;
   it follows the member through merges and splits and is ignored (the doctor counts it) once the member is in no cluster. Every override is an audit
   row (`golden`, the actor, the member). A forget of a key and the offboarding of a tenant delete their overrides.
-- **Not included.** Golden-value search and a demo panel are not there yet.
+- **Not included.** Golden-value search is not there yet. The demo shows the golden record of an opened cluster in the Clusters tab, with a CSV / JSONL export and, with `DEMO_ALLOW_DECIDE=1`, a Clear override button.
 
 ## Operating it
 
