@@ -74,7 +74,7 @@ final class Linkage
         private readonly ProbeForm $form,
         private readonly ClusterView $clusters,
         private readonly PrivacyView $privacy,
-        #[Autowire('%env(bool:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
     ) {}
 
     public function getActiveProfile(): string

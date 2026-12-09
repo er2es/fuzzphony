@@ -26,7 +26,7 @@ final readonly class ReviewDesk
         #[Autowire(service: 'app.linkage_cache')] private CacheItemPoolInterface $cache,
         private Tables $tables,
         private DemoRecords $records,
-        #[Autowire('%env(bool:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
     ) {}
 
     public function decideAllowed(): bool

@@ -23,7 +23,7 @@ final readonly class PrivacyDesk
         private Tables $tables,
         private ConsoleRunner $console,
         private LinkageDoctor $doctor,
-        #[Autowire('%env(bool:DEMO_ALLOW_FORGET)%')] private bool $forgetAllowed = false,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_FORGET)%')] private bool $forgetAllowed = false,
         /** @var array<string, mixed> */
         #[Autowire('%app.linkage.retention%')] private array $retention = [],
     ) {}
