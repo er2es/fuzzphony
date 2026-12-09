@@ -69,6 +69,10 @@
                 {% endif %}
             {% endif %}
 
+            {% if result.usedFuzzy and result.total > 100 %}
+                <p class="muted" data-testid="fuzzy-count">Why so many? Typo tolerance counts every product that shares enough letter triples with the text, including loose matches; the list is ordered by relevance, so the best ones come first and the long tail is only the candidate count.</p>
+            {% endif %}
+
             {% if not result.hits %}
                 {# Nothing found: one calm block across the page (the examples are in the row above the results, not repeated here). Advice that
                    needs the suggestion to be absent is left out when there is one: "Did you mean" is above. #}

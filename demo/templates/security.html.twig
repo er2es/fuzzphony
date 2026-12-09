@@ -131,7 +131,7 @@
                     <div class="row-title">Rate limit</div>
                     <div class="row-sub">
                         {% if viewer %}
-                            {{ used }} of {{ limit }} searches used in the current 10 seconds (per user). Each search counts once; the SQL below is shown without searching again
+                            {{ used }} of {{ limit }} searches used in the current 10 seconds (per user, so this count is shared by every visitor who signs in as this demo user). Each search counts once; the SQL below is shown without searching again
                         {% else %}
                             not counted: the limit is per user, and an anonymous visitor is refused before it
                         {% endif %}

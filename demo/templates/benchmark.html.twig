@@ -5,6 +5,7 @@
     <div class="hero">
         <h1>Benchmark</h1>
         <p class="lede">{{ queries|length }} queries, each on a plain <code>ILIKE</code> and on Fuzzphony: {{ queries|length }} × (1 cold + {{ warmRuns }} warm runs) × {{ engines }} engines = {{ (queries|length * (1 + warmRuns) * engines)|number_format }} statements on {{ rowEstimate > 0 ? rowEstimate|number_format ~ ' products' : 'the catalogue' }} (<code>{{ table }}</code>).</p>
+        <p class="callout" role="note"><strong>Not a race.</strong> The <code>ILIKE</code> side is a naive query (substring match, no ranking, no typo tolerance) on {{ rowEstimate > 0 ? rowEstimate|number_format ~ ' products' : 'the demo catalogue' }}: a query with a typo finds nothing there, so a fast ILIKE row with 0 hits is not the same work. Only rows where both sides found something are comparable; the others are marked and their timings greyed out. Small data hides where <code>ILIKE</code> collapses (it scans the whole table).</p>
     </div>
 
     {# Every row is measured by its own request, one after the other (sequence controller): the page is usable at once,
