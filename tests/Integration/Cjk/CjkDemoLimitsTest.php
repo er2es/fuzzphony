@@ -29,7 +29,7 @@ final class CjkDemoLimitsTest extends TestCase
         $connection->execute('DROP TABLE IF EXISTS lang_product CASCADE');
         $connection->execute('CREATE TABLE lang_product (id integer PRIMARY KEY, lang text NOT NULL, name text NOT NULL, description text NOT NULL, category text NOT NULL)');
         $sql = (string) file_get_contents(__DIR__ . '/../../../demo/sql/lang_cjk.sql');
-        foreach (preg_split('/;\s*$/m', (string) preg_replace('/^--.*$/m', '', $sql)) ?: [] as $statement) {
+        foreach (explode(";\n", (string) preg_replace('/^--.*$/m', '', str_replace("\r\n", "\n", $sql))) as $statement) {
             if (str_starts_with(trim($statement), 'INSERT INTO lang_product')) {
                 $connection->execute(trim($statement));
             }

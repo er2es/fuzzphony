@@ -48,7 +48,7 @@ final class TuneControlsTest extends TestCase
             self::assertNotNull($entry, $control);
             self::assertNotNull($entry['config']);
             self::assertStringStartsWith('https://github.com/er2es/fuzzphony/blob/main/docs/ranking.md#', (string) $entry['url']);
-            $anchor = substr((string) $entry['url'], strpos((string) $entry['url'], '#') + 1);
+            $anchor = explode('#', (string) $entry['url'])[1];
             self::assertMatchesRegularExpression('/^#+ ' . $anchor . '\b/mi', $docs, $control . ' links to a heading that exists');
             $path = explode('.', explode(':', $entry['config'])[0]);
             self::assertStringContainsString(implode('.', array_slice($path, 1)), $docs, $control . ': the key is in docs/ranking.md');

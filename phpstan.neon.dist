@@ -8,6 +8,10 @@ parameters:
         - tools
     scanFiles:
         - demo/src/Service/DemoFlags.php
+        - demo/src/Service/TuneDefaults.php
+        - demo/src/Service/SettingHelp.php
+        - demo/src/Service/Examples.php
+        - demo/src/Service/Languages.php
     excludePaths:
         - tools/linkage/refactor-diff.php
         - tools/linkage/scale-bench.php
