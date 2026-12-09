@@ -28,12 +28,12 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * Who is searching decides what a search may see: the worked example of docs/security.md. The visitor picks one of five
  * fixed viewers (ViewerAuthenticator); the search names no actor, so it is made as the current Security user and the configured guards run: the company is the
  * tenant, ROLE_USER may search the `intranet` index (SearchVoter), the `confidential` field needs ROLE_HR, and a viewer
- * may search five times in 10 seconds. A refusal is an answer of the page, never an error page.
+ * may search eight times in 10 seconds. A refusal is an answer of the page, never an error page.
  */
 final class SecurityController extends AbstractController
 {
     private const string INDEX = 'intranet';
-    private const int LIMIT = 5;
+    private const int LIMIT = 8;
     private const int MAX_QUERY = 100;
 
     #[Route('/under-the-hood/security', name: 'security')]

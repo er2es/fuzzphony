@@ -121,11 +121,11 @@ while you type is not. A rescued typo is logged as typed, with the hits of the r
 **The Security page** is the worked example of [`docs/security.md`](../docs/security.md) on a small intranet index of 24 notes of two
 companies ([`sql/demo_note.sql`](sql/demo_note.sql)). Choose who is searching (Ada, Hana (HR), Bob, Eve (a guest), or nobody; no passwords, kept in the
 session; a first visit is Ada) and search the same words: the company is the tenant, `ROLE_USER` may search at all, the `confidential` field
-needs `ROLE_HR`, and a viewer may search five times in 10 seconds (the sixth shows a countdown). The refusals are answers of the page, not
+needs `ROLE_HR`, and a viewer may search eight times in 10 seconds (the ninth shows a countdown). The refusals are answers of the page, not
 error pages. The guards come from `fuzzphony.actor`, `fuzzphony.authorization` and `fuzzphony.rate_limit` in
 [`config/packages/fuzzphony.yaml`](config/packages/fuzzphony.yaml); this page's search names no actor, so it is made as the signed-in viewer; every other page of the demo
 says `->asSystem()` (the catalogue is public data). "Compare the calls" runs the same words as `asActor(Ada)`, `asActor(anonymous)` and `asSystem()` next to it. The viewers are shared by everyone who
-uses the demo, so the five searches are too (`?reset=1` forgets them: demo only).
+uses the demo, so the eight searches are too (`?reset=1` forgets them: demo only).
 
 The search boxes of the catalogue, the Languages, Relevance, Synonyms and Observability pages have the dropdown while you type
 (completions of the word, `/suggest`); the Security page's box has none, because `/suggest` refuses the actor-guarded intranet index.

@@ -26,7 +26,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  */
 final class LinkageSecurityController extends AbstractController
 {
-    private const int LIMIT = 5;
+    private const int LIMIT = 8;
 
     #[Route('/linkage/security', name: 'linkage_security')]
     public function page(

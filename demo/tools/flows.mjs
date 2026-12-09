@@ -594,8 +594,8 @@ check('on a phone the links of the menu are rows of normal size, not tab-bar cap
 check('and the panel is opaque', /^rgb\(/.test(menuLink.panel), menuLink.panel);
 
 // 11. the Security page (docs/security.md): who searches decides what a search may see. A fresh browser context, so the viewer chosen on the
-// page (kept in the session) is its own. The limit is 5 searches in 10 seconds; reset=1 forgets the viewer's searches of the window
-// (demo only), so a re-run is never refused by the previous one. The rate-limit checks come last: they spend Ada's five searches, and
+// page (kept in the session) is its own. The limit is 8 searches in 10 seconds; reset=1 forgets the viewer's searches of the window
+// (demo only), so a re-run is never refused by the previous one. The rate-limit checks come last: they spend Ada's eight searches, and
 // the six searches are made in one go (the first four without rendering the page) so they fit in the window.
 const secContext = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 const sec = await secContext.newPage();
@@ -644,12 +644,12 @@ await sec.waitForSelector('#results .hit-row');
 check('security: the other pages never ask for a viewer: the home page works for an anonymous visitor', homeResponse?.status() === 200 && (await sec.locator('#results .hit-row').count()) > 0);
 
 await go(sec, viewing('menu', 'ada', '&reset=1'));
-for (let i = 2; i <= 4; i++) await sec.request.get(viewing('menu', 'ada'));
+for (let i = 2; i <= 7; i++) await sec.request.get(viewing('menu', 'ada'));
 await go(sec, viewing('menu', 'ada'));
-check('security: five searches in 10 seconds are answered', (await sec.locator('.hit-row').count()) > 0 && (await sec.locator('.callout.is-warn').count()) === 0);
+check('security: eight searches in 10 seconds are answered', (await sec.locator('.hit-row').count()) > 0 && (await sec.locator('.callout.is-warn').count()) === 0);
 await go(sec, viewing('menu', 'ada'));
 const refused = await sec.locator('.callout.is-warn').innerText().catch(() => '');
-check('security: the sixth is refused with the time to wait', /Too many searches: try again in\s+(\d+ seconds\s+)?\d+ s/.test(refused) && (await sec.locator('.hit-row').count()) === 0, refused);
+check('security: the ninth is refused with the time to wait', /Too many searches: try again in\s+(\d+ seconds\s+)?\d+ s/.test(refused) && (await sec.locator('.hit-row').count()) === 0, refused);
 // the wait counts down in the browser, and the card offers the reset next to it
 const seconds = async () => Number((await sec.locator('[data-countdown-target=seconds]').innerText()).replace(/\D+/g, ''));
 const first = await seconds();
