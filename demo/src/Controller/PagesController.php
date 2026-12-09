@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Service\Catalog;
+use App\Service\CjkSampleConfig;
 use App\Service\ErpSampleConfig;
 use App\Service\Examples;
 use App\Service\PrivacyDesk;
@@ -45,7 +46,7 @@ final class PagesController extends AbstractController
     }
 
     #[Route('/under-the-hood/wizard', name: 'wizard')]
-    public function wizard(Request $request, Fuzzphony $fuzzphony, SampleConfig $sample, ErpSampleConfig $erpSample): Response
+    public function wizard(Request $request, Fuzzphony $fuzzphony, SampleConfig $sample, ErpSampleConfig $erpSample, CjkSampleConfig $cjkSample): Response
     {
         $wizard = $fuzzphony->wizard();
         $tables = $wizard->tables();
@@ -63,12 +64,13 @@ final class PagesController extends AbstractController
         // ?sample=1: the sample configuration (src/Service/SampleConfig.php) instead of a table's suggestion
         // ?sample=erp: the second sample, for the ERP tables (src/Service/ErpSampleConfig.php)
         $isErp = (string) $request->query->get('sample') === 'erp';
+        $isCjk = (string) $request->query->get('sample') === 'cjk';
         $isTwo = (string) $request->query->get('sample') === 'two';
-        $isSample = $isErp || (!$isTwo && $request->query->getBoolean('sample'));
+        $isSample = $isErp || $isCjk || (!$isTwo && $request->query->getBoolean('sample'));
 
         if ($isSample) {
             try {
-                $exports = $this->exports($wizard, $isErp ? $erpSample->definition() : $sample->definition());
+                $exports = $this->exports($wizard, $isErp ? $erpSample->definition() : ($isCjk ? $cjkSample->definition() : $sample->definition()));
                 if ($isErp) {
                     $exports['class'] = $erpSample->definitionClass($exports['builder']);
                 }
@@ -94,10 +96,10 @@ final class PagesController extends AbstractController
             'suggestion' => $suggestion,
             'exports' => $exports,
             'error' => $error,
-            'sample' => $isErp ? ErpSampleConfig::NOTES : ($isSample ? SampleConfig::NOTES : null),
+            'sample' => $isErp ? ErpSampleConfig::NOTES : ($isCjk ? CjkSampleConfig::NOTES : ($isSample ? SampleConfig::NOTES : null)),
             'two' => $isTwo,
             'twoCode' => $isTwo ? ErpSampleConfig::TWO_INDEXES : '',
-            'sampleKind' => $isErp ? 'erp' : ($isSample ? 'catalogue' : null),
+            'sampleKind' => $isErp ? 'erp' : ($isCjk ? 'cjk' : ($isSample ? 'catalogue' : null)),
         ]);
     }
 
@@ -151,9 +153,12 @@ final class PagesController extends AbstractController
         #[Autowire('%env(demoflag:DEMO_ALLOW_DEEP_DOCTOR)%')] bool $deepAllowed,
     ): Response {
         $deep = $deepAllowed && $request->query->getBoolean('deep');
+        $index = $this->indexParameter($request);
 
         return $this->render('doctor.html.twig', [
-            'report' => $fuzzphony->inspect('catalog', new InspectOptions(deep: $deep)),
+            'index' => $index,
+            'cjk' => Examples::CJK,
+            'report' => $fuzzphony->inspect($index, new InspectOptions(deep: $deep && $index === 'catalog')),
             'linkage' => $enabled ? $linkage?->doctorSection() : null,
             'deep' => $deep,
             'deep_allowed' => $deepAllowed,
@@ -169,10 +174,11 @@ final class PagesController extends AbstractController
         if (mb_strlen($query) > 256) {
             throw new BadRequestHttpException('The query is too long.');
         }
-        $explanation = $fuzzphony->in('catalog')->asSystem()->query($query)->explain();
+        $index = $this->indexParameter($request);
+        $explanation = $fuzzphony->in($index)->asSystem()->query($query)->explain();
         $fallback = array_any($explanation->statements, static fn(array $s): bool => str_ends_with($s['label'], 'fallback: full-text + fuzzy'));
         $queueCheck = null;
-        foreach ($fuzzphony->inspect('catalog')->checks as $check) {
+        foreach ($fuzzphony->inspect($index)->checks as $check) {
             if ($check->name === 'Sync queue') {
                 $queueCheck = $check;
             }
@@ -180,7 +186,9 @@ final class PagesController extends AbstractController
 
         return $this->render('observability.html.twig', [
             'query' => $query,
-            'examples' => Examples::CATALOGUE,
+            'index' => $index,
+            'cjk' => Examples::CJK,
+            'examples' => Examples::CJK[$index][1] ?? Examples::CATALOGUE,
             'took_ms' => $explanation->result->tookMs,
             'total' => $explanation->result->total,
             'fallback' => $fallback,
@@ -190,5 +198,16 @@ final class PagesController extends AbstractController
             'queue' => $queueCheck,
             'linkage' => $enabled ? $linkage?->doctorSection() : null,
         ]);
+    }
+
+    /** `?index=` of the Doctor and Observability pages: the catalogue, or one of the indexes with the cjk analyzer. */
+    private function indexParameter(Request $request): string
+    {
+        $index = $request->query->getString('index', 'catalog');
+        if ($index !== 'catalog' && !isset(Examples::CJK[$index])) {
+            throw $this->createNotFoundException(sprintf('Unknown index "%s".', $index));
+        }
+
+        return $index;
     }
 }

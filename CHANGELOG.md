@@ -36,6 +36,16 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
   review yet. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
 - **Linkage: `fold: cjk` / `fold: cjk_zh` on a text comparator** folds both values and compares them with and without the spaces between characters (names in
   the three scripts). No `ja` locale pack, no reading lookup. [Linkage](docs/linkage.md).
+- **CJK analyzer (experimental, opt-in): `analyzer: cjk` on a field** makes Japanese text without spaces searchable in the whole core search (words, phrases,
+  prefixes, exclusions, field scopes, synonyms, highlighting, typo tolerance, completion): NFKC and kana fold, bigram tokens, no word segmentation. An index
+  without it is byte-identical to 1.1.6. Needs `language: simple`; `ext-intl` is optional (`fuzzphony:doctor` reports it). Korean and Chinese run through the same
+  mechanics but are not claimed. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
+- **Linkage: `fold: cjk` on a text comparator** folds both values (width forms, hiragana to katakana, no space between Han or kana characters) before the comparison.
+  No `ja` locale pack yet. [Linkage](docs/linkage.md).
+- **Demo: Japanese, Chinese and Korean.** The Languages page has three more indexes (`lang_ja`, `lang_zh`, `lang_ko`, 195 hand-written products, `analyzer: cjk`) with
+  examples per language (unspaced words, kana and width variants, Latin mixed with CJK, synonyms, typos), two-character tokens in the analysis panel, suggest, highlight
+  and synonym lists; the Config wizard has a Japanese (cjk) sample; Doctor and Observability can look at a CJK index (the Doctor shows the `ext-intl` check); the
+  demo image installs `ext-intl`. Linkage has no CJK data in the demo. [Demo README](demo/README.md).
 
 ## [1.1.6] - 2026-12-09
 

@@ -10,7 +10,7 @@
 <div class="page stack">
     <div class="hero">
         <h1>Languages</h1>
-        <p class="lede">One small catalogue in five languages. Each has its own index, so each stems, folds accents and drops stop words by its own rules.</p>
+        <p class="lede">One small catalogue in {{ languages|length }} languages. Each has its own index: the European languages stem, fold accents and drop stop words by their own rules; Japanese, Chinese and Korean use the experimental <code>cjk</code> analyzer, which cuts unspaced text into two-character tokens.</p>
 
         <nav class="chips chips-center" aria-label="Language">
             {% for c, l in languages %}
@@ -51,7 +51,7 @@
                 <span class="speed-bar"><span class="is-fuzzphony" style="width: {{ max(1, (found / scale * 100)|round) }}%"></span></span>
                 <span class="speed-value">{{ found }}</span>
             </div>
-            <p class="muted">of {{ total }} {{ language.name }} products. ILIKE looks for the exact letters; Fuzzphony matches word stems, ignores accents and stop words and tolerates typos.</p>
+            <p class="muted">of {{ total }} {{ language.name }} products. {% if language.cjk ?? false %}ILIKE looks for the exact characters, in the order typed; Fuzzphony folds width forms and kana, matches the two-character tokens of an unspaced run and tolerates typos.{% else %}ILIKE looks for the exact letters; Fuzzphony matches word stems, ignores accents and stop words and tolerates typos.{% endif %}</p>
         </section>
 
         <div class="results-layout wide-side">
@@ -86,6 +86,7 @@
                 {% else %}
                     <ul class="list">
                         {% for w in analysis %}
+                            {% set cjk = language.cjk ?? false %}
                             {% set stop = w.lexeme is null %}
                             {% set folded = w.folded != w.token %}
                             <li class="row no-lead word{{ stop ? ' is-stop' }}">
@@ -94,6 +95,8 @@
                                         <span class="word-token" lang="{{ code }}">{{ w.token }}</span>
                                         {% if stop %}
                                             <span class="flag">stop word</span>
+                                        {% elseif cjk %}
+                                            <svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg>{% for t in w.lexeme|split(' ') %}<code class="lexeme" lang="{{ code }}">{{ t }}</code> {% endfor %}
                                         {% else %}
                                             <svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg><code class="lexeme">{{ w.lexeme }}</code>
                                         {% endif %}
@@ -101,6 +104,9 @@
                                     <div class="row-sub">
                                         {% if stop %}
                                             A filler word: it neither has to match nor counts.
+                                        {% elseif cjk %}
+                                            {% if folded %}Folded first (<span lang="{{ code }}">{{ w.folded }}</span>): width forms are plain, hiragana is katakana. {% endif %}Every two neighbouring characters are one token, and the last character is one on its own.
+                                            {% if w.docs > 0 %}All its tokens are in {{ w.docs }} product{{ w.docs == 1 ? '' : 's' }}.{% else %}Its tokens are in no product{% if result and result.usedFuzzy %}{{ result.total > 0 ? ': only typo tolerance can find it' : ', and typo tolerance found nothing close either' }}{% elseif result and result.total > 0 %}: products are found through its synonyms (or the other words){% endif %}.{% endif %}
                                         {% else %}
                                             {% if folded %}Accents removed first. {% endif %}{{ w.lexeme == w.folded|lower ? 'The stem is unchanged.' : 'Cut to its stem.' }}
                                             {% if w.docs > 0 %}In {{ w.docs }} product{{ w.docs == 1 ? '' : 's' }} exactly.{% else %}In no product exactly{% if result and result.usedFuzzy %}{{ result.total > 0 ? ': only typo tolerance can find it' : ', and typo tolerance found nothing close either' }}{% elseif result and result.total > 0 %}: products are found through its synonyms (or the other words){% endif %}.{% endif %}
@@ -111,7 +117,7 @@
                         {% endfor %}
                     </ul>
                 {% endif %}
-                {% if result %}<p class="muted caption">Fuzzphony understood <code>{{ result.interpretedAs }}</code>{% if result.usedFuzzy %} and used typo tolerance{% endif %}. Text search configuration: <code>{{ language.config }}</code>.</p>{% endif %}
+                {% if result %}<p class="muted caption">Fuzzphony understood <code>{{ result.interpretedAs }}</code>{% if result.usedFuzzy %} and used typo tolerance{% endif %}. {% if language.cjk ?? false %}Analyzer: <code>cjk</code> on <code>language: simple</code>.{% else %}Text search configuration: <code>{{ language.config }}</code>.{% endif %}</p>{% endif %}
             </aside>
         </div>
 
@@ -119,7 +125,7 @@
            compared, so the lists are merged by rank (reciprocal rank fusion): the best hit of each language first. #}
         {% if federated %}
             <section aria-labelledby="all">
-                <h2 id="all" class="list-title">All five languages at once</h2>
+                <h2 id="all" class="list-title">All {{ languages|length }} languages at once</h2>
                 <ul class="list">
                     {% for h in federated.hits %}
                         <li class="row no-lead">

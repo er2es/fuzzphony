@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** One small catalogue in five languages: every search shows what the index's language did to the words. */
+/** One small catalogue in eight languages: every search shows what the index's language did to the words. */
 final class LanguagesController extends AbstractController
 {
     /** Longer input is cut: the page analyses every word, and a sentence is plenty to show that. */
@@ -42,7 +42,7 @@ final class LanguagesController extends AbstractController
             $analysis = $languages->analyse($code, $language, $q);
             $ilike = $languages->ilikeIds($code, $q);
 
-            // the same text over all five languages at once, merged by rank (federated search)
+            // the same text over all the languages at once, merged by rank (federated search)
             try {
                 $search = $fuzzphony->federated()->asSystem();
                 foreach (Languages::LANGUAGES as $other) {

@@ -77,6 +77,45 @@ final readonly class Languages
                 ['kind' => 'typo', 'q' => 'kenyérpritó', 'caption' => '`kenyérpritó` still finds `Kenyérpirító`.'],
             ],
         ],
+        // Japanese, Chinese and Korean: `analyzer: cjk` (experimental) on the text fields, language: simple. `config` is the text search
+        // configuration of the index; the words are not stemmed, they are cut into two-character tokens (see analyseCjk()).
+        'ja' => [
+            'name' => 'Japanese', 'native' => '日本語', 'index' => 'lang_ja', 'config' => 'fuzzphony.fuzzphony_simple', 'builtin' => 'simple', 'cjk' => true,
+            'presets' => [
+                ['kind' => 'no spaces', 'q' => 'コードレスドリル', 'caption' => '`コードレスドリル`, typed as one run, finds `コードレスドリル 18V`: both are cut into the same two-character tokens.'],
+                ['kind' => 'no spaces', 'q' => 'ワイヤレスマウス', 'caption' => '`ワイヤレスマウス` finds the mouse, and `ワイヤレス` alone finds every wireless product.'],
+                ['kind' => 'hiragana', 'q' => 'こーひーめーかー', 'caption' => '`こーひーめーかー` in hiragana finds `コーヒーメーカー`: hiragana is folded to katakana.'],
+                ['kind' => 'half-width kana', 'q' => 'ﾏｳｽ', 'caption' => '`ﾏｳｽ` in half-width kana finds every `マウス`: the width forms are folded.'],
+                ['kind' => 'full-width', 'q' => 'ＬＥＤデスクライト', 'caption' => '`ＬＥＤデスクライト` with full-width letters finds `LEDデスクライト`: the width forms are folded.'],
+                ['kind' => 'Latin and Japanese', 'q' => 'USB ハブ', 'caption' => '`USB ハブ` mixes a Latin word with katakana; the space between them is kept, the Latin word is an ordinary word.'],
+                ['kind' => 'synonym', 'q' => 'ヘッドフォン', 'caption' => '`ヘッドフォン` finds `ヘッドホン` through a synonym group: a spelling variant is not folded.'],
+                ['kind' => 'typo', 'q' => 'コーヒメーカー', 'caption' => '`コーヒメーカー` (a long vowel mark missing) still finds `コーヒーメーカー`.'],
+            ],
+        ],
+        'zh' => [
+            'name' => 'Chinese', 'native' => '中文', 'index' => 'lang_zh', 'config' => 'fuzzphony.fuzzphony_simple', 'builtin' => 'simple', 'cjk' => true,
+            'presets' => [
+                ['kind' => 'no spaces', 'q' => '无线鼠标', 'caption' => '`无线鼠标` finds the wireless mouse; `无线` alone finds every wireless product.'],
+                ['kind' => 'inside a word', 'q' => '电钻', 'caption' => '`电钻` finds `无线电钻`: a word inside an unspaced run is found without a segmenter.'],
+                ['kind' => 'Latin and Chinese', 'q' => 'USB 集线器', 'caption' => '`USB 集线器` mixes a Latin word and Chinese.'],
+                ['kind' => 'full-width', 'q' => 'ＬＥＤ台灯', 'caption' => '`ＬＥＤ台灯` with full-width letters finds `LED台灯`.'],
+                ['kind' => 'synonym', 'q' => '滑鼠', 'caption' => '`滑鼠` (the traditional-script word) finds `鼠标` through a synonym group: simplified and traditional are not folded.'],
+                ['kind' => 'typo', 'q' => '蓝牙音响', 'caption' => '`蓝牙音响` (one character differs) still finds `蓝牙音箱`.'],
+            ],
+        ],
+        'ko' => [
+            'name' => 'Korean', 'native' => '한국어', 'index' => 'lang_ko', 'config' => 'fuzzphony.fuzzphony_simple', 'builtin' => 'simple', 'cjk' => true,
+            'presets' => [
+                ['kind' => 'words', 'q' => '무선 마우스', 'caption' => '`무선 마우스` finds the wireless mouse; Hangul keeps its spaces.'],
+                ['kind' => 'spaces', 'q' => '무선마우스', 'caption' => '`무선마우스` without the space is not the same tokens as `무선 마우스` (Hangul keeps its spaces): typo tolerance finds it.'],
+                ['kind' => 'particle', 'q' => '마우스를', 'caption' => '`마우스를` carries the object particle `를`; no exact hit, typo tolerance still finds the mouse.'],
+                ['kind' => 'part of a word', 'q' => '마우', 'caption' => '`마우` finds `마우스`: every two letters of a word are a token.'],
+                ['kind' => 'Latin and Korean', 'q' => 'USB 허브', 'caption' => '`USB 허브` mixes a Latin word and Korean.'],
+                ['kind' => 'full-width', 'q' => 'ＬＥＤ 전구', 'caption' => '`ＬＥＤ 전구` with full-width letters finds `LED 전구`.'],
+                ['kind' => 'synonym', 'q' => '헤드셋', 'caption' => '`헤드셋` finds `헤드폰` through a synonym group.'],
+                ['kind' => 'typo', 'q' => '블루투즈 스피커', 'caption' => '`블루투즈` (a letter off) still finds `블루투스`.'],
+            ],
+        ],
     ];
 
     /** Token types of ts_debug that are words (compounds are shown by their parts). */
@@ -94,6 +133,9 @@ final readonly class Languages
      */
     public function analyse(string $code, array $language, string $text): array
     {
+        if ($language['cjk'] ?? false) {
+            return $this->analyseCjk($code, $text);
+        }
         $rows = $this->connection->fetchAllAssociative(
             'SELECT d.token,
                     unaccent(d.token) AS folded,
@@ -117,6 +159,41 @@ final readonly class Languages
             'folded' => (string) $row['folded'],
             'lexeme' => $row['lexeme'] === null ? null : (string) $row['lexeme'],
             'plainLexeme' => $row['plain_lexeme'] === null ? null : (string) $row['plain_lexeme'],
+            'docs' => (int) $row['docs'],
+        ], $rows);
+    }
+
+    /**
+     * The cjk analyzer's view of a text: every word between spaces, folded (width forms, hiragana to katakana), and cut into the
+     * two-character tokens the index stores (the library's own SQL functions, in its schema `fuzzphony`). `docs` counts the products that
+     * contain every token of the word, wherever it is, which is what an exact search needs (the real search also wants them in order).
+     *
+     * @return list<array{token: string, folded: string, lexeme: ?string, plainLexeme: ?string, docs: int}>
+     */
+    private function analyseCjk(string $code, string $text): array
+    {
+        $split = static fn (string $expr): string => "string_to_array(btrim(regexp_replace(lower(fuzzphony.fuzzphony_cjk_tokens($expr)), '\s+', ' ', 'g')), ' ')";
+        $rows = $this->connection->fetchAllAssociative(
+            "WITH w AS (
+                 SELECT word.word, fuzzphony.fuzzphony_cjk_fold(word.word) AS folded, {$split('word.word')} AS tokens
+                 FROM unnest(regexp_split_to_array(btrim(:text), '\s+')) WITH ORDINALITY AS word(word, n)
+                 WHERE word.word <> ''
+                 ORDER BY word.n
+                 LIMIT 16
+             )
+             SELECT w.word, w.folded, array_to_string(w.tokens, ' ') AS tokens,
+                    (SELECT count(*) FROM lang_product p
+                     WHERE p.lang = :lang
+                       AND {$split("fuzzphony.fuzzphony_cjk_fold(p.name || ' ' || p.description || ' ' || p.category)")} @> w.tokens) AS docs
+             FROM w",
+            ['text' => $text, 'lang' => $code],
+        );
+
+        return array_map(static fn (array $row): array => [
+            'token' => (string) $row['word'],
+            'folded' => (string) $row['folded'],
+            'lexeme' => (string) $row['tokens'],
+            'plainLexeme' => null,
             'docs' => (int) $row['docs'],
         ], $rows);
     }
