@@ -27,6 +27,15 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Added
 
 - **Record linkage: an opt-in place gazetteer (experimental):** `fuzzphony.linkage.gazetteer_paths` (plain PHP: `Linker::postgres(gazetteerPaths:)`) loads `<locale>.places.csv` files (id, name, kind, parent, valid_to): aliases, historical names and districts map to one id, a place inside another is `close`, places sharing a parent `same_region`. Default empty: behaviour is exactly that of 1.1.6. Re-train after enabling it (the doctor warns); `fuzzphony:linkage:places:check` validates a file; only a small Hungarian sample is shipped. See [docs/linkage.md](docs/linkage.md#places-a-gazetteer-experimental-opt-in).
+### Added
+
+- **CJK analyzer (experimental, opt-in): `analyzer: cjk` (Japanese, Korean) and `analyzer: cjk_zh` (Chinese, simplified and traditional) on a field** make text
+  without spaces searchable in the whole core search (words, phrases, prefixes, exclusions, field scopes, synonyms, highlighting, typo tolerance, completion):
+  NFKC and kana fold, bigram tokens, a traditional-to-simplified table for `cjk_zh`, a jamo-level typo path for Korean, no word segmentation. An index
+  without it is byte-identical to 1.1.6. Needs `language: simple`; `ext-intl` is optional (`fuzzphony:doctor` reports it). Measured on small corpora, no native-speaker
+  review yet. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
+- **Linkage: `fold: cjk` / `fold: cjk_zh` on a text comparator** folds both values and compares them with and without the spaces between characters (names in
+  the three scripts). No `ja` locale pack, no reading lookup. [Linkage](docs/linkage.md).
 
 ## [1.1.6] - 2026-12-09
 

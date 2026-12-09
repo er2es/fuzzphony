@@ -197,7 +197,7 @@ final class Blocking
         if ($this->index->field($field) !== null) {
             $lookup = $this->lookupColumn();
             $ext = $this->sql->extension();
-            $norm = $this->sql->normFunction();
+            $norm = $this->sql->normFunction($this->index->hasCjk());
 
             return [sprintf('%1$s(%2$s) OPERATOR(%3$s.<%%) %4$s AND %5$s = %1$s(%6$s)', $norm, $params->add($value), $ext, $lookup, $this->column($field), $params->add($value)), '0'];
         }
@@ -265,7 +265,7 @@ final class Blocking
         $select = [];
         $refs = [];
         foreach (array_values($tokens) as $i => $token) {
-            $select[] = sprintf('%s.word_similarity(%s(%s), %s) AS w%d', $this->sql->extension(), $this->sql->normFunction(), $params->add($token), $text, $i);
+            $select[] = sprintf('%s.word_similarity(%s(%s), %s) AS w%d', $this->sql->extension(), $this->sql->normFunction($this->index->hasCjk()), $params->add($token), $text, $i);
             $refs[$token] = 'w.w' . $i;
         }
 
@@ -284,7 +284,7 @@ final class Blocking
             return null;
         }
         $ext = $this->sql->extension();
-        $norm = $this->sql->normFunction();
+        $norm = $this->sql->normFunction($this->index->hasCjk());
         // an opted-in profile looks the tokens up in its own trigram GIN over the field (and its alsoAgainst field): the text the recheck reads
         $own = LinkageIndexes::expression($this->index, $this->sql, $this->profile, $field, 's.');
         $lookup = $own === null ? $this->lookupColumn() : '(' . $own . ')';

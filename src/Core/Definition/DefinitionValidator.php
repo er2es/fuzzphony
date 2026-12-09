@@ -130,6 +130,22 @@ final class DefinitionValidator
             $v[] = sprintf('Language "%s" must be a text search configuration name such as english, hungarian, german or simple.', $index->text->language);
         }
 
+        foreach ($index->fields as $field) {
+            if (!$field->isCjk()) {
+                continue;
+            }
+            $what = sprintf('Field "%s"', $field->name);
+            if ($index->text->language !== 'simple') {
+                $v[] = $what . sprintf(': analyzer "cjk" needs the text language "simple" (bigram tokens must not be stemmed or stop-worded), the index has "%s".', $index->text->language);
+            }
+            if ($field->code) {
+                $v[] = $what . ': "analyzer: cjk" cannot be combined with "code".';
+            }
+            if ($field->many !== null) {
+                $v[] = $what . ': "analyzer: cjk" cannot be combined with "many".';
+            }
+        }
+
         if (!isset($index->profiles['default'])) {
             $v[] = 'A ranking profile named "default" is required.';
         }

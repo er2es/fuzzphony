@@ -46,7 +46,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
 | Release | Content |
 |---|---|
 | **1.1.6** | Active learning and a tuning advisor for record linkage, a study of the candidate cap for slow incremental events, the rest of the golden record (export, lookup by cluster id, clearing an override, `most_recent` by a filter). |
-| **1.1.7** | A place gazetteer and the CJK analyzer (spec first, opt-in). |
+| **1.1.7** | A place gazetteer; the CJK analyzer (opt-in, experimental, Japanese, Chinese and Korean) is in. |
 | **1.1.8** | A bug review, preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), other enterprise items. |
 | **1.1.9** | Bug fixes and performance. |
 | **1.2.0** | An enterprise release in which **record linkage is under the backward-compatibility promise** and no longer experimental. |
@@ -77,10 +77,8 @@ New record-linkage features, in this order. Linkage stays **opt-in and experimen
 5. **A place gazetteer** (aliases, historical names, districts): done in 1.1.7 as an opt-in (CSV files you bring); canonical-id blocking and importers (GeoNames) are later.
 6. **A simulator and a review screen.** The public-data runner is done (1.1.4); more metrics, a review screen (Symfony UX),
    and a what-if threshold simulator (parallel scoring is done).
-7. **A CJK analyzer (Japanese, Chinese, Korean), opt-in, for the whole search and for linkage.** Plan only, the spec comes first: an `analyzer: cjk`
-   per field (NFKC normalization, kana folding, unigram and bigram tokens built in SQL, the same split on the query side), and the same text handling in
-   the comparators. What works today is in [languages](languages.md); a bigram match is noisy (`京都` also matches `東京都`), a real word segmenter is on
-   the "After 1.0" list.
+7. **The CJK analyzer: done in 1.1.7** (`analyzer: cjk` / `cjk_zh` per field, bigram tokens, NFKC, kana and traditional-to-simplified fold, jamo typo path for Korean, opt-in, experimental; a fold option for
+   linkage comparators). Left: a review by native speakers of all three languages; a real word segmenter is on the "After 1.0" list.
 
 ## After 1.0
 

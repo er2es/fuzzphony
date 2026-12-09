@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres\Inspection;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\FilterType;
 use Fuzzphony\Core\Definition\IdType;
@@ -51,6 +52,21 @@ final readonly class PostgresInspector
         $this->names = $schema->names();
     }
 
+    /** @return list<Check> the functions of the cjk analyzer, and the PHP side of its fold */
+    private function cjk(bool $zh): array
+    {
+        return [
+            $this->function($this->names->cjkFoldFunction() . '(text)', 'CJK fold function'),
+            $this->function($this->names->cjkTokensFunction() . '(text)', 'CJK tokens function'),
+            $this->function($this->names->cjkJamoFunction() . '(text)', 'CJK jamo function'),
+            ...($zh ? [$this->function($this->names->cjkFoldFunction(true) . '(text)', 'CJK fold function (cjk_zh)'), $this->function($this->names->cjkTokensFunction(true) . '(text)', 'CJK tokens function (cjk_zh)')] : []),
+            $this->function($this->names->normFunction(true) . '(text)', 'CJK normaliser function'),
+            extension_loaded('intl')
+                ? Check::ok('CJK fold (PHP)', 'ext-intl is loaded: the search words are folded exactly as the stored text is (NFKC)')
+                : Check::warning('CJK fold (PHP)', 'ext-intl is not loaded: the search words are folded by an approximation of NFKC (width forms only), which can differ from the stored text on rare characters. Install ext-intl.'),
+        ];
+    }
+
     public function inspect(IndexDefinition $index, InspectOptions $options): InspectionReport
     {
         $checks = [];
@@ -58,6 +74,9 @@ final readonly class PostgresInspector
         array_push($checks, ...$this->extensions($index));
         $checks[] = $this->textConfig($index);
         $checks[] = $this->function($this->names->normFunction() . '(text)', 'Normaliser function');
+        if ($index->hasCjk()) {
+            array_push($checks, ...$this->cjk($index->analyzer() === Analyzer::CjkZh));
+        }
 
         $queryable = true;
         foreach ($index->isMultiSource() ? $index->sources : [null] as $one) {

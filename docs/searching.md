@@ -492,6 +492,10 @@ The same in YAML (`fields: { number: { weight: A, code: true } }`) and as an att
 
 Without the flag, PostgreSQL's parser indexes a hyphen before digits as a sign (`INV-001` becomes `inv` and `-001`) and a dot or slash between a letter and a digit as one token, while the query is split at every non-alphanumeric character, so the two never meet. The older workaround `regexp_replace(number, '[^[:alnum:]]+', ' ', 'g') AS number` in the source query still works, but `code: true` also finds `INV001`.
 
+## Japanese, Chinese and Korean
+
+A field with `analyzer: cjk` is searched as bigrams (experimental, [languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)): the query syntax is the same. `東京都` is a phrase of `東京` and `京都`, `猫` alone is a prefix, `東京 -タワー` excludes, `title:東京` scopes, a quoted phrase `"東京 タワー"` matches `東京タワー` (a space between Han or kana characters is no gap), and `りんご` finds `リンゴ` (`cjk_zh` also folds traditional to simplified Han). There is no word segmentation, so a short query is noisy (`京都` is also in `東京都`), and a synonym applies to whole words.
+
 ## Limits and errors
 
 `limits.max_query_length`, `limits.max_terms` and a nesting depth of 8 keep hostile input cheap (see [thresholds](ranking.md#thresholds) for defaults
