@@ -43,6 +43,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - Golden export: every CSV cell is defused against spreadsheet formulas, with one public `CsvCell` helper; the demo download needs `DEMO_ALLOW_EXPORT`.
 - Gazetteer: the display label is canonical-first and part of the fingerprint; merging files reports cross-file ambiguities and cycles; `.php` gazetteer files are no longer read.
 - Demo flows: the Tune info-button count is no longer hard-coded; the en-typo chip and bulk dry run checks skip with a reason on small data.
+- Demo: every control hidden by a `DEMO_ALLOW_*` switch shows one identical line (what is off, which switch, default on for loopback and off for a public bind); the golden-export links are hidden when export is off.
+- Demo: init revokes the `lk_person` write grants when `DEMO_ALLOW_LIVE` is off (a restart with the switch off used to keep them) and a refused live POST answers 403.
+- Demo: the Privacy tab dry run no longer fails with a 500 (a missing `ErasureOptions` import).
 
 ### Documentation
 
