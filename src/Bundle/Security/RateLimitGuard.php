@@ -38,6 +38,7 @@ final class RateLimitGuard implements SearchGuard
     public function __construct(
         private readonly RateLimiterFactoryInterface $limiter,
         private readonly string $per,
+        #[\SensitiveParameter]
         string $secret = self::DEFAULT_SECRET,
         private readonly MetricsCollector $metrics = new NullMetricsCollector(),
         private readonly ?LoggerInterface $logger = null,
