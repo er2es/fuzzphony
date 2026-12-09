@@ -81,14 +81,36 @@ final class CjkMarker
         $mapped = implode('', array_map(static fn(string $c): string => CjkTokenizer::fold($c, $zh), $chars)) === CjkTokenizer::fold(implode('', $chars), $zh);
         if ($mapped) {
             $haystack = implode('', $folded);
+            $protected = self::protectedChars($chars);
+            $byteToChar = [];
+            $byte = 0;
+            foreach ($folded as $k => $f) {
+                $byteToChar[$byte] = $k;
+                $byte += strlen($f);
+            }
+            $run = '/^[' . CjkTokenizer::runClass() . ']$/u';
             foreach ($lexemes as $lexeme) {
-                $length = mb_strlen($lexeme);
+                $length = mb_strlen($lexeme, 'UTF-8');
+                // a lexeme without a CJK character is a word of the text: it starts at a word boundary (a prefix of a word is fine), never in the middle of one
+                $word = $lexeme !== '' && !preg_match('/[' . CjkTokenizer::runClass() . ']/u', $lexeme);
                 $at = 0;
-                while ($length > 0 && ($found = mb_strpos($haystack, $lexeme, $at, 'UTF-8')) !== false) {
+                while ($length > 0 && ($foundByte = strpos($haystack, $lexeme, $at)) !== false) {
+                    $at = $foundByte + 1;
+                    $found = $byteToChar[$foundByte] ?? null;
+                    if ($found === null) {
+                        continue;
+                    }
+                    if ($word && $found > 0 && preg_match('/^[\p{L}\p{N}]$/u', $folded[$found - 1]) === 1 && preg_match($run, $folded[$found - 1]) !== 1) {
+                        continue;
+                    }
+                    for ($k = $found; $k < $found + $length; ++$k) {
+                        if ($protected[$origin[$k]] ?? false) {
+                            continue 2;
+                        }
+                    }
                     for ($k = $found; $k < $found + $length; ++$k) {
                         $marks[$origin[$k]] = true;
                     }
-                    $at = $found + 1;
                 }
             }
         }
@@ -117,5 +139,35 @@ final class CjkMarker
         }
 
         return $out . ($to < count($chars) ? ' …' : '');
+    }
+
+    /**
+     * @param list<string> $chars
+     *
+     * @return array<int, true> the characters inside an HTML tag or entity: a mark there would break the markup
+     */
+    private static function protectedChars(array $chars): array
+    {
+        $text = implode('', $chars);
+        if (!str_contains($text, '<') && !str_contains($text, '&')) {
+            return [];
+        }
+        $byteToChar = [];
+        $byte = 0;
+        foreach ($chars as $i => $char) {
+            $byteToChar[$byte] = $i;
+            $byte += strlen($char);
+        }
+        $byteToChar[$byte] = count($chars);
+        $out = [];
+        if (preg_match_all('/<[^>]*>|&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);/iu', $text, $m, PREG_OFFSET_CAPTURE) !== false) {
+            foreach ($m[0] as [$tag, $offset]) {
+                for ($i = $byteToChar[$offset] ?? 0, $end = $byteToChar[$offset + strlen($tag)] ?? 0; $i < $end; ++$i) {
+                    $out[$i] = true;
+                }
+            }
+        }
+
+        return $out;
     }
 }

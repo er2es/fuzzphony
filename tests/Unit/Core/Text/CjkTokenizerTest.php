@@ -83,6 +83,25 @@ final class CjkTokenizerTest extends TestCase
         IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->field('zh', 'B', analyzer: 'cjk_zh')->language('simple')->build();
     }
 
+    public function testMarkerMarksLatinWordsNotSubstringsAndNeverInsideTags(): void
+    {
+        $s = Highlighter::START;
+        $e = Highlighter::STOP;
+        self::assertSame($s . 'Pan' . $e . 'asonic Japan ' . $s . 'パナ' . $e . 'ソニック', CjkMarker::mark('Panasonic Japan パナソニック', ['pan', 'パナ'], true));
+        self::assertSame('<b>' . $s . '東京' . $e . '</b>', CjkMarker::mark('<b>東京</b>', ['b', '東京'], true));
+        self::assertSame('a &amp; b', CjkMarker::mark('a &amp; b', ['amp'], true));
+        self::assertSame('tower' . $s . '東京' . $e, CjkMarker::mark('tower東京', ['東京'], true));
+        self::assertSame($s . 'tower' . $e . '東京', CjkMarker::mark('tower東京', ['tower'], true));
+    }
+
+    public function testMarkerIsLinearOnARepeatedCharacter(): void
+    {
+        $start = microtime(true);
+        $out = CjkMarker::mark(str_repeat('東', 10000), ['東東'], true);
+        self::assertLessThan(2.0, microtime(true) - $start);
+        self::assertSame(Highlighter::START . str_repeat('東', 10000) . Highlighter::STOP, $out);
+    }
+
     public function testAnUnknownAnalyzerNamesTheAllowedOnes(): void
     {
         $this->expectException(InvalidDefinition::class);
