@@ -231,7 +231,8 @@
             "constants": {
                 "DEFINITION_PROVIDER_TAG": "fuzzphony.definition_provider",
                 "INDEX_DEFINITION_TAG": "fuzzphony.index_definition",
-                "LINK_PROFILE_TAG": "fuzzphony.link_profile"
+                "LINK_PROFILE_TAG": "fuzzphony.link_profile",
+                "PEPPER_REQUIRED": "fuzzphony.linkage.pepper is required when record linkage is configured: set it to an application secret kept outside the database, e.g. pepper: \"%env(FUZZPHONY_LINKAGE_PEPPER)%\". An install that ran with the old default must carry the value over so its erasure digests stay valid: pepper: \"%kernel.secret%\" (the current APP_SECRET, and keep it unchanged). See docs/linkage-privacy.md#the-pepper and UPGRADE.md (1.1.8)."
             },
             "cases": [],
             "properties": [],
@@ -367,6 +368,32 @@
                 }
             }
         },
+        "Fuzzphony\\Core\\Analytics\\ForgetOptions": {
+            "kind": "final class",
+            "stability": "stable",
+            "constants": [],
+            "cases": [],
+            "properties": {
+                "dryRun": {
+                    "type": "bool"
+                }
+            },
+            "methods": {
+                "__construct": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "dryRun",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": ""
+                }
+            }
+        },
         "Fuzzphony\\Core\\Analytics\\IpMode": {
             "kind": "enum",
             "stability": "stable",
@@ -428,6 +455,62 @@
                         }
                     ],
                     "return": "?static"
+                }
+            }
+        },
+        "Fuzzphony\\Core\\Analytics\\LogOptions": {
+            "kind": "final class",
+            "stability": "stable",
+            "constants": [],
+            "cases": [],
+            "properties": {
+                "forTenant": {
+                    "type": "mixed"
+                },
+                "rescued": {
+                    "type": "bool"
+                },
+                "system": {
+                    "type": "bool"
+                },
+                "usedFuzzy": {
+                    "type": "bool"
+                }
+            },
+            "methods": {
+                "__construct": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "usedFuzzy",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "rescued",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "system",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "forTenant",
+                            "type": "mixed",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": ""
                 }
             }
         },
@@ -601,6 +684,13 @@
                         {
                             "name": "dryRun",
                             "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "options",
+                            "type": "?Fuzzphony\\Core\\Analytics\\ForgetOptions",
                             "optional": true,
                             "variadic": false,
                             "byRef": false
@@ -4610,6 +4700,13 @@
                             "optional": true,
                             "variadic": false,
                             "byRef": false
+                        },
+                        {
+                            "name": "options",
+                            "type": "?Fuzzphony\\Core\\Analytics\\LogOptions",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
                         }
                     ],
                     "return": "Fuzzphony\\Core\\Analytics\\LoggedSearch"
@@ -7770,7 +7867,7 @@
                     "type": "array"
                 },
                 "thresholds": {
-                    "type": "Fuzzphony\\RecordLinkage\\Scoring\\Thresholds"
+                    "type": "Fuzzphony\\RecordLinkage\\Scoring\\MatchThresholds"
                 },
                 "trigramIndex": {
                     "type": "bool"
@@ -8009,6 +8106,41 @@
                 }
             }
         },
+        "Fuzzphony\\RecordLinkage\\Golden\\CsvCell": {
+            "kind": "final class",
+            "stability": "experimental",
+            "constants": [],
+            "cases": [],
+            "properties": [],
+            "methods": {
+                "defuse": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "value",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "string"
+                },
+                "row": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "row",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "array"
+                }
+            }
+        },
         "Fuzzphony\\RecordLinkage\\Golden\\GoldenField": {
             "kind": "final class",
             "stability": "experimental",
@@ -8221,7 +8353,7 @@
                         },
                         {
                             "name": "decision",
-                            "type": "Fuzzphony\\RecordLinkage\\Review\\Decision",
+                            "type": "Fuzzphony\\RecordLinkage\\Review\\ReviewDecision",
                             "optional": false,
                             "variadic": false,
                             "byRef": false
@@ -8248,7 +8380,7 @@
                         },
                         {
                             "name": "decision",
-                            "type": "Fuzzphony\\RecordLinkage\\Review\\Decision",
+                            "type": "Fuzzphony\\RecordLinkage\\Review\\ReviewDecision",
                             "optional": false,
                             "variadic": false,
                             "byRef": false
@@ -8261,22 +8393,8 @@
                             "byRef": false
                         },
                         {
-                            "name": "max",
-                            "type": "int",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "apply",
-                            "type": "bool",
-                            "optional": true,
-                            "variadic": false,
-                            "byRef": false
-                        },
-                        {
-                            "name": "undo",
-                            "type": "bool",
+                            "name": "options",
+                            "type": "Fuzzphony\\RecordLinkage\\Review\\BulkOptions",
                             "optional": true,
                             "variadic": false,
                             "byRef": false
@@ -8315,8 +8433,8 @@
                             "byRef": false
                         },
                         {
-                            "name": "dryRun",
-                            "type": "bool",
+                            "name": "options",
+                            "type": "Fuzzphony\\RecordLinkage\\Privacy\\ErasureOptions",
                             "optional": true,
                             "variadic": false,
                             "byRef": false
@@ -8804,6 +8922,32 @@
                 }
             }
         },
+        "Fuzzphony\\RecordLinkage\\Privacy\\ErasureOptions": {
+            "kind": "final class",
+            "stability": "experimental",
+            "constants": [],
+            "cases": [],
+            "properties": {
+                "dryRun": {
+                    "type": "bool"
+                }
+            },
+            "methods": {
+                "__construct": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "dryRun",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": ""
+                }
+            }
+        },
         "Fuzzphony\\RecordLinkage\\Privacy\\ErasureReport": {
             "kind": "final class",
             "stability": "experimental",
@@ -8979,6 +9123,52 @@
                 }
             }
         },
+        "Fuzzphony\\RecordLinkage\\Review\\BulkOptions": {
+            "kind": "final class",
+            "stability": "experimental",
+            "constants": [],
+            "cases": [],
+            "properties": {
+                "apply": {
+                    "type": "bool"
+                },
+                "max": {
+                    "type": "int"
+                },
+                "undo": {
+                    "type": "bool"
+                }
+            },
+            "methods": {
+                "__construct": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "max",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "apply",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "undo",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": ""
+                }
+            }
+        },
         "Fuzzphony\\RecordLinkage\\Review\\BulkOutcome": {
             "kind": "final class",
             "stability": "experimental",
@@ -8995,7 +9185,7 @@
                     "type": "int"
                 },
                 "decision": {
-                    "type": "Fuzzphony\\RecordLinkage\\Review\\Decision"
+                    "type": "Fuzzphony\\RecordLinkage\\Review\\ReviewDecision"
                 },
                 "maxProbability": {
                     "type": "?float"
@@ -9061,74 +9251,6 @@
                 }
             }
         },
-        "Fuzzphony\\RecordLinkage\\Review\\Decision": {
-            "kind": "enum",
-            "stability": "experimental",
-            "constants": [],
-            "cases": [
-                "Different",
-                "Same"
-            ],
-            "properties": {
-                "name": {
-                    "type": "string"
-                },
-                "value": {
-                    "type": "string"
-                }
-            },
-            "methods": {
-                "cases": {
-                    "static": true,
-                    "params": [],
-                    "return": "array"
-                },
-                "from": {
-                    "static": true,
-                    "params": [
-                        {
-                            "name": "value",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": "static"
-                },
-                "fromLabel": {
-                    "static": true,
-                    "params": [
-                        {
-                            "name": "label",
-                            "type": "string",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": "?self"
-                },
-                "label": {
-                    "static": false,
-                    "params": [],
-                    "return": "string"
-                },
-                "tryFrom": {
-                    "static": true,
-                    "params": [
-                        {
-                            "name": "value",
-                            "type": "string|int",
-                            "optional": false,
-                            "variadic": false,
-                            "byRef": false
-                        }
-                    ],
-                    "return": "?static"
-                }
-            }
-        },
         "Fuzzphony\\RecordLinkage\\Review\\DecisionOutcome": {
             "kind": "final class",
             "stability": "experimental",
@@ -9148,7 +9270,7 @@
                     "type": "array"
                 },
                 "decision": {
-                    "type": "?Fuzzphony\\RecordLinkage\\Review\\Decision"
+                    "type": "?Fuzzphony\\RecordLinkage\\Review\\ReviewDecision"
                 },
                 "decisionId": {
                     "type": "?int"
@@ -9157,7 +9279,7 @@
                     "type": "?string"
                 },
                 "previous": {
-                    "type": "?Fuzzphony\\RecordLinkage\\Review\\Decision"
+                    "type": "?Fuzzphony\\RecordLinkage\\Review\\ReviewDecision"
                 }
             },
             "methods": {
@@ -9233,6 +9355,74 @@
                 }
             }
         },
+        "Fuzzphony\\RecordLinkage\\Review\\ReviewDecision": {
+            "kind": "enum",
+            "stability": "experimental",
+            "constants": [],
+            "cases": [
+                "Different",
+                "Same"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            },
+            "methods": {
+                "cases": {
+                    "static": true,
+                    "params": [],
+                    "return": "array"
+                },
+                "from": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "value",
+                            "type": "string|int",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "static"
+                },
+                "fromLabel": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "label",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "?self"
+                },
+                "label": {
+                    "static": false,
+                    "params": [],
+                    "return": "string"
+                },
+                "tryFrom": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "value",
+                            "type": "string|int",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "?static"
+                }
+            }
+        },
         "Fuzzphony\\RecordLinkage\\Review\\ReviewPage": {
             "kind": "final class",
             "stability": "experimental",
@@ -9278,7 +9468,7 @@
                     "type": "bool"
                 },
                 "previous": {
-                    "type": "?Fuzzphony\\RecordLinkage\\Review\\Decision"
+                    "type": "?Fuzzphony\\RecordLinkage\\Review\\ReviewDecision"
                 },
                 "probability": {
                     "type": "?float"
@@ -9344,7 +9534,7 @@
                 }
             }
         },
-        "Fuzzphony\\RecordLinkage\\Scoring\\Thresholds": {
+        "Fuzzphony\\RecordLinkage\\Scoring\\MatchThresholds": {
             "kind": "final class",
             "stability": "experimental",
             "constants": {
@@ -9558,6 +9748,24 @@
         "worker.batch_size": "IntegerNode",
         "worker.idle_sleep": "FloatNode"
     },
+    "defaults": {
+        "linkage.retention.audit_days": "730",
+        "linkage.retention.clusters_days": "null",
+        "linkage.retention.decisions_days": "null",
+        "linkage.retention.enabled": "true",
+        "linkage.retention.interval": "3600",
+        "linkage.retention.max_rows": "10000",
+        "linkage.retention.membership_days": "365",
+        "linkage.retention.orphan_decisions_days": "30",
+        "linkage.retention.review_days": "180",
+        "linkage.retention.window": "null",
+        "linkage.retrain.enabled": "true",
+        "linkage.retrain.interval": "3600",
+        "linkage.retrain.max_per_day": "1",
+        "linkage.retrain.window": "null",
+        "linkage.training.frequent_values.enabled": "true",
+        "linkage.training.frequent_values.floor": "50"
+    },
     "commands": {
         "fuzzphony:analytics": {
             "arguments": {
@@ -9677,6 +9885,12 @@
                 }
             },
             "options": {
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,
@@ -9763,6 +9977,12 @@
                 }
             },
             "options": {
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,
@@ -9797,6 +10017,12 @@
                 }
             },
             "options": {
+                "apply": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
                 "decision": {
                     "shortcut": "",
                     "acceptValue": true,
@@ -9808,6 +10034,12 @@
                     "acceptValue": true,
                     "valueRequired": true,
                     "array": true
+                },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
                 },
                 "json": {
                     "shortcut": "",
@@ -9828,6 +10060,12 @@
                     "array": false
                 },
                 "p": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": true
+                },
+                "probability": {
                     "shortcut": "",
                     "acceptValue": true,
                     "valueRequired": true,
@@ -9951,6 +10189,12 @@
                     "valueRequired": true,
                     "array": false
                 },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,
@@ -10007,7 +10251,19 @@
                     "valueRequired": false,
                     "array": false
                 },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "offboard": {
                     "shortcut": "",
                     "acceptValue": false,
                     "valueRequired": false,
@@ -10068,6 +10324,12 @@
                     "acceptValue": true,
                     "valueRequired": true,
                     "array": true
+                },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
                 },
                 "json": {
                     "shortcut": "",
@@ -10166,6 +10428,18 @@
             },
             "options": {
                 "all": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "include-review": {
                     "shortcut": "a",
                     "acceptValue": false,
                     "valueRequired": false,
@@ -10235,6 +10509,12 @@
                 }
             },
             "options": {
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,
@@ -10294,6 +10574,12 @@
                     "valueRequired": false,
                     "array": false
                 },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "holdout": {
                     "shortcut": "",
                     "acceptValue": true,
@@ -10340,6 +10626,12 @@
                     "valueRequired": true,
                     "array": false
                 },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,
@@ -10372,6 +10664,12 @@
                 }
             },
             "options": {
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,
@@ -10502,6 +10800,12 @@
                 }
             },
             "options": {
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,
@@ -10571,6 +10875,12 @@
                     "acceptValue": false,
                     "valueRequired": false,
                     "array": false
+                },
+                "yes": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
                 }
             }
         },
@@ -10628,6 +10938,12 @@
                     "shortcut": "",
                     "acceptValue": true,
                     "valueRequired": true,
+                    "array": false
+                },
+                "yes": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
                     "array": false
                 }
             }
@@ -10745,6 +11061,12 @@
                     "valueRequired": false,
                     "array": false
                 },
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "ip": {
                     "shortcut": "",
                     "acceptValue": true,
@@ -10790,6 +11112,12 @@
                 }
             },
             "options": {
+                "format": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "json": {
                     "shortcut": "",
                     "acceptValue": false,

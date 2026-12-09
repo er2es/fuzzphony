@@ -162,6 +162,17 @@ final class PublicApiTest extends TestCase
         self::assertCount(443, self::classes());
     }
 
+    public function testEveryExceptionTheLinkQueryDocumentsIsPublicApi(): void
+    {
+        $source = (string) file_get_contents(__DIR__ . '/../../src/RecordLinkage/LinkQuery.php');
+        preg_match_all('/@throws\s+([A-Za-z|\\\\]+)/', $source, $found);
+        $short = array_map(static fn(string $class): string => substr(strrchr('\\' . $class, '\\'), 1), self::PUBLIC);
+        $names = array_unique(array_merge(...array_map(static fn(string $list): array => explode('|', $list), $found[1])));
+
+        self::assertNotEmpty($names);
+        self::assertSame([], array_values(array_diff($names, $short)), 'documented exceptions that are not public API');
+    }
+
     public function testThePublicApiExposesNoInternalType(): void
     {
         $leaks = [];

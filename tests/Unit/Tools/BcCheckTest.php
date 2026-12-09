@@ -49,6 +49,15 @@ final class BcCheckTest extends TestCase
         self::assertSame([], BcCheck::compare($baseline, $grown));
     }
 
+    public function testAChangedLinkageDefaultIsAWarningAndAFrozenSnapshotIsTaken(): void
+    {
+        $baseline = self::api([]) + ['defaults' => ['linkage.retrain.interval' => '3600', 'linkage.x' => '1']];
+        $live = ['defaults' => ['linkage.retrain.interval' => '60', 'linkage.x' => '1']] + $baseline;
+
+        self::assertSame([['id' => 'config linkage.retrain.interval default changed from 3600 to 60', 'experimental' => true]], BcCheck::compare($baseline, $live));
+        self::assertSame('3600', BcCheck::snapshot([], [], FuzzphonyBundle::class)['defaults']['linkage.retrain.interval'] ?? null);
+    }
+
     public function testNarrowingIsAViolation(): void
     {
         $baseline = self::api(['find' => self::FIND]);
