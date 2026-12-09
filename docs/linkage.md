@@ -76,6 +76,8 @@ sk:bratislava,Pozsony,historical,,1920
 
 **What is shipped.** Two small samples, for tests and as templates: [`hu.sample.csv`](../src/RecordLinkage/Resources/places/hu.sample.csv) (Budapest districts, county seats, a dozen historical names of towns outside today's Hungary) and [`en.sample.csv`](../src/RecordLinkage/Resources/places/en.sample.csv) (exonyms and endonyms such as Vienna / Wien, Cologne / Koeln, Prague / Praha, Florence / Firenze, Naples / Napoli, with their regions; British and American cities with county or state; a few historical names such as Danzig). Nothing is loaded unless you copy a sample into a gazetteer directory as `<locale>.places.csv`; the mechanism is the same for every locale a profile lists (`locales: [hu, en, de]` reads `hu.places.csv`, `en.places.csv` and `de.places.csv` from each directory, the files are merged, and a name two files give to different ids is ambiguous and dropped), so another language is a file of the same format, validated by `fuzzphony:linkage:places:check`. Real data (GeoNames, an official list) is yours to bring and to verify; no other language is shipped yet. What it brings on the generator is measured in [linkage-accuracy.md](linkage-accuracy.md#place-gazetteer). The demo's **Places** page (Linkage menu) lists, edits and tries both samples; its editor writes only the demo's own copy of them.
 
+![The demo's Places page: Vienna and Wien compared without and with the gazetteer (disagree against exact)](image/linkage-places.png)
+
 ## From a first lookup to a reviewed register
 
 ```bash
@@ -205,6 +207,9 @@ $q->clearGoldenOverride($key, 'name');   // back to the rules; needs FUZZPHONY_L
   ([keeping it fresh](linkage-freshness.md)). A profile that is not trained, or whose comparators changed, refuses lookups.
 - **Incremental clustering (opt-in):** `dedupe.incremental: true` keeps clusters, pairs and the review queue current between batch runs; the worker
   pulls what changed in the sidecar ([how it works, limits, when to run a batch](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)).
+  The demo's **Live changes** page shows it: a person changed into someone else leaves the cluster, with the worker's ledger row, the cluster before and after and the membership log.
+
+  ![The demo's Live changes page after a person was changed into someone else: it left its cluster of two and is now a single row](image/linkage-live.png)
 - **Golden record (opt-in):** `dedupe.golden` computes the best value per field of a cluster on read ([how](#golden-record-experimental-opt-in)); run `fuzzphony:schema --apply` once.
 - **Review and audit:** decisions are stored with salted fingerprints of the rows and a hash-chained audit log.
 - **Personal data:** erasure, subject access, retention and backup restores are covered in [linkage-privacy.md](linkage-privacy.md); roles and
