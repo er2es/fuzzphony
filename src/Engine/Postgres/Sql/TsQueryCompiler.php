@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres\Sql;
 
 use Fuzzphony\Core\Definition\Analyzer;
+use Fuzzphony\Core\Definition\FieldDefinition;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Query\Ast\AllOf;
 use Fuzzphony\Core\Query\Ast\AnyOf;
@@ -42,6 +43,9 @@ final class TsQueryCompiler
     /** True while a word is compiled that is searched in a field with the cjk analyzer (or in every field of an index that has one). */
     private Analyzer $cjk;
 
+    /** True for an unscoped word in an index that has both a cjk field and a plain one: the plain fields keep their words whole, so the word is also looked up in its plain form. */
+    private bool $alsoPlain = false;
+
     /**
      * @param bool $positiveOnly every excluded part is left out (as an excluded field-scoped one is): the candidates of a
      *                           restricted viewer's strict branch, where "!'cable'" on the whole tsv would also exclude
@@ -60,12 +64,14 @@ final class TsQueryCompiler
         private readonly bool $lookupForm = false,
     ) {
         $this->cjk = $index->analyzer();
+        $this->alsoPlain = self::mixed($index);
     }
 
     public function compile(Node $node): ?string
     {
         $this->warnings = [];
         $this->cjk = $this->index->analyzer();
+        $this->alsoPlain = self::mixed($this->index);
         $tsquery = $this->node($node, '');
 
         return $tsquery === self::UNCONSTRAINED ? null : $tsquery;
@@ -225,7 +231,7 @@ final class TsQueryCompiler
     {
         return match (true) {
             $node instanceof Term => $this->term($node, $weights),
-            $node instanceof Phrase => $this->sequence($this->tokens(implode(' ', $node->words), $this->cjk), $weights, false),
+            $node instanceof Phrase => $this->words(implode(' ', $node->words), $weights, false),
             $node instanceof FieldScoped => $this->scoped($node),
             $node instanceof AllOf => $this->group($node->nodes, ' & ', $weights),
             $node instanceof AnyOf => $this->group($node->nodes, ' | ', $weights),
@@ -237,7 +243,24 @@ final class TsQueryCompiler
 
     private function term(Term $term, string $weights): ?string
     {
-        return $this->sequence($this->tokens($term->text, $this->cjk), $weights, $term->prefix);
+        return $this->words($term->text, $weights, $term->prefix);
+    }
+
+    private static function mixed(IndexDefinition $index): bool
+    {
+        return $index->hasCjk() && array_any($index->fields, static fn(FieldDefinition $f): bool => !$f->isCjk());
+    }
+
+    /** The words as the cjk fields store them, and (index with plain fields too, no field scope) also as the plain fields store them: an OR of the two. */
+    private function words(string $text, string $weights, bool $prefix): ?string
+    {
+        $cjk = $this->sequence($this->tokens($text, $this->cjk), $weights, $prefix);
+        if (!$this->alsoPlain || $this->cjk === Analyzer::None) {
+            return $cjk;
+        }
+        $plain = $this->sequence($this->tokens($text, Analyzer::None), $weights, $prefix);
+
+        return $cjk === null || $plain === null || $cjk === $plain ? ($cjk ?? $plain) : '(' . $cjk . ' | ' . $plain . ')';
     }
 
     private function scoped(FieldScoped $node): ?string
@@ -250,11 +273,14 @@ final class TsQueryCompiler
         }
 
         $outer = $this->cjk;
+        $outerPlain = $this->alsoPlain;
         $this->cjk = $field->analyzer;
+        $this->alsoPlain = false;
         try {
             return $this->node($node->node, $field->weight->value);
         } finally {
             $this->cjk = $outer;
+            $this->alsoPlain = $outerPlain;
         }
     }
 

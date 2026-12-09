@@ -184,6 +184,17 @@ final class CjkSearchTest extends TestCase
     }
 
     /** @return list<int|string> */
+    /** A plain field of an index with a cjk field keeps its text whole (one lexeme), so an unscoped query also looks up the plain form. */
+    public function testPlainFieldNextToCjkFieldStillMatches(): void
+    {
+        $this->connection->execute("INSERT INTO fz_cjk_doc (id, title, body, region) VALUES (99, 'x', 'y', '東京タワー')");
+        $this->fuzzphony->reindex('cjk_products');
+        self::assertContains(99, $this->ids('東京タワー'));
+        self::assertContains(99, $this->ids('region:東京タワー'));
+        self::assertNotContains(99, $this->ids('title:東京タワー'));
+        self::assertEqualsCanonicalizing([1, 15], array_values(array_diff($this->ids('東京タワー'), [99])));
+    }
+
     private function ids(string $query): array
     {
         return $this->fuzzphony->in('cjk_products')->query($query)->thresholds(['typo' => ['mode' => 'never']])->get()->ids();
