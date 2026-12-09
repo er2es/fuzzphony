@@ -21,7 +21,7 @@ final class CjkTokenizer
     /** Han, kana (after the fold: katakana), iteration marks. */
     private const string HAN_KANA = '\x{3005}-\x{3007}\x{30A1}-\x{30FA}\x{30FC}-\x{30FF}\x{31F0}-\x{31FF}\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{F900}-\x{FAFF}';
 
-    private const string HANGUL = '\x{1100}-\x{11FF}\x{AC00}-\x{D7FF}';
+    private const string HANGUL = '\x{1100}-\x{11FF}\x{AC00}-\x{D7A3}';
 
     /** @var array{string, string}|null */
     private static ?array $kana = null;
