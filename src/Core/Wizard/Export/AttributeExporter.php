@@ -85,6 +85,9 @@ final class AttributeExporter
             if ($field->code) {
                 $fieldArgs[] = 'code: true';
             }
+            if ($field->isCjk()) {
+                $fieldArgs[] = "analyzer: 'cjk'";
+            }
             if ($field->granted !== null) {
                 $fieldArgs[] = sprintf('granted: %s', $e($field->granted));
             }

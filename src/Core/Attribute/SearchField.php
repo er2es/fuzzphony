@@ -18,5 +18,7 @@ final readonly class SearchField
         public ?string $granted = null,
         /** A code or identifier field (see FieldDefinition::$code). */
         public bool $code = false,
+        /** none (default) or cjk: bigram tokens for Japanese / Chinese / Korean text (see Analyzer; needs text language simple). */
+        public Analyzer|string $analyzer = Analyzer::None,
     ) {}
 }

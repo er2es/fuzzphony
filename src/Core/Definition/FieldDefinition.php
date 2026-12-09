@@ -22,7 +22,14 @@ final readonly class FieldDefinition
         public bool $code = false,
         /** The values come from a child table (several per document); null = one value from the source row. */
         public ?ManyValues $many = null,
+        /** How the text is split into tokens: none (the engine's rule) or cjk (bigrams for Japanese / Chinese / Korean; experimental). */
+        public Analyzer $analyzer = Analyzer::None,
     ) {}
+
+    public function isCjk(): bool
+    {
+        return $this->analyzer === Analyzer::Cjk;
+    }
 
     public function column(): string
     {

@@ -55,6 +55,9 @@ final class BuilderExporter
             if ($field->code) {
                 $args[] = 'code: true';
             }
+            if ($field->isCjk()) {
+                $args[] = "analyzer: 'cjk'";
+            }
             if ($field->granted !== null) {
                 $args[] = 'granted: ' . $e($field->granted);
             }
