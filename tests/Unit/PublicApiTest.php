@@ -97,6 +97,7 @@ final class PublicApiTest extends TestCase
         \Fuzzphony\Core\Wizard\Suggestion::class,
         \Fuzzphony\Core\Wizard\Wizard::class,
         \Fuzzphony\RecordLinkage\Attribute\AsLinkProfile::class,
+        \Fuzzphony\RecordLinkage\Active\NextLabel::class,
         \Fuzzphony\RecordLinkage\Candidate::class,
         \Fuzzphony\RecordLinkage\Definition\Comparator::class,
         \Fuzzphony\RecordLinkage\Definition\LinkProfile::class,
@@ -150,7 +151,7 @@ final class PublicApiTest extends TestCase
         }
 
         self::assertSame([], $wrong);
-        self::assertCount(113, self::PUBLIC);
+        self::assertCount(114, self::PUBLIC);
         self::assertCount(416, self::classes());
     }
 

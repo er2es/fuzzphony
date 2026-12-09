@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Unit\Bundle;
 
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\LinkageAdviseCommand;
 use Fuzzphony\Bundle\Command\LinkageAuditCommand;
 use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageDecideWhereCommand;
@@ -16,7 +17,9 @@ use Fuzzphony\Bundle\Command\LinkageGoldenCommand;
 use Fuzzphony\Bundle\Command\LinkageGoldenExportCommand;
 use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Bundle\Command\LinkageNextLabelsCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
+use Fuzzphony\Bundle\Command\LinkageRefitCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
 use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
@@ -138,6 +141,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'alias:' . ProfileRegistry::class,
             'alias:' . Linker::class,
             'alias:' . WeightsProvider::class,
+            'service:' . LinkageAdviseCommand::class,
             'service:' . LinkageAuditCommand::class,
             'service:' . LinkageDecideCommand::class,
             'service:' . LinkageDecideWhereCommand::class,
@@ -149,7 +153,9 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:' . LinkageGoldenExportCommand::class,
             'service:' . LinkageIncrementalCommand::class,
             'service:' . LinkageMatchCommand::class,
+            'service:' . LinkageNextLabelsCommand::class,
             'service:' . LinkagePurgeCommand::class,
+            'service:' . LinkageRefitCommand::class,
             'service:' . LinkageReviewCommand::class,
             'service:' . LinkageSubjectCommand::class,
             'service:' . LinkageTrainCommand::class,
@@ -171,6 +177,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:fuzzphony.linkage.store',
             'service:fuzzphony.linkage.trainer',
             'service:fuzzphony.linkage.weights',
+            'tag:' . LinkageAdviseCommand::class . ':console.command',
             'tag:' . LinkageAuditCommand::class . ':console.command',
             'tag:' . LinkageDecideCommand::class . ':console.command',
             'tag:' . LinkageDecideWhereCommand::class . ':console.command',
@@ -182,7 +189,9 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'tag:' . LinkageGoldenExportCommand::class . ':console.command',
             'tag:' . LinkageIncrementalCommand::class . ':console.command',
             'tag:' . LinkageMatchCommand::class . ':console.command',
+            'tag:' . LinkageNextLabelsCommand::class . ':console.command',
             'tag:' . LinkagePurgeCommand::class . ':console.command',
+            'tag:' . LinkageRefitCommand::class . ':console.command',
             'tag:' . LinkageReviewCommand::class . ':console.command',
             'tag:' . LinkageSubjectCommand::class . ':console.command',
             'tag:' . LinkageTrainCommand::class . ':console.command',

@@ -50,7 +50,7 @@ reads `pg_trgm.word_similarity_threshold`; the SQL builders (`Sql\SearchSqlBuild
 
 ## Public API
 
-The backward-compatibility promise covers exactly these 83 classes, interfaces and enums, plus the 22 record-linkage types listed under "Record linkage", which are
+The backward-compatibility promise covers exactly these 83 classes, interfaces and enums, plus the 23 record-linkage types listed under "Record linkage", which are
 **experimental** (public and tagged `@experimental`, no BC promise until a minor release declares them stable).
 Everything else in `src/` is `@internal` and may change in any release, including the engine contract (`Core\Engine\Engine`), the wizard's
 building blocks, the index registry, the search gate and the other container types: build the service
@@ -87,7 +87,7 @@ added to a result is not a breaking change.
 - Sync: `Fuzzphony\Core\Sync\ReindexOptions`, `Fuzzphony\Core\Sync\ReindexResult`
 - Record linkage (experimental): `Fuzzphony\RecordLinkage\Attribute\AsLinkProfile`, `Fuzzphony\RecordLinkage\Definition\LinkProfile`,
   `Fuzzphony\RecordLinkage\Definition\Comparator`, `Fuzzphony\RecordLinkage\Definition\ProfileDefinition`, `Fuzzphony\RecordLinkage\Definition\Rule`, `Fuzzphony\RecordLinkage\Linker`,
-  `Fuzzphony\RecordLinkage\LinkQuery`, `Fuzzphony\RecordLinkage\LinkResult`, `Fuzzphony\RecordLinkage\Candidate`,
+  `Fuzzphony\RecordLinkage\LinkQuery`, `Fuzzphony\RecordLinkage\LinkResult`, `Fuzzphony\RecordLinkage\Candidate`, `Fuzzphony\RecordLinkage\Active\NextLabel`,
   `Fuzzphony\RecordLinkage\Scoring\FieldComparison`, `Fuzzphony\RecordLinkage\Scoring\Verdict`, `Fuzzphony\RecordLinkage\Scoring\Thresholds`,
   `Fuzzphony\RecordLinkage\LinkExplanation`, `Fuzzphony\RecordLinkage\LinkWeights`, `Fuzzphony\RecordLinkage\Exception\LinkageNotTrained`,
   `Fuzzphony\RecordLinkage\Security\LinkAuthorizer`, `Fuzzphony\RecordLinkage\Weights\WeightsProvider`,

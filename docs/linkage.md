@@ -89,6 +89,28 @@ bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" -
   `FUZZPHONY_LINK_DECIDE` and an identified actor, and returns a `BulkOutcome`.
 - **Demo:** with `DEMO_ALLOW_DECIDE=1` the Review tab has a "Bulk decisions" panel: the answer, a relation (equal, different, both-present) per compared field, probability bounds, max pairs (at most 1000) and a note. A dry run shows the count and ten pairs and unlocks the apply button for exactly those criteria; after an apply, an undo button (with its own dry run) reverts the last run, hand-made decisions of the same pairs included, as `--undo` does.
 
+## Active learning (experimental, opt-in)
+
+Decisions are also training data. Three commands turn them into better weights and better thresholds; none of them changes anything that is live:
+
+```bash
+bin/console fuzzphony:linkage:next-labels person --limit=10   # the pairs most worth a human label
+bin/console fuzzphony:linkage:refit person --dry-run          # check a candidate model fitted from the decisions
+bin/console fuzzphony:linkage:refit person                    # store it as an inactive candidate
+bin/console fuzzphony:linkage:advise person                   # a match and review threshold for a target precision
+```
+
+- **`next-labels`** lists open pairs near the match or review threshold, at most two per pattern of comparator levels (so ten labels are ten different
+  situations, not ten copies of one), with the probability, why it was picked and the explained levels (keys and levels, never a value). Decide them with
+  `fuzzphony:linkage:decide`. `--limit` is 1 to 50; `--tenant` for a tenant-scoped index; `--json`.
+- **`refit`** re-estimates the weights from the decisions on top of the active model (`--prior-weight`, default 50 pseudo-counts, keeps it stable), holds back a
+  share of the labels (`--holdout`, default 0.3) and stores a candidate only with enough `same` and `different` labels (`--min-per-class`, default 30) and when its
+  log loss on the held-out labels is not worse than the active model's. The candidate is **never activated** here: compare it and switch with
+  `fuzzphony:linkage:weights --activate=N`. Labels made under a model with other comparators are stale and skipped (counted). `--dry-run` checks and stores nothing.
+- **`advise`** recommends thresholds from the labels: the match threshold is the lowest probability whose point precision reaches `--target-precision`
+  (default 0.99) on at least 20 labelled pairs, the review threshold keeps `--target-recall` (default 0.95) of the labelled `same` pairs. The Wilson 95 % interval
+  of the precision is reported, with a note when the evidence is thin. It prints, it never applies.
+- **API:** `$linker->profile('person')->asActor($actor)->nextLabels(10)` returns `list<NextLabel>` (experimental); the gate is the same as for the review queue.
 ## Golden record (experimental, opt-in)
 
 A cluster of the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a cluster **when you ask**, from the members' current values, by a chain of survivorship rules per field, each field with where its value is from. Nothing is stored but the manual overrides, so nothing is stale and nothing extra needs erasing.
