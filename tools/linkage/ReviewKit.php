@@ -9,6 +9,15 @@ use Fuzzphony\Core\Text\TraditionalSimplified;
 use Fuzzphony\RecordLinkage\Compare\PlaceComparator;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 
+final class ReviewKitPairs
+{
+    /**
+     * @param array<string, list<array{string, string, int, string}>> $cjk script => [query, document, ideal, note]
+     * @param list<array{string, string, string, string}>             $hu  [probe place, candidate place, ideal level, note]
+     */
+    public function __construct(public readonly array $cjk, public readonly array $hu) {}
+}
+
 /**
  * Builds the tables of the native-speaker review kits (docs/review-kits) from the real data and code: the fold table, the analyzer's tokens
  * and verdict for each curated pair, the gazetteer rows and the comparator's level for each place pair. The kits keep their prose by hand and
@@ -25,9 +34,9 @@ final class ReviewKit
     /** @return array<string, string> kit file (relative to the root) => its content, with the generated blocks filled in */
     public function files(): array
     {
-        $data = require $this->root . '/tools/linkage/review-kit-pairs.php';
-        $cjk = $this->cjkRows($data['cjk']);
-        $hu = $this->huRows($data['hu']);
+        $data = $this->pairs();
+        $cjk = $this->cjkRows($data->cjk);
+        $hu = $this->huRows($data->hu);
         $blocks = [
             'cjk-fold' => $this->foldBlock(),
             'cjk-summary' => $this->cjkSummary($cjk),
@@ -47,6 +56,13 @@ final class ReviewKit
         $out['docs/review-kits/hu-places-pairs.csv'] = $this->csv(['id', 'probe', 'candidate', 'ideal', 'engine', 'note', 'verdict', 'why', 'severity'], $this->huCsv($hu));
 
         return $out;
+    }
+
+    private function pairs(): ReviewKitPairs
+    {
+        $pairs = require $this->root . '/tools/linkage/review-kit-pairs.php';
+
+        return $pairs instanceof ReviewKitPairs ? $pairs : throw new \RuntimeException('review-kit-pairs.php must return a ReviewKitPairs');
     }
 
     /** @param array<string, string> $blocks */
@@ -92,9 +108,11 @@ final class ReviewKit
      */
     public static function searchMatches(string $query, string $document, bool $zh): bool
     {
-        $stored = preg_split('/[^\p{L}\p{N}\p{M}]+/u', CjkTokenizer::indexText($document, $zh), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $stored = preg_split('/[^\p{L}\p{N}\p{M}]+/u', CjkTokenizer::indexText($document, $zh), -1, PREG_SPLIT_NO_EMPTY);
+        $stored = $stored === false ? [] : $stored;
         $stored = array_values(array_map(mb_strtolower(...), $stored));
-        $words = preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $words = preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY);
+        $words = $words === false ? [] : $words;
         foreach ($words as $word) {
             $tokens = CjkTokenizer::queryTokens($word, $zh);
             if ($tokens === []) {
@@ -201,18 +219,22 @@ final class ReviewKit
     private function gazetteerBlock(): string
     {
         $handle = fopen($this->root . '/src/RecordLinkage/Resources/places/hu.sample.csv', 'rb');
-        $header = fgetcsv($handle ?: throw new \RuntimeException('hu.sample.csv'), null, ',', '"', '');
+        if ($handle === false) {
+            throw new \RuntimeException('hu.sample.csv');
+        }
+        $header = fgetcsv($handle, null, ',', '"', '');
         $names = [];
         $rows = [];
         while (($row = fgetcsv($handle, null, ',', '"', '')) !== false) {
+            $row = array_map(static fn(?string $value): string => $value ?? '', $row);
             $rows[] = $row;
-            $names[$row[0]] ??= $row[1];
+            $names[$row[0]] ??= $row[1] ?? '';
         }
         fclose($handle);
         $lines = [count($rows) . ' rows (`src/RecordLinkage/Resources/places/hu.sample.csv`). `kind`: canonical (the standard name), alias (another current spelling), historical (the Hungarian name of a place now outside Hungary), district (a Budapest district). `parent` is the containing place.', '', '| id | name | kind | parent |', '|---|---|---|---|'];
         foreach ($rows as $row) {
             $parent = ($row[3] ?? '') !== '' ? ($names[$row[3]] ?? $row[3]) : '';
-            $lines[] = sprintf('| %s | %s | %s | %s |', self::cell($row[0]), self::cell($row[1]), self::cell($row[2]), self::cell($parent));
+            $lines[] = sprintf('| %s | %s | %s | %s |', self::cell($row[0]), self::cell($row[1]), self::cell($row[2] ?? ''), self::cell($parent));
         }
         unset($header);
 
@@ -221,9 +243,9 @@ final class ReviewKit
 
     private function aliasBlock(): string
     {
-        $pack = require $this->root . '/src/RecordLinkage/Resources/locale/hu.php';
+        $pack = PackLoader::load(['hu']);
         $lines = ['Written as the engine stores text (lower case, no accents, no punctuation).', '', '**Place abbreviations and spellings** (`places`): the written form becomes the place', '', '| written form | becomes |', '|---|---|'];
-        foreach ($pack['places'] as $from => $to) {
+        foreach ($pack->places as $from => $to) {
             $lines[] = '| ' . self::cell($from) . ' | ' . self::cell($to) . ' |';
         }
         $lines[] = '';
@@ -231,7 +253,7 @@ final class ReviewKit
         $lines[] = '';
         $lines[] = '| place | region |';
         $lines[] = '|---|---|';
-        foreach ($pack['regions'] as $place => $region) {
+        foreach ($pack->regions as $place => $region) {
             $lines[] = '| ' . self::cell($place) . ' | ' . self::cell($region) . ' |';
         }
 

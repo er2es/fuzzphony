@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Fuzzphony\Tools\Linkage\ReviewKitPairs;
+
 /**
  * The curated test pairs of the review kits (docs/review-kits). Only the pairs and the "ideal" answer are written here; what the code
  * does with each pair is computed by tools/linkage/ReviewKit.php, so the kits show the real behaviour and cannot go stale.
@@ -9,8 +11,8 @@ declare(strict_types=1);
  * cjk: script => list of [query, document, ideal (1 = a user searching the query should find the document, 0 = should not), note]
  * hu:  list of [probe place, candidate place, ideal level, note]
  */
-return [
-    'cjk' => [
+return new ReviewKitPairs(
+    cjk: [
         'ja' => [
             ['りんご', 'リンゴが好き', 1, 'hiragana and katakana are one word'],
             ['リンゴ', 'りんごジュース', 1, ''],
@@ -253,7 +255,7 @@ return [
             ['감사합니다', '감사합니다!', 1, ''],
         ],
     ],
-    'hu' => [
+    hu: [
         ['Pozsony', 'Bratislava', 'exact', 'historical name'],
         ['Kolozsvár', 'Cluj-Napoca', 'exact', ''],
         ['Nagyvárad', 'Oradea', 'exact', ''],
@@ -298,4 +300,4 @@ return [
         ['Győr', 'Pécs', 'disagree', ''],
         ['Kolozsvár', 'Nagyvárad', 'disagree', 'two Romanian cities'],
     ],
-];
+);
