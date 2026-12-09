@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Service\LinkageDoctor;
+use App\Service\PlaceEffects;
+use App\Service\PlaceStore;
+use Fuzzphony\RecordLinkage\Locale\Gazetteer;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Places (experimental, opt-in): the place gazetteer of the person profile (one file per locale, `fuzzphony.linkage.gazetteer_paths`), listed, edited
+ * and tried. The edits follow DEMO_ALLOW_PLACES (off on a public bind), are POSTs with a token, twelve a minute for each client address, and
+ * touch only the demo's own place files. Nothing here is a search, so nothing is logged.
+ */
+final class LinkagePlacesController extends AbstractController
+{
+    private const int PER_PAGE = 40;
+    private const int MAX_TEXT = 100;
+
+    /** Locale => place pairs worth trying (spellings of one place, a city and its district, two cities of a region, two far places). */
+    private const array EXAMPLES = [
+        'hu' => [['Pozsony', 'Bratislava'], ['Bp.', 'Budapest XI. ker.'], ['Kolozsvár', 'Cluj-Napoca'], ['Budapest', 'Szentendre'], ['Debrecen', 'Pécs']],
+        'en' => [['Vienna', 'Wien'], ['Cologne', 'Koeln'], ['Florence', 'Firenze'], ['Leeds', 'Bradford'], ['Brooklyn', 'New York City'], ['Leeds', 'Houston']],
+    ];
+
+    #[Route('/linkage/places', name: 'linkage_places', methods: ['GET'])]
+    public function __invoke(Request $request, PlaceStore $store, PlaceEffects $effects, LinkageDoctor $doctor): Response
+    {
+        $locale = (string) $request->query->get('locale', 'hu');
+        if (!isset(PlaceStore::LOCALES[$locale])) {
+            throw $this->createNotFoundException('Unknown locale.');
+        }
+        $store->seed();
+        $q = mb_substr(trim((string) $request->query->get('q', '')), 0, self::MAX_TEXT);
+        $rows = [];
+        foreach ($store->rows($locale) as $i => $row) {
+            $rows[$i + 1] = $row;
+        }
+        $every = $rows;
+        $total = count($rows);
+        if ($q !== '') {
+            $needle = mb_strtolower($q);
+            $rows = array_filter($rows, static fn(array $r): bool => str_contains(mb_strtolower($r['id'] . ' ' . $r['name'] . ' ' . $r['parent']), $needle));
+        }
+        $pages = max(1, (int) ceil(count($rows) / self::PER_PAGE));
+        $page = min($pages, max(1, $request->query->getInt('page', 1)));
+        $shown = array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true);
+        $edit = $request->query->getInt('edit');
+        $a = mb_substr(trim((string) $request->query->get('a', '')), 0, self::MAX_TEXT);
+        $b = mb_substr(trim((string) $request->query->get('b', '')), 0, self::MAX_TEXT);
+        $session = $request->getSession();
+        $gazetteer = $store->gazetteer($locale);
+        $all = array_filter(array_map(static fn(string $l): ?string => $store->gazetteer($l)?->fingerprint(), array_keys(PlaceStore::LOCALES)));
+
+        return $this->render('linkage_places.html.twig', [
+            'allowed' => $store->allowed(), 'locales' => PlaceStore::LOCALES, 'locale' => $locale, 'q' => $q,
+            'rows' => $shown, 'total' => $total, 'matching' => count($rows), 'page' => $page, 'pages' => $pages,
+            'edit' => $edit > 0 && isset($every[$edit]) ? $every[$edit] + ['line' => $edit] : null,
+            'kinds' => Gazetteer::KINDS,
+            'warnings' => $gazetteer?->warnings ?? [], 'fingerprint' => $gazetteer?->fingerprint(), 'fingerprints' => $all,
+            'examples' => self::EXAMPLES[$locale], 'a' => $a, 'b' => $b,
+            'compared' => $a !== '' && $b !== '' ? $store->compare($a, $b) : null,
+            'effects' => $effects->register(), 'doctor' => array_values(array_filter($doctor->lines(), static fn(string $l): bool => stripos($l, 'gazetteer') !== false)),
+            'flash' => $session->getFlashBag()->get('places'),
+        ]);
+    }
+
+    #[Route('/linkage/places/edit', name: 'linkage_places_edit', methods: ['POST'])]
+    public function edit(
+        Request $request,
+        PlaceStore $store,
+        #[Autowire(service: 'limiter.fuzzphony_places')]
+        RateLimiterFactoryInterface $limiter,
+    ): Response {
+        if (!$this->isCsrfTokenValid('places', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid token.');
+        }
+        $locale = (string) $request->request->get('locale', '');
+        $back = fn(array $query = []): Response => $this->redirectToRoute('linkage_places', ['locale' => $locale] + $query, Response::HTTP_SEE_OTHER);
+        if (!isset(PlaceStore::LOCALES[$locale])) {
+            return new Response('Unknown locale.', Response::HTTP_BAD_REQUEST, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        if (!$store->allowed()) {
+            return new Response('Editing places is off in this demo (DEMO_ALLOW_PLACES=1 enables it).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        $flash = $request->getSession()->getFlashBag();
+        if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
+            $flash->add('places', 'Too many changes: the demo allows a few a minute. Wait a moment and try again.');
+
+            return $back();
+        }
+        $action = (string) $request->request->get('action', '');
+        $line = $request->request->getInt('line');
+        $store->seed();
+        $before = $this->fingerprint($store);
+        $problems = match ($action) {
+            'save' => $store->save($locale, $line > 0 ? $line : null, $request->request->all()),
+            'delete' => $line > 0 ? $store->delete($locale, $line) : ['There is no such row.'],
+            'reset' => $store->reset($locale),
+            default => ['Unknown action.'],
+        };
+        if ($problems !== []) {
+            $flash->add('places', 'Not saved: ' . implode(' ', array_slice($problems, 0, 5)));
+
+            return $back($line > 0 ? ['edit' => $line] : []);
+        }
+        $flash->add('places', match ($action) {
+            'delete' => 'Row deleted.', 'reset' => 'The shipped sample is back.', default => $line > 0 ? 'Row saved.' : 'Row added.',
+        } . ($before === $this->fingerprint($store) ? ' The gazetteer is the same as before (same fingerprint).' : ' The gazetteer fingerprint changed: re-train the person profile (below).'));
+
+        return $back();
+    }
+
+    private function fingerprint(PlaceStore $store): string
+    {
+        return implode('|', array_map(static fn(string $l): string => (string) $store->gazetteer($l)?->fingerprint(), array_keys(PlaceStore::LOCALES)));
+    }
+}

@@ -52,6 +52,9 @@ x-app-env: &app-env
   DEMO_ALLOW_EXPORT: ${DEMO_ALLOW_EXPORT:-}
   # LIVE writes one table of the demo: the person rows of the /linkage/live page (init grants the writes only when it is on).
   DEMO_ALLOW_LIVE: ${DEMO_ALLOW_LIVE:-}
+  # PLACES edits the place gazetteer files of the /linkage/places page (the volume `places`, which init seeds and the worker reads).
+  DEMO_ALLOW_PLACES: ${DEMO_ALLOW_PLACES:-}
+  DEMO_PLACES_DIR: /places
   # Record linkage is opt-in: 0 = no Linkage menu, pages, tables or doctor lines (src/Kernel.php reads it in every container, init in the seeding).
   DEMO_LINKAGE: ${DEMO_LINKAGE:-1}
 
@@ -143,6 +146,7 @@ services:
       DEMO_PORT: ${DEMO_PORT:-8000} # the first log line says where to follow the progress
     volumes:
       - initstatus:/status # live progress for the starting page (web mounts it read-only)
+      - places:/places # the place gazetteer files, seeded here (cp -n) before the training
     depends_on:
       db: { condition: service_healthy }
     networks: [backend]
@@ -163,6 +167,8 @@ services:
       PHP_FPM_MAX_SPARE_SERVERS: ${PHP_FPM_MAX_SPARE_SERVERS:-6}
       PHP_FPM_MAX_REQUESTS: ${PHP_FPM_MAX_REQUESTS:-500}
       PHP_FPM_SLOWLOG_TIMEOUT: ${PHP_FPM_SLOWLOG_TIMEOUT:-3s}
+    volumes:
+      - places:/places # the Places page edits the gazetteer files here (DEMO_ALLOW_PLACES)
     depends_on:
       init: { condition: service_completed_successfully }
     networks: [frontend, backend]
@@ -179,6 +185,8 @@ services:
     environment:
       <<: *app-env
       DEMO_METRICS_LOG_LEVEL: error
+    volumes:
+      - places:/places:ro # the retraining reads the gazetteer the Places page edits
     depends_on:
       init: { condition: service_completed_successfully }
     networks: [backend]
@@ -221,3 +229,4 @@ networks:
 volumes:
   pgdata: {}
   initstatus: {}
+  places: {}

@@ -752,6 +752,7 @@
     .table-card { overflow-x: auto; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
     .table-card th, .table-card td { padding: .7rem 1rem; }
     .table-card tr:last-child td { border-bottom: 0; }
+    .table-card form.inline { display: inline; }
     .disclosure pre { margin-top: .25rem; }
 
     /* the benchmark runs row by row */
