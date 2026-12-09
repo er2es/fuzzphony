@@ -38,7 +38,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
   incremental clustering and the golden record (both opt-in), Deptrac layer rules in CI, and a demo with opt-in linkage (`DEMO_LINKAGE`), 200,000 linkage rows and a Processing page.
 - **1.1.4:** fixes for the block-field index and the stale-index drop, `dedupe.worker_timeout`, a friendly `proc_open` error, and a public-data accuracy benchmark runner (`tools/linkage/real`) with a threshold study and a 1-million-row NC Voters row ([accuracy](linkage-accuracy.md)).
 - **1.1.5:** an enterprise hardening release: parallel-safe tests, a BC check of the public API (required in CI), erasure and retention gaps closed, locks and error handling, a live demo start page ([CHANGELOG](../CHANGELOG.md)).
-  - **1.1.6:** active learning and a tuning advisor, the golden record export, demo bulk decisions ([CHANGELOG](../CHANGELOG.md)).
+- **1.1.6:** active learning and a tuning advisor, the golden record export, demo bulk decisions ([CHANGELOG](../CHANGELOG.md)).
   Next: **1.1.7**.
 
 ## Release plan (planned, subject to change)
