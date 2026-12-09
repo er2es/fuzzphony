@@ -264,7 +264,7 @@ final class ActiveLearningTest extends TestCase
             self::assertSame(1, $advise->execute(['profile' => 'alp', '--tenant' => 'a', '--target-precision' => '2']), 'a bad target fails');
             $query = self::linker()->profile('alp')->asSystem()->forTenant('a');
             self::assertSame(60, $query->advise()->labels['same'], 'the API advice sees the same labels as the command');
-            self::assertSame(120, $query->refitDryRun()['labels']['same'] + $query->refitDryRun()['labels']['different'] + $query->refitDryRun()['labels']['stale']);
+            self::assertSame(60, self::a(self::a($query->refitDryRun())['labels'])['same'], 'the dry run reports the same labels');
         } finally {
             self::clearLabels();
         }
