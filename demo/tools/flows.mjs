@@ -1732,6 +1732,35 @@ await secContext.close();
         await lk.locator('.panel-review [data-live-action-param=decide]').first().click();
         await lk.waitForFunction((b) => document.querySelector('.panel-review .lk-cand')?.innerText !== b, before);
         check('linkage: deciding a pair removes it from the queue', (await lk.locator('.panel-review .lk-cand').first().innerText()) !== before);
+        // bulk decisions: max-pairs refusal, dry run, apply, undo dry run, undo apply
+        const bulk = lk.locator('.lk-bulk');
+        const live = async (sel, v) => { await bulk.locator(sel).fill(v); await lk.waitForTimeout(400); };
+        check('linkage: the bulk panel has the dry run and a locked apply button', (await bulk.locator('[data-live-action-param=bulkDry]').count()) === 1 && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()));
+        await bulk.locator('[data-live-action-param=bulkDry]').click();
+        await lk.waitForSelector('.lk-bulk .s-error');
+        check('linkage: a bulk decision without a probability bound is refused', /probability bound/.test(await bulk.locator('.s-error').innerText()));
+        await live('[data-model=bulkMin]', '0.999');
+        await live('[data-model=bulkPairs]', '1');
+        await bulk.locator('[data-live-action-param=bulkDry]').click();
+        await lk.waitForSelector('.lk-bulk .callout');
+        const sel = Number((await bulk.locator('.callout strong').first().evaluate((e) => e.parentElement.innerText)).match(/([\d,]+) review pair/)?.[1].replace(/,/g, ''));
+        check('linkage: above max pairs the dry run says so and the apply button stays locked', sel > 1 && /more than max pairs/.test(await bulk.innerText()) && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()), String(sel));
+        await live('[data-model=bulkPairs]', '1000');
+        await bulk.locator('[data-live-action-param=bulkDry]').click();
+        await lk.waitForFunction(() => !/more than max pairs/.test(document.querySelector('.lk-bulk')?.innerText ?? ''));
+        if (sel <= 1000) {
+            await lk.waitForFunction(() => !document.querySelector('.lk-bulk [data-live-action-param=bulkApply]').disabled);
+            check('linkage: a dry run lists ten pairs and unlocks the apply button', (await bulk.locator('.lk-bulk-sample li').count()) === 10 && /Nothing was changed/.test(await bulk.innerText()));
+            await bulk.locator('[data-live-action-param=bulkApply]').click();
+            await lk.waitForSelector('.lk-bulk .callout strong:text("Done:")');
+            check('linkage: the apply reports the changed pairs and offers the undo', /changed/.test(await bulk.locator('.callout').innerText()) && (await bulk.locator('[data-live-action-param=bulkUndoDry]').count()) === 1);
+            await bulk.locator('[data-live-action-param=bulkUndoDry]').click();
+            await lk.waitForSelector('.lk-bulk .callout:has-text("reverted")');
+            await lk.waitForFunction(() => !document.querySelector('.lk-bulk [data-live-action-param=bulkUndoApply]').disabled);
+            await bulk.locator('[data-live-action-param=bulkUndoApply]').click();
+            await lk.waitForSelector('.lk-bulk .callout strong:text("Done:")');
+            check('linkage: the undo reverts the last bulk decision (the undo box goes away)', /reverted/.test(await bulk.locator('.callout').innerText()) && (await bulk.locator('.lk-bulk-undo').count()) === 0);
+        }
     }
     check('linkage: the legend names the rule lines', /rule:/.test(await lk.locator('.panel-review .legend').innerText()));
     await go(lk, BASE + '/linkage?view=quality');

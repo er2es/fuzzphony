@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Added
+
+- **Demo, Review tab, bulk decisions** (only with `DEMO_ALLOW_DECIDE=1`): answer, field relations, probability bounds, max pairs and a note; a dry run first (count, ten pairs), then apply, then undo of the last run, through `LinkQuery::decideWhere()`. See [docs/linkage.md](docs/linkage.md#bulk-decisions).
+
 ### Changed
 
 - **Demo, the five `DEMO_ALLOW_*` switches default to on for a loopback stack:** `DEMO_ALLOW_ANALYZE`, `_DEEP_DOCTOR`, `_EXACT`, `_DECIDE` and `_FORGET` are now on when unset, empty or `auto` and `DEMO_BIND` is a loopback address (127.x, `localhost`, `::1`), and off on any other bind (`0.0.0.0` included); an explicit `0` or `1` always wins. One resolver (`App\Service\DemoFlags`, the `demoflag` env processor) serves every reader. A public stack must set `DEMO_BIND` and keeps the writes (Review decisions, erasure) off by default. README, `.env.example` and the compose files updated.
