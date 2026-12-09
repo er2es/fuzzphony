@@ -157,7 +157,7 @@ final class TrigramIndexTest extends TestCase
         $profile = self::profile(true);
         $statement = (new Blocking(self::index(), new Names(), $profile, PackLoader::load(['hu'])))->statement(Probe::of($profile, $profile->fields(), PackLoader::load(['hu']), ['name' => 'Kovács János']), $profile->fields(), null, null, 20);
         self::assertNotNull($statement);
-        self::assertStringContainsString("s.\"z_name\" END || ' ' || s.\"z_birth_name\")", $statement['sql']);
+        self::assertStringContainsString("h.\"z_name\" END || ' ' || h.\"z_birth_name\")", $statement['sql']);
         $plan = $this->connection->transactional(static function (Connection $c) use ($statement): string {
             $c->execute('SET LOCAL enable_seqscan = off');
             $c->execute("SELECT set_config('pg_trgm.word_similarity_threshold', '0.5', true)");

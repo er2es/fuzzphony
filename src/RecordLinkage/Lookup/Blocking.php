@@ -286,14 +286,16 @@ final class Blocking
         $ext = $this->sql->extension();
         $norm = $this->sql->normFunction($this->index->hasCjk());
         // an opted-in profile looks the tokens up in its own trigram GIN over the field (and its alsoAgainst field): the text the recheck reads
-        $own = LinkageIndexes::expression($this->index, $this->sql, $this->profile, $field, 's.');
-        $lookup = $own === null ? $this->lookupColumn() : '(' . $own . ')';
+        // the first pass fetches the ids the trigram GIN finds (one scan per alternative, so every `<%` is evaluated once per heap row instead of
+        // again by the planner's factored filter); the outer statement then reads those rows by key and scores them
+        $own = LinkageIndexes::expression($this->index, $this->sql, $this->profile, $field, 'h.');
+        $lookup = $own === null ? $this->lookupColumn('h.') : '(' . $own . ')';
         [$lateral, $refs] = $this->similarities(array_values(array_unique(array_merge(...$alternatives))), $field, $params);
         $found = [];
         $rechecks = [];
         $scores = [];
         foreach ($alternatives as $tokens) {
-            $found[] = '(' . implode(' AND ', array_map(static fn(string $t): string => sprintf('%s(%s) OPERATOR(%s.<%%) %s', $norm, $params->add($t), $ext, $lookup), $tokens)) . ')';
+            $found[] = sprintf('SELECT h.id FROM %s h WHERE ', $this->sql->sidecar($this->index)) . implode(' AND ', array_map(static fn(string $t): string => sprintf('%s(%s) OPERATOR(%s.<%%) %s', $norm, $params->add($t), $ext, $lookup), $tokens));
             $rechecks[] = '(' . implode(' AND ', array_map(static fn(string $t): string => $refs[$t] . ' >= ' . Sql::float(self::TEXT_SIMILARITY), $tokens)) . ')';
             $scores[] = implode(' + ', array_map(static fn(string $t): string => $refs[$t], $tokens));
         }
@@ -301,7 +303,7 @@ final class Blocking
         // the trigram lookup is a condition on the sidecar alone (so the GIN serves it); the recheck, on the LATERAL, implies it (the
         // lookup text holds the field's), so splitting the OR of (lookup AND recheck) into two ORs keeps the same rows
         return [
-            sprintf('(%s) AND (%s)', implode(' OR ', $found), implode(' OR ', $rechecks)),
+            sprintf('s.id = ANY(ARRAY(%s)) AND (%s)', implode(' UNION ', $found), implode(' OR ', $rechecks)),
             count($scores) === 1 ? $scores[0] : 'GREATEST(' . implode(', ', $scores) . ')',
             $lateral,
         ];
@@ -316,11 +318,11 @@ final class Blocking
     }
 
     /** The trigram GIN's expression: the open-class one of an index with granted fuzzy fields (it holds every compared text), else `fz`. */
-    private function lookupColumn(): string
+    private function lookupColumn(string $alias = 's.'): string
     {
-        $open = OpenClass::trigram($this->index, $this->sql, 's.');
+        $open = OpenClass::trigram($this->index, $this->sql, $alias);
 
-        return $open === null ? 's.fz' : (str_contains($open, ' || ') ? '(' . $open . ')' : $open);
+        return $open === null ? $alias . 'fz' : (str_contains($open, ' || ') ? '(' . $open . ')' : $open);
     }
 
     /**
