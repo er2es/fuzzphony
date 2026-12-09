@@ -166,7 +166,7 @@ final class PublicApiTest extends TestCase
     {
         $source = (string) file_get_contents(__DIR__ . '/../../src/RecordLinkage/LinkQuery.php');
         preg_match_all('/@throws\s+([A-Za-z|\\\\]+)/', $source, $found);
-        $short = array_map(static fn(string $class): string => substr(strrchr('\\' . $class, '\\'), 1), self::PUBLIC);
+        $short = array_map(static fn(string $class): string => (new \ReflectionClass($class))->getShortName(), self::PUBLIC);
         $names = array_unique(array_merge(...array_map(static fn(string $list): array => explode('|', $list), $found[1])));
 
         self::assertNotEmpty($names);
