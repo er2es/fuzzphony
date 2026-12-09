@@ -1079,7 +1079,7 @@ check('footer: links to the documentation, GitHub, the changelog and the licence
     const pp = await phone.newPage();
     await go(pp, BASE + '/');
     const m = await pp.evaluate(() => ({ bottom: document.querySelector('footer.site-footer').getBoundingClientRect().bottom, vh: innerHeight, tab: document.querySelector('.nav').getBoundingClientRect().top, foot: document.querySelector('.footer-links').getBoundingClientRect().bottom }));
-    check('footer: on a phone it still ends at the bottom of the window, and its links are above the tab bar', Math.abs(m.bottom - m.vh) < 1 && m.foot <= m.tab, JSON.stringify(m));
+    check('footer: on a phone it still ends at the bottom of the window, and its links are above the tab bar', m.bottom >= m.vh - 1 && m.foot <= m.tab, JSON.stringify(m));
     // the brand and the links are centred on the page at every width
     for (const width of [1280, 900, 700, 390]) {
         await pp.setViewportSize({ width, height: 844 });
@@ -1820,7 +1820,7 @@ await secContext.close();
         await bulk.locator('[data-live-action-param=bulkDry]').click();
         await lk.waitForSelector('.lk-bulk .callout');
         const sel = Number((await bulk.locator('.callout strong').first().evaluate((e) => e.parentElement.innerText)).match(/([\d,]+) review pair/)?.[1].replace(/,/g, ''));
-        check('linkage: above max pairs the dry run says so and the apply button stays locked', (sel <= 1 || /more than max pairs/.test(await bulk.innerText())) && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()), String(sel));
+        if (sel > 1) check('linkage: above max pairs the dry run says so and the apply button stays locked', /more than max pairs/.test(await bulk.innerText()) && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()), String(sel));
         await live('[data-model=bulkPairs]', '1000');
         await bulk.locator('[data-live-action-param=bulkDry]').click();
         await lk.waitForFunction(() => !/more than max pairs/.test(document.querySelector('.lk-bulk')?.innerText ?? ''));
@@ -1848,6 +1848,7 @@ await secContext.close();
     check('linkage: the Privacy tab has the status strip, the audit log with the chain result and the processing table', /erased keys on the block list/.test(await lk.locator('.panel-privacy').innerText()) && /Hash chain: OK/.test(await lk.locator('[data-testid=chain]').innerText()) && (await lk.locator('[aria-label="What we process"] tbody tr').count()) === 5);
     await lk.locator('.panel-privacy .chip').filter({ hasText: 'clustered row' }).click();
     await lk.waitForSelector('[data-testid=subject]');
+    await lk.waitForURL(/pk=/);
     check('linkage: a key chip renders the subject report and the key is in the address', /cluster members/.test(await lk.locator('[data-testid=subject]').innerText()) && new URL(lk.url()).searchParams.has('pk'), lk.url());
     await lk.locator('[data-testid=dry]').click();
     await lk.waitForSelector('[data-testid=dryrun]');

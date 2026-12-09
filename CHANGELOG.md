@@ -11,6 +11,14 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Changed
+
+- Demo: the home page and every Linkage view say that all data is generated; a collapsible "what this demo shows and does not show" with a short tour was added.
+- Demo: the Linkage Quality tab leads with a note that its headline numbers come from a balanced sample, defines precision, recall and F1, and labels the 100k F1 figure as a recorded benchmark; the Clusters and Review tabs say the truth badges are demo only.
+- Demo: Analytics says its summaries count the catalogue index only; the Benchmark marks rows where ILIKE found nothing as not comparable; a large typo-tolerant hit count is explained.
+- Demo: the Privacy tab opens on a subject report of a clustered row; "More languages coming" (which overflowed 390 px phones) is a plain note; Linkage is marked experimental in the menu.
+- Demo flows: the Tune info-button count is no longer hard-coded; the en-typo chip and bulk dry run checks skip with a reason on small data.
+
 ## [1.1.7] - 2026-12-09
 
 ### Fixed

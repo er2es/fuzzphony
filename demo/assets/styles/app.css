@@ -469,6 +469,7 @@
     .hero h1 { font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem); text-align: center; }
     .hero .lede { text-align: center; color: var(--label-2); }
     .hero .about { text-align: center; margin-top: -.5rem; }
+    .hero .story { text-align: center; max-width: 46rem; margin: .5rem auto 0; font-size: .9375rem; } .hero .story summary { cursor: pointer; } .hero .story p { margin: .5rem 0 0; text-align: left; }
     .hero .about a { text-decoration: underline; } /* a link inside a sentence must not rely on its colour alone */
     .hero .segmented { justify-self: center; }
     .field-wrap { position: relative; }
