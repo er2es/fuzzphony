@@ -1724,14 +1724,19 @@ await secContext.close();
     await lk.waitForFunction(() => new URL(location.href).searchParams.get('cf') === 'wrong');
     check('linkage: the "wrong merge" chip lists only clusters with more than one entity', (await lk.locator('.lk-c-head .badge', { hasText: 'wrong merge' }).count()) === (await lk.locator('.lk-cluster').count()));
     await go(lk, BASE + '/linkage?view=review');
-    await lk.waitForSelector('.panel-review .lk-cand');
-    check('linkage: the Review tab lists 20 open pairs with a similarity badge and per-field bars', (await lk.locator('.panel-review .lk-cand').count()) === 20 && (await lk.locator('.panel-review .lk-sim').count()) >= 20 && (await lk.locator('.panel-review .lk-fields-explained li').count()) > 40);
-    check('linkage: the decide buttons are there unless DEMO_ALLOW_DECIDE=0 (DECIDE=0 tells the check the stack has them off; the default on loopback is on)', (await lk.locator('.panel-review [data-live-action-param=decide]').count()) === (process.env.DECIDE !== '0' ? 40 : 0));
+    await lk.waitForSelector('.panel-review [aria-label="Pairs to review"] .lk-cand');
+    check('linkage: the Review tab lists 20 open pairs with a similarity badge and per-field bars', (await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-cand').count()) === 20 && (await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-sim').count()) >= 20 && (await lk.locator('.panel-review .lk-fields-explained li').count()) > 40);
+    check('linkage: the Review tab opens with the Bulk decisions panel (before the queue) only with decisions on', (await lk.locator('.panel-review .lk-bulk').count()) === (process.env.DECIDE !== '0' ? 1 : 0) && (process.env.DECIDE === '0' || (await lk.evaluate(() => { const b = document.querySelector('.panel-review .lk-bulk'); const q = document.querySelector('.panel-review [aria-label="Pairs to review"]'); return !!(b && q && (b.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING)); }))));
+    check('linkage: the Active learning panel shows label counts, pairs worth a label and the read-only advice (no refit store/activate)', (await lk.locator('.lk-active [aria-label="Decisions counted as labels"] li').count()) >= 2 && (await lk.locator('.lk-active [aria-label="Pairs most worth a label"] .lk-cand').count()) >= 1 && /Wilson 95/.test(await lk.locator('.lk-active').innerText()) && (await lk.locator('.lk-active [data-live-action-param=decide]').count()) === (process.env.DECIDE !== '0' ? await lk.locator('.lk-active .lk-cand').count() * 2 : 0));
+    await lk.locator('.lk-active [data-live-action-param=refitDry]').click();
+    await lk.waitForSelector('.lk-active .callout strong:text("Refit, dry run:")');
+    check('linkage: the refit check is a dry run (nothing stored or activated)', /dry run|too few labels|worse/.test(await lk.locator('.lk-active .callout').innerText()));
+    check('linkage: the decide buttons are there unless DEMO_ALLOW_DECIDE=0 (DECIDE=0 tells the check the stack has them off; the default on loopback is on)', (await lk.locator('.panel-review [aria-label="Pairs to review"] [data-live-action-param=decide]').count()) === (process.env.DECIDE !== '0' ? 40 : 0));
     if (process.env.DECIDE !== '0') {
-        const before = await lk.locator('.panel-review .lk-cand').first().innerText();
-        await lk.locator('.panel-review [data-live-action-param=decide]').first().click();
-        await lk.waitForFunction((b) => document.querySelector('.panel-review .lk-cand')?.innerText !== b, before);
-        check('linkage: deciding a pair removes it from the queue', (await lk.locator('.panel-review .lk-cand').first().innerText()) !== before);
+        const before = await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-cand').first().innerText();
+        await lk.locator('.panel-review [aria-label="Pairs to review"] [data-live-action-param=decide]').first().click();
+        await lk.waitForFunction((b) => document.querySelector('.panel-review [aria-label="Pairs to review"] .lk-cand')?.innerText !== b, before);
+        check('linkage: deciding a pair removes it from the queue', (await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-cand').first().innerText()) !== before);
         // bulk decisions: max-pairs refusal, dry run, apply, undo dry run, undo apply
         const bulk = lk.locator('.lk-bulk');
         const live = async (sel, v) => { await bulk.locator(sel).fill(v); await lk.waitForTimeout(400); };

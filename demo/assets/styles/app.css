@@ -333,7 +333,9 @@
     .chip:disabled { opacity: .45; cursor: not-allowed; }
     .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     /* review tab: the bulk decisions panel */
-    .lk-bulk { margin-top: 1.5rem; padding: 1rem; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
+    .lk-bulk, .lk-active { margin: 0 0 1.5rem; padding: 1rem; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
+    .lk-active { margin-top: 1.5rem; }
+    .lk-active h4 { margin: 1.25rem 0 .5rem; }
     .lk-bulk-form { display: flex; flex-direction: column; gap: .75rem; margin-bottom: .75rem; }
     .lk-bulk-set { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: 0; padding: 0; border: 0; min-width: 0; }
     .lk-bulk-set legend { padding: 0; margin-bottom: .25rem; color: var(--label-2); font-size: .8125rem; }
