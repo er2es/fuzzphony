@@ -53,6 +53,7 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
 
     public function __construct(private readonly Connection $inner) {}
 
+    #[\Override]
     public function fetchAll(string $sql, array $params = []): array
     {
         $started = hrtime(true);
@@ -63,16 +64,19 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
         }
     }
 
+    #[\Override]
     public function fetchValue(string $sql, array $params = []): mixed
     {
         return $this->inner->fetchValue($sql, $params);
     }
 
+    #[\Override]
     public function execute(string $sql, array $params = []): int
     {
         return $this->inner->execute($sql, $params);
     }
 
+    #[\Override]
     public function transactional(callable $callback): mixed
     {
         // the whole transaction counts as SQL (BEGIN, the pg_trgm setting, the statement, COMMIT: round trips); what ran inside is in it
@@ -85,6 +89,7 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
         }
     }
 
+    #[\Override]
     public function inTransaction(): bool
     {
         return $this->inner->inTransaction();
