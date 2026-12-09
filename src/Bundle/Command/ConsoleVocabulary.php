@@ -10,6 +10,8 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
+ * @internal
+ *
  * The one option vocabulary of the console commands: `--format=json` for structured output (`--json` stays as an alias),
  * `--apply` leaves a dry run (`--yes` stays as an alias), `--yes` confirms a destructive change, `--force` only overrides
  * a safety check. Old spellings stay defined, so a script that used them keeps working.
