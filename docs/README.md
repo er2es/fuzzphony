@@ -19,6 +19,7 @@ Reading order: the README, then [Index definitions](configuration.md), then [Sea
 
 - [Ranking and thresholds](ranking.md): how a hit is scored, ranking per use case, what decides a match.
 - [Languages](languages.md): stemming, stop words, accents, covered languages.
+- [Review kits](review-kits/cjk-review-kit.md): tasks for native speakers, the [CJK search](review-kits/cjk-review-kit.md) and the [Hungarian place gazetteer](review-kits/hu-gazetteer-review-kit.md).
 - [Keeping the index in sync](sync.md): sync modes, triggers, `TRUNCATE`, reindexing, Messenger.
 - [Multi-tenancy](multi-tenancy.md): a search never returns another tenant's rows.
 
