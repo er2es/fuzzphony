@@ -92,7 +92,7 @@ final class CjkMarker
             foreach ($lexemes as $lexeme) {
                 $length = mb_strlen($lexeme, 'UTF-8');
                 // a lexeme without a CJK character is a word of the text: it starts at a word boundary (a prefix of a word is fine), never in the middle of one
-                $word = $lexeme !== '' && !preg_match('/[' . CjkTokenizer::runClass() . ']/u', $lexeme);
+                $word = $lexeme !== '' && preg_match('/[' . CjkTokenizer::runClass() . ']/u', $lexeme) !== 1;
                 $at = 0;
                 while ($length > 0 && ($foundByte = strpos($haystack, $lexeme, $at)) !== false) {
                     $at = $foundByte + 1;

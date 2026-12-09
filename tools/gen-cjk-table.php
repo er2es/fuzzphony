@@ -20,17 +20,24 @@ for ($c = 0x3400; $c <= 0x9FFF; ++$c) {
     }
 }
 // Canonical: no cycle (苎 -> 苧 -> 苎: both dropped) and no chain (薴 -> 苧 -> 苎: resolved), so fold(fold(x)) === fold(x).
+$dropped = [];
 foreach (array_keys($map) as $char) {
+    if (isset($dropped[$char])) {
+        continue;
+    }
     $seen = [$char => true];
-    for ($at = $map[$char] ?? null; $at !== null && isset($map[$at]); $at = $map[$at]) {
+    for ($at = $map[$char]; isset($map[$at]) && !isset($dropped[$at]); $at = $map[$at]) {
         if (isset($seen[$at])) {
             foreach (array_keys($seen) as $member) {
-                unset($map[$member]);
+                $dropped[$member] = true;
             }
             break;
         }
         $seen[$at] = true;
     }
+}
+foreach (array_keys($dropped) as $char) {
+    unset($map[$char]);
 }
 foreach ($map as $char => $out) {
     while (isset($map[$out])) {

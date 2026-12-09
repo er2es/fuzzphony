@@ -123,7 +123,7 @@ final class CjkDifferentialTest extends TestCase
             for ($j = mt_rand(0, 40), $n = count($pool); $j > 0; --$j) {
                 $text .= $pool[mt_rand(0, $n - 1)];
             }
-            self::assertSame(CjkTokenizer::indexText($text), $this->sql($text), json_encode($text, JSON_UNESCAPED_UNICODE) ?: '');
+            self::assertSame(CjkTokenizer::indexText($text), $this->sql($text), (string) json_encode($text, JSON_UNESCAPED_UNICODE));
         }
     }
 
