@@ -4,6 +4,20 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.8
+
+Console options now share one vocabulary (table in [docs/commands.md](docs/commands.md#one-option-vocabulary)). Nothing breaks: every
+old spelling is still defined.
+
+| Old | New |
+|---|---|
+| `--json` | `--format=json` (on `search-log:forget` and `vocabulary:prune` the old one prints a deprecation warning, removed in 2.0) |
+| `linkage:decide-where --yes` | `--apply` |
+| `linkage:forget --all` | `--offboard` (`--yes` still confirms it) |
+| `linkage:match --all` | `--include-review` (`-a` unchanged) |
+| `linkage:decide-where --p` | `--probability` |
+| `reindex --force`, `schema --force` | `--yes` also accepted (same effect); `--force` stays |
+
 ## 1.1.5
 
 All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the

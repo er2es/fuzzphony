@@ -72,7 +72,7 @@ $linker->profile('person')->asActor($dpo)->forget(42, dryRun: true);            
 ```bash
 bin/console fuzzphony:linkage:forget person 42 977 --tenant=hu [--reason=objection] [--dry-run] [--json]
 bin/console fuzzphony:linkage:forget person 42 --tenant=hu --undo
-bin/console fuzzphony:linkage:forget person --all --tenant=hu [--yes]           # tenant offboarding: a dry run without --yes
+bin/console fuzzphony:linkage:forget person --offboard --tenant=hu [--yes]           # tenant offboarding: a dry run without --yes (--all still works as --offboard)
 ```
 
 One forget, under the same per-(profile, tenant) lock as the dedupe swap:
@@ -87,7 +87,7 @@ One forget, under the same per-(profile, tenant) lock as the dedupe swap:
 
 The report (`ErasureReport`) has counts only, never the key. The key does not need a row in the index (the source is usually deleted
 already). The source row is not touched: if it still exists, the doctor counts "listed keys still in the index". A decision naming an
-erased key is refused like a key that is no row. `--all` deletes every linkage row of the tenant (pairs, clusters, review, decisions,
+erased key is refused like a key that is no row. `--offboard` deletes every linkage row of the tenant (pairs, clusters, review, decisions,
 runs, the tenant's weights), redacts its audit rows and keeps its block list; it is refused while a dedupe run of the tenant runs.
 
 ## The pepper
