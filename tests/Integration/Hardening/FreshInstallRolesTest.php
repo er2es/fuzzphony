@@ -141,7 +141,7 @@ final class FreshInstallRolesTest extends TestCase
 
         $worker = $this->session('worker');
         if ($sync === 'queue') {
-            self::assertGreaterThan(0, (new Worker(new PostgresEngine($worker, 'public', $schema, searchLog: true)))->runOnce([$index]));
+            self::assertGreaterThan(0, new Worker(new PostgresEngine($worker, 'public', $schema, searchLog: true))->runOnce([$index]));
         }
         $search = $this->session('search');
         $s = new Fuzzphony(new PostgresEngine($search, 'public', $schema, searchLog: true), new IndexRegistry([$index]));
@@ -150,7 +150,7 @@ final class FreshInstallRolesTest extends TestCase
         self::assertSame('Quokkabrand', $hits[0]->data['brand'] ?? null);
         self::assertContains(900, $s->in('products')->query('quokkabrand')->get()->ids());
 
-        $check = (new PrivilegeCheck($this->c, new Grants($names, true), ['search' => $search, 'worker' => $worker, 'admin' => $admin]))->check($index);
+        $check = new PrivilegeCheck($this->c, new Grants($names, true), ['search' => $search, 'worker' => $worker, 'admin' => $admin])->check($index);
         self::assertSame(CheckStatus::Ok, $check->status, $check->message);
         self::assertSame([], Harness::problems($f, 'products'), 'the doctor run by the admin role');
     }

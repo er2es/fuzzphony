@@ -186,7 +186,7 @@ final class TrainingTest extends TestCase
      */
     private static function evaluate(Model $model): array
     {
-        $weights = (new InMemoryWeights())->set('person', null, new Weights(1, $model));
+        $weights = new InMemoryWeights()->set('person', null, new Weights(1, $model));
         $query = Linker::postgres(self::$fuzzphony, ['person' => self::PERSON], $weights)->profile('person')->unlogged()->includeNonMatches()->limit(100);
         $entity = [];
         foreach (self::$connection->fetchAll('SELECT id, entity_id FROM lk_person') as $row) {

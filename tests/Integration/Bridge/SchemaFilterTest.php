@@ -78,7 +78,7 @@ final class SchemaFilterTest extends TestCase
 
     private function apply(string $schema): void
     {
-        (new Fuzzphony(new PostgresEngine($this->connection, schema: $schema), new IndexRegistry([Indexes::products('manual')])))->schema()->apply($this->connection);
+        new Fuzzphony(new PostgresEngine($this->connection, schema: $schema), new IndexRegistry([Indexes::products('manual')]))->schema()->apply($this->connection);
     }
 
     /** @return list<string> */

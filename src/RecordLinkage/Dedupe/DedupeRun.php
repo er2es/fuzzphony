@@ -139,7 +139,7 @@ final class DedupeRun
             $comparators = ComparatorFactory::build($profile, $pack);
             $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
 
-            return (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $this->pepper))->execute();
+            return new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $this->pepper)->execute();
         } finally {
             $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:key, 0))', ['key' => $lock]);
         }
@@ -160,7 +160,7 @@ final class DedupeRun
         $pack = PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths());
         $comparators = ComparatorFactory::build($profile, $pack);
         $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
-        (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, Weights::tenantKey($tenant), $pack, $comparators, $weights, $options, null, $this->pepper))->scorePart($part);
+        new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, Weights::tenantKey($tenant), $pack, $comparators, $weights, $options, null, $this->pepper)->scorePart($part);
     }
 
     /**

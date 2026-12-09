@@ -185,7 +185,7 @@ final class ReturnedFieldsAliasesTest extends TestCase
             ->sync('manual')
             ->build();
 
-        $query = (new \Fuzzphony\Core\Query\SearchQuery('x'))->restrictedTo(['title'])->returning(['pay']);
+        $query = new \Fuzzphony\Core\Query\SearchQuery('x')->restrictedTo(['title'])->returning(['pay']);
         $this->expectException(InvalidQuery::class);
         \Fuzzphony\Engine\Postgres\SourceFields::resolve($index, $query);
     }
@@ -323,7 +323,7 @@ final class ReturnedFieldsAliasesTest extends TestCase
 
     public function testTheYamlMapAndTheBuilderAgreeAndTheFingerprintMovesOnlyWithAliases(): void
     {
-        $yaml = (new ArrayDefinitionLoader())->load('items', ['source' => ['table' => 'item'], 'fields' => ['title' => 'A'], 'returnable' => ['url' => 'slug', 'title' => 'title', 'price']]);
+        $yaml = new ArrayDefinitionLoader()->load('items', ['source' => ['table' => 'item'], 'fields' => ['title' => 'A'], 'returnable' => ['url' => 'slug', 'title' => 'title', 'price']]);
         $built = IndexDefinition::builder('items')->fromTable('item')->field('title', 'A')->returnable(['url' => 'slug', 'title', 'price'])->build();
         $plain = IndexDefinition::builder('items')->fromTable('item')->field('title', 'A')->returnable('slug', 'title', 'price')->build();
 

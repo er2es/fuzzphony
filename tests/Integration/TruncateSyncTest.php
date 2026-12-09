@@ -360,7 +360,7 @@ final class TruncateSyncTest extends TestCase
 
     private function converge(IndexDefinition $index): int
     {
-        return (new Worker($this->engine))->runOnce([$index]);
+        return new Worker($this->engine)->runOnce([$index]);
     }
 
     /** @return list<string> */

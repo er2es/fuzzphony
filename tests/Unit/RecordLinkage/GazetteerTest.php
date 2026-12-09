@@ -66,7 +66,7 @@ final class GazetteerTest extends TestCase
     public function testDefaultConfigBehavesAsBefore(string $a, string $b): void
     {
         $off = $this->comparator(false)->compare($a, $b);
-        $plain = (new PlaceComparator(PackLoader::load(['hu'])))->compare($a, $b);
+        $plain = new PlaceComparator(PackLoader::load(['hu']))->compare($a, $b);
 
         self::assertSame($plain->level, $off->level);
         self::assertSame($plain->similarity, $off->similarity);
@@ -111,7 +111,7 @@ final class GazetteerTest extends TestCase
         self::assertSame('bratislava', $parser->parse('Pozsony'));
         self::assertNull($parser->id('Nowhere'));
         self::assertSame('szeged', $parser->parse('Szeged II. ker.'));
-        self::assertNull((new PlaceParser(PackLoader::load(['hu'])))->id('Budapest'));
+        self::assertNull(new PlaceParser(PackLoader::load(['hu']))->id('Budapest'));
     }
 
     /** @return iterable<string, array{string, string, string}> */
@@ -135,7 +135,7 @@ final class GazetteerTest extends TestCase
         copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/en.sample.csv', $dir . '/en.places.csv');
         try {
             self::assertSame([], GazetteerLoader::read($dir . '/en.places.csv')->warnings);
-            self::assertSame($level, (new PlaceComparator(PackLoader::load(['en'], [], [$dir])))->compare($a, $b)->level);
+            self::assertSame($level, new PlaceComparator(PackLoader::load(['en'], [], [$dir]))->compare($a, $b)->level);
         } finally {
             unlink($dir . '/en.places.csv');
             rmdir($dir);

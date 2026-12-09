@@ -57,19 +57,19 @@ final class ManyRankTest extends TestCase
     public function testBuilderYamlAndExportersAgree(): void
     {
         $builder = self::index('best');
-        $yaml = (new ArrayDefinitionLoader())->load('customers', [
+        $yaml = new ArrayDefinitionLoader()->load('customers', [
             'source' => ['table' => 'customer'],
             'fields' => ['name' => ['weight' => 'A', 'fuzzy' => true], 'city' => ['weight' => 'C', 'many' => [...self::CITY, 'rank' => 'best']]],
         ]);
 
         self::assertEquals($builder, $yaml);
-        $array = (new ArrayExporter())->export($builder);
+        $array = new ArrayExporter()->export($builder);
         self::assertStringContainsString('"rank":"best"', json_encode($array, JSON_THROW_ON_ERROR));
-        self::assertEquals($builder, (new ArrayDefinitionLoader())->load('customers', $array));
-        $code = (new BuilderExporter())->export($builder);
+        self::assertEquals($builder, new ArrayDefinitionLoader()->load('customers', $array));
+        $code = new BuilderExporter()->export($builder);
         self::assertStringContainsString("'rank' => 'best'", $code);
-        self::assertFalse((new AttributeExporter())->supports($builder));
-        self::assertStringNotContainsString('rank', (new BuilderExporter())->export(self::index(null)));
+        self::assertFalse(new AttributeExporter()->supports($builder));
+        self::assertStringNotContainsString('rank', new BuilderExporter()->export(self::index(null)));
     }
 
     public function testOnlyTheDefinitionFingerprintSeesTheRank(): void
@@ -80,15 +80,15 @@ final class ManyRankTest extends TestCase
         self::assertNotSame(Fingerprint::definition($whole), Fingerprint::definition($best), 'schema --apply is needed');
         self::assertSame(Fingerprint::documents($whole), Fingerprint::documents($best), 'no reindex is needed');
         self::assertSame(Fingerprint::definition($whole), Fingerprint::definition(self::index('whole')), 'an explicit whole is the 0.11 hash');
-        self::assertSame(['address', 'customer_id', 'city', 50, 'id'], (new ManyValues('address', 'customer_id', 'city'))->fingerprint());
-        self::assertSame(['address', 'customer_id', 'city', 50, 'id', 'best'], (new ManyValues('address', 'customer_id', 'city', rank: ManyRank::Best))->fingerprint());
+        self::assertSame(['address', 'customer_id', 'city', 50, 'id'], new ManyValues('address', 'customer_id', 'city')->fingerprint());
+        self::assertSame(['address', 'customer_id', 'city', 50, 'id', 'best'], new ManyValues('address', 'customer_id', 'city', rank: ManyRank::Best)->fingerprint());
     }
 
     public function testAnUnknownRankIsRefusedWithAHint(): void
     {
         foreach ([
             fn() => self::index('bst'),
-            fn() => (new ArrayDefinitionLoader())->load('customers', ['source' => ['table' => 'customer'], 'fields' => ['name' => 'A', 'city' => ['weight' => 'C', 'many' => [...self::CITY, 'rank' => 'bst']]]]),
+            fn() => new ArrayDefinitionLoader()->load('customers', ['source' => ['table' => 'customer'], 'fields' => ['name' => 'A', 'city' => ['weight' => 'C', 'many' => [...self::CITY, 'rank' => 'bst']]]]),
         ] as $make) {
             try {
                 $make();
@@ -98,7 +98,7 @@ final class ManyRankTest extends TestCase
             }
         }
         try {
-            (new ArrayDefinitionLoader())->load('customers', ['source' => ['table' => 'customer'], 'fields' => ['name' => 'A', 'city' => ['weight' => 'C', 'many' => [...self::CITY, 'rank' => 5]]]]);
+            new ArrayDefinitionLoader()->load('customers', ['source' => ['table' => 'customer'], 'fields' => ['name' => 'A', 'city' => ['weight' => 'C', 'many' => [...self::CITY, 'rank' => 5]]]]);
             self::fail('expected InvalidDefinition');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString('got 5.', $e->getMessage());
@@ -109,7 +109,7 @@ final class ManyRankTest extends TestCase
     {
         $expected = 'Filter "city": many "rank" applies to fields only (a filter does not rank).';
         try {
-            (new ArrayDefinitionLoader())->load('customers', ['source' => ['table' => 'customer'], 'fields' => ['name' => 'A'], 'filters' => ['city' => ['type' => 'string', 'many' => [...self::CITY, 'rank' => 'best']]]]);
+            new ArrayDefinitionLoader()->load('customers', ['source' => ['table' => 'customer'], 'fields' => ['name' => 'A'], 'filters' => ['city' => ['type' => 'string', 'many' => [...self::CITY, 'rank' => 'best']]]]);
             self::fail('expected InvalidDefinition');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString($expected, $e->getMessage());

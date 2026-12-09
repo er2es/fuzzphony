@@ -103,7 +103,7 @@ final class SearchComponentLogicTest extends TestCase
     /** The browser must not switch the log of its own searches on: `log` is a LiveProp, but never a writable one. */
     public function testLogIsALivePropTheBrowserCannotWrite(): void
     {
-        $attributes = (new \ReflectionProperty(SearchComponent::class, 'log'))->getAttributes(LiveProp::class);
+        $attributes = new \ReflectionProperty(SearchComponent::class, 'log')->getAttributes(LiveProp::class);
 
         self::assertCount(1, $attributes);
         $liveProp = $attributes[0]->newInstance();
@@ -287,7 +287,7 @@ final class SearchComponentLogicTest extends TestCase
     public function testNoLivePropCarriesTheTenantTheUserOrTheActor(): void
     {
         $liveProps = [];
-        foreach ((new \ReflectionClass(SearchComponent::class))->getProperties() as $property) {
+        foreach (new \ReflectionClass(SearchComponent::class)->getProperties() as $property) {
             if ($property->getAttributes(LiveProp::class) !== []) {
                 $liveProps[] = $property->getName();
             }

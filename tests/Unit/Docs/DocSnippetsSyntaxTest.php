@@ -101,7 +101,7 @@ final class DocSnippetsSyntaxTest extends TestCase
             foreach ($config as $key => $value) {
                 $typed[(string) $key] = $value;
             }
-            DefinitionValidator::assertValid((new ArrayDefinitionLoader(null))->load((string) $name, $typed));
+            DefinitionValidator::assertValid(new ArrayDefinitionLoader(null)->load((string) $name, $typed));
         }
     }
 }

@@ -150,6 +150,6 @@ final class RegistryFactoryDefinitionClassesTest extends TestCase
         self::assertTrue($warmer->isOptional());
         self::assertSame([], $warmer->warmUp('/tmp'));
         self::assertTrue($cache->getItem('fuzzphony_discovered_definition_classes')->isHit());
-        self::assertSame([], (new \Fuzzphony\Bundle\Registry\RegistryCacheWarmer([], null, null, null, true, []))->warmUp('/tmp'));
+        self::assertSame([], new \Fuzzphony\Bundle\Registry\RegistryCacheWarmer([], null, null, null, true, [])->warmUp('/tmp'));
     }
 }

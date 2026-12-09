@@ -95,10 +95,10 @@ final class ApplyIdempotenceTest extends TestCase
         self::assertStringNotContainsString('alpha', $left, 'nothing of the dropped index is left');
         self::assertSame([], Harness::problems($f, 'beta'), 'the other index over the same tables is untouched');
         $this->c->execute("INSERT INTO fz_product VALUES (900, 'Zebrafish lamp', 'aquarium', 1, 10, true, 1, now())");
-        (new Worker($engine))->runOnce([$b]);
+        new Worker($engine)->runOnce([$b]);
         self::assertSame([900], $f->in('beta')->query('zebrafish')->get()->ids());
         $this->c->execute('DELETE FROM fz_product WHERE id = 900');
-        (new Worker($engine))->runOnce([$b]);
+        new Worker($engine)->runOnce([$b]);
 
         $f->schema()->apply($this->c);
         $f->reindex('alpha');
@@ -147,7 +147,7 @@ final class ApplyIdempotenceTest extends TestCase
         if ($new->sync->value === 'manual') {
             $f->refresh('products', [900]);
         } else {
-            (new Worker(new PostgresEngine($this->c, 'public', 'fz_h_own', searchLog: true)))->runOnce([$new]);
+            new Worker(new PostgresEngine($this->c, 'public', 'fz_h_own', searchLog: true))->runOnce([$new]);
         }
         self::assertSame([900], $f->in('products')->query('zebrafish')->get()->ids());
     }

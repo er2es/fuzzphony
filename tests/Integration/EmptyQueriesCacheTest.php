@@ -113,16 +113,16 @@ final class EmptyQueriesCacheTest extends TestCase
 
         $properties = ['stems', 'expanders', 'emptyAnswers'];
         foreach ($properties as $name) {
-            self::assertNotSame([], (new \ReflectionProperty(TextConfigCache::class, $name))->getValue($this->cache()), $name . ' was filled by the search');
+            self::assertNotSame([], new \ReflectionProperty(TextConfigCache::class, $name)->getValue($this->cache()), $name . ' was filled by the search');
         }
-        self::assertNotNull((new \ReflectionProperty(TextConfigCache::class, 'synonymDigests'))->getValue($this->cache()));
+        self::assertNotNull(new \ReflectionProperty(TextConfigCache::class, 'synonymDigests')->getValue($this->cache()));
 
         $this->engine->resetCaches();
 
         foreach ($properties as $name) {
-            self::assertSame([], (new \ReflectionProperty(TextConfigCache::class, $name))->getValue($this->cache()), $name);
+            self::assertSame([], new \ReflectionProperty(TextConfigCache::class, $name)->getValue($this->cache()), $name);
         }
-        self::assertNull((new \ReflectionProperty(TextConfigCache::class, 'synonymDigests'))->getValue($this->cache()));
+        self::assertNull(new \ReflectionProperty(TextConfigCache::class, 'synonymDigests')->getValue($this->cache()));
         self::assertSame('(tv OR television)', $fuzzphony->in('products')->query('tv')->get()->interpretedAs, 'and it keeps expanding');
     }
 
@@ -131,13 +131,13 @@ final class EmptyQueriesCacheTest extends TestCase
         $thresholds = new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false));
         for ($i = 1; $i <= 70; ++$i) {
             $index = Indexes::products('manual')->withSynonyms(Synonyms::fromEntries([['tv', 'television' . $i]]))->withThresholds($thresholds);
-            (new Fuzzphony($this->engine, new IndexRegistry([$index])))->in('products')->query('tv')->get();
+            new Fuzzphony($this->engine, new IndexRegistry([$index]))->in('products')->query('tv')->get();
         }
         /** @var array<string, mixed> $expanders */
-        $expanders = (new \ReflectionProperty(TextConfigCache::class, 'expanders'))->getValue($this->cache());
+        $expanders = new \ReflectionProperty(TextConfigCache::class, 'expanders')->getValue($this->cache());
         self::assertCount(64, $expanders);
         $last = Indexes::products('manual')->withSynonyms(Synonyms::fromEntries([['tv', 'television70']]))->withThresholds($thresholds);
-        self::assertSame('(tv OR television70)', (new Fuzzphony($this->engine, new IndexRegistry([$last])))->in('products')->query('tv')->get()->interpretedAs);
+        self::assertSame('(tv OR television70)', new Fuzzphony($this->engine, new IndexRegistry([$last]))->in('products')->query('tv')->get()->interpretedAs);
     }
 
     public function testTheCacheIsBoundedAndStartsOverWhenFull(): void
@@ -165,7 +165,7 @@ final class EmptyQueriesCacheTest extends TestCase
     /** The process caches of the engine under test. */
     private function cache(): TextConfigCache
     {
-        $caches = (new \ReflectionProperty(PostgresEngine::class, 'caches'))->getValue($this->engine);
+        $caches = new \ReflectionProperty(PostgresEngine::class, 'caches')->getValue($this->engine);
         self::assertInstanceOf(TextConfigCache::class, $caches);
 
         return $caches;

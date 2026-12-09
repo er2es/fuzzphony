@@ -70,7 +70,7 @@ final class FuzzyQueryCompilerTypoTermsTest extends TestCase
     {
         $root = new AnyOf([new Term('tv'), new Term('television')]);
 
-        self::assertEquals([new TypoTerm('television')], (new FuzzyQueryCompiler(Indexes::products(), new Thresholds()))->typoTerms($root), '"tv" is too short for typo tolerance, the alternative is not');
+        self::assertEquals([new TypoTerm('television')], new FuzzyQueryCompiler(Indexes::products(), new Thresholds())->typoTerms($root), '"tv" is too short for typo tolerance, the alternative is not');
     }
 
     public function testARestrictedViewerHasTermsOnlyForItsTypoTolerantFields(): void
@@ -79,11 +79,11 @@ final class FuzzyQueryCompilerTypoTermsTest extends TestCase
 
         self::assertEquals(
             [new TypoTerm('mouse'), new TypoTerm('hedphones', field: 'name')],
-            (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), allowedFields: ['name']))->typoTerms($root),
+            new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), allowedFields: ['name'])->typoTerms($root),
             'brand is hidden: its word is not looked for; mouse is looked for in the field it may see',
         );
-        self::assertSame([], (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), allowedFields: ['description']))->typoTerms($root), 'no typo-tolerant field is visible');
-        self::assertSame([], (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), allowedFields: []))->typoTerms($root));
+        self::assertSame([], new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), allowedFields: ['description'])->typoTerms($root), 'no typo-tolerant field is visible');
+        self::assertSame([], new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), allowedFields: [])->typoTerms($root));
     }
 
     public function testATermCarriesTheSwappedLetterVariantsTheSearchMatches(): void
@@ -114,12 +114,12 @@ final class FuzzyQueryCompilerTypoTermsTest extends TestCase
     /** @return list<TypoTerm> */
     private static function terms(string $query): array
     {
-        return (new FuzzyQueryCompiler(Indexes::products(), new Thresholds()))->typoTerms(self::parse($query));
+        return new FuzzyQueryCompiler(Indexes::products(), new Thresholds())->typoTerms(self::parse($query));
     }
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

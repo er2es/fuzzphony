@@ -37,7 +37,7 @@ final class EntityLoaderTest extends TestCase
         DoctrineTestCase::createArticleTable($connection);
 
         $this->em = DoctrineTestCase::entityManager();
-        $registry = new IndexRegistry((new DoctrineIndexDiscovery($this->em))->discover());
+        $registry = new IndexRegistry(new DoctrineIndexDiscovery($this->em)->discover());
         $engine = new PostgresEngine($connection);
         $this->fuzzphony = new Fuzzphony($engine, $registry);
         $this->fuzzphony->schema()->apply($connection);

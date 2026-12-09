@@ -39,7 +39,7 @@ final class ThresholdsOverridesTest extends TestCase
     public function testAValueOfTheWrongTypeIsReportedByNameAndGroup(string $group, string $key, mixed $value, string $message): void
     {
         try {
-            (new Thresholds())->with([$group => [$key => $value]]);
+            new Thresholds()->with([$group => [$key => $value]]);
             self::fail('Expected InvalidDefinition.');
         } catch (InvalidDefinition $e) {
             self::assertSame('thresholds.' . $group, $e->index);
@@ -50,7 +50,7 @@ final class ThresholdsOverridesTest extends TestCase
 
     public function testAValueThatReadsAsAThresholdIsConverted(): void
     {
-        $thresholds = (new Thresholds())->with([
+        $thresholds = new Thresholds()->with([
             'relevance' => ['min_score' => '0.25'],
             'typo' => ['similarity' => '0.4'],
             'rescue' => ['drop_unmatched' => 'no', 'did_you_mean' => 0, 'correct_when_empty' => 'false'],
@@ -60,12 +60,12 @@ final class ThresholdsOverridesTest extends TestCase
         self::assertSame(0.4, $thresholds->typo->similarity);
         self::assertFalse($thresholds->rescue->dropUnmatched);
         self::assertFalse($thresholds->rescue->didYouMean);
-        self::assertTrue((new Thresholds())->with(['rescue' => ['drop_unmatched' => 'yes', 'did_you_mean' => 1]])->rescue->didYouMean);
+        self::assertTrue(new Thresholds()->with(['rescue' => ['drop_unmatched' => 'yes', 'did_you_mean' => 1]])->rescue->didYouMean);
     }
 
     public function testTheIntegerOverridesAreApplied(): void
     {
-        $thresholds = (new Thresholds())->with(['typo' => ['fallback_below' => 9], 'limits' => ['candidates' => '100', 'max_query_length' => 50, 'max_terms' => 4]]);
+        $thresholds = new Thresholds()->with(['typo' => ['fallback_below' => 9], 'limits' => ['candidates' => '100', 'max_query_length' => 50, 'max_terms' => 4]]);
 
         self::assertSame([9, 100, 50, 4], [$thresholds->typo->fallbackBelow, $thresholds->limits->candidates, $thresholds->limits->maxQueryLength, $thresholds->limits->maxTerms]);
     }
@@ -73,7 +73,7 @@ final class ThresholdsOverridesTest extends TestCase
     public function testOneErrorPerGroup(): void
     {
         try {
-            (new Thresholds())->with(['typo' => ['mode' => 'x', 'min_length' => 'y', 'bogus' => 1]]);
+            new Thresholds()->with(['typo' => ['mode' => 'x', 'min_length' => 'y', 'bogus' => 1]]);
             self::fail('must be rejected');
         } catch (InvalidDefinition $e) {
             self::assertSame('thresholds.typo', $e->index);

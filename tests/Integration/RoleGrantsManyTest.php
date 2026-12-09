@@ -118,7 +118,7 @@ final class RoleGrantsManyTest extends TestCase
         $this->connection->execute('SET ROLE ' . $this->roles['search']);
         $this->connection->execute("INSERT INTO rg_address (customer_id, city) VALUES (2, 'Pecs')");
         $this->connection->execute('SET ROLE ' . $this->roles['worker']);
-        (new Worker($this->engine))->runOnce([$this->index]);
+        new Worker($this->engine)->runOnce([$this->index]);
         $this->connection->execute('RESET ROLE');
         self::assertSame(1, Coerce::int($this->connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE v = 'Pecs'", $this->names->values($this->index)))));
 

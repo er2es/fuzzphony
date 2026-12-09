@@ -85,12 +85,12 @@ final readonly class LinkageDoctor
             if ($size !== null) {
                 $checks[] = $size;
             }
-            array_push($checks, ...(new DedupeDoctor($this->connection, $this->names))->checks($profile));
-            array_push($checks, ...(new IncrementalDoctor($this->connection, $this->names))->checks($profile));
-            array_push($checks, ...(new GoldenDoctor($this->connection, $this->names))->checks($profile));
+            array_push($checks, ...new DedupeDoctor($this->connection, $this->names)->checks($profile));
+            array_push($checks, ...new IncrementalDoctor($this->connection, $this->names)->checks($profile));
+            array_push($checks, ...new GoldenDoctor($this->connection, $this->names)->checks($profile));
             if ($profile->dedupe !== null) {
-                array_push($checks, ...(new DecisionDoctor($this->connection, $this->names, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths())));
-                array_push($checks, ...(new PrivacyDoctor($this->connection, $this->names, $this->privacy, $this->privacy?->pepper() ?? new Pepper()))->checks($profile, $index));
+                array_push($checks, ...new DecisionDoctor($this->connection, $this->names, $this->privacy?->pepper() ?? new Pepper())->checks($profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths())));
+                array_push($checks, ...new PrivacyDoctor($this->connection, $this->names, $this->privacy, $this->privacy?->pepper() ?? new Pepper())->checks($profile, $index));
             }
         }
 
@@ -154,7 +154,7 @@ final readonly class LinkageDoctor
         if ($active === []) {
             return Check::warning($name, 'not trained: lookups are refused (LinkageNotTrained)', $train);
         }
-        $found = (new Freshness($this->fuzzphony, $this->profiles, $this->connection, $this->names))->assess($profile, $index, $versions);
+        $found = new Freshness($this->fuzzphony, $this->profiles, $this->connection, $this->names)->assess($profile, $index, $versions);
         $stale = array_values($found->stale);
         $drift = array_values($found->drift);
         $unhealthy = array_values($found->unhealthy);

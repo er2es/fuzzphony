@@ -13,7 +13,7 @@ final class LoggingMetricsCollectorTest extends TestCase
     public function testIncrementLogsAStructuredLine(): void
     {
         $logger = self::spy();
-        (new LoggingMetricsCollector($logger))->increment('fuzzphony.queue.processed', ['index' => 'products'], 7);
+        new LoggingMetricsCollector($logger)->increment('fuzzphony.queue.processed', ['index' => 'products'], 7);
 
         self::assertSame([[LogLevel::DEBUG, [
             'event' => 'fuzzphony.queue.processed',
@@ -25,7 +25,7 @@ final class LoggingMetricsCollectorTest extends TestCase
     public function testIncrementDefaultsByToOne(): void
     {
         $logger = self::spy();
-        (new LoggingMetricsCollector($logger))->increment('fuzzphony.search.fallback');
+        new LoggingMetricsCollector($logger)->increment('fuzzphony.search.fallback');
 
         self::assertSame([[LogLevel::DEBUG, ['event' => 'fuzzphony.search.fallback', 'by' => 1]]], $logger->calls);
     }
@@ -33,7 +33,7 @@ final class LoggingMetricsCollectorTest extends TestCase
     public function testObserveLogsTheValue(): void
     {
         $logger = self::spy();
-        (new LoggingMetricsCollector($logger))->observe('fuzzphony.search.took_ms', 12.4, ['index' => 'products']);
+        new LoggingMetricsCollector($logger)->observe('fuzzphony.search.took_ms', 12.4, ['index' => 'products']);
 
         self::assertSame([[LogLevel::DEBUG, [
             'event' => 'fuzzphony.search.took_ms',
@@ -45,7 +45,7 @@ final class LoggingMetricsCollectorTest extends TestCase
     public function testGaugeLogsTheValue(): void
     {
         $logger = self::spy();
-        (new LoggingMetricsCollector($logger))->gauge('fuzzphony.queue.depth', 3.0, ['index' => 'products']);
+        new LoggingMetricsCollector($logger)->gauge('fuzzphony.queue.depth', 3.0, ['index' => 'products']);
 
         self::assertSame([[LogLevel::DEBUG, [
             'event' => 'fuzzphony.queue.depth',
@@ -57,14 +57,14 @@ final class LoggingMetricsCollectorTest extends TestCase
     public function testTheLabelsAreLoggedAsTheyAreGiven(): void
     {
         $logger = self::spy();
-        (new LoggingMetricsCollector($logger))->observe('fuzzphony.search.took_ms', 12.4, ['index' => 'products']);
+        new LoggingMetricsCollector($logger)->observe('fuzzphony.search.took_ms', 12.4, ['index' => 'products']);
 
         self::assertSame([[LogLevel::DEBUG, ['event' => 'fuzzphony.search.took_ms', 'value' => 12.4, 'index' => 'products']]], $logger->calls);
     }
 
     public function testThereIsNoOptionToLogTheSearchText(): void
     {
-        self::assertCount(1, (new \ReflectionClass(LoggingMetricsCollector::class))->getConstructor()?->getParameters() ?? []);
+        self::assertCount(1, new \ReflectionClass(LoggingMetricsCollector::class)->getConstructor()?->getParameters() ?? []);
     }
 
     private static function spy(): RecordingLogger

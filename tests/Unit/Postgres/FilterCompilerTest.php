@@ -15,7 +15,7 @@ final class FilterCompilerTest extends TestCase
 {
     public function testCompilesEveryOperatorWithBoundValues(): void
     {
-        $query = (new SearchQuery())
+        $query = new SearchQuery()
             ->where('price', '>=', '100')
             ->where('in_stock', true)
             ->whereIn('price', [1, 2])
@@ -24,7 +24,7 @@ final class FilterCompilerTest extends TestCase
             ->where('price', '!=', null);
         $params = new ParameterBag();
 
-        $sql = (new FilterCompiler(Indexes::products()))->compile($query->conditions, $params);
+        $sql = new FilterCompiler(Indexes::products())->compile($query->conditions, $params);
 
         self::assertSame(
             's."f_price" >= :p0 AND s."f_in_stock" = :p1 AND s."f_price" IN (:p2, :p3) AND s."f_published_at" BETWEEN :p4 AND :p5 AND s."f_published_at" IS NOT NULL AND s."f_price" IS NOT NULL',
@@ -39,46 +39,46 @@ final class FilterCompilerTest extends TestCase
     {
         $compiler = new FilterCompiler(Indexes::products());
 
-        self::assertSame('FALSE', $compiler->compile((new SearchQuery())->whereIn('price', [])->conditions, new ParameterBag()));
-        self::assertSame('TRUE', $compiler->compile((new SearchQuery())->where('price', 'not in', [])->conditions, new ParameterBag()));
+        self::assertSame('FALSE', $compiler->compile(new SearchQuery()->whereIn('price', [])->conditions, new ParameterBag()));
+        self::assertSame('TRUE', $compiler->compile(new SearchQuery()->where('price', 'not in', [])->conditions, new ParameterBag()));
     }
 
     public function testNoConditionsMeansTrue(): void
     {
-        self::assertSame('TRUE', (new FilterCompiler(Indexes::products()))->compile([], new ParameterBag()));
+        self::assertSame('TRUE', new FilterCompiler(Indexes::products())->compile([], new ParameterBag()));
     }
 
     public function testWrongValueTypesAreDeveloperErrors(): void
     {
         $this->expectException(InvalidQuery::class);
         $this->expectExceptionMessage('Filter "in_stock" expects a bool value, got string.');
-        (new FilterCompiler(Indexes::products()))->validate(...(new SearchQuery())->where('in_stock', 'yes')->conditions);
+        new FilterCompiler(Indexes::products())->validate(...new SearchQuery()->where('in_stock', 'yes')->conditions);
     }
 
     public function testUnknownFilterIsReported(): void
     {
         $this->expectException(InvalidQuery::class);
         $this->expectExceptionMessage('Did you mean "price"?');
-        (new FilterCompiler(Indexes::products()))->validate(...(new SearchQuery())->where('prices', 1)->conditions);
+        new FilterCompiler(Indexes::products())->validate(...new SearchQuery()->where('prices', 1)->conditions);
     }
 
     public function testBetweenNeedsTwoValues(): void
     {
         $this->expectException(InvalidQuery::class);
-        (new FilterCompiler(Indexes::products()))->validate(...(new SearchQuery())->where('price', 'between', [1])->conditions);
+        new FilterCompiler(Indexes::products())->validate(...new SearchQuery()->where('price', 'between', [1])->conditions);
     }
 
     public function testInWithANonArrayValueIsADeveloperError(): void
     {
         $this->expectException(InvalidQuery::class);
         $this->expectExceptionMessage('Filter "price" IN expects a list of values.');
-        (new FilterCompiler(Indexes::products()))->validate(...(new SearchQuery())->where('price', 'in', 'not-an-array')->conditions);
+        new FilterCompiler(Indexes::products())->validate(...new SearchQuery()->where('price', 'in', 'not-an-array')->conditions);
     }
 
     public function testInRejectsMoreThanOneThousandValues(): void
     {
         $this->expectException(InvalidQuery::class);
         $this->expectExceptionMessage('Filter "price" accepts at most 1000 values in IN().');
-        (new FilterCompiler(Indexes::products()))->validate(...(new SearchQuery())->whereIn('price', range(1, 1001))->conditions);
+        new FilterCompiler(Indexes::products())->validate(...new SearchQuery()->whereIn('price', range(1, 1001))->conditions);
     }
 }

@@ -45,7 +45,7 @@ final class TextTest extends TestCase
     public function testTheAccentMapIsBuiltOnFirstUse(): void
     {
         // data providers already warmed the cache before coverage started; reset it so the build itself runs inside a test
-        (new \ReflectionProperty(Normalizer::class, 'map'))->setValue(null, null);
+        new \ReflectionProperty(Normalizer::class, 'map')->setValue(null, null);
 
         self::assertSame('oouu', Normalizer::normalize('őÖűÜ'));
     }

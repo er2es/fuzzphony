@@ -26,6 +26,6 @@ final class SchemaPlanMutationsTest extends TestCase
 
     public function testToSqlOfAnEmptyPlanIsJustANewline(): void
     {
-        self::assertSame("\n", (new SchemaPlan())->toSql());
+        self::assertSame("\n", new SchemaPlan()->toSql());
     }
 }

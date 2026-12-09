@@ -116,7 +116,7 @@ final class CompositeIdSyncTest extends TestCase
     /** Queue mode: the worker runs (the single-id index always queues). */
     private function settle(): void
     {
-        (new Worker($this->engine))->runOnce(array_map($this->fuzzphony->definition(...), $this->sync === 'queue' ? ['cs_lines', 'cs_single'] : ['cs_single']));
+        new Worker($this->engine)->runOnce(array_map($this->fuzzphony->definition(...), $this->sync === 'queue' ? ['cs_lines', 'cs_single'] : ['cs_single']));
     }
 
     /** @return list<int|string> */
@@ -249,7 +249,7 @@ final class CompositeIdSyncTest extends TestCase
         $this->fuzzphony->reindex('cs_invoices');
         $settle = function () use ($index, $sync): void {
             if ($sync === 'queue') {
-                (new Worker($this->engine))->runOnce([$index]);
+                new Worker($this->engine)->runOnce([$index]);
             }
         };
         $ids = fn(string $q): array => $this->fuzzphony->in('cs_invoices')->query($q)->thresholds(['typo' => ['mode' => 'never']])->get()->ids();
@@ -281,7 +281,7 @@ final class CompositeIdSyncTest extends TestCase
         $this->connection->execute(sprintf('CREATE ROLE %s', $role));
         $writer = PostgresTestCase::connect();
         try {
-            foreach ((new Grants(new Names(), false))->for(GrantRole::Search, array_map($this->fuzzphony->definition(...), ['cs_lines', 'cs_single'])) as $grant) {
+            foreach (new Grants(new Names(), false)->for(GrantRole::Search, array_map($this->fuzzphony->definition(...), ['cs_lines', 'cs_single'])) as $grant) {
                 if ($grant->kind === Grant::TABLE) {
                     $this->connection->execute($grant->sql($role));
                 }

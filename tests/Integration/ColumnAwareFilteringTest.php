@@ -51,7 +51,7 @@ final class ColumnAwareFilteringTest extends TestCase
             ->build();
         $this->apply($connection, $index);
 
-        $before = Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', (new Names())->sidecar($index))));
+        $before = Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', new Names()->sidecar($index))));
         $connection->execute('UPDATE fz_product SET popularity = 999 WHERE id = 1');
 
         PostgresTestCase::drain($connection, $index);
@@ -60,7 +60,7 @@ final class ColumnAwareFilteringTest extends TestCase
             ['n' => 'products_direct'],
         ));
         self::assertSame(0, $queued, 'updating an unrelated column must not enqueue a refresh');
-        self::assertSame($before, Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', (new Names())->sidecar($index)))));
+        self::assertSame($before, Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', new Names()->sidecar($index)))));
     }
 
     public function testSelfWatchEnqueuesOnARelevantColumnUpdate(): void
@@ -95,7 +95,7 @@ final class ColumnAwareFilteringTest extends TestCase
             ->build();
         $this->apply($connection, $index);
 
-        $before = Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', (new Names())->sidecar($index))));
+        $before = Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', new Names()->sidecar($index))));
         $connection->execute('UPDATE fz_product SET popularity = 999 WHERE id = 1');
 
         PostgresTestCase::drain($connection, $index);
@@ -104,7 +104,7 @@ final class ColumnAwareFilteringTest extends TestCase
             ['n' => 'products_direct'],
         ));
         self::assertSame(0, $queued, 'updating an unrelated column at row level must not enqueue a refresh');
-        self::assertSame($before, Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', (new Names())->sidecar($index)))));
+        self::assertSame($before, Coerce::int($connection->fetchValue(sprintf('SELECT count(*) FROM %s', new Names()->sidecar($index)))));
     }
 
     /** Row-level mirror of testSelfWatchEnqueuesOnARelevantColumnUpdate() (spec requires coverage at both trigger levels). */
@@ -145,15 +145,15 @@ final class ColumnAwareFilteringTest extends TestCase
             ->build();
         $this->apply($connection, $index);
 
-        $initial = Coerce::str($connection->fetchValue(sprintf('SELECT indexed_at::text FROM %s WHERE id = 1', (new Names())->sidecar($index))));
+        $initial = Coerce::str($connection->fetchValue(sprintf('SELECT indexed_at::text FROM %s WHERE id = 1', new Names()->sidecar($index))));
 
         $connection->execute('UPDATE fz_product SET popularity = 999 WHERE id = 1');
-        $afterIrrelevant = Coerce::str($connection->fetchValue(sprintf('SELECT indexed_at::text FROM %s WHERE id = 1', (new Names())->sidecar($index))));
+        $afterIrrelevant = Coerce::str($connection->fetchValue(sprintf('SELECT indexed_at::text FROM %s WHERE id = 1', new Names()->sidecar($index))));
         self::assertSame($initial, $afterIrrelevant, 'an irrelevant column update must not advance indexed_at');
 
         $connection->execute('SELECT pg_sleep(0.01)'); // guarantee a measurable now() difference
         $connection->execute("UPDATE fz_product SET name = 'Renamed' WHERE id = 1");
-        $afterRelevant = Coerce::str($connection->fetchValue(sprintf('SELECT indexed_at::text FROM %s WHERE id = 1', (new Names())->sidecar($index))));
+        $afterRelevant = Coerce::str($connection->fetchValue(sprintf('SELECT indexed_at::text FROM %s WHERE id = 1', new Names()->sidecar($index))));
         self::assertNotSame($initial, $afterRelevant, 'a relevant column update must advance indexed_at');
     }
 

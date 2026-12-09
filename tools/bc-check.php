@@ -19,12 +19,12 @@ require $root . '/vendor/autoload.php';
 require_once __DIR__ . '/BcCheck.php';
 
 /** @var list<class-string> $public */
-$public = (new ReflectionClassConstant(Fuzzphony\Tests\Unit\PublicApiTest::class, 'PUBLIC'))->getValue();
+$public = new ReflectionClassConstant(Fuzzphony\Tests\Unit\PublicApiTest::class, 'PUBLIC')->getValue();
 $commands = [];
 $files = glob($root . '/src/Bundle/Command/*Command.php');
 foreach ($files === false ? [] : $files as $file) {
     $class = 'Fuzzphony\\Bundle\\Command\\' . basename($file, '.php');
-    if (is_a($class, Command::class, true) && (new ReflectionClass($class))->isInstantiable()) {
+    if (is_a($class, Command::class, true) && new ReflectionClass($class)->isInstantiable()) {
         $commands[] = $class;
     }
 }

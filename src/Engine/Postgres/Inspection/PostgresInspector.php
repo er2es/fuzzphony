@@ -95,7 +95,7 @@ final readonly class PostgresInspector
                 array_push($partChecks, ...$this->compositeKeyRows($part, $part->source->key, $options->deep));
             }
             if ($partColumns !== null) {
-                array_push($partChecks, ...(new WatchCoverage($this->connection, $this->names->schema))->check($part, $one?->name));
+                array_push($partChecks, ...new WatchCoverage($this->connection, $this->names->schema)->check($part, $one?->name));
             }
             array_push($checks, ...($one === null ? $partChecks : array_map(static fn(Check $c): Check => new Check(sprintf('Source "%s": %s', $one->name, $c->name), $c->status, $c->message, $c->fix), $partChecks)));
         }
@@ -128,7 +128,7 @@ final readonly class PostgresInspector
             $checks[] = $this->vocabulary($index, $options);
         }
         if ($index->hasMany()) {
-            array_push($checks, ...(new ManyCheck($this->connection, $this->names))->check($index, $sidecarExists, $options->deep));
+            array_push($checks, ...new ManyCheck($this->connection, $this->names)->check($index, $sidecarExists, $options->deep));
         }
         array_push($checks, ...$this->configuration($index));
         array_push($checks, ...$this->tenantScoping($index));

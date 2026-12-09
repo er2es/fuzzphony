@@ -64,7 +64,7 @@ final class DedupeTask
         if (($this->x->cursor['phase'] ?? null) !== 'score' || Coerce::int($open['weights_version']) !== $this->x->model->version) {
             throw new DedupeRefused('The dedupe run is not in its score phase under the active weights.');
         }
-        (new ScorePhase($this->x))->runPart($part);
+        new ScorePhase($this->x)->runPart($part);
     }
 
     public function execute(): DedupeResult
@@ -78,11 +78,11 @@ final class DedupeTask
                 }
                 $started = hrtime(true);
                 match ($phase) {
-                    'keys' => (new KeyPhase($this->x))->run(),
-                    'pairs' => (new PairPhase($this->x))->run(),
-                    'score' => (new ScorePhase($this->x))->run(),
-                    'cluster' => (new ClusterPhase($this->x))->run(),
-                    'swap' => (new SwapPhase($this->x))->run(),
+                    'keys' => new KeyPhase($this->x)->run(),
+                    'pairs' => new PairPhase($this->x)->run(),
+                    'score' => new ScorePhase($this->x)->run(),
+                    'cluster' => new ClusterPhase($this->x)->run(),
+                    'swap' => new SwapPhase($this->x)->run(),
                 };
                 $seconds = is_array($this->x->stats['seconds'] ?? null) ? $this->x->stats['seconds'] : [];
                 $seconds[$phase] = round(Coerce::float($seconds[$phase] ?? 0.0) + (hrtime(true) - $started) / 1e9, 3);

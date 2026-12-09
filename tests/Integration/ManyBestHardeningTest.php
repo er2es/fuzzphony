@@ -113,7 +113,7 @@ final class ManyBestHardeningTest extends TestCase
         $this->install('best', true);
         $this->install('whole');
         $this->connection->execute("INSERT INTO hd_address (customer_id, city) VALUES (2, 'Debrecen')");
-        (new Worker($this->engine))->runOnce([$this->definition('whole')]);
+        new Worker($this->engine)->runOnce([$this->definition('whole')]);
         $this->install('best');
 
         self::assertSame([null, null], array_column($this->connection->fetchAll('SELECT n_city FROM fuzzphony_hcust ORDER BY id'), 'n_city'));

@@ -62,7 +62,7 @@ final class IdSchemesTest extends TestCase
     #[DataProvider('vectors')]
     public function testChecksumAndFormatVectors(string $scheme, string $written, bool $valid): void
     {
-        $scheme = (new IdSchemes(PackLoader::load(['hu', 'en'])))->get($scheme);
+        $scheme = new IdSchemes(PackLoader::load(['hu', 'en']))->get($scheme);
 
         self::assertSame($valid, $scheme->isValid($scheme->normalize($written)));
     }
@@ -102,7 +102,7 @@ final class IdSchemesTest extends TestCase
     public function testUnknownSchemeWithoutAClosestHint(): void
     {
         try {
-            (new IdSchemes(PackLoader::load(['hu'])))->get('zzzzzzzzzzzzzzzz');
+            new IdSchemes(PackLoader::load(['hu']))->get('zzzzzzzzzzzzzzzz');
             self::fail('expected an exception');
         } catch (InvalidDefinition $e) {
             self::assertStringNotContainsString('did you mean', $e->getMessage());

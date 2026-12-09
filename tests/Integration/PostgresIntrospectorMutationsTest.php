@@ -30,7 +30,7 @@ final class PostgresIntrospectorMutationsTest extends TestCase
 
     private function profile(): TableProfile
     {
-        return (new PostgresIntrospector($this->connection))->describe('fz_intro_mut');
+        return new PostgresIntrospector($this->connection)->describe('fz_intro_mut');
     }
 
     private static function column(TableProfile $profile, string $name): ColumnProfile

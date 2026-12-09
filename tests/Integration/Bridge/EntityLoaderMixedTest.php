@@ -151,6 +151,6 @@ final class EntityLoaderMixedTest extends TestCase
     public function testWithoutTheFuzzphonyServiceItSaysSo(): void
     {
         $this->expectException(\LogicException::class);
-        (new EntityLoader(DoctrineTestCase::entityManager()))->loadHits([]);
+        new EntityLoader(DoctrineTestCase::entityManager())->loadHits([]);
     }
 }

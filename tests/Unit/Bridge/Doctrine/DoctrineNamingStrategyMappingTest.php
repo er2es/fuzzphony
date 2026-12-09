@@ -30,7 +30,7 @@ final class DoctrineNamingStrategyMappingTest extends TestCase
         $metadata->method('getSchemaName')->willReturn($schema);
         $metadata->method('getTableName')->willReturn('articles');
 
-        self::assertSame($expected, (new DoctrineNamingStrategy($this->entityManagerFor($metadata)))->table(Article::class));
+        self::assertSame($expected, new DoctrineNamingStrategy($this->entityManagerFor($metadata))->table(Article::class));
     }
 
     public function testAMappedFieldIsTheColumnTheMappingNames(): void
@@ -42,7 +42,7 @@ final class DoctrineNamingStrategyMappingTest extends TestCase
         $metadata->method('isSingleValuedAssociation')->willReturn(true);
         $metadata->method('getSingleAssociationJoinColumnName')->willReturn('must_not_be_used');
 
-        self::assertSame('created_at', (new DoctrineNamingStrategy($this->entityManagerFor($metadata)))->column(Article::class, 'createdAt'));
+        self::assertSame('created_at', new DoctrineNamingStrategy($this->entityManagerFor($metadata))->column(Article::class, 'createdAt'));
     }
 
     /** @return iterable<string, array{string, IdType}> */
@@ -63,7 +63,7 @@ final class DoctrineNamingStrategyMappingTest extends TestCase
         $metadata->method('getIdentifierFieldNames')->willReturn(['id']);
         $metadata->method('getTypeOfField')->willReturn($doctrineType);
 
-        self::assertSame($expected, (new DoctrineNamingStrategy($this->entityManagerFor($metadata)))->idType(Article::class));
+        self::assertSame($expected, new DoctrineNamingStrategy($this->entityManagerFor($metadata))->idType(Article::class));
     }
 
     /** @param ClassMetadata<object> $metadata */

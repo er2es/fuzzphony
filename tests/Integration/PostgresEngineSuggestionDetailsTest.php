@@ -249,7 +249,7 @@ final class PostgresEngineSuggestionDetailsTest extends TestCase
     {
         $spy = $this->spy();
 
-        (new PostgresEngine($spy))->stemSynonyms($this->index, Synonyms::fromEntries([['alpha', 'beta'], ['alpha', 'gamma'], 'beta => delta']));
+        new PostgresEngine($spy)->stemSynonyms($this->index, Synonyms::fromEntries([['alpha', 'beta'], ['alpha', 'gamma'], 'beta => delta']));
 
         $asked = $spy->params('SELECT w, CASE WHEN w');
         self::assertCount(1, $asked);

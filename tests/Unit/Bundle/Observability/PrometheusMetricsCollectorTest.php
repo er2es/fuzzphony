@@ -14,7 +14,7 @@ final class PrometheusMetricsCollectorTest extends TestCase
     public function testIncrementRegistersAndIncrementsACounter(): void
     {
         $registry = new CollectorRegistry(new InMemory(), false);
-        (new PrometheusMetricsCollector($registry))->increment('fuzzphony.search.fallback', ['index' => 'products'], 3);
+        new PrometheusMetricsCollector($registry)->increment('fuzzphony.search.fallback', ['index' => 'products'], 3);
 
         $samples = $registry->getMetricFamilySamples();
         self::assertSame('fuzzphony_search_fallback', $samples[0]->getName());
@@ -25,7 +25,7 @@ final class PrometheusMetricsCollectorTest extends TestCase
     public function testObserveRegistersAHistogram(): void
     {
         $registry = new CollectorRegistry(new InMemory(), false);
-        (new PrometheusMetricsCollector($registry))->observe('fuzzphony.search.took_ms', 12.4, ['index' => 'products']);
+        new PrometheusMetricsCollector($registry)->observe('fuzzphony.search.took_ms', 12.4, ['index' => 'products']);
 
         $samples = $registry->getMetricFamilySamples();
         self::assertSame('fuzzphony_search_took_ms', $samples[0]->getName());
@@ -34,7 +34,7 @@ final class PrometheusMetricsCollectorTest extends TestCase
     public function testGaugeRegistersAGauge(): void
     {
         $registry = new CollectorRegistry(new InMemory(), false);
-        (new PrometheusMetricsCollector($registry))->gauge('fuzzphony.queue.depth', 5.0, ['index' => 'products']);
+        new PrometheusMetricsCollector($registry)->gauge('fuzzphony.queue.depth', 5.0, ['index' => 'products']);
 
         $samples = $registry->getMetricFamilySamples();
         self::assertSame('fuzzphony_queue_depth', $samples[0]->getName());
@@ -46,7 +46,7 @@ final class PrometheusMetricsCollectorTest extends TestCase
         // guard()'s operation names include "queue processing", "source ids", "orphan pruning",
         // "queue size" and "rebuild failure record" — promphp rejects metric names with spaces.
         $registry = new CollectorRegistry(new InMemory(), false);
-        (new PrometheusMetricsCollector($registry))->increment('fuzzphony.queue processing.errors');
+        new PrometheusMetricsCollector($registry)->increment('fuzzphony.queue processing.errors');
 
         $samples = $registry->getMetricFamilySamples();
         self::assertSame('fuzzphony_queue_processing_errors', $samples[0]->getName());

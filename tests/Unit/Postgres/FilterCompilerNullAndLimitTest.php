@@ -15,21 +15,21 @@ final class FilterCompilerNullAndLimitTest extends TestCase
 {
     private function compile(SearchQuery $query, ?ParameterBag $params = null): string
     {
-        return (new FilterCompiler(Indexes::products()))->compile($query->conditions, $params ?? new ParameterBag());
+        return new FilterCompiler(Indexes::products())->compile($query->conditions, $params ?? new ParameterBag());
     }
 
     public function testNullChecksOfEveryOperator(): void
     {
-        self::assertSame('s."f_price" IS NULL', $this->compile((new SearchQuery())->whereNull('price')), 'whereNull()');
-        self::assertSame('s."f_price" IS NULL', $this->compile((new SearchQuery())->where('price', null)), '= null');
-        self::assertSame('s."f_price" IS NOT NULL', $this->compile((new SearchQuery())->where('price', '!=', null)), '!= null');
+        self::assertSame('s."f_price" IS NULL', $this->compile(new SearchQuery()->whereNull('price')), 'whereNull()');
+        self::assertSame('s."f_price" IS NULL', $this->compile(new SearchQuery()->where('price', null)), '= null');
+        self::assertSame('s."f_price" IS NOT NULL', $this->compile(new SearchQuery()->where('price', '!=', null)), '!= null');
     }
 
     public function testNotEqualComparesNullSafelyAgainstTheBoundValue(): void
     {
         $params = new ParameterBag();
 
-        $sql = $this->compile((new SearchQuery())->where('price', '!=', 5), $params);
+        $sql = $this->compile(new SearchQuery()->where('price', '!=', 5), $params);
 
         self::assertSame('s."f_price" IS DISTINCT FROM :p0', $sql);
         self::assertSame(['p0' => 5], $params->all());
@@ -39,7 +39,7 @@ final class FilterCompilerNullAndLimitTest extends TestCase
     {
         $params = new ParameterBag();
 
-        self::assertSame('s."f_price" = :p0', $this->compile((new SearchQuery())->where('price', 7), $params));
+        self::assertSame('s."f_price" = :p0', $this->compile(new SearchQuery()->where('price', 7), $params));
         self::assertSame(['p0' => 7], $params->all());
     }
 
@@ -47,7 +47,7 @@ final class FilterCompilerNullAndLimitTest extends TestCase
     {
         $params = new ParameterBag();
 
-        $sql = $this->compile((new SearchQuery())->whereIn('price', range(1, 1000)), $params);
+        $sql = $this->compile(new SearchQuery()->whereIn('price', range(1, 1000)), $params);
 
         self::assertStringStartsWith('s."f_price" IN (:p0, :p1, ', $sql);
         self::assertStringEndsWith(':p999)', $sql);

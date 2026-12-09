@@ -126,7 +126,7 @@ final class FuzzphonyBundleConnectionsTest extends TestCase
             $container->register(sprintf('doctrine.dbal.%s_connection', $name), DbalConnection::class)->setSynthetic(true)->setPublic(true);
         }
         $container->register('logger', \Psr\Log\LoggerInterface::class)->setSynthetic(true)->setPublic(true);
-        $extension = (new FuzzphonyBundle())->getContainerExtension();
+        $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertNotNull($extension);
         $container->registerExtension($extension);
         $extension->load([$config], $container);

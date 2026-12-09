@@ -102,6 +102,6 @@ final class RequestIpActorResolverTest extends TestCase
         $stack->push(Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.45']));
         $stack->push(Request::create('/fragment', server: ['REMOTE_ADDR' => '127.0.0.1']));
 
-        self::assertSame('203.0.113.45', (new RequestIpActorResolver($inner, $stack))->resolve()->ip);
+        self::assertSame('203.0.113.45', new RequestIpActorResolver($inner, $stack)->resolve()->ip);
     }
 }

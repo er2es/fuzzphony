@@ -70,7 +70,7 @@ final class FreshInstallTopologyTest extends TestCase
 
     private function follow(Fuzzphony $f, PostgresEngine $engine, IndexDefinition ...$indexes): void
     {
-        (new Worker($engine))->runOnce(array_values($indexes));
+        new Worker($engine)->runOnce(array_values($indexes));
     }
 
     /** @return list<int|string> */

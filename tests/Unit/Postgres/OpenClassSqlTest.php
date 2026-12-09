@@ -40,7 +40,7 @@ final class OpenClassSqlTest extends TestCase
 
     public function testAnIndexWithAGrantedFieldHasTwoMoreIndexesOverItsOpenFields(): void
     {
-        $indexes = (new PostgresSchemaGenerator())->indexes(self::index());
+        $indexes = new PostgresSchemaGenerator()->indexes(self::index());
 
         $names = array_keys($indexes);
         // tsv, fz, the two open-class ones, one `t_` and one `z_` index per field (the viewer who holds some granted fields), the filter
@@ -58,7 +58,7 @@ final class OpenClassSqlTest extends TestCase
 
     public function testAnIndexWithoutAGrantedFieldHasNoneOfThem(): void
     {
-        self::assertSame(['fuzzphony_items__tsv', 'fuzzphony_items__fz', 'fuzzphony_items__f_price'], array_keys((new PostgresSchemaGenerator())->indexes(self::index(false))));
+        self::assertSame(['fuzzphony_items__tsv', 'fuzzphony_items__fz', 'fuzzphony_items__f_price'], array_keys(new PostgresSchemaGenerator()->indexes(self::index(false))));
         self::assertSame([], OpenClass::indexes(self::index(false), new Names()));
         self::assertSame([], OpenClass::fieldIndexes(self::index(false), new Names()));
     }
@@ -126,10 +126,10 @@ final class OpenClassSqlTest extends TestCase
         self::assertStringStartsWith('open_tsv_', $keys[0]);
 
         $root = self::parse('mouse');
-        $tsquery = (new TsQueryCompiler($index))->compile($root);
-        $sql = (new SearchSqlBuilder($index, new Names(), [], ['name', 'category'], true, openClass: static fn(): bool => true))
+        $tsquery = new TsQueryCompiler($index)->compile($root);
+        $sql = new SearchSqlBuilder($index, new Names(), [], ['name', 'category'], true, openClass: static fn(): bool => true)
             ->ranked($tsquery, 'mouse', $root, [], new RankingProfile(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)), 10, 0, [], $root)['sql'];
-        $probes = (new FuzzyQueryCompiler($index, new Thresholds(), new Names(), [], ['name', 'category'], false, static fn(): bool => true))->probes(self::parse('mouse'), 100);
+        $probes = new FuzzyQueryCompiler($index, new Thresholds(), new Names(), [], ['name', 'category'], false, static fn(): bool => true)->probes(self::parse('mouse'), 100);
 
         self::assertStringContainsString('WHERE ' . self::OPEN_VECTOR . ' @@ q.tsq AND', $sql);
         self::assertStringContainsString('OPERATOR("public".<%) s.fz', $sql);
@@ -173,7 +173,7 @@ final class OpenClassSqlTest extends TestCase
     {
         $builder = self::builder(['name', 'category'], static fn(): bool => true);
         $probe = $builder->probe([new Term('mouse'), new Term('cable')], true, [], new Thresholds())['sql'];
-        $probes = (new FuzzyQueryCompiler(self::index(), new Thresholds(), new Names(), [], ['name', 'category'], false, static fn(): bool => true))->probes(self::parse('mouse'), 100);
+        $probes = new FuzzyQueryCompiler(self::index(), new Thresholds(), new Names(), [], ['name', 'category'], false, static fn(): bool => true)->probes(self::parse('mouse'), 100);
 
         self::assertStringContainsString(self::OPEN_VECTOR . ' @@ q.ft0', $probe);
         self::assertStringContainsString('OPERATOR("public".<%) ' . self::OPEN_TRIGRAM, $probe);
@@ -203,7 +203,7 @@ final class OpenClassSqlTest extends TestCase
             return $gateOpen;
         };
         $root = self::parse($text);
-        $tsquery = (new TsQueryCompiler(self::index()))->compile($root);
+        $tsquery = new TsQueryCompiler(self::index())->compile($root);
         $withGate = self::builder($allowed, $asked)->ranked($tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
         $without = self::builder($allowed, null)->ranked($tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
 
@@ -216,7 +216,7 @@ final class OpenClassSqlTest extends TestCase
     {
         foreach (['mouse', 'name:mouse', 'mouse -cable'] as $text) {
             $root = self::parse($text);
-            $tsquery = (new TsQueryCompiler(self::index()))->compile($root);
+            $tsquery = new TsQueryCompiler(self::index())->compile($root);
             $args = [$tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root];
             $sql = self::builder(['name', 'brand'], static fn(bool $perField = false): bool => $perField)->ranked(...$args)['sql'];
             self::assertStringContainsString('s."t_name" @@ q.', $sql, $text);
@@ -246,7 +246,7 @@ final class OpenClassSqlTest extends TestCase
             return true;
         };
         $root = self::parse('mouse');
-        $tsquery = (new TsQueryCompiler(self::index(false)))->compile($root);
+        $tsquery = new TsQueryCompiler(self::index(false))->compile($root);
         $builder = new SearchSqlBuilder(self::index(false), new Names(), [], ['name', 'category'], true, openClass: $gate);
         $sql = $builder->ranked($tsquery, 'mouse', $root, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
 
@@ -275,7 +275,7 @@ final class OpenClassSqlTest extends TestCase
             return true;
         };
         $root = self::parse('mouse');
-        $tsquery = (new TsQueryCompiler(self::index()))->compile($root);
+        $tsquery = new TsQueryCompiler(self::index())->compile($root);
         self::builder(['name', 'category'], $gate)->ranked($tsquery, 'mouse', $root, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root);
 
         self::assertSame(1, $calls);
@@ -304,7 +304,7 @@ final class OpenClassSqlTest extends TestCase
     private static function ranked(array $allowed, string $text, bool $open, ?\Closure $gate = null): string
     {
         $root = self::parse($text);
-        $tsquery = (new TsQueryCompiler(self::index()))->compile($root);
+        $tsquery = new TsQueryCompiler(self::index())->compile($root);
         $builder = self::builder($allowed, $gate ?? ($open ? static fn(): bool => true : null));
 
         return $builder->ranked($tsquery, 'mouse', $root, [], new RankingProfile(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)), 10, 0, [], $root)['sql'];
@@ -312,7 +312,7 @@ final class OpenClassSqlTest extends TestCase
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

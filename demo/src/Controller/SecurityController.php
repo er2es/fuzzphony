@@ -106,7 +106,7 @@ final class SecurityController extends AbstractController
             } catch (ActorRequired $e) {
                 $outcome = ['kind' => 'actor', 'class' => 'ActorRequired', 'message' => $e->getMessage()];
             } catch (FuzzphonyException $e) {
-                $outcome = ['kind' => 'error', 'class' => (new \ReflectionClass($e))->getShortName(), 'message' => $e->getMessage()];
+                $outcome = ['kind' => 'error', 'class' => new \ReflectionClass($e)->getShortName(), 'message' => $e->getMessage()];
             }
         }
 
@@ -159,7 +159,7 @@ final class SecurityController extends AbstractController
 
                 return [$r->total, count(array_filter($r->hits, static fn($h): bool => isset($h->highlights['confidential']))), null];
             } catch (FuzzphonyException $e) {
-                return [null, null, (new \ReflectionClass($e))->getShortName() . ': ' . $e->getMessage()];
+                return [null, null, new \ReflectionClass($e)->getShortName() . ': ' . $e->getMessage()];
             }
         };
         $row = static fn(string $label, string $code, string $ran, array $r): array => ['label' => $label, 'code' => $code, 'ran' => $ran, 'hits' => $r[0], 'confidential' => $r[1], 'refusal' => $r[2]];

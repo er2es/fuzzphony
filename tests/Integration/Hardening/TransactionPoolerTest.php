@@ -129,7 +129,7 @@ final class TransactionPoolerTest extends TestCase
         self::assertSame([], Harness::problems($f, 'products'));
 
         $pooled->execute("INSERT INTO fz_product VALUES (900, 'Zebrafish lamp', 'aquarium', 1, 10, true, 1, now())");
-        (new Worker($engine))->runOnce([$index]);
+        new Worker($engine)->runOnce([$index]);
         self::assertSame([900], $f->in('products')->query('zebrafish')->get()->ids());
         self::assertContains(3, $f->in('products')->query('headphnoes')->get()->ids());
         self::assertSame([], Harness::problems($f, 'products'));

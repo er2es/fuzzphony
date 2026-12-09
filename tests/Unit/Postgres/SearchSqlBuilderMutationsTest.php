@@ -15,7 +15,7 @@ final class SearchSqlBuilderMutationsTest extends TestCase
 {
     public function testTheFacetReadsItsFilterColumnOfTheSidecarTableNotOfTheScoredSet(): void
     {
-        $sql = (new SearchSqlBuilder(Indexes::products()))->facets(['brand_id'], "'mouse'", 'mouse', new Term('mouse'), [], new RankingProfile(), new Thresholds(), 10, false)['sql'];
+        $sql = new SearchSqlBuilder(Indexes::products())->facets(['brand_id'], "'mouse'", 'mouse', new Term('mouse'), [], new RankingProfile(), new Thresholds(), 10, false)['sql'];
 
         self::assertStringContainsString('SELECT s."f_brand_id" AS v0', $sql);
         self::assertStringContainsString('FROM scored AS sc JOIN ', $sql);
@@ -24,8 +24,8 @@ final class SearchSqlBuilderMutationsTest extends TestCase
 
     public function testSharedFacetsReadTheCandidatesOnceAndKeepEachFacetsOrderAndLimit(): void
     {
-        $min = (new Thresholds())->relevance->minScore;
-        $sql = (new SearchSqlBuilder(Indexes::products()))->facets(['brand_id', 'in_stock'], "'mouse'", 'mouse', new Term('mouse'), [], new RankingProfile(), new Thresholds(), 7, false)['sql'];
+        $min = new Thresholds()->relevance->minScore;
+        $sql = new SearchSqlBuilder(Indexes::products())->facets(['brand_id', 'in_stock'], "'mouse'", 'mouse', new Term('mouse'), [], new RankingProfile(), new Thresholds(), 7, false)['sql'];
 
         self::assertSame(1, substr_count($sql, 'cand AS ('), 'one candidate stage');
         self::assertStringContainsString("fc AS (

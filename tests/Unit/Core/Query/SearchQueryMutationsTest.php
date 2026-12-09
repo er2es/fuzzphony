@@ -15,7 +15,7 @@ final class SearchQueryMutationsTest extends TestCase
         self::assertSame([0 => 'name', 2 => 'brand'], $fields);
 
         /** @phpstan-ignore argument.type (a list is documented; the query normalises what it is given) */
-        $query = (new SearchQuery('mouse'))->restrictedTo($fields);
+        $query = new SearchQuery('mouse')->restrictedTo($fields);
 
         self::assertSame(['name', 'brand'], $query->allowedFields);
     }

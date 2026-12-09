@@ -31,13 +31,13 @@ final class ThresholdsTest extends TestCase
 
     public function testSimilarityIsByWordLengthByDefaultAndAnExplicitNumberIsKept(): void
     {
-        self::assertNull((new Thresholds())->typo->similarity);
-        self::assertSame(0.5, (new Thresholds(typo: new TypoThresholds(similarity: 0.5)))->typo->similarity);
+        self::assertNull(new Thresholds()->typo->similarity);
+        self::assertSame(0.5, new Thresholds(typo: new TypoThresholds(similarity: 0.5))->typo->similarity);
     }
 
     public function testNullReturnsToLengthAwareAndStillRejectsOtherTypes(): void
     {
-        $flat = (new Thresholds())->with(['typo' => ['similarity' => 0.5]]);
+        $flat = new Thresholds()->with(['typo' => ['similarity' => 0.5]]);
         self::assertSame(0.5, $flat->typo->similarity);
         self::assertNull($flat->with(['typo' => ['similarity' => null]])->typo->similarity);
 
@@ -48,7 +48,7 @@ final class ThresholdsTest extends TestCase
 
     public function testStringOverridesFromTheCommandLineBecomeNumbers(): void
     {
-        $t = (new Thresholds())->with(['typo' => ['similarity' => '0.5', 'min_length' => '5'], 'limits' => ['max_terms' => '8']]);
+        $t = new Thresholds()->with(['typo' => ['similarity' => '0.5', 'min_length' => '5'], 'limits' => ['max_terms' => '8']]);
 
         self::assertSame(0.5, $t->typo->similarity);
         self::assertSame(5, $t->typo->minLength);
@@ -77,7 +77,7 @@ final class ThresholdsTest extends TestCase
     public function testUnknownKeysAreReportedWithAnAdviceAndTheAllowedList(): void
     {
         try {
-            (new Thresholds())->with(['relevance' => ['min_scor' => 1]]);
+            new Thresholds()->with(['relevance' => ['min_scor' => 1]]);
             self::fail('must be rejected');
         } catch (InvalidDefinition $e) {
             self::assertSame('thresholds.relevance', $e->index);
@@ -88,7 +88,7 @@ final class ThresholdsTest extends TestCase
     public function testAnUnknownGroupIsReportedWithAnAdvice(): void
     {
         try {
-            (new Thresholds())->with(['typos' => ['mode' => 'never']]);
+            new Thresholds()->with(['typos' => ['mode' => 'never']]);
             self::fail('must be rejected');
         } catch (InvalidDefinition $e) {
             self::assertSame('thresholds', $e->index);
@@ -100,7 +100,7 @@ final class ThresholdsTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"typo" must be a map of options/');
-        (new Thresholds())->with(['typo' => 'always']);
+        new Thresholds()->with(['typo' => 'always']);
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -123,7 +123,7 @@ final class ThresholdsTest extends TestCase
     public function testAFlatNameOfBeforeIsRefusedAndNamesTheNewKey(string $old, string $new): void
     {
         try {
-            (new Thresholds())->with([$old => 1]);
+            new Thresholds()->with([$old => 1]);
             self::fail('must be rejected');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString(sprintf('"%s" was renamed: use "%s', $old, $new), $e->violations[0]);
@@ -140,7 +140,7 @@ final class ThresholdsTest extends TestCase
     public function testTypesAreValidated(): void
     {
         $this->expectException(InvalidDefinition::class);
-        (new Thresholds())->with(['limits' => ['candidates' => 'lots']]);
+        new Thresholds()->with(['limits' => ['candidates' => 'lots']]);
     }
 
     public function testDropUnmatchedIsOnByDefaultAndOverridable(): void
@@ -160,7 +160,7 @@ final class ThresholdsTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"drop_unmatched" must be a boolean/');
-        (new Thresholds())->with(['rescue' => ['drop_unmatched' => 'maybe']]);
+        new Thresholds()->with(['rescue' => ['drop_unmatched' => 'maybe']]);
     }
 
     public function testDropUnmatchedRejectsAnEmptyString(): void
@@ -168,7 +168,7 @@ final class ThresholdsTest extends TestCase
         // "--threshold rescue.drop_unmatched=" must not silently switch the feature off
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"drop_unmatched" must be a boolean/');
-        (new Thresholds())->with(['rescue' => ['drop_unmatched' => '']]);
+        new Thresholds()->with(['rescue' => ['drop_unmatched' => '']]);
     }
 
     public function testCostLimitsHaveHardMaximums(): void
@@ -188,7 +188,7 @@ final class ThresholdsTest extends TestCase
             'max_terms' => ['"max_terms" must be <= 64', 65],
         ] as $key => [$message, $value]) {
             try {
-                (new Thresholds())->with(['limits' => [$key => $value]]);
+                new Thresholds()->with(['limits' => [$key => $value]]);
                 self::fail(sprintf('%s = %d must be rejected', $key, $value));
             } catch (InvalidDefinition $e) {
                 self::assertSame('thresholds.limits', $e->index);
@@ -211,7 +211,7 @@ final class ThresholdsTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"mode" must be one of: always, fallback, never/');
-        (new Thresholds())->with(['typo' => ['mode' => 'bogus']]);
+        new Thresholds()->with(['typo' => ['mode' => 'bogus']]);
     }
 
     public function testLowerBoundsAreValidated(): void
@@ -238,14 +238,14 @@ final class ThresholdsTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"similarity" must be a number\./');
-        (new Thresholds())->with(['typo' => ['similarity' => 'lots']]);
+        new Thresholds()->with(['typo' => ['similarity' => 'lots']]);
     }
 
     public function testMinLengthOverrideMustBeAnInteger(): void
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"min_length" must be an integer\./');
-        (new Thresholds())->with(['typo' => ['min_length' => 'three']]);
+        new Thresholds()->with(['typo' => ['min_length' => 'three']]);
     }
 
     public function testCorrectWhenEmptyIsOnByDefaultAndCanBeSwitchedOff(): void
@@ -264,14 +264,14 @@ final class ThresholdsTest extends TestCase
     public function testTheRescueNeedsDidYouMeanAndTheCombinationIsRejected(): void
     {
         try {
-            (new Thresholds())->with(['rescue' => ['did_you_mean' => false]]);
+            new Thresholds()->with(['rescue' => ['did_you_mean' => false]]);
             self::fail('must be rejected');
         } catch (InvalidDefinition $e) {
             self::assertSame('thresholds.rescue', $e->index);
             self::assertStringContainsString('"correct_when_empty" needs "did_you_mean"', $e->violations[0]);
         }
 
-        $off = (new Thresholds())->with(['rescue' => ['did_you_mean' => false, 'correct_when_empty' => false]]);
+        $off = new Thresholds()->with(['rescue' => ['did_you_mean' => false, 'correct_when_empty' => false]]);
         self::assertFalse($off->rescue->didYouMean);
         self::assertFalse($off->rescue->correctWhenEmpty);
     }
@@ -304,7 +304,7 @@ final class ThresholdsTest extends TestCase
     {
         foreach (['relevance' => ['min_score' => 'x'], 'typo' => ['mode' => 'x'], 'rescue' => ['did_you_mean' => 'x'], 'limits' => ['candidates' => 'x']] as $group => $options) {
             try {
-                (new Thresholds())->with([$group => $options]);
+                new Thresholds()->with([$group => $options]);
                 self::fail($group . ' must be rejected');
             } catch (InvalidDefinition $e) {
                 self::assertSame('thresholds.' . $group, $e->index);

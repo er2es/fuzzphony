@@ -28,7 +28,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     /** @param list<ColumnProfile> $columns */
     private static function suggest(array $columns, int $rows = 0, string $table = 'article'): Suggestion
     {
-        return (new DefinitionSuggester())->suggest(new TableProfile($table, [self::id(), ...$columns], 'id', $rows));
+        return new DefinitionSuggester()->suggest(new TableProfile($table, [self::id(), ...$columns], 'id', $rows));
     }
 
     private static function definition(Suggestion $suggestion): IndexDefinition
@@ -78,7 +78,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     public function testEveryViolationOfAnInvalidDefinitionIsReportedAfterTheNotes(): void
     {
         // "Title" and "title" normalise to the same field name; the language name is invalid as well
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             self::id(),
             new ColumnProfile('title', ColumnKind::Text, 'text', false, 48),
             new ColumnProfile('Title', ColumnKind::Text, 'text', false, 48),
@@ -93,7 +93,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
 
     public function testColumnsAfterSkippedOnesAreStillClassified(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('bad col', ColumnKind::Text, 'text'),
             new ColumnProfile('password', ColumnKind::Text, 'text'),
             new ColumnProfile('slug', ColumnKind::Text, 'text'),
@@ -243,7 +243,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     public function testIndexAndRelationNamesAreLowerCased(): void
     {
         $author = new TableProfile('Author', [self::id(), new ColumnProfile('name', ColumnKind::Text, 'text')], 'id');
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('Article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('Article', [
             self::id(),
             self::title(),
             new ColumnProfile('writer', ColumnKind::Int, 'bigint'),
@@ -260,7 +260,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     public function testRelationFieldsAreNamedAfterTheForeignKeyColumn(): void
     {
         $brand = new TableProfile('maker', [self::id(), new ColumnProfile('name', ColumnKind::Text, 'text')], 'id');
-        $index = self::definition((new DefinitionSuggester())->suggest(new TableProfile('product', [
+        $index = self::definition(new DefinitionSuggester()->suggest(new TableProfile('product', [
             self::id(),
             new ColumnProfile('Brand_id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('summary', ColumnKind::Text, 'text', false, 40),
@@ -331,7 +331,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
         $single = new TableProfile('plain', [self::id(), new ColumnProfile('caption', ColumnKind::Text, 'text')], 'id');
         $ambiguous = new TableProfile('vague', [self::id(), new ColumnProfile('one', ColumnKind::Text, 'text'), new ColumnProfile('two', ColumnKind::Text, 'text')], 'id');
 
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             self::id(),
             self::title(),
             new ColumnProfile('vague_id', ColumnKind::Int, 'bigint'),
@@ -358,7 +358,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     public function testAnUnsafeReferencedColumnIsNeverJoined(): void
     {
         $author = new TableProfile('author', [self::id(), new ColumnProfile('name', ColumnKind::Text, 'text')], 'id');
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             self::id(),
             self::title(),
             new ColumnProfile('author_id', ColumnKind::Int, 'bigint'),
@@ -372,7 +372,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     public function testTheJoinedQueryIsGeneratedWithStableAliases(): void
     {
         $author = new TableProfile('author', [self::id(), new ColumnProfile('full_name', ColumnKind::Text, 'text')], 'id');
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             self::id(),
             new ColumnProfile('teaser', ColumnKind::Text, 'text', false, 40),
             new ColumnProfile('Body', ColumnKind::Text, 'text', false, 500),
@@ -394,7 +394,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     public function testJoinedLabelsAreTypoTolerantAndExplained(): void
     {
         $author = new TableProfile('author', [self::id(), new ColumnProfile('name', ColumnKind::Text, 'text')], 'id');
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             self::id(),
             new ColumnProfile('author_id', ColumnKind::Int, 'bigint'),
         ], 'id', 0, [new ForeignKey('author_id', 'author', 'id', $author)]));
@@ -415,7 +415,7 @@ final class DefinitionSuggesterHeuristicsTest extends TestCase
     public function testAForeignKeyColumnWithAnUnsafeNameIsNotJoined(): void
     {
         $author = new TableProfile('author', [self::id(), new ColumnProfile('name', ColumnKind::Text, 'text')], 'id');
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [self::id(), self::title()], 'id', 0, [new ForeignKey('author id; --', 'author', 'id', $author)]));
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [self::id(), self::title()], 'id', 0, [new ForeignKey('author id; --', 'author', 'id', $author)]));
 
         self::assertNull(self::definition($suggestion)->source->query);
         self::assertSame('skip: not joined: "author id; --" is not a plain identifier, so it is never put into generated SQL', self::decisions($suggestion)['author id; --']);

@@ -528,8 +528,8 @@ final class PostgresInspectorChecksTest extends TestCase
         $this->fuzzphony(Indexes::products('queue'));
         $connection = new InterceptingConnection($this->connection);
         $default = $this->inspector($connection)->inspect(Indexes::products('queue'), new InspectOptions())->checks;
-        $explicit = (new PostgresInspector($this->connection, new PostgresSchemaGenerator(), false, 90))->inspect(Indexes::products('queue'), new InspectOptions())->checks;
-        $viaEngine = (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products('queue')])))->inspect('products')->checks;
+        $explicit = new PostgresInspector($this->connection, new PostgresSchemaGenerator(), false, 90)->inspect(Indexes::products('queue'), new InspectOptions())->checks;
+        $viaEngine = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products('queue')]))->inspect('products')->checks;
 
         self::assertSame([], array_values(array_filter($default, static fn(Check $c): bool => $c->name === 'Search log')));
         self::assertEquals($default, $explicit);

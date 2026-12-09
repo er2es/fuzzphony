@@ -339,7 +339,7 @@ final readonly class PostgresEngine implements Engine
     {
         return $this->guard->run(
             'inspection',
-            fn(): InspectionReport => (new PostgresInspector($this->connection, $this->schema, $this->searchLogEnabled, $this->searchLogRetentionDays))->inspect($index, $options),
+            fn(): InspectionReport => new PostgresInspector($this->connection, $this->schema, $this->searchLogEnabled, $this->searchLogRetentionDays)->inspect($index, $options),
             'Check that this connection can read the catalog and the source.',
         );
     }

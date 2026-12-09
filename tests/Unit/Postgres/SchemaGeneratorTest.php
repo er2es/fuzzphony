@@ -26,13 +26,13 @@ final class SchemaGeneratorTest extends TestCase
     {
         self::assertSame(
             ['id', 'tsv', 'tsv_capped', 'fz', 'exact', 't_name', 'z_name', 't_brand', 'z_brand', 't_description', 'field_map', 'boost', 'recency_at', 'f_price', 'f_in_stock', 'f_published_at', 'f_brand_id', 'indexed_at'],
-            array_keys((new PostgresSchemaGenerator())->columns(Indexes::products())),
+            array_keys(new PostgresSchemaGenerator()->columns(Indexes::products())),
         );
     }
 
     public function testTheCappedFlagIsAddedOnlyWhenMissingAndFilledFromTheJoinedVectorOnce(): void
     {
-        $sql = (new PostgresSchemaGenerator())->index(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->index(Indexes::products())->toSql();
 
         // ADD COLUMN IF NOT EXISTS takes an ACCESS EXCLUSIVE lock even when the column is there: a catalog check first
         self::assertStringContainsString('IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(' . "'\"public\".\"fuzzphony_products\"'" . ') AND attname = ' . "'tsv_capped'" . ' AND NOT attisdropped) THEN ALTER TABLE "public"."fuzzphony_products" ADD COLUMN "tsv_capped" boolean; END IF;', $sql);
@@ -47,7 +47,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testTheRefreshFunctionFillsThePerFieldColumns(): void
     {
-        $sql = (new PostgresSchemaGenerator())->index(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->index(Indexes::products())->toSql();
 
         self::assertStringContainsString('THEN ALTER TABLE "public"."fuzzphony_products" ADD COLUMN "t_brand" tsvector NOT NULL DEFAULT \'\'', $sql);
         self::assertStringContainsString('THEN ALTER TABLE "public"."fuzzphony_products" ADD COLUMN "z_brand" text NOT NULL DEFAULT \'\'', $sql);
@@ -83,7 +83,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testIndexesAreBuiltConcurrentlyOutsideTransactions(): void
     {
-        $statements = (new PostgresSchemaGenerator())->index(Indexes::products())->statements;
+        $statements = new PostgresSchemaGenerator()->index(Indexes::products())->statements;
         $concurrent = array_values(array_filter($statements, static fn(Statement $s): bool => str_starts_with($s->sql, 'CREATE INDEX CONCURRENTLY')));
 
         self::assertCount(8, $concurrent); // tsv, trigram, 4 filters, the vocabulary's trigram and prefix indexes
@@ -103,7 +103,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testAFuzzyIndexGetsAnEmptyVocabularyTableAndItsTrigramIndex(): void
     {
-        $sql = (new PostgresSchemaGenerator())->index(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->index(Indexes::products())->toSql();
 
         self::assertStringContainsString('CREATE TABLE IF NOT EXISTS "public"."fuzzphony_products__vocab" (word text PRIMARY KEY, freq integer NOT NULL)', $sql);
         self::assertStringContainsString('CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_products__vocab_prefix" ON "public"."fuzzphony_products__vocab" (word text_pattern_ops)', $sql);
@@ -114,19 +114,19 @@ final class SchemaGeneratorTest extends TestCase
     {
         $index = Indexes::products()->withFields([new FieldDefinition('name', Weight::A, fuzzy: false), new FieldDefinition('description', Weight::D)]);
 
-        self::assertStringNotContainsString('__vocab', (new PostgresSchemaGenerator())->index($index)->toSql());
+        self::assertStringNotContainsString('__vocab', new PostgresSchemaGenerator()->index($index)->toSql());
     }
 
     public function testDroppingAnIndexDropsItsVocabulary(): void
     {
-        self::assertStringContainsString('DROP TABLE IF EXISTS "public"."fuzzphony_products__vocab"', (new PostgresSchemaGenerator())->drop(Indexes::products())->toSql());
+        self::assertStringContainsString('DROP TABLE IF EXISTS "public"."fuzzphony_products__vocab"', new PostgresSchemaGenerator()->drop(Indexes::products())->toSql());
     }
 
     public function testQueueModeEnqueuesAndTriggerModeRefreshes(): void
     {
-        $queue = (new PostgresSchemaGenerator())->index(Indexes::products('queue'))->toSql();
-        $trigger = (new PostgresSchemaGenerator())->index(Indexes::products('trigger'))->toSql();
-        $manual = (new PostgresSchemaGenerator())->index(Indexes::products('manual'))->toSql();
+        $queue = new PostgresSchemaGenerator()->index(Indexes::products('queue'))->toSql();
+        $trigger = new PostgresSchemaGenerator()->index(Indexes::products('trigger'))->toSql();
+        $manual = new PostgresSchemaGenerator()->index(Indexes::products('manual'))->toSql();
 
         self::assertStringContainsString('INSERT INTO "public"."fuzzphony_queue"', $queue);
         self::assertStringContainsString('PERFORM "public"."fuzzphony_refresh_products"', $trigger);
@@ -137,7 +137,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testStatementLevelTriggersUseTransitionTables(): void
     {
-        $sql = (new PostgresSchemaGenerator())->index(Indexes::products('trigger'))->toSql();
+        $sql = new PostgresSchemaGenerator()->index(Indexes::products('trigger'))->toSql();
 
         self::assertStringContainsString('FROM fz_new AS r CROSS JOIN LATERAL (SELECT id FROM fz_product WHERE brand_id = r."id")', $sql);
         self::assertStringContainsString('AFTER UPDATE ON "fz_brand" REFERENCING OLD TABLE AS fz_old NEW TABLE AS fz_new FOR EACH STATEMENT', $sql);
@@ -170,7 +170,7 @@ final class SchemaGeneratorTest extends TestCase
     public function testRowLevelTriggers(): void
     {
         $definition = Indexes::products('queue')->withTriggerLevel(TriggerLevel::Row);
-        $sql = (new PostgresSchemaGenerator())->index($definition)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($definition)->toSql();
 
         self::assertStringContainsString('SELECT id FROM fz_product WHERE brand_id = NEW."id"', $sql);
         self::assertStringContainsString('SELECT id FROM fz_product WHERE brand_id = OLD."id"', $sql);
@@ -185,7 +185,7 @@ final class SchemaGeneratorTest extends TestCase
                 if ($sync === 'queue' && $level === TriggerLevel::Statement) {
                     continue; // the shared trigger of the table (testQueueSyncAtStatementLevelUsesTheSharedTriggerOfTheTable())
                 }
-                $sql = (new PostgresSchemaGenerator())->index(Indexes::products($sync)->withTriggerLevel($level))->toSql();
+                $sql = new PostgresSchemaGenerator()->index(Indexes::products($sync)->withTriggerLevel($level))->toSql();
 
                 foreach (['fz_product', 'fz_brand'] as $table) {
                     self::assertStringContainsString(
@@ -201,7 +201,7 @@ final class SchemaGeneratorTest extends TestCase
     public function testSyncModesWithoutTriggersGetNoTruncateTrigger(): void
     {
         foreach (['manual', 'orm'] as $sync) {
-            $sql = (new PostgresSchemaGenerator())->index(Indexes::products($sync))->toSql();
+            $sql = new PostgresSchemaGenerator()->index(Indexes::products($sync))->toSql();
 
             self::assertStringNotContainsString('AFTER TRUNCATE', $sql);
             self::assertStringNotContainsString("TG_OP = 'TRUNCATE'", $sql);
@@ -219,7 +219,7 @@ final class SchemaGeneratorTest extends TestCase
         foreach ([Indexes::products('queue'), Indexes::products('trigger'), $filtered] as $definition) {
             foreach ([TriggerLevel::Statement, TriggerLevel::Row] as $level) {
                 $definition = $definition->withTriggerLevel($level);
-                foreach ((new PostgresSchemaGenerator())->index($definition)->statements as $statement) {
+                foreach (new PostgresSchemaGenerator()->index($definition)->statements as $statement) {
                     if (!str_contains($statement->sql, 'RETURNS trigger') || str_contains($statement->sql, 'fuzzphony_track_')) {
                         continue;
                     }
@@ -241,7 +241,7 @@ final class SchemaGeneratorTest extends TestCase
         ELSE
             %s";
 
-        $queue = (new PostgresSchemaGenerator())->index($definition->withTriggerLevel(TriggerLevel::Row))->toSql();
+        $queue = new PostgresSchemaGenerator()->index($definition->withTriggerLevel(TriggerLevel::Row))->toSql();
         self::assertStringContainsString(
             $guard . "
             IF to_regclass('\"public\".\"fuzzphony_articles__changes\"') IS NULL THEN DELETE FROM \"public\".\"fuzzphony_queue\" WHERE ctid IN (SELECT ctid FROM \"public\".\"fuzzphony_queue\" WHERE index_name = 'articles' FOR UPDATE SKIP LOCKED); END IF;"
@@ -250,7 +250,7 @@ final class SchemaGeneratorTest extends TestCase
         );
         self::assertStringNotContainsString("DELETE FROM \"public\".\"fuzzphony_queue\" WHERE index_name = 'articles'", $queue, 'never waits on the rows a worker holds');
 
-        $trigger = (new PostgresSchemaGenerator())->index($definition->withSync(SyncMode::Trigger))->toSql();
+        $trigger = new PostgresSchemaGenerator()->index($definition->withSync(SyncMode::Trigger))->toSql();
         self::assertStringContainsString($guard . sprintf($resync, 'PERFORM "public"."fuzzphony_refresh_articles"(ARRAY(SELECT s.id FROM "public"."fuzzphony_articles" AS s UNION'), $trigger);
         self::assertStringNotContainsString('"public"."fuzzphony_queue" WHERE ctid', $trigger);
     }
@@ -260,7 +260,7 @@ final class SchemaGeneratorTest extends TestCase
         $definition = IndexDefinition::builder('articles')->fromTable('article')->field('title')->watch('comment', 'SELECT article_id FROM comment WHERE id = :id')->build();
         foreach (['queue', 'trigger'] as $sync) {
             $functions = array_values(array_filter(
-                (new PostgresSchemaGenerator())->index($definition->withSync(SyncMode::from($sync))->withTriggerLevel(TriggerLevel::Row))->statements,
+                new PostgresSchemaGenerator()->index($definition->withSync(SyncMode::from($sync))->withTriggerLevel(TriggerLevel::Row))->statements,
                 static fn($statement): bool => str_contains($statement->sql, 'CREATE OR REPLACE FUNCTION "public"."fuzzphony_sync_articles__comment_aa8bc21a"'),
             ));
             self::assertCount(1, $functions);
@@ -273,7 +273,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testTruncatingAnotherWatchedTableResyncsEveryDocument(): void
     {
-        $queue = (new PostgresSchemaGenerator())->index(Indexes::products('queue')->withTriggerLevel(TriggerLevel::Row))->toSql();
+        $queue = new PostgresSchemaGenerator()->index(Indexes::products('queue')->withTriggerLevel(TriggerLevel::Row))->toSql();
         self::assertStringContainsString(
             "IF TG_OP = 'TRUNCATE' THEN\n        INSERT INTO \"public\".\"fuzzphony_queue\" (index_name, doc_id, queued_at) VALUES ('products', '*', clock_timestamp())\n        ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();\n        RETURN NULL;\n    END IF;",
             $queue,
@@ -282,7 +282,7 @@ final class SchemaGeneratorTest extends TestCase
         self::assertStringNotContainsString("SELECT 'products', t.id::text", $queue);
         self::assertStringNotContainsString('DELETE FROM "public"."fuzzphony_products";', $queue, 'a query source is never emptied wholesale');
 
-        $trigger = (new PostgresSchemaGenerator())->index(Indexes::products('trigger'))->toSql();
+        $trigger = new PostgresSchemaGenerator()->index(Indexes::products('trigger'))->toSql();
         self::assertStringContainsString(
             "IF TG_OP = 'TRUNCATE' THEN\n        PERFORM \"public\".\"fuzzphony_refresh_products\"(ARRAY(SELECT s.id FROM \"public\".\"fuzzphony_products\" AS s UNION SELECT doc.fz_id::bigint FROM (SELECT d.\"id\" AS fz_id",
             $trigger,
@@ -291,7 +291,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testRefreshFunctionUpsertsAndDeletesMissingDocuments(): void
     {
-        $sql = (new PostgresSchemaGenerator())->index(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->index(Indexes::products())->toSql();
 
         self::assertStringContainsString('SELECT DISTINCT ON (doc.fz_id)', $sql);
         self::assertStringContainsString("setweight(to_tsvector('\"public\".\"fuzzphony_english\"'::regconfig, coalesce(doc.\"fld_name\"::text, '')), 'A')", $sql);
@@ -301,7 +301,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testTheNormaliserQuotesAMixedCaseExtensionSchema(): void
     {
-        $sql = (new PostgresSchemaGenerator(new Names('Ext')))->global(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator(new Names('Ext'))->global(Indexes::products())->toSql();
 
         self::assertStringContainsString("SELECT btrim(regexp_replace(lower(\"Ext\".unaccent('\"Ext\".unaccent'::regdictionary, \$1)), '[^[:alnum:]]+', ' ', 'g'))", $sql);
     }
@@ -309,7 +309,7 @@ final class SchemaGeneratorTest extends TestCase
     public function testGlobalSchemaCreatesOneTextConfigPerLanguage(): void
     {
         $german = IndexDefinition::builder('articles')->fromTable('article')->field('title')->language('german')->build();
-        $sql = (new PostgresSchemaGenerator())->global(Indexes::products(), Indexes::products(), $german)->toSql();
+        $sql = new PostgresSchemaGenerator()->global(Indexes::products(), Indexes::products(), $german)->toSql();
 
         self::assertStringContainsString('WITH "public".unaccent, "german_stem"', $sql, 'for a language without a stop-word list');
         self::assertStringContainsString('WITH "public"."fuzzphony_german_stop", "public".unaccent, "german_stem"', $sql, 'accented stop words are dropped before unaccent');
@@ -324,7 +324,7 @@ final class SchemaGeneratorTest extends TestCase
         $definition = IndexDefinition::builder($name)->fromTable('a_really_long_table_name_for_testing')->field('title')->build();
         $generator = new PostgresSchemaGenerator();
 
-        self::assertLessThanOrEqual(63, strlen((new Names())->syncFunctionName($definition, $definition->effectiveWatches()[0])));
+        self::assertLessThanOrEqual(63, strlen(new Names()->syncFunctionName($definition, $definition->effectiveWatches()[0])));
         foreach (array_keys($generator->indexes($definition)) as $index) {
             self::assertLessThanOrEqual(63, strlen($index));
         }
@@ -332,7 +332,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testDropNeverTouchesTheSource(): void
     {
-        $sql = (new PostgresSchemaGenerator())->drop(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->drop(Indexes::products())->toSql();
 
         self::assertStringContainsString('DROP TABLE IF EXISTS "public"."fuzzphony_products"', $sql);
         self::assertStringNotContainsString('DROP TABLE IF EXISTS "fz_product"', $sql);
@@ -340,7 +340,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testDropRemovesEveryTriggerAndFunctionAndForgetsQueuedItems(): void
     {
-        $sql = (new PostgresSchemaGenerator())->drop(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->drop(Indexes::products())->toSql();
 
         self::assertStringContainsString('DROP TRIGGER IF EXISTS "fuzzphony_sync_products__fz_brand_8c237a1e_trn" ON "fz_brand"', $sql);
         self::assertStringContainsString('DROP FUNCTION IF EXISTS "public"."fuzzphony_sync_products__fz_brand_8c237a1e"()', $sql);
@@ -354,7 +354,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testTheRebuildHasItsOwnRefreshFunctionAndAChangeLogFunction(): void
     {
-        $sql = (new PostgresSchemaGenerator())->index(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->index(Indexes::products())->toSql();
 
         self::assertStringContainsString('CREATE OR REPLACE FUNCTION "public"."fuzzphony_refresh_products__next"(p_ids bigint[]) RETURNS integer', $sql);
         self::assertStringContainsString('INSERT INTO "public"."fuzzphony_products__next" AS s ("id", "tsv"', $sql);
@@ -391,7 +391,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testBeginRebuildStartsAnEmptyRebuildAndLogsTheLiveTable(): void
     {
-        $sql = (new PostgresSchemaGenerator())->beginRebuild(Indexes::products());
+        $sql = new PostgresSchemaGenerator()->beginRebuild(Indexes::products());
 
         self::assertStringStartsWith(
             "DO \$fuzzphony\$\nDECLARE\n    r record;\nBEGIN\n    LOCK TABLE \"public\".\"fuzzphony_products\" IN SHARE ROW EXCLUSIVE MODE;\n    DROP TABLE IF EXISTS \"public\".\"fuzzphony_products__next\";\n    DROP TABLE IF EXISTS \"public\".\"fuzzphony_products__changes\";\n    CREATE TABLE \"public\".\"fuzzphony_products__changes\" (id bigint PRIMARY KEY);\n",
@@ -412,7 +412,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testTheRebuildGetsItsIndexesAfterTheLoadUnderTemporaryNames(): void
     {
-        $statements = (new PostgresSchemaGenerator())->shadowIndexes(Indexes::products());
+        $statements = new PostgresSchemaGenerator()->shadowIndexes(Indexes::products());
 
         self::assertCount(7, $statements); // tsv, trigram, 4 filters, ANALYZE
         self::assertSame('CREATE INDEX IF NOT EXISTS "fuzzphony_products__tsv__next" ON "public"."fuzzphony_products__next" USING gin (tsv)', $statements[0]);
@@ -423,7 +423,7 @@ final class SchemaGeneratorTest extends TestCase
 
     public function testTheSwapKeepsGrantsAndOwnerAndRestoresTheLiveNames(): void
     {
-        $sql = (new PostgresSchemaGenerator())->swap(Indexes::products());
+        $sql = new PostgresSchemaGenerator()->swap(Indexes::products());
 
         self::assertStringContainsString("WHERE c.oid = '\"public\".\"fuzzphony_products\"'::regclass AND a.grantee <> c.relowner LOOP", $sql);
         self::assertStringContainsString("EXECUTE format('GRANT %s ON %s TO %s%s', r.privilege_type, '\"public\".\"fuzzphony_products__next\"', r.grantee, CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);", $sql);
@@ -448,7 +448,7 @@ final class SchemaGeneratorTest extends TestCase
     {
         self::assertSame(
             "DO \$fuzzphony\$ BEGIN IF to_regclass('\"public\".\"fuzzphony_products\"') IS NOT NULL THEN DROP TRIGGER IF EXISTS \"fuzzphony_track_products\" ON \"public\".\"fuzzphony_products\"; END IF; DROP TABLE IF EXISTS \"public\".\"fuzzphony_products__next\"; DROP TABLE IF EXISTS \"public\".\"fuzzphony_products__changes\"; END \$fuzzphony\$",
-            (new PostgresSchemaGenerator())->discardRebuild(Indexes::products()),
+            new PostgresSchemaGenerator()->discardRebuild(Indexes::products()),
         );
     }
 
@@ -457,13 +457,13 @@ final class SchemaGeneratorTest extends TestCase
         self::assertSame(
             "DO \$fuzzphony\$ BEGIN IF to_regclass('\"public\".\"fuzzphony_queue\"') IS NOT NULL THEN IF has_table_privilege('\"public\".\"fuzzphony_queue\"', 'SELECT') AND has_table_privilege('\"public\".\"fuzzphony_queue\"', 'DELETE') THEN DELETE FROM \"public\".\"fuzzphony_queue\" WHERE index_name = 'products' AND doc_id = '*' AND queued_at <= '2026-09-28 10:00:00.123456+00'::timestamptz; END IF; END IF; "
             . "IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('\"public\".\"fuzzphony_meta\"') AND attname = 'rebuild_failures' AND NOT attisdropped) THEN IF has_table_privilege('\"public\".\"fuzzphony_meta\"', 'SELECT') AND has_table_privilege('\"public\".\"fuzzphony_meta\"', 'UPDATE') THEN UPDATE \"public\".\"fuzzphony_meta\" SET rebuild_failed_at = NULL, rebuild_failures = NULL, rebuild_error = NULL WHERE index_name = 'products' AND rebuild_failures IS NOT NULL; END IF; END IF; END \$fuzzphony\$",
-            (new PostgresSchemaGenerator())->completeRebuildRequest(Indexes::products(), '2026-09-28 10:00:00.123456+00'),
+            new PostgresSchemaGenerator()->completeRebuildRequest(Indexes::products(), '2026-09-28 10:00:00.123456+00'),
         );
     }
 
     public function testTheIndexPlanFirstRefusesToRunWhileARebuildHoldsItsLock(): void
     {
-        $first = (new PostgresSchemaGenerator(new Names('public', 'fz')))->index(Indexes::products())->statements[0];
+        $first = new PostgresSchemaGenerator(new Names('public', 'fz'))->index(Indexes::products())->statements[0];
 
         self::assertSame(
             "DO \$fuzzphony\$ BEGIN IF NOT pg_try_advisory_xact_lock(hashtextextended('fuzzphony:fz.products', 0)) THEN RAISE EXCEPTION USING MESSAGE = 'A rebuild of \"products\" is running (fuzzphony:reindex): apply the schema again when it has finished, a new layout would break it.'; END IF; END \$fuzzphony\$",
@@ -472,7 +472,7 @@ final class SchemaGeneratorTest extends TestCase
         self::assertSame('Refuse while a full reindex of "products" runs', $first->description);
         self::assertTrue($first->transactional, 'it holds the lock for the apply transaction');
 
-        $drop = (new PostgresSchemaGenerator(new Names('public', 'fz')))->drop(Indexes::products())->statements[0];
+        $drop = new PostgresSchemaGenerator(new Names('public', 'fz'))->drop(Indexes::products())->statements[0];
         self::assertSame($first->sql, $drop->sql, '--drop --apply would remove what the rebuild writes');
         self::assertSame($first->description, $drop->description);
         self::assertTrue($drop->transactional);
@@ -500,7 +500,7 @@ final class SchemaGeneratorTest extends TestCase
             ->build();
         $selfWatch = $definition->effectiveWatches()[0];
 
-        self::assertSame(['name', 'price', 'popularity', 'created_at'], (new PostgresSchemaGenerator())->relevantColumns($definition, $selfWatch));
+        self::assertSame(['name', 'price', 'popularity', 'created_at'], new PostgresSchemaGenerator()->relevantColumns($definition, $selfWatch));
     }
 
     public function testRelevantColumnsIsNullForAQuerySourcesOwnWatch(): void
@@ -511,7 +511,7 @@ final class SchemaGeneratorTest extends TestCase
         $definition = Indexes::products();
         $ownWatch = $definition->watches[0];
 
-        self::assertNull((new PostgresSchemaGenerator())->relevantColumns($definition, $ownWatch));
+        self::assertNull(new PostgresSchemaGenerator()->relevantColumns($definition, $ownWatch));
     }
 
     public function testRelevantColumnsReturnsExplicitJoinedWatchColumns(): void
@@ -521,7 +521,7 @@ final class SchemaGeneratorTest extends TestCase
             ->build();
         $joinedWatch = $definition->watches[0];
 
-        self::assertSame(['name', 'country'], (new PostgresSchemaGenerator())->relevantColumns($definition, $joinedWatch));
+        self::assertSame(['name', 'country'], new PostgresSchemaGenerator()->relevantColumns($definition, $joinedWatch));
     }
 
     public function testRelevantColumnsIsNullForAJoinedWatchWithNoExplicitColumns(): void
@@ -529,7 +529,7 @@ final class SchemaGeneratorTest extends TestCase
         $definition = Indexes::products();
         $brandWatch = $definition->watches[1]; // fz_brand, the joined watch
 
-        self::assertNull((new PostgresSchemaGenerator())->relevantColumns($definition, $brandWatch));
+        self::assertNull(new PostgresSchemaGenerator()->relevantColumns($definition, $brandWatch));
     }
 
     public function testRelevantColumnsTreatsAnExplicitEmptyListAsNull(): void
@@ -542,7 +542,7 @@ final class SchemaGeneratorTest extends TestCase
         // IndexBuilder::watch() normalizes [] to null at construction time, so Watch::$columns
         // itself is never a distinguishable-but-equivalent [] downstream (exporters, validator, ...).
         self::assertNull($joinedWatch->columns);
-        self::assertNull((new PostgresSchemaGenerator())->relevantColumns($definition, $joinedWatch));
+        self::assertNull(new PostgresSchemaGenerator()->relevantColumns($definition, $joinedWatch));
     }
 
     public function testRowLevelTriggersSkipUnchangedColumns(): void
@@ -558,7 +558,7 @@ final class SchemaGeneratorTest extends TestCase
             ->triggerLevel(TriggerLevel::Row)
             ->build();
 
-        $sql = (new PostgresSchemaGenerator())->index($definition)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($definition)->toSql();
 
         self::assertStringContainsString(
             "IF TG_OP = 'UPDATE' AND NOT (NEW.\"name\" IS DISTINCT FROM OLD.\"name\" OR NEW.\"id\" IS DISTINCT FROM OLD.\"id\") THEN\n        RETURN NULL;\n    END IF;",
@@ -580,9 +580,9 @@ final class SchemaGeneratorTest extends TestCase
             ->build();
         // The self-watch's key column defaults to "id", which is not itself a field/filter/
         // boost/recency column here, so relevantColumns() alone would omit it.
-        self::assertSame(['name'], (new PostgresSchemaGenerator())->relevantColumns($definition, $definition->effectiveWatches()[0]));
+        self::assertSame(['name'], new PostgresSchemaGenerator()->relevantColumns($definition, $definition->effectiveWatches()[0]));
 
-        $sql = (new PostgresSchemaGenerator())->index($definition)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($definition)->toSql();
 
         self::assertStringContainsString(
             "IF TG_OP = 'UPDATE' AND NOT (NEW.\"name\" IS DISTINCT FROM OLD.\"name\" OR NEW.\"id\" IS DISTINCT FROM OLD.\"id\") THEN\n        RETURN NULL;\n    END IF;",
@@ -593,7 +593,7 @@ final class SchemaGeneratorTest extends TestCase
     public function testRowLevelTriggersWithoutColumnsAreUnchanged(): void
     {
         $definition = Indexes::products('queue')->withTriggerLevel(TriggerLevel::Row);
-        $sql = (new PostgresSchemaGenerator())->index($definition)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($definition)->toSql();
 
         self::assertStringNotContainsString("TG_OP = 'UPDATE' AND NOT", $sql);
     }
@@ -603,7 +603,7 @@ final class SchemaGeneratorTest extends TestCase
         // Regression guard: relevantColumns() is null for every watch on Indexes::products()
         // (query source; no watch has explicit columns), so this must produce exactly what
         // testStatementLevelTriggersUseTransitionTables already asserts.
-        $sql = (new PostgresSchemaGenerator())->index(Indexes::products('trigger'))->toSql();
+        $sql = new PostgresSchemaGenerator()->index(Indexes::products('trigger'))->toSql();
 
         self::assertStringContainsString('FROM fz_new AS r CROSS JOIN LATERAL (SELECT id FROM fz_product WHERE brand_id = r."id")', $sql);
         self::assertStringNotContainsString('LEFT JOIN', $sql);
@@ -620,7 +620,7 @@ final class SchemaGeneratorTest extends TestCase
             ->sync('trigger')
             ->build();
 
-        $sql = (new PostgresSchemaGenerator())->index($definition)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($definition)->toSql();
 
         self::assertStringContainsString("IF TG_OP = 'INSERT' THEN", $sql);
         self::assertStringContainsString("IF TG_OP = 'DELETE' THEN", $sql);
@@ -646,7 +646,7 @@ final class SchemaGeneratorTest extends TestCase
     public function testTheDefaultSchemaNeedsNoCreateSchema(): void
     {
         // PostgreSQL checks CREATE on the database before IF NOT EXISTS: a 0.3 install must still apply as a role without it.
-        self::assertStringNotContainsString('CREATE SCHEMA', (new PostgresSchemaGenerator())->global(Indexes::products())->toSql());
+        self::assertStringNotContainsString('CREATE SCHEMA', new PostgresSchemaGenerator()->global(Indexes::products())->toSql());
     }
 
     public function testADedicatedSchemaIsCreatedFirstAndHoldsEveryObject(): void
@@ -693,7 +693,7 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS \$fzi\$", $shared, 'the install
 
     public function testCatalogLookupsCompareTheExactSchemaName(): void
     {
-        $sql = (new PostgresSchemaGenerator(new Names(schema: 'Fz')))->global(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator(new Names(schema: 'Fz'))->global(Indexes::products())->toSql();
 
         self::assertStringContainsString("WHERE c.cfgname = 'fuzzphony_english' AND n.nspname = 'Fz'", $sql);
         self::assertStringContainsString("WHERE d.dictname = 'fuzzphony_english_stop' AND n.nspname = 'Fz'", $sql);
@@ -704,7 +704,7 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS \$fzi\$", $shared, 'the install
 
     public function testApplyCreatesTheMetaTableAndRecordsTheSharedObjectsLast(): void
     {
-        $statements = (new PostgresSchemaGenerator())->global(Indexes::products())->statements;
+        $statements = new PostgresSchemaGenerator()->global(Indexes::products())->statements;
         $sql = implode("\n", array_map(static fn(Statement $s): string => $s->sql, $statements));
         $last = $statements[count($statements) - 1];
 
@@ -722,7 +722,7 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS \$fzi\$", $shared, 'the install
 
     public function testApplyRecordsTheIndexLayoutAndDefinitionAfterTheConcurrentIndexBuilds(): void
     {
-        $statements = (new PostgresSchemaGenerator())->index(Indexes::products())->statements;
+        $statements = new PostgresSchemaGenerator()->index(Indexes::products())->statements;
         $last = $statements[count($statements) - 1];
 
         self::assertSame(2, PostgresSchemaGenerator::LAYOUT_VERSION);
@@ -758,7 +758,7 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS \$fzi\$", $shared, 'the install
 
     public function testTheTruncateTriggerGoesOnEveryPartitionWhenTheSchemaIsApplied(): void
     {
-        $statements = (new PostgresSchemaGenerator())->index(Indexes::products('trigger'))->statements;
+        $statements = new PostgresSchemaGenerator()->index(Indexes::products('trigger'))->statements;
         $partitions = array_values(array_filter($statements, static fn(Statement $s): bool => $s->description === 'TRUNCATE sync on every partition of fz_brand'));
 
         self::assertCount(1, $partitions);
@@ -791,14 +791,14 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS \$fzi\$", $shared, 'the install
             END
             SQL;
 
-        $manual = (new PostgresSchemaGenerator())->index(Indexes::products('manual'));
+        $manual = new PostgresSchemaGenerator()->index(Indexes::products('manual'));
         self::assertContains('No TRUNCATE sync on the partitions of fz_brand', array_map(static fn(Statement $s): string => $s->description, $manual->statements));
         self::assertContains('No TRUNCATE sync on the partitions of fz_product', array_map(static fn(Statement $s): string => $s->description, $manual->statements));
         self::assertStringContainsString($drop, $manual->toSql());
         self::assertStringNotContainsString('AFTER TRUNCATE ON %I', $manual->toSql());
         self::assertStringNotContainsString('pg_partition_tree', $manual->toSql());
 
-        $sql = (new PostgresSchemaGenerator())->drop(Indexes::products())->toSql();
+        $sql = new PostgresSchemaGenerator()->drop(Indexes::products())->toSql();
         $triggerAt = strpos($sql, 'DROP TRIGGER IF EXISTS "fuzzphony_sync_products__fz_brand_8c237a1e_trn" ON "fz_brand"');
         $dropAt = strpos($sql, $drop);
         $functionAt = strpos($sql, 'DROP FUNCTION IF EXISTS "public"."fuzzphony_sync_products__fz_brand_8c237a1e"()');

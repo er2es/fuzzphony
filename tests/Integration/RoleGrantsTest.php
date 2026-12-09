@@ -309,7 +309,7 @@ final class RoleGrantsTest extends TestCase
     /** @param array<string, Connection> $subjects */
     private function privileges(array $subjects): Check
     {
-        return (new PrivilegeCheck($this->connection, new Grants($this->names, true), $subjects))->check($this->index);
+        return new PrivilegeCheck($this->connection, new Grants($this->names, true), $subjects)->check($this->index);
     }
 
     public function testTheDoctorNamesWhatEachRoleLacksAndTheFix(): void
@@ -383,7 +383,7 @@ final class RoleGrantsTest extends TestCase
 
     public function testTheDoctorSkipsTheWorkerForAnIndexWithoutTheQueue(): void
     {
-        $check = (new PrivilegeCheck($this->connection, new Grants($this->names, true), ['worker' => $this->sessionOf('worker')]))->check(Indexes::products('manual'));
+        $check = new PrivilegeCheck($this->connection, new Grants($this->names, true), ['worker' => $this->sessionOf('worker')])->check(Indexes::products('manual'));
 
         self::assertSame(CheckStatus::Ok, $check->status);
         self::assertSame('nothing to check', $check->message);

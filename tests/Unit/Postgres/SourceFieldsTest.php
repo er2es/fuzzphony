@@ -29,7 +29,7 @@ final class SourceFieldsTest extends TestCase
 
     private static function fields(): SourceFields
     {
-        return new SourceFields((new \ReflectionClass(SearchSession::class))->newInstanceWithoutConstructor());
+        return new SourceFields(new \ReflectionClass(SearchSession::class)->newInstanceWithoutConstructor());
     }
 
     private static function hit(string $kind, int|string $id): Hit
@@ -47,28 +47,28 @@ final class SourceFieldsTest extends TestCase
             ->returnable('name', 'salary')
             ->build();
 
-        self::assertSame(['name'], SourceFields::resolve($index, (new SearchQuery('x'))->restrictedTo(['name'])), 'the clerk does not get the salary column');
-        self::assertSame(['name', 'salary'], SourceFields::resolve($index, (new SearchQuery('x'))->restrictedTo(['name', 'pay'])), 'the HR viewer does');
+        self::assertSame(['name'], SourceFields::resolve($index, new SearchQuery('x')->restrictedTo(['name'])), 'the clerk does not get the salary column');
+        self::assertSame(['name', 'salary'], SourceFields::resolve($index, new SearchQuery('x')->restrictedTo(['name', 'pay'])), 'the HR viewer does');
         self::assertSame(['name', 'salary'], SourceFields::resolve($index, new SearchQuery('x')), 'an unrestricted (system) search does');
     }
 
     public function testAHiddenGrantedFieldLeavesAListWithoutGaps(): void
     {
-        $query = (new SearchQuery('x'))->restrictedTo(['title', 'slug', 'url']);
+        $query = new SearchQuery('x')->restrictedTo(['title', 'slug', 'url']);
 
         self::assertSame(['title', 'slug', 'url'], SourceFields::resolve(self::index(), $query));
     }
 
     public function testTheAskedNamesComeBackAsAListInTheOrderOfTheColumns(): void
     {
-        $query = (new SearchQuery('x'))->restrictedTo(['title', 'secret', 'slug', 'url'])->returning(['slug', 'title']);
+        $query = new SearchQuery('x')->restrictedTo(['title', 'secret', 'slug', 'url'])->returning(['slug', 'title']);
 
         self::assertSame(['title', 'slug'], SourceFields::resolve(self::index(), $query));
     }
 
     public function testANameTheViewerMayNotSeeIsRefusedLikeAnUnknownOne(): void
     {
-        $query = (new SearchQuery('x'))->restrictedTo(['title'])->returning(['secret']);
+        $query = new SearchQuery('x')->restrictedTo(['title'])->returning(['secret']);
 
         try {
             SourceFields::resolve(self::index(), $query);

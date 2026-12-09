@@ -23,11 +23,11 @@ final class ActorTest extends TestCase
 
     public function testTheIpIsOptionalAndTrailing(): void
     {
-        self::assertNull((new Actor(7, 'ada'))->ip);
+        self::assertNull(new Actor(7, 'ada')->ip);
         self::assertNull(Actor::anonymous()->ip);
-        self::assertSame('203.0.113.45', (new Actor(7, 'ada', '203.0.113.45'))->ip);
-        self::assertSame('203.0.113.45', (new Actor(ip: '203.0.113.45'))->ip);
-        self::assertTrue((new Actor(ip: '203.0.113.45'))->isAnonymous(), 'an address alone does not make somebody');
+        self::assertSame('203.0.113.45', new Actor(7, 'ada', '203.0.113.45')->ip);
+        self::assertSame('203.0.113.45', new Actor(ip: '203.0.113.45')->ip);
+        self::assertTrue(new Actor(ip: '203.0.113.45')->isAnonymous(), 'an address alone does not make somebody');
     }
 
     public function testTheAnonymousActorHasNeither(): void
@@ -37,8 +37,8 @@ final class ActorTest extends TestCase
         self::assertNull($actor->tenant);
         self::assertNull($actor->user);
         self::assertTrue($actor->isAnonymous());
-        self::assertFalse((new Actor(user: 'ada'))->isAnonymous());
-        self::assertFalse((new Actor(tenant: 'acme'))->isAnonymous());
+        self::assertFalse(new Actor(user: 'ada')->isAnonymous());
+        self::assertFalse(new Actor(tenant: 'acme')->isAnonymous());
     }
 
     public function testActorRequiredIsAnInvalidQueryNamingTheIndex(): void

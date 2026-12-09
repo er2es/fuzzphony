@@ -150,7 +150,7 @@ final class IncrementalTest extends TestCase
 
     private static function batch(string $profile = 'inp_batch'): void
     {
-        (new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, self::$weights))->run($profile, null);
+        new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, self::$weights)->run($profile, null);
     }
 
     /** Cycles until a cycle finds nothing to do. */
@@ -299,11 +299,11 @@ final class IncrementalTest extends TestCase
         self::assertSame('new', $log[0]['event']);
         self::assertNotNull($log[0]['other'], 'the deciding edge is named');
         // the subject access (Art. 15) names the membership trail and the ledger row too, never a value
-        $report = (new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection))->profile('inp')->asSystem()->subjectReport(900001);
+        $report = new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection)->profile('inp')->asSystem()->subjectReport(900001);
         self::assertSame(['join', 'new'], [$report->membership[0]['action'] ?? null, $report->membership[0]['event'] ?? null]);
         self::assertSame(false, $report->ledger['pending'] ?? null);
         $other = self::$connection->fetchValue(sprintf('SELECT CAST(other AS text) FROM %s WHERE id = 900001', self::$names->linkageDedupe('inp', 'membership_log')));
-        $viaOther = (new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection))->profile('inp')->asSystem()->subjectReport(Coerce::int($other));
+        $viaOther = new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection)->profile('inp')->asSystem()->subjectReport(Coerce::int($other));
         self::assertContains(900001, array_column($viaOther->membership, 'other'), 'the deciding row sees the step too');
         // refreshing the row again (indexed_at moves, nothing compared changes) is a no-op
         self::$fuzzphony->refresh('lkin_people', [900001]);
@@ -481,7 +481,7 @@ final class IncrementalTest extends TestCase
         self::assertGreaterThan(5, $result->backlog);
         self::assertSame(0, self::rows('inp_cap', 'rows'), 'nothing was processed');
         self::assertSame('backlog', self::$connection->fetchValue(sprintf('SELECT parked FROM %s', self::$names->linkageDedupe('inp_cap', 'state'))));
-        $checks = (new IncrementalDoctor(self::$connection, self::$names))->checks(self::$profiles->get('inp_cap'));
+        $checks = new IncrementalDoctor(self::$connection, self::$names)->checks(self::$profiles->get('inp_cap'));
         self::assertSame(CheckStatus::Warning, $checks[0]->status);
         self::assertStringContainsString('fuzzphony:linkage:dedupe', (string) $checks[0]->fix);
         // a batch run gives it its ledger and clears the park

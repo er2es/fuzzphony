@@ -23,7 +23,7 @@ final class IndexDefinitionClass
     public static function fromInstance(object $instance): IndexDefinition
     {
         $class = $instance::class;
-        $attributes = (new \ReflectionClass($class))->getAttributes(AsIndexDefinition::class);
+        $attributes = new \ReflectionClass($class)->getAttributes(AsIndexDefinition::class);
         if ($attributes === []) {
             throw new InvalidDefinition($class, [sprintf('"%s" has no #[AsIndexDefinition] attribute.', $class)]);
         }

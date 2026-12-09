@@ -101,9 +101,9 @@ final class GrantsMatrixTest extends TestCase
         $index = self::index('statement', 'queue');
         $tables = ['GRANT SELECT, TRIGGER ON TABLE "tt" TO "r"; [optional]', 'GRANT SELECT, TRIGGER ON TABLE "tu" TO "r"; [optional]'];
 
-        self::assertSame(['GRANT CONNECT ON DATABASE "db" TO "r";', 'GRANT USAGE ON SCHEMA "fz_s" TO "r";', 'GRANT USAGE ON SCHEMA "public" TO "r";', 'GRANT CREATE ON DATABASE "db" TO "r";', 'GRANT CREATE ON SCHEMA "fz_s" TO "r";', ...$tables], self::sql((new Grants(new Names('public', 'fz_s'), false))->for(GrantRole::Admin, [$index], 'db')));
-        self::assertSame(['GRANT USAGE ON SCHEMA "fz_s" TO "r";', 'GRANT USAGE ON SCHEMA "public" TO "r";', 'GRANT CREATE ON SCHEMA "fz_s" TO "r";', ...$tables], self::sql((new Grants(new Names('public', 'fz_s'), false))->for(GrantRole::Admin, [$index], '')), 'no database named: nothing on a database');
-        self::assertSame(['GRANT CONNECT ON DATABASE "db" TO "r";', 'GRANT USAGE ON SCHEMA "public" TO "r";', 'GRANT CREATE ON SCHEMA "public" TO "r";', ...$tables], self::sql((new Grants(new Names('public', 'public'), false))->for(GrantRole::Admin, [$index], 'db')), 'the public schema needs no CREATE on the database');
+        self::assertSame(['GRANT CONNECT ON DATABASE "db" TO "r";', 'GRANT USAGE ON SCHEMA "fz_s" TO "r";', 'GRANT USAGE ON SCHEMA "public" TO "r";', 'GRANT CREATE ON DATABASE "db" TO "r";', 'GRANT CREATE ON SCHEMA "fz_s" TO "r";', ...$tables], self::sql(new Grants(new Names('public', 'fz_s'), false)->for(GrantRole::Admin, [$index], 'db')));
+        self::assertSame(['GRANT USAGE ON SCHEMA "fz_s" TO "r";', 'GRANT USAGE ON SCHEMA "public" TO "r";', 'GRANT CREATE ON SCHEMA "fz_s" TO "r";', ...$tables], self::sql(new Grants(new Names('public', 'fz_s'), false)->for(GrantRole::Admin, [$index], '')), 'no database named: nothing on a database');
+        self::assertSame(['GRANT CONNECT ON DATABASE "db" TO "r";', 'GRANT USAGE ON SCHEMA "public" TO "r";', 'GRANT CREATE ON SCHEMA "public" TO "r";', ...$tables], self::sql(new Grants(new Names('public', 'public'), false)->for(GrantRole::Admin, [$index], 'db')), 'the public schema needs no CREATE on the database');
     }
 
     public function testTheTablesTheAdminOwnsHaveNoDuplicates(): void
@@ -115,28 +115,28 @@ final class GrantsMatrixTest extends TestCase
             ['"fz_s"."fuzzphony_queue"', '"fz_s"."fuzzphony_meta"', '"fz_s"."fuzzphony_watch_log"', '"fz_s"."fuzzphony_watches"', '"fz_s"."fuzzphony_t"', '"fz_s"."fuzzphony_t__vocab"', '"fz_s"."fuzzphony_search_log"'],
             $grants->owned([$index, $index]),
         );
-        self::assertSame(['"fz_s"."fuzzphony_queue"', '"fz_s"."fuzzphony_meta"', '"fz_s"."fuzzphony_watch_log"', '"fz_s"."fuzzphony_watches"', '"fz_s"."fuzzphony_t"'], (new Grants(new Names('public', 'fz_s'), false))->owned([self::index('row', 'queue')]));
+        self::assertSame(['"fz_s"."fuzzphony_queue"', '"fz_s"."fuzzphony_meta"', '"fz_s"."fuzzphony_watch_log"', '"fz_s"."fuzzphony_watches"', '"fz_s"."fuzzphony_t"'], new Grants(new Names('public', 'fz_s'), false)->owned([self::index('row', 'queue')]));
     }
 
     public function testASourceTableThatIsAlsoWatchedIsGrantedOnce(): void
     {
-        $grants = (new Grants(new Names('public', 'fz_s'), false))->for(GrantRole::Admin, [self::index('statement', 'queue')]);
+        $grants = new Grants(new Names('public', 'fz_s'), false)->for(GrantRole::Admin, [self::index('statement', 'queue')]);
 
         self::assertSame(2, count(array_filter($grants, static fn(Grant $g): bool => $g->kind === Grant::TABLE)), 'tt (the source and a watch) once, tu once');
     }
 
     public function testAGrantListsItsColumnsQuotedAndAsksTheCatalogForTheRightKind(): void
     {
-        self::assertSame('GRANT SELECT ("c 1", "c2") ON TABLE "a"."b" TO "x";', (new Grant(Grant::TABLE, '"a"."b"', ['SELECT'], 'w', false, ['c 1', 'c2']))->sql('x'));
-        self::assertSame('GRANT SELECT, INSERT ON TABLE "a"."b" TO "x";', (new Grant(Grant::TABLE, '"a"."b"', ['SELECT', 'INSERT'], 'w'))->sql('x'));
+        self::assertSame('GRANT SELECT ("c 1", "c2") ON TABLE "a"."b" TO "x";', new Grant(Grant::TABLE, '"a"."b"', ['SELECT'], 'w', false, ['c 1', 'c2'])->sql('x'));
+        self::assertSame('GRANT SELECT, INSERT ON TABLE "a"."b" TO "x";', new Grant(Grant::TABLE, '"a"."b"', ['SELECT', 'INSERT'], 'w')->sql('x'));
         self::assertSame(
             "SELECT NOT has_schema_privilege('bob', to_regnamespace('\"a\"')::oid, 'USAGE') WHERE to_regnamespace('\"a\"') IS NOT NULL",
-            (new Grant(Grant::SCHEMA, '"a"', ['USAGE'], 'w'))->missing('USAGE', "'bob'"),
+            new Grant(Grant::SCHEMA, '"a"', ['USAGE'], 'w')->missing('USAGE', "'bob'"),
         );
-        self::assertSame("SELECT NOT has_database_privilege('bob', current_database(), 'CONNECT')", (new Grant(Grant::DATABASE, '"d"', ['CONNECT'], 'w'))->missing('CONNECT', "'bob'"));
+        self::assertSame("SELECT NOT has_database_privilege('bob', current_database(), 'CONNECT')", new Grant(Grant::DATABASE, '"d"', ['CONNECT'], 'w')->missing('CONNECT', "'bob'"));
         self::assertSame(
             "SELECT NOT has_function_privilege('bob', to_regprocedure('\"a\".\"f\"(text)'), 'EXECUTE') WHERE to_regprocedure('\"a\".\"f\"(text)') IS NOT NULL",
-            (new Grant(Grant::FUNCTION, '"a"."f"(text)', ['EXECUTE'], 'w'))->missing('EXECUTE', "'bob'"),
+            new Grant(Grant::FUNCTION, '"a"."f"(text)', ['EXECUTE'], 'w')->missing('EXECUTE', "'bob'"),
         );
     }
 
@@ -247,17 +247,17 @@ final class GrantsMatrixTest extends TestCase
         $probe = self::probe(['alice' => false, 'bob' => false]);
         $grants = new Grants(new Names('public', 'fz_s'), false);
 
-        $ok = (new PrivilegeCheck($probe, $grants, ['search' => self::session('alice'), 'worker' => self::session('bob')]))->check(self::index('statement', 'queue'));
+        $ok = new PrivilegeCheck($probe, $grants, ['search' => self::session('alice'), 'worker' => self::session('bob')])->check(self::index('statement', 'queue'));
         self::assertSame(CheckStatus::Ok, $ok->status);
         self::assertSame('hold what they need (search: alice, worker: bob)', $ok->message);
 
-        $none = (new PrivilegeCheck($probe, $grants, ['worker' => self::session('bob')]))->check(self::index('statement', 'manual'));
+        $none = new PrivilegeCheck($probe, $grants, ['worker' => self::session('bob')])->check(self::index('statement', 'manual'));
         self::assertSame('nothing to check', $none->message, 'a worker is not asked about an index without the queue');
     }
 
     public function testTheAdminIsAskedAboutOwnershipOfTheIndexTables(): void
     {
-        $result = (new PrivilegeCheck(self::probe(['carol' => true]), new Grants(new Names('public', 'fz_s'), false), ['admin' => self::session('carol')]))->check(self::index('statement', 'queue'));
+        $result = new PrivilegeCheck(self::probe(['carol' => true]), new Grants(new Names('public', 'fz_s'), false), ['admin' => self::session('carol')])->check(self::index('statement', 'queue'));
 
         self::assertStringContainsString('ownership of "fz_s"."fuzzphony_t"', $result->message);
         self::assertStringContainsString('ownership of "fz_s"."fuzzphony_queue"', $result->message);

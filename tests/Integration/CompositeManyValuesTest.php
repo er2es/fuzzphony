@@ -85,7 +85,7 @@ final class CompositeManyValuesTest extends TestCase
     private function settle(): void
     {
         if ($this->sync === 'queue') {
-            (new Worker($this->engine))->runOnce([$this->fuzzphony->definition('cmv_orders')]);
+            new Worker($this->engine)->runOnce([$this->fuzzphony->definition('cmv_orders')]);
         }
     }
 

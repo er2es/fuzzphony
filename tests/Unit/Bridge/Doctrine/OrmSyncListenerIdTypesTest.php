@@ -40,7 +40,7 @@ final class OrmSyncListenerIdTypesTest extends TestCase
     #[DataProvider('identifiers')]
     public function testOnlyIntStringAndStringableIdentifiersAreDispatched(mixed $identifier, ?array $dispatched): void
     {
-        $index = (new AttributeDefinitionLoader())->load(Article::class);
+        $index = new AttributeDefinitionLoader()->load(Article::class);
         $dispatcher = $this->createMock(RefreshDispatcher::class);
         if ($dispatched === null) {
             $dispatcher->expects(self::never())->method('dispatch');

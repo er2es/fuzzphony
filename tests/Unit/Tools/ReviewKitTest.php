@@ -17,7 +17,7 @@ final class ReviewKitTest extends TestCase
     public function testTheKitsAreUpToDate(): void
     {
         $root = dirname(__DIR__, 3);
-        foreach ((new ReviewKit($root))->files() as $file => $content) {
+        foreach (new ReviewKit($root)->files() as $file => $content) {
             self::assertSame($content, str_replace("\r\n", "\n", (string) file_get_contents($root . '/' . $file)), $file . ' is out of date: run php tools/linkage/review-kit-export.php');
         }
     }

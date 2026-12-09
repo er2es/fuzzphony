@@ -49,7 +49,7 @@ final class RateLimitGuardMutationsTest extends TestCase
         };
 
         try {
-            (new RateLimitGuard($factory, 'tenant'))->check(Indexes::products(), new Actor(tenant: 1));
+            new RateLimitGuard($factory, 'tenant')->check(Indexes::products(), new Actor(tenant: 1));
             self::fail('RateLimited expected');
         } catch (RateLimited $e) {
             self::assertSame(1, $e->retryAfter);

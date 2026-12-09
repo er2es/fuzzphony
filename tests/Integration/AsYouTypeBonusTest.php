@@ -138,7 +138,7 @@ final class AsYouTypeBonusTest extends TestCase
 
     public function testThePositiveWordsOfAnExpandedTextAreTheTypedWords(): void
     {
-        $parse = static fn(string $text) => (new QueryParser())->parse($text)->root;
+        $parse = static fn(string $text) => new QueryParser()->parse($text)->root;
 
         self::assertSame(['wireless', 'hea'], NodeInspector::positiveWords($parse('wireless (hea | hea*)'), null, true));
         self::assertSame(['wireless', 'hea', 'hea'], NodeInspector::positiveWords($parse('wireless (hea | hea*)')), 'a text typed with the operator, no asYouType');

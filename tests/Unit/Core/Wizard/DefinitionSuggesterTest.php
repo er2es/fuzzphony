@@ -38,7 +38,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testClassifiesColumnsAndExplainsEveryDecision(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(self::article());
+        $suggestion = new DefinitionSuggester()->suggest(self::article());
         $index = $suggestion->definition;
         self::assertNotNull($index, implode("\n", $suggestion->notes));
 
@@ -74,7 +74,7 @@ final class DefinitionSuggesterTest extends TestCase
             new ColumnProfile('full_name', ColumnKind::Text, 'text'),
             new ColumnProfile('email', ColumnKind::Text, 'text'),
         ], 'id');
-        $index = (new DefinitionSuggester())->suggest(self::article([new ForeignKey('author_id', 'author', 'id', $author)]))->definition;
+        $index = new DefinitionSuggester()->suggest(self::article([new ForeignKey('author_id', 'author', 'id', $author)]))->definition;
         self::assertNotNull($index);
 
         self::assertStringContainsString('LEFT JOIN "author" j0 ON j0."id" = t."author_id"', (string) $index->source->query);
@@ -87,7 +87,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testNoPrimaryKeyMeansNoSuggestion(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('log', [new ColumnProfile('message', ColumnKind::Text, 'text')], null));
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('log', [new ColumnProfile('message', ColumnKind::Text, 'text')], null));
 
         self::assertNull($suggestion->definition);
         self::assertStringContainsString('primary key', $suggestion->notes[0]);
@@ -95,7 +95,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testNoTextMeansNoSuggestion(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('metric', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('metric', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('value', ColumnKind::Float, 'double precision'),
         ], 'id'));
@@ -113,7 +113,7 @@ final class DefinitionSuggesterTest extends TestCase
             new ColumnProfile($hostile, ColumnKind::Text, 'text', false, 48, 90_000),
         ], 'id', 100_000);
 
-        $suggestion = (new DefinitionSuggester())->suggest($table);
+        $suggestion = new DefinitionSuggester()->suggest($table);
 
         self::assertNotNull($suggestion->definition, implode("\n", $suggestion->notes));
         self::assertSame(['title'], array_map(static fn($f): string => $f->column(), $suggestion->definition->fields));
@@ -139,7 +139,7 @@ final class DefinitionSuggesterTest extends TestCase
             new ForeignKey('view_count', 'editor', 'id"; --', $hostileLabel),
         ]);
 
-        $suggestion = (new DefinitionSuggester())->suggest($table);
+        $suggestion = new DefinitionSuggester()->suggest($table);
         $index = $suggestion->definition;
 
         self::assertNotNull($index, implode("\n", $suggestion->notes));
@@ -151,7 +151,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testATableWithAnUnsafeNameGetsNoSuggestion(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article$fuzzphony$', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article$fuzzphony$', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text'),
         ], 'id'));
@@ -162,7 +162,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testAnUnsafePrimaryKeyNameGetsNoSuggestion(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('id; --', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text'),
         ], 'id; --'));
@@ -174,7 +174,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testTechnicalColumnsAreSkipped(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text'),
             new ColumnProfile('slug', ColumnKind::Text, 'text'),
@@ -188,7 +188,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testLargeTablesGetAnOffPeakReindexNote(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text'),
         ], 'id', 6_000_000));
@@ -199,7 +199,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testAnInvalidDefinitionIsReportedAsNotes(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text'),
         ], 'id'), null, 'not a valid language!');
@@ -210,7 +210,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testShortTextBecomesAWeightBField(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text', false, 48),
             new ColumnProfile('subtitle', ColumnKind::Text, 'text', false, 40),
@@ -223,7 +223,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testMediumLengthTextBecomesAWeightCField(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text', false, 48),
             new ColumnProfile('teaser', ColumnKind::Text, 'text', false, 120),
@@ -236,7 +236,7 @@ final class DefinitionSuggesterTest extends TestCase
 
     public function testBoostWeightFallsBackToAGuessWhenTheRangeIsUnknown(): void
     {
-        $suggestion = (new DefinitionSuggester())->suggest(new TableProfile('article', [
+        $suggestion = new DefinitionSuggester()->suggest(new TableProfile('article', [
             new ColumnProfile('id', ColumnKind::Int, 'bigint'),
             new ColumnProfile('title', ColumnKind::Text, 'text'),
             new ColumnProfile('rating', ColumnKind::Float, 'double precision', false, null, null, null),

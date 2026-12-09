@@ -48,7 +48,7 @@ final class CjkTokenizerTest extends TestCase
     {
         $index = IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->language('simple')->build();
         $compiler = new TsQueryCompiler($index);
-        $parse = static fn(string $q): Node => (new QueryParser())->parse($q)->root ?? throw new \LogicException('empty query');
+        $parse = static fn(string $q): Node => new QueryParser()->parse($q)->root ?? throw new \LogicException('empty query');
         self::assertSame("('東京' <-> '京タ' <-> 'タワ' <-> 'ワー')", $compiler->compile($parse('"東京 タワー"')), 'a space between Han / kana characters is no gap');
         self::assertSame("('tokyo' <-> '東京')", $compiler->compile($parse('Tokyo東京')));
         self::assertSame("('東京' <2> 'tower')", $compiler->compile($parse('東京tower')), 'the last character of a run is stored behind its last bigram');
@@ -62,7 +62,7 @@ final class CjkTokenizerTest extends TestCase
     {
         $index = IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->field('plain', 'B')->language('simple')->build();
         $compiler = new TsQueryCompiler($index);
-        $parse = static fn(string $q): Node => (new QueryParser())->parse($q)->root ?? throw new \LogicException('empty query');
+        $parse = static fn(string $q): Node => new QueryParser()->parse($q)->root ?? throw new \LogicException('empty query');
         self::assertSame("(('東京' <-> '京タ' <-> 'タワ' <-> 'ワー') | '東京タワー')", $compiler->compile($parse('東京タワー')));
         self::assertSame("'tokyo'", $compiler->compile($parse('Tokyo')), 'a Latin word is the same in both forms');
         self::assertSame("'plain':B", $compiler->compile($parse('plain:plain')) ?? '');
@@ -125,9 +125,9 @@ final class CjkTokenizerTest extends TestCase
     public function testAnIndexWithoutTheAnalyzerGetsNoCjkObjects(): void
     {
         $plain = IndexDefinition::builder('x')->fromTable('t')->field('title', 'A')->language('simple')->build();
-        self::assertStringNotContainsString('cjk', (new PostgresSchemaGenerator())->global($plain)->toSql() . implode('', array_map(static fn($p) => $p->toSql(), [(new PostgresSchemaGenerator())->index($plain)])));
+        self::assertStringNotContainsString('cjk', new PostgresSchemaGenerator()->global($plain)->toSql() . implode('', array_map(static fn($p) => $p->toSql(), [new PostgresSchemaGenerator()->index($plain)])));
         $cjk = IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->language('simple')->build();
-        self::assertStringContainsString('fuzzphony_cjk_tokens', (new PostgresSchemaGenerator())->global($cjk)->toSql());
+        self::assertStringContainsString('fuzzphony_cjk_tokens', new PostgresSchemaGenerator()->global($cjk)->toSql());
     }
 
     public function testTheMarkerNeverMarksWhatItCannotMap(): void

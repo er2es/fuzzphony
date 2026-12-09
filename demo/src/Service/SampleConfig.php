@@ -95,6 +95,6 @@ final class SampleConfig
             $builder->profile($name, RankingProfile::fromArray($profile));
         }
 
-        return $builder->thresholds((new Thresholds())->with($c['thresholds']))->build();
+        return $builder->thresholds(new Thresholds()->with($c['thresholds']))->build();
     }
 }

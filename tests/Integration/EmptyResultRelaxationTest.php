@@ -171,7 +171,7 @@ final class EmptyResultRelaxationTest extends TestCase
         $this->fuzzphony();
         $log = new \ArrayObject();
         $recording = self::recording($this->connection, $log);
-        $search = (new Fuzzphony(new PostgresEngine($recording), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))])))->in('products');
+        $search = new Fuzzphony(new PostgresEngine($recording), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))]))->in('products');
 
         $result = $search->query('wireless mouse offfice')->get();
 
@@ -259,7 +259,7 @@ final class EmptyResultRelaxationTest extends TestCase
     {
         $this->fuzzphony();
         $log = new \ArrayObject();
-        $search = (new Fuzzphony(new PostgresEngine(self::recording($this->connection, $log)), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))])))->in('products');
+        $search = new Fuzzphony(new PostgresEngine(self::recording($this->connection, $log)), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))]))->in('products');
 
         self::assertSame([2], $search->query('brand:razr')->get()->ids(), 'found by the fuzzy fallback');
         self::assertSame([2], $search->query('brand:razr')->thresholds(['typo' => ['mode' => 'always']])->get()->ids());

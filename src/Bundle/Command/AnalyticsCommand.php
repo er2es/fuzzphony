@@ -98,7 +98,7 @@ final class AnalyticsCommand extends Command
 
         try {
             $analytics = $this->fuzzphony->analytics();
-            $from = (new \DateTimeImmutable())->sub($interval);
+            $from = new \DateTimeImmutable()->sub($interval);
             $index = Coerce::str($input->getArgument('index'));
             $limit = Coerce::int($input->getOption('limit'));
             if ($recent) {

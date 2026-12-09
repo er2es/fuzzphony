@@ -24,7 +24,7 @@ final class DefinitionClassIndexTest extends TestCase
         $connection = PostgresTestCase::connect();
         DoctrineTestCase::createArticleTable($connection);
         $em = DoctrineTestCase::entityManager();
-        $this->fuzzphony = Fuzzphony::postgres($connection, [...(new DoctrineIndexDiscovery($em))->discover(), ArticleAdminIndex::class]);
+        $this->fuzzphony = Fuzzphony::postgres($connection, [...new DoctrineIndexDiscovery($em)->discover(), ArticleAdminIndex::class]);
         $this->fuzzphony->schema()->apply($connection);
         $this->loader = new EntityLoader($em);
         foreach ([new Article(1, 'Wireless mouse review', 'A great mouse', true), new Article(2, 'Mouse draft', 'Unpublished notes about a mouse', false)] as $article) {

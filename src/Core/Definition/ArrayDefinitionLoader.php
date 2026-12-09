@@ -219,7 +219,7 @@ final readonly class ArrayDefinitionLoader
             $builder->profile($profileName, $profile);
         }
         if (isset($config['thresholds'])) {
-            $builder->thresholds($this->scoped($name, 'thresholds', static fn(): Thresholds => (new Thresholds())->with(self::map($config['thresholds']))));
+            $builder->thresholds($this->scoped($name, 'thresholds', static fn(): Thresholds => new Thresholds()->with(self::map($config['thresholds']))));
         }
     }
 

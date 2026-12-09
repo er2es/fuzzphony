@@ -145,7 +145,7 @@ final class TrigramIndexTest extends TestCase
         $results = [];
         foreach ([true, false] as $trigram) {
             $profile = self::profile($trigram);
-            $weights = (new InMemoryWeights())->set('person', null, new Weights(1, Model::fromPriors(ComparatorFactory::build($profile, PackLoader::load($profile->locales)), 0.1)));
+            $weights = new InMemoryWeights()->set('person', null, new Weights(1, Model::fromPriors(ComparatorFactory::build($profile, PackLoader::load($profile->locales)), 0.1)));
             $query = Linker::postgres($this->fuzzphony($trigram), [$profile], $weights)->profile('person')->asSystem()->unlogged()->includeNonMatches();
             foreach (['Kovács János', 'Nagy Mária', 'Szabo Istvan', 'Tóth Évi', 'Kiss Lászlóné', 'Varga Peter'] as $name) {
                 $array = $query->match(['name' => $name, 'mother_name' => 'Molnár Anna', 'birth_date' => '1975-03-12'])->toArray();
@@ -157,7 +157,7 @@ final class TrigramIndexTest extends TestCase
         self::assertNotSame([], $results['with'][0]['candidates']);
 
         $profile = self::profile(true);
-        $statement = (new Blocking(self::index(), new Names(), $profile, PackLoader::load(['hu'])))->statement(Probe::of($profile, $profile->fields(), PackLoader::load(['hu']), ['name' => 'Kovács János']), $profile->fields(), null, null, 20);
+        $statement = new Blocking(self::index(), new Names(), $profile, PackLoader::load(['hu']))->statement(Probe::of($profile, $profile->fields(), PackLoader::load(['hu']), ['name' => 'Kovács János']), $profile->fields(), null, null, 20);
         self::assertNotNull($statement);
         self::assertStringContainsString("h.\"z_name\" END || ' ' || h.\"z_birth_name\")", $statement['sql']);
         $plan = $this->connection->transactional(static function (Connection $c) use ($statement): string {

@@ -30,7 +30,7 @@ final class SearchGateGuardsTest extends TestCase
         $engine = new GuardsRecorder();
         $gate = new SearchGate(guards: [new FixedGuard(Access::only(['name', 'brand'])), new FixedGuard(Access::only(['name', 'description']))]);
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'))->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'))->get();
 
         self::assertSame([['name']], $engine->allowedFields);
     }
@@ -40,7 +40,7 @@ final class SearchGateGuardsTest extends TestCase
         $engine = new GuardsRecorder();
         $gate = new SearchGate(guards: [new FixedGuard(Access::only(['name', 'brand']))]);
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->restrictedToFields('brand', 'description')->asActor(new Actor(user: 'ada'))->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->restrictedToFields('brand', 'description')->asActor(new Actor(user: 'ada'))->get();
 
         self::assertSame([['brand']], $engine->allowedFields);
     }
@@ -50,7 +50,7 @@ final class SearchGateGuardsTest extends TestCase
         $guard = new CountingGuard();
         $engine = new GuardsRecorder();
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate(guards: [$guard])))->query('mouse')->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate(guards: [$guard]))->query('mouse')->get();
 
         self::assertSame(1, $guard->calls, 'guards and no resolver: an unnamed search is anonymous, never unguarded');
         self::assertSame([null], $engine->allowedFields);
@@ -60,7 +60,7 @@ final class SearchGateGuardsTest extends TestCase
     {
         $guard = new CountingGuard();
 
-        (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(guards: [$guard])))->query('mouse')->asSystem()->get();
+        new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(guards: [$guard]))->query('mouse')->asSystem()->get();
 
         self::assertSame(0, $guard->calls);
     }
@@ -69,7 +69,7 @@ final class SearchGateGuardsTest extends TestCase
     {
         $engine = new GuardsRecorder();
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate()))->query('mouse')->asActor(new Actor(user: 'ada'))->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate())->query('mouse')->asActor(new Actor(user: 'ada'))->get();
 
         self::assertSame([null], $engine->allowedFields);
     }
@@ -79,7 +79,7 @@ final class SearchGateGuardsTest extends TestCase
         $engine = new GuardsRecorder();
         $gate = new SearchGate(guards: [new FixedGuard(Access::only(['description', 'brand', 'name', 'extra']))]);
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'))->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'))->get();
 
         self::assertSame([null], $engine->allowedFields);
     }
@@ -89,7 +89,7 @@ final class SearchGateGuardsTest extends TestCase
         $engine = new GuardsRecorder();
         $gate = new SearchGate(guards: [new FixedGuard(Access::only(['description', 'brand', 'name']))]);
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->restrictedToFields('name')->asActor(new Actor(user: 'ada'))->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->restrictedToFields('name')->asActor(new Actor(user: 'ada'))->get();
 
         self::assertSame([['name']], $engine->allowedFields);
     }
@@ -100,7 +100,7 @@ final class SearchGateGuardsTest extends TestCase
         $log = new RecordingSearchLog();
         $engine = new GuardsRecorder();
         $gate = new SearchGate($metrics, log: $log, guards: [new ThrowingGuard(AccessDenied::forIndex('products'))]);
-        $builder = (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'));
 
         try {
             $builder->get();
@@ -119,7 +119,7 @@ final class SearchGateGuardsTest extends TestCase
     {
         $log = new RecordingSearchLog();
         $gate = new SearchGate(log: $log, guards: [new ThrowingGuard(AccessDenied::forIndex('products'))]);
-        $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate))->query('wireless mou')->asYouType()->unlogged()->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate)->query('wireless mou')->asYouType()->unlogged()->asActor(new Actor(user: 'ada'));
 
         try {
             $builder->get();
@@ -137,7 +137,7 @@ final class SearchGateGuardsTest extends TestCase
         $log = new RecordingSearchLog();
         $engine = new GuardsRecorder();
         $gate = new SearchGate($metrics, log: $log, guards: [new ThrowingGuard(new RateLimited(30))]);
-        $builder = (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'));
 
         try {
             $builder->get();
@@ -158,7 +158,7 @@ final class SearchGateGuardsTest extends TestCase
         $gate = new SearchGate(logger: $logger, guards: [new ThrowingGuard(new RateLimited(5))]);
 
         try {
-            (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate))->query('x')->asActor(new Actor(user: 'ada'))->get();
+            new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate)->query('x')->asActor(new Actor(user: 'ada'))->get();
         } catch (RateLimited) {
         }
     }
@@ -166,7 +166,7 @@ final class SearchGateGuardsTest extends TestCase
     public function testExplainRunsTheGuardsToo(): void
     {
         $engine = new GuardsRecorder();
-        $builder = (new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate(guards: [new ThrowingGuard(AccessDenied::forIndex('products'))])))->query('mouse')->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate(guards: [new ThrowingGuard(AccessDenied::forIndex('products'))]))->query('mouse')->asActor(new Actor(user: 'ada'));
 
         $this->expectException(AccessDenied::class);
         try {
@@ -181,7 +181,7 @@ final class SearchGateGuardsTest extends TestCase
         $engine = new GuardsRecorder();
         $gate = new SearchGate(guards: [new FixedGuard(Access::only(['name']))]);
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'))->explain();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'))->explain();
 
         self::assertSame([['name']], $engine->explainedFields);
     }
@@ -251,7 +251,7 @@ final class SearchGateGuardsTest extends TestCase
     {
         $engine = new GuardsRecorder();
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate(guards: [new FixedGuard($access)])))->query('mouse')->asActor(new Actor(user: 'ada'))->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: new SearchGate(guards: [new FixedGuard($access)]))->query('mouse')->asActor(new Actor(user: 'ada'))->get();
 
         self::assertSame([$expected], $engine->allowedFields);
     }
@@ -261,7 +261,7 @@ final class SearchGateGuardsTest extends TestCase
         $engine = new GuardsRecorder();
         $gate = new SearchGate(guards: [new FixedGuard(Access::only([]))]);
 
-        (new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate))->query('mouse')->restrictedToFields('name')->asActor(new Actor(user: 'ada'))->get();
+        new SearchBuilder($this->fake($engine), Indexes::products(), gate: $gate)->query('mouse')->restrictedToFields('name')->asActor(new Actor(user: 'ada'))->get();
 
         self::assertSame([[]], $engine->allowedFields);
     }
@@ -271,7 +271,7 @@ final class SearchGateGuardsTest extends TestCase
         $metrics = new RecordingMetricsCollector();
         $log = new RecordingSearchLog();
         $gate = new SearchGate($metrics, log: $log, guards: [new ThrowingGuard(new \RuntimeException('limiter down'))]);
-        $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'));
 
         try {
             $builder->get();
@@ -288,7 +288,7 @@ final class SearchGateGuardsTest extends TestCase
     {
         foreach ([AccessDenied::forIndex('products'), new RateLimited(30)] as $refusal) {
             $gate = new SearchGate(guards: [new ThrowingGuard($refusal)]);
-            $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'));
+            $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'));
 
             try {
                 $builder->get();
@@ -303,7 +303,7 @@ final class SearchGateGuardsTest extends TestCase
     {
         $counting = new CountingGuard();
         $gate = new SearchGate(guards: [new ThrowingGuard(AccessDenied::forIndex('products')), $counting]);
-        $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate))->query('mouse')->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: $gate)->query('mouse')->asActor(new Actor(user: 'ada'));
 
         try {
             $builder->get();
@@ -349,7 +349,7 @@ final class SearchGateGuardsTest extends TestCase
     public function testAnUnchargedSearchRunsTheGuardsWithoutCharging(): void
     {
         $guard = new CountingGuard();
-        $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(guards: [$guard])))->query('mouse')->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(guards: [$guard]))->query('mouse')->asActor(new Actor(user: 'ada'));
 
         $builder->getUncharged();
 
@@ -359,7 +359,7 @@ final class SearchGateGuardsTest extends TestCase
     public function testExplainConsumesAToken(): void
     {
         $guard = new CountingGuard();
-        $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(guards: [$guard])))->query('mouse')->asActor(new Actor(user: 'ada'));
+        $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(guards: [$guard]))->query('mouse')->asActor(new Actor(user: 'ada'));
 
         $builder->explain();
 
@@ -368,7 +368,7 @@ final class SearchGateGuardsTest extends TestCase
 
     public function testASearchWithoutAGateIgnoresGetUncharged(): void
     {
-        $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products()))->query('mouse');
+        $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products())->query('mouse');
 
         self::assertSame(0, $builder->getUncharged()->total);
     }
@@ -376,7 +376,7 @@ final class SearchGateGuardsTest extends TestCase
     public function testAnUnchargedSearchIsRecordedWithTheTextTheVisitorTyped(): void
     {
         $log = new RecordingSearchLog();
-        $builder = (new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(log: $log)))->query('wireless mou')->asYouType();
+        $builder = new SearchBuilder($this->fake(new GuardsRecorder()), Indexes::products(), gate: new SearchGate(log: $log))->query('wireless mou')->asYouType();
 
         $builder->getUncharged();
 

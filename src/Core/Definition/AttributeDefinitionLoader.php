@@ -18,7 +18,7 @@ final readonly class AttributeDefinitionLoader
     /** @param class-string $class */
     public function supports(string $class): bool
     {
-        return (new \ReflectionClass($class))->getAttributes(Searchable::class) !== [];
+        return new \ReflectionClass($class)->getAttributes(Searchable::class) !== [];
     }
 
     /** @param class-string $class */

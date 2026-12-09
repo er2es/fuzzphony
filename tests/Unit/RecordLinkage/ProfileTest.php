@@ -30,7 +30,7 @@ final class ProfileTest extends TestCase
 {
     private function person(): ProfileDefinition
     {
-        return (new LinkProfile('person', 'people'))
+        return new LinkProfile('person', 'people')
             ->locales('hu', 'en')
             ->compare('name', C::personName()->alsoAgainst('birth_name'))
             ->compare('mother', C::personName())
@@ -84,9 +84,9 @@ final class ProfileTest extends TestCase
         self::assertSame('ROLE_LINK', $p->granted);
         self::assertTrue($p->trigramIndex, 'on by default with a text pass');
         self::assertFalse(ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a']])->trigramIndex, 'no text pass, nothing to index');
-        self::assertFalse((new LinkProfile('p', 'i'))->locales('hu')->compare('name', C::personName())->block('name')->trigramIndex(false)->build()->trigramIndex);
+        self::assertFalse(new LinkProfile('p', 'i')->locales('hu')->compare('name', C::personName())->block('name')->trigramIndex(false)->build()->trigramIndex);
         self::assertSame(['name'], $p->textBlockKeys());
-        self::assertTrue((new LinkProfile('p', 'i'))->locales('hu')->compare('name', C::personName())->block('name')->block('name')->trigramIndex()->build()->trigramIndex);
+        self::assertTrue(new LinkProfile('p', 'i')->locales('hu')->compare('name', C::personName())->block('name')->block('name')->trigramIndex()->build()->trigramIndex);
     }
 
     public function testTheComparatorKindsAndTheirDefaults(): void
@@ -127,9 +127,9 @@ final class ProfileTest extends TestCase
     public function testDedupeChecksItsNumbers(): void
     {
         self::assertProblems(static fn() => new Dedupe(1, 1.0, 1, 'drop'), ['max_cluster_size must be at least 2', 'veto must be between 0 and 1', 'block_cap must be at least 2', 'on_change must be "keep" or "suspend"']);
-        self::assertSame(0.5, (new Dedupe())->veto);
-        self::assertSame(500, (new Dedupe())->blockCap);
-        self::assertSame(Dedupe::KEEP, (new Dedupe())->onChange);
+        self::assertSame(0.5, new Dedupe()->veto);
+        self::assertSame(500, new Dedupe()->blockCap);
+        self::assertSame(Dedupe::KEEP, new Dedupe()->onChange);
         $p = ProfileLoader::fromArray('m', ['index' => 'i', 'locales' => ['hu'], 'compare' => ['a' => 'exact'], 'block' => ['a'], 'dedupe' => ['block_cap' => 40, 'on_change' => 'suspend']]);
         self::assertNotNull($p->dedupe);
         self::assertSame(40, $p->dedupe->blockCap);
@@ -349,7 +349,7 @@ final class ProfileTest extends TestCase
         $again = $this->person();
         self::assertProblems(static fn() => $registry->register($again, 'YAML'), ['defined twice: by class A and by YAML']);
         self::assertProblems(static fn() => $registry->get('persn'), ['unknown profile "persn" (did you mean "person"?); profiles: person']);
-        self::assertProblems(static fn() => (new ProfileRegistry($indexes))->get('x'), ['profiles: (none)']);
+        self::assertProblems(static fn() => new ProfileRegistry($indexes)->get('x'), ['profiles: (none)']);
     }
 
     public function testTheRegistryListsEveryProblemOfAProfileWithItsOrigin(): void
@@ -358,8 +358,8 @@ final class ProfileTest extends TestCase
         $indexes->register($this->index());
         $bad = new ProfileDefinition('p', 'people', ['plain' => C::place(), 'age' => C::date()], ['hu'], [new Block('plain')]);
 
-        self::assertProblems(static fn() => (new ProfileRegistry($indexes))->register($bad, 'YAML'), ['linkage profile p (YAML)', 'compare.plain', 'compare.age']);
-        self::assertProblems(static fn() => (new ProfileRegistry($indexes))->register(new ProfileDefinition('p', 'peple', ['a' => C::exact()], ['hu'], [new Block('a')]), 'YAML'), ['the index "peple" does not exist (did you mean "people"?)']);
+        self::assertProblems(static fn() => new ProfileRegistry($indexes)->register($bad, 'YAML'), ['linkage profile p (YAML)', 'compare.plain', 'compare.age']);
+        self::assertProblems(static fn() => new ProfileRegistry($indexes)->register(new ProfileDefinition('p', 'peple', ['a' => C::exact()], ['hu'], [new Block('a')]), 'YAML'), ['the index "peple" does not exist (did you mean "people"?)']);
     }
 
     public function testTheFactoryReadsClassesAndYaml(): void

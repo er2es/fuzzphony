@@ -29,7 +29,7 @@ final class OrmSyncEveryIndexTest extends TestCase
             ->source('article', 'SELECT id, title FROM fz_article', entity: Article::class, idType: 'int')
             ->field('title', 'A')->sync('orm')
             ->build();
-        $registry = new IndexRegistry([...(new DoctrineIndexDiscovery($em))->discover(), $second, $multi]);
+        $registry = new IndexRegistry([...new DoctrineIndexDiscovery($em)->discover(), $second, $multi]);
         $engine = new PostgresEngine($connection);
         $fuzzphony = new Fuzzphony($engine, $registry);
         $fuzzphony->schema()->apply($connection);

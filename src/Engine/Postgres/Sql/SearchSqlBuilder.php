@@ -239,7 +239,7 @@ final class SearchSqlBuilder
         // positions are capped at 16 383, so after a long field they and their weights are unreliable (see TsQueryCompiler); the
         // candidates are then looked up in the form a restricted viewer's are, and the recheck decides
         $positional = $this->allowedFields === null && $scopedRoot !== null && count($this->index->fields) > 1
-            && (new TsQueryCompiler($this->index))->dependsOnPositions($scopedRoot);
+            && new TsQueryCompiler($this->index)->dependsOnPositions($scopedRoot);
         // the text rank looks every word of its query up in every document: the query without its exclusions (an excluded word is not in a
         // document that matches, so the rank is the same), see TsQueryCompiler::withoutExclusions()
         $rankQuery = 'q.tsq';
@@ -270,7 +270,7 @@ final class SearchSqlBuilder
                 // The lookup is in the form a hidden field cannot change: phrases as the AND of their words, no weight labels (the
                 // positions of tsv are capped at 16 383, so a long hidden field in front of an allowed one would decide whether a
                 // phrase or a weighted word of the allowed field is found there; see TsQueryCompiler).
-                $positive = (new TsQueryCompiler($this->index, true, true))->compile($scopedRoot ?? throw new \LogicException('A restricted full-text branch needs the parsed query to recheck.'));
+                $positive = new TsQueryCompiler($this->index, true, true)->compile($scopedRoot ?? throw new \LogicException('A restricted full-text branch needs the parsed query to recheck.'));
                 if ($positive === null) {
                     $lookup = null;
                 } elseif ($positive !== $tsquery) {
@@ -671,7 +671,7 @@ fts AS (
 )",
             self::facetColumns($filters),
             $this->names->sidecar($this->index),
-            (new FilterCompiler($this->index))->compile($conditions, $params),
+            new FilterCompiler($this->index)->compile($conditions, $params),
             $exact ? '' : self::firstById($thresholds->limits->candidates),
         )];
 
@@ -875,7 +875,7 @@ UNION ALL
     public function browseExactTotal(array $conditions): array
     {
         $params = new ParameterBag();
-        $sql = sprintf('SELECT count(*) AS total FROM %s AS s WHERE %s', $this->names->sidecar($this->index), (new FilterCompiler($this->index))->compile($conditions, $params));
+        $sql = sprintf('SELECT count(*) AS total FROM %s AS s WHERE %s', $this->names->sidecar($this->index), new FilterCompiler($this->index)->compile($conditions, $params));
 
         return ['sql' => $sql, 'params' => $params->all()];
     }
@@ -944,7 +944,7 @@ SELECT
     public function browse(array $conditions, RankingProfile $profile, Thresholds $thresholds, int $limit, int $offset): array
     {
         $params = new ParameterBag();
-        $where = (new FilterCompiler($this->index))->compile($conditions, $params);
+        $where = new FilterCompiler($this->index)->compile($conditions, $params);
         $table = $this->names->sidecar($this->index);
         $score = sprintf('(%s + %s)', $this->boostExpression($profile), $this->recencyExpression($profile));
 
@@ -1072,7 +1072,7 @@ SELECT
             // phrase over the field's boundary needs one of them), on the value alone (a compiler that sees the field only). Exact:
             // a value that holds none satisfies no word the empty row does not, and joined between two columns it can only part
             // a phrase, so the empty row passes whenever it would; the cross product of several fields spans only these values.
-            $one = (new FuzzyQueryCompiler($this->index, $thresholds, $this->names, [], [$field], $this->transpositions))
+            $one = new FuzzyQueryCompiler($this->index, $thresholds, $this->names, [], [$field], $this->transpositions)
                 ->withinValues(new AnyOf($words), $params, $emptyQueries, [$field => 'v'], $fuzzy, $prefix . 'r' . ($i + 1));
             if ($one !== null) {
                 array_push($q, ...$one['columns']);

@@ -74,7 +74,7 @@ final class WizardCommand extends Command
         }
 
         $profile = $this->introspector->describe($table);
-        $suggestion = (new DefinitionSuggester())->suggest($profile, is_string($input->getOption('name')) ? $input->getOption('name') : null, Coerce::str($input->getOption('language')), self::idColumns($input->getOption('id')));
+        $suggestion = new DefinitionSuggester()->suggest($profile, is_string($input->getOption('name')) ? $input->getOption('name') : null, Coerce::str($input->getOption('language')), self::idColumns($input->getOption('id')));
 
         $io->title(sprintf('Suggested index for "%s" (~%s rows)', $table, number_format($profile->estimatedRows)));
         $io->table(['Column', 'Role', 'Why'], array_map(static fn($d): array => [$d->column, $d->role, $d->reason], $suggestion->decisions));
@@ -90,7 +90,7 @@ final class WizardCommand extends Command
 
         if ($input->isInteractive()) {
             $fields = array_map(static fn($f): string => $f->name, $index->fields);
-            $keep = $io->askQuestion((new ChoiceQuestion('Searchable fields to keep (comma-separated, Enter = all)', $fields, implode(',', array_keys($fields))))->setMultiselect(true));
+            $keep = $io->askQuestion(new ChoiceQuestion('Searchable fields to keep (comma-separated, Enter = all)', $fields, implode(',', array_keys($fields)))->setMultiselect(true));
             $kept = array_values(array_filter($index->fields, static fn($f): bool => in_array($f->name, (array) $keep, true)));
             if ($kept !== $index->fields && $kept !== []) {
                 $index = $index->withFields($kept);
@@ -105,9 +105,9 @@ final class WizardCommand extends Command
             $format = 'yaml';
         }
         $code = match ($format) {
-            'builder' => (new BuilderExporter())->export($index),
+            'builder' => new BuilderExporter()->export($index),
             'attributes' => $attributes->export($index, ucfirst((string) preg_replace('/s$/', '', $index->name))),
-            default => (new YamlExporter())->export($index),
+            default => new YamlExporter()->export($index),
         };
 
         $file = $input->getOption('write');

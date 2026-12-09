@@ -146,7 +146,7 @@ final class OpenClassSchemaTest extends TestCase
         $definition = IndexDefinition::builder('open_docs')->fromQuery('SELECT id, name, secret FROM fz_open_doc')
             ->field('name', 'A', fuzzy: true)->field('secret', 'B', fuzzy: true, granted: 'ROLE_SECRET')->language('english')->sync('manual')->build();
         $engine = new PostgresEngine($this->connection);
-        (new Fuzzphony($engine, new IndexRegistry([$definition])))->schema()->apply($this->connection);
+        new Fuzzphony($engine, new IndexRegistry([$definition]))->schema()->apply($this->connection);
 
         self::assertTrue($engine->beginRebuild($definition));
         $engine->refreshShadow($definition, [1]);

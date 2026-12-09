@@ -255,7 +255,7 @@ final class PartitionSyncTest extends TestCase
         }
         self::assertSame($rebuild, $this->engine->rebuildRequested($index), 'one rebuild job');
         self::assertSame($rebuild ? 1 : 0, $this->engine->queueSize($index));
-        (new Worker($this->engine))->runOnce([$index]);
+        new Worker($this->engine)->runOnce([$index]);
     }
 
     /** @return list<int|string> */

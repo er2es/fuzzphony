@@ -289,7 +289,7 @@ foreach ($sets as $profile => [$table, $columns]) {
         foreach (array_intersect($columns, $definition->fields()) as $c) {
             $input[$c] = is_string($sample[$c]) ? $sample[$c] : null;
         }
-        $statement = (new Blocking($index, $engine->names(), $definition, $pack))->statement(Probe::of($definition, $definition->fields(), $pack, $input), $definition->fields(), null, null, $definition->candidates);
+        $statement = new Blocking($index, $engine->names(), $definition, $pack)->statement(Probe::of($definition, $definition->fields(), $pack, $input), $definition->fields(), null, null, $definition->candidates);
         assert($statement !== null);
         $pdo->beginTransaction();
         $pdo->query("SELECT set_config('pg_trgm.word_similarity_threshold', '0.5', true)");

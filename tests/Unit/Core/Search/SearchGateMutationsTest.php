@@ -24,7 +24,7 @@ final class SearchGateMutationsTest extends TestCase
     {
         $guard = new ChargeNotingGuard();
         $gate = new SearchGate(guards: [$guard]);
-        $query = (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada'));
+        $query = new SearchQuery('mouse')->withActor(new Actor(user: 'ada'));
 
         $gate->search($this->engine(), Indexes::products(), $query);
 

@@ -51,7 +51,7 @@ final class MultiSourceDefinitionTest extends TestCase
     /** @param array<string, mixed> $config */
     private static function fingerprintOf(array $config): string
     {
-        return Fingerprint::definition((new ArrayDefinitionLoader())->load('site', $config));
+        return Fingerprint::definition(new ArrayDefinitionLoader()->load('site', $config));
     }
 
     /** @param array<string, mixed> $patch */
@@ -66,7 +66,7 @@ final class MultiSourceDefinitionTest extends TestCase
     public function testTheBuilderTheYamlAndADefinitionClassGiveTheSameIndex(): void
     {
         $builder = self::byBuilder();
-        $yaml = (new ArrayDefinitionLoader())->load('site', self::yaml());
+        $yaml = new ArrayDefinitionLoader()->load('site', self::yaml());
         $class = IndexDefinitionClass::fromClass(SiteMultiSourceIndex::class);
 
         self::assertSame(Fingerprint::definition($builder), Fingerprint::definition($yaml));
@@ -117,7 +117,7 @@ final class MultiSourceDefinitionTest extends TestCase
             self::assertStringContainsString('either one source (fromTable / fromQuery) or several', $e->getMessage());
         }
         try {
-            (new ArrayDefinitionLoader())->load('site', ['source' => ['table' => 'x'], 'sources' => ['a' => ['table' => 'y']], 'fields' => ['title' => 'A']]);
+            new ArrayDefinitionLoader()->load('site', ['source' => ['table' => 'x'], 'sources' => ['a' => ['table' => 'y']], 'fields' => ['title' => 'A']]);
             self::fail('expected InvalidDefinition');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString('"sources" and "source" are exclusive', $e->getMessage());
@@ -128,7 +128,7 @@ final class MultiSourceDefinitionTest extends TestCase
     {
         foreach (['watch' => ['x' => 'SELECT :id'], 'id_type' => 'uuid', 'class' => Product::class] as $key => $value) {
             try {
-                (new ArrayDefinitionLoader())->load('site', ['sources' => ['a' => ['table' => 'y']], 'fields' => ['title' => 'A'], $key => $value]);
+                new ArrayDefinitionLoader()->load('site', ['sources' => ['a' => ['table' => 'y']], 'fields' => ['title' => 'A'], $key => $value]);
                 self::fail('expected InvalidDefinition for ' . $key);
             } catch (InvalidDefinition $e) {
                 self::assertStringContainsString(sprintf('"sources" and "%s" are exclusive', $key), $e->getMessage());
@@ -157,7 +157,7 @@ final class MultiSourceDefinitionTest extends TestCase
     public function testYamlSourcesAreCheckedAsAWhole(): void
     {
         try {
-            (new ArrayDefinitionLoader())->load('site', ['sources' => ['a' => ['table' => 'y', 'query' => 'SELECT 1', 'entiti' => 'x'], 'b' => ['entity' => 'No\\Such\\Class'], 'c' => 'table'], 'fields' => ['title' => 'A']]);
+            new ArrayDefinitionLoader()->load('site', ['sources' => ['a' => ['table' => 'y', 'query' => 'SELECT 1', 'entiti' => 'x'], 'b' => ['entity' => 'No\\Such\\Class'], 'c' => 'table'], 'fields' => ['title' => 'A']]);
             self::fail('expected InvalidDefinition');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString('Source "a": unknown option(s): entiti', $e->getMessage());

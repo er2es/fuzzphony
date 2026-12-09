@@ -80,7 +80,7 @@ final class ZeroDowntimeReindexTest extends TestCase
 
         self::assertTrue($result->swapped);
         self::assertNull($result->pruned);
-        (new Worker($this->engine))->runOnce([$index]); // whatever is still queued
+        new Worker($this->engine)->runOnce([$index]); // whatever is still queued
         $swapped = $this->documents($index);
 
         self::assertFalse($fuzzphony->reindex('noted', new ReindexOptions(inPlace: true))->swapped);
@@ -383,7 +383,7 @@ final class ZeroDowntimeReindexTest extends TestCase
     /** @return list<array<string, mixed>> every column but indexed_at, as text */
     private function documents(IndexDefinition $index): array
     {
-        $columns = array_diff(array_keys((new PostgresSchemaGenerator())->columns($index)), ['indexed_at']);
+        $columns = array_diff(array_keys(new PostgresSchemaGenerator()->columns($index)), ['indexed_at']);
 
         return $this->connection->fetchAll(sprintf(
             'SELECT %s FROM fuzzphony_noted ORDER BY id',

@@ -88,7 +88,7 @@ final class FuzzphonySuggestTest extends TestCase
         });
         $index = Indexes::products()->withThresholds(new Thresholds(limits: new LimitThresholds(maxQueryLength: 20)));
 
-        (new Fuzzphony($engine, new IndexRegistry([$index])))->complete('products', 'wireless ' . str_repeat('m', 30));
+        new Fuzzphony($engine, new IndexRegistry([$index]))->complete('products', 'wireless ' . str_repeat('m', 30));
 
         self::assertSame(['m' . str_repeat('m', 10)], $asked, 'the text is cut at 20 characters: "wireless " + 11 letters');
     }

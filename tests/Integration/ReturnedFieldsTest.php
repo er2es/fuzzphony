@@ -346,6 +346,6 @@ final class ReturnedFieldsTest extends TestCase
         $multi = IndexDefinition::builder('rf_site')->source('item', 'SELECT id, title FROM rf_item', returnable: ['slug'])->field('title', 'A')->sync('manual')->build();
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('Source "item" does not return column "slug"');
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$multi])))->schema()->apply($this->connection);
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$multi]))->schema()->apply($this->connection);
     }
 }

@@ -255,7 +255,7 @@ final readonly class DecisionStore
         }
         $match = $this->profile->thresholds->match;
         $review = $this->profile->thresholds->review;
-        $picked = NextLabels::select((new ActiveQueries($this->read, $this->tables(), $this->tenantKey))->candidates($match, $review), $limit, $match, $review);
+        $picked = NextLabels::select(new ActiveQueries($this->read, $this->tables(), $this->tenantKey)->candidates($match, $review), $limit, $match, $review);
         $models = $this->models(array_values(array_unique(array_filter(array_map(static fn(array $c): ?int => $c['version'], $picked), static fn(?int $v): bool => $v !== null))));
         $out = [];
         foreach ($picked as $c) {
@@ -275,7 +275,7 @@ final readonly class DecisionStore
     /** @return list<Label> the decisions as training examples (levels and label only, no keys) */
     public function labels(): array
     {
-        return (new ActiveQueries($this->read, $this->tables(), $this->tenantKey))->labels();
+        return new ActiveQueries($this->read, $this->tables(), $this->tenantKey)->labels();
     }
 
     /** @throws InvalidQuery a note PostgreSQL text cannot hold (invalid UTF-8, a NUL byte) */
@@ -557,7 +557,7 @@ final readonly class DecisionStore
         $canonical = self::key($this->index, $key);
         $erasure = $this->erasure();
 
-        return (new SubjectAccess($this->write, $this->names, $this->profile, $this->index, $this->comparators, $this->tenantKey))->report($canonical, $this->clusterOf($canonical), $erasure->listed($canonical), $visible);
+        return new SubjectAccess($this->write, $this->names, $this->profile, $this->index, $this->comparators, $this->tenantKey)->report($canonical, $this->clusterOf($canonical), $erasure->listed($canonical), $visible);
     }
 
     /**

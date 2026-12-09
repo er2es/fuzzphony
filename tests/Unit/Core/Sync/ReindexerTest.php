@@ -25,7 +25,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::once())->method('recordReindex');
         $progress = [];
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(
             batchSize: 2,
             onBatch: static function (int $processed, int|string $lastId) use (&$progress): void {
                 $progress[] = [$processed, $lastId];
@@ -46,7 +46,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('pruneOrphans');
         $engine->expects(self::never())->method('recordReindex');
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(resumeAfter: 7));
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(resumeAfter: 7));
 
         self::assertSame(1, $result->written);
         self::assertNull($result->pruned);
@@ -59,7 +59,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('pruneOrphans');
         $engine->expects(self::once())->method('recordReindex'); // a full run without pruning still rebuilt every document
 
-        self::assertNull((new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(prune: false))->pruned);
+        self::assertNull(new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(prune: false))->pruned);
     }
 
     public function testAnEmptySourceIsOnlyPrunedWhenAskedTo(): void
@@ -68,7 +68,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('pruneOrphans');
         $engine->expects(self::never())->method('recordReindex');
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions());
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
 
         self::assertSame(0, $result->written);
         self::assertNull($result->pruned);
@@ -77,7 +77,7 @@ final class ReindexerTest extends TestCase
         $forced = $this->engine([[]]);
         $forced->expects(self::once())->method('pruneOrphans')->willReturn(5);
         $forced->expects(self::once())->method('recordReindex');
-        $result = (new Reindexer($forced))->run(Indexes::products(), new ReindexOptions(pruneEmpty: true));
+        $result = new Reindexer($forced)->run(Indexes::products(), new ReindexOptions(pruneEmpty: true));
 
         self::assertSame(5, $result->pruned);
         self::assertFalse($result->pruneSkippedEmptySource);
@@ -89,7 +89,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('pruneOrphans');
         $engine->expects(self::never())->method('recordReindex');
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(prune: false));
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(prune: false));
 
         self::assertSame(0, $result->written);
         self::assertNull($result->pruned);
@@ -98,7 +98,7 @@ final class ReindexerTest extends TestCase
         $forced = $this->engine([[]]);
         $forced->expects(self::never())->method('pruneOrphans');
         $forced->expects(self::once())->method('recordReindex');
-        (new Reindexer($forced))->run(Indexes::products(), new ReindexOptions(prune: false, pruneEmpty: true));
+        new Reindexer($forced)->run(Indexes::products(), new ReindexOptions(prune: false, pruneEmpty: true));
     }
 
     public function testAFullRunBuildsNextToTheLiveIndexAndSwapsItIn(): void
@@ -113,7 +113,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::once())->method('recordReindex');
         $progress = [];
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(
             batchSize: 2,
             onBatch: static function (int $processed, int|string $lastId) use (&$progress): void {
                 $progress[] = [$processed, $lastId];
@@ -134,7 +134,7 @@ final class ReindexerTest extends TestCase
             $engine->expects(self::never())->method('beginRebuild');
             $engine->expects(self::once())->method('refresh')->willReturn(1);
 
-            self::assertFalse((new Reindexer($engine))->run(Indexes::products(), $options)->swapped);
+            self::assertFalse(new Reindexer($engine)->run(Indexes::products(), $options)->swapped);
         }
     }
 
@@ -155,7 +155,7 @@ final class ReindexerTest extends TestCase
             return 1;
         });
 
-        self::assertFalse((new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(inPlace: true))->swapped);
+        self::assertFalse(new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(inPlace: true))->swapped);
         self::assertSame(['discard', 'refresh'], $order, 'a later resume must not continue it: in place changed the live index');
     }
 
@@ -165,7 +165,7 @@ final class ReindexerTest extends TestCase
             $engine = $this->engine([[8]]);
             $engine->expects(self::never())->method('discardLeftoverRebuild');
             $engine->method('refresh')->willReturn(1);
-            (new Reindexer($engine))->run(Indexes::products(), $options);
+            new Reindexer($engine)->run(Indexes::products(), $options);
         }
     }
 
@@ -177,7 +177,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('refreshShadow');
         $engine->expects(self::once())->method('pruneOrphans')->willReturn(2);
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions());
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
 
         self::assertFalse($result->swapped);
         self::assertSame(2, $result->pruned);
@@ -192,7 +192,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('abortRebuild');
         $engine->expects(self::once())->method('recordReindex'); // the rebuild was started by a full run
 
-        self::assertTrue((new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(resumeAfter: 7))->swapped);
+        self::assertTrue(new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(resumeAfter: 7))->swapped);
     }
 
     public function testAnEmptySourceDiscardsTheRebuildUnlessPruneEmpty(): void
@@ -203,7 +203,7 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('finishRebuild');
         $engine->expects(self::never())->method('recordReindex');
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions());
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
 
         self::assertFalse($result->swapped);
         self::assertTrue($result->pruneSkippedEmptySource);
@@ -214,7 +214,7 @@ final class ReindexerTest extends TestCase
         $forced->expects(self::once())->method('finishRebuild');
         $forced->expects(self::once())->method('recordReindex');
 
-        self::assertTrue((new Reindexer($forced))->run(Indexes::products(), new ReindexOptions(pruneEmpty: true))->swapped);
+        self::assertTrue(new Reindexer($forced)->run(Indexes::products(), new ReindexOptions(pruneEmpty: true))->swapped);
     }
 
     public function testAFailedBuildKeepsTheRebuildForResumingAndRethrows(): void
@@ -229,7 +229,7 @@ final class ReindexerTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('killed');
 
-        (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions(batchSize: 2, onBatch: static function (): void {
+        new Reindexer($engine)->run(Indexes::products(), new ReindexOptions(batchSize: 2, onBatch: static function (): void {
             throw new \RuntimeException('killed');
         }));
     }
@@ -244,7 +244,7 @@ final class ReindexerTest extends TestCase
 
         $this->expectExceptionMessage('deadlock');
 
-        (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions());
+        new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
     }
 
     public function testAFailureToReleaseTheRebuildDoesNotHideTheFirstError(): void
@@ -256,7 +256,7 @@ final class ReindexerTest extends TestCase
 
         $this->expectExceptionMessage('first');
 
-        (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions());
+        new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
     }
 
     /**
@@ -292,7 +292,7 @@ final class ReindexerTest extends TestCase
         $engine = $this->vocabularyEngine([[1]]);
         $engine->expects(self::once())->method('rebuildVocabulary')->with(Indexes::products())->willReturn(42);
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions());
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
 
         self::assertSame(42, $result->vocabulary);
         self::assertNull($result->vocabularyError);
@@ -305,11 +305,11 @@ final class ReindexerTest extends TestCase
             $engine = $this->vocabularyEngine([[4]]);
             $engine->expects(self::never())->method('rebuildVocabulary');
 
-            self::assertNull((new Reindexer($engine))->run(Indexes::products(), $options)->vocabulary);
+            self::assertNull(new Reindexer($engine)->run(Indexes::products(), $options)->vocabulary);
         }
         $empty = $this->vocabularyEngine([[]]);
         $empty->expects(self::never())->method('rebuildVocabulary');
-        $result = (new Reindexer($empty))->run(Indexes::products(), new ReindexOptions());
+        $result = new Reindexer($empty)->run(Indexes::products(), new ReindexOptions());
         self::assertTrue($result->pruneSkippedEmptySource);
         self::assertNull($result->vocabulary);
     }
@@ -319,7 +319,7 @@ final class ReindexerTest extends TestCase
         $noFuzzy = Indexes::products()->withFields([new FieldDefinition('name', Weight::A)]);
         $engine = $this->vocabularyEngine([[1]]);
         $engine->expects(self::never())->method('rebuildVocabulary');
-        self::assertNull((new Reindexer($engine))->run($noFuzzy, new ReindexOptions())->vocabulary);
+        self::assertNull(new Reindexer($engine)->run($noFuzzy, new ReindexOptions())->vocabulary);
     }
 
     public function testAVocabularyFailureIsReportedAndDoesNotUndoTheDocuments(): void
@@ -327,7 +327,7 @@ final class ReindexerTest extends TestCase
         $engine = $this->vocabularyEngine([[1]]);
         $engine->expects(self::once())->method('rebuildVocabulary')->willThrowException(EngineFailure::wrap('vocabulary', new \RuntimeException('no privilege'), 'Grant it.'));
 
-        $result = (new Reindexer($engine))->run(Indexes::products(), new ReindexOptions());
+        $result = new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
 
         self::assertSame(1, $result->written);
         self::assertNull($result->vocabulary);
@@ -341,12 +341,12 @@ final class ReindexerTest extends TestCase
         $engine->expects(self::never())->method('sourceIds');
         $engine->expects(self::once())->method('rebuildVocabulary')->willReturn(7);
 
-        self::assertSame(7, (new Reindexer($engine))->vocabulary(Indexes::products()));
+        self::assertSame(7, new Reindexer($engine)->vocabulary(Indexes::products()));
 
         $failing = $this->vocabularyEngine([]);
         $failing->expects(self::once())->method('rebuildVocabulary')->willThrowException(EngineFailure::wrap('vocabulary', new \RuntimeException('no privilege'), 'Grant it.'));
         $this->expectException(EngineFailure::class);
-        (new Reindexer($failing))->vocabulary(Indexes::products());
+        new Reindexer($failing)->vocabulary(Indexes::products());
     }
 
     public function testRebuildingOnlyTheVocabularyNeedsAnIndexWithAFuzzyField(): void
@@ -355,7 +355,7 @@ final class ReindexerTest extends TestCase
         $this->expectExceptionMessage('has no fuzzy field');
         $engine = $this->vocabularyEngine([]);
         $engine->expects(self::never())->method('rebuildVocabulary');
-        (new Reindexer($engine))->vocabulary(Indexes::products()->withFields([new FieldDefinition('name', Weight::A)]));
+        new Reindexer($engine)->vocabulary(Indexes::products()->withFields([new FieldDefinition('name', Weight::A)]));
     }
 
     public function testAResumedRunThatFinishedTheRebuildRebuildsTheVocabularyAnInPlaceOneDoesNot(): void
@@ -364,13 +364,13 @@ final class ReindexerTest extends TestCase
         $swapped->method('beginRebuild')->willReturn(true);
         $swapped->method('refreshShadow')->willReturn(1);
         $swapped->expects(self::once())->method('rebuildVocabulary')->willReturn(9);
-        $result = (new Reindexer($swapped))->run(Indexes::products(), new ReindexOptions(resumeAfter: 7));
+        $result = new Reindexer($swapped)->run(Indexes::products(), new ReindexOptions(resumeAfter: 7));
         self::assertTrue($result->swapped);
         self::assertSame(9, $result->vocabulary);
 
         $inPlace = $this->vocabularyEngine([[8]]);
         $inPlace->method('beginRebuild')->willReturn(false);
         $inPlace->expects(self::never())->method('rebuildVocabulary');
-        self::assertNull((new Reindexer($inPlace))->run(Indexes::products(), new ReindexOptions(resumeAfter: 7))->vocabulary);
+        self::assertNull(new Reindexer($inPlace)->run(Indexes::products(), new ReindexOptions(resumeAfter: 7))->vocabulary);
     }
 }

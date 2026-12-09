@@ -18,13 +18,13 @@ final class SynonymMembersTest extends TestCase
     /** @return list<string> */
     private static function viaFastPath(string $member): array
     {
-        return array_values(array_map(static fn(mixed $word): string => is_string($word) ? $word : '', (array) (new \ReflectionMethod(SynonymExpander::class, 'words'))->invoke(null, $member)));
+        return array_values(array_map(static fn(mixed $word): string => is_string($word) ? $word : '', (array) new \ReflectionMethod(SynonymExpander::class, 'words')->invoke(null, $member)));
     }
 
     /** @return list<string> */
     private static function viaParser(string $member): array
     {
-        return array_map(mb_strtolower(...), NodeInspector::positiveWords((new QueryParser())->parse($member)->root));
+        return array_map(mb_strtolower(...), NodeInspector::positiveWords(new QueryParser()->parse($member)->root));
     }
 
     /** @return iterable<string, array{string}> */
@@ -96,11 +96,11 @@ final class SynonymMembersTest extends TestCase
 
         // a sentinel table proves the expander takes the carried one instead of building its own
         $prepared = $synonyms->withStems('english', $stems)->withTable(['tv' => [['carried']]]);
-        $expanded = (new SynonymExpander($prepared, $stems))->expand(new Term('tv'));
+        $expanded = new SynonymExpander($prepared, $stems)->expand(new Term('tv'));
         self::assertStringContainsString('carried', (string) $expanded);
 
         // another set of member stems (an engine that stems differently) never uses it
-        $rebuilt = (new SynonymExpander($prepared, ['tv' => 'tv']))->expand(new Term('tv'));
+        $rebuilt = new SynonymExpander($prepared, ['tv' => 'tv'])->expand(new Term('tv'));
         self::assertStringContainsString('television', (string) $rebuilt);
         self::assertStringNotContainsString('carried', (string) $rebuilt);
 

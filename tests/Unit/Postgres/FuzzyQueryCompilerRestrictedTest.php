@@ -77,7 +77,7 @@ final class FuzzyQueryCompilerRestrictedTest extends TestCase
 
     public function testTheLengthAwareRecheckUsesTheAllowedColumns(): void
     {
-        $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), [], ['name']))->compile(self::parse('mouse'), new ParameterBag());
+        $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), [], ['name'])->compile(self::parse('mouse'), new ParameterBag());
 
         self::assertNotNull($match);
         self::assertStringContainsString('(q.fn1 OPERATOR("public".<%) s.fz AND "public".word_similarity(q.fn1, CASE WHEN s.field_map = \'z_name=exact\' THEN s.exact ELSE s."z_name" END) >= q.th2)', $match->predicate);
@@ -214,7 +214,7 @@ final class FuzzyQueryCompilerRestrictedTest extends TestCase
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

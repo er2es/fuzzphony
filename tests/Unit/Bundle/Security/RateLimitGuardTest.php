@@ -205,7 +205,7 @@ final class RateLimitGuardTest extends TestCase
         $ids = [];
         foreach (['one', 'one', 'two'] as $secret) {
             $storage = $this->recordingStorage();
-            (new RateLimitGuard($this->factoryOver($storage), per: 'ip', secret: $secret))->check($this->index(), new Actor(ip: '64:ff9b::203.0.113.45'));
+            new RateLimitGuard($this->factoryOver($storage), per: 'ip', secret: $secret)->check($this->index(), new Actor(ip: '64:ff9b::203.0.113.45'));
             $ids[] = $storage->saved[0];
         }
 
@@ -218,7 +218,7 @@ final class RateLimitGuardTest extends TestCase
     {
         foreach ([[], ['secret' => '']] as $arguments) {
             $storage = $this->recordingStorage();
-            (new RateLimitGuard($this->factoryOver($storage), 'ip', ...$arguments))->check($this->index(), new Actor(ip: '203.0.113.45'));
+            new RateLimitGuard($this->factoryOver($storage), 'ip', ...$arguments)->check($this->index(), new Actor(ip: '203.0.113.45'));
 
             self::assertStringContainsString(hash_hmac('sha256', '203.0.113.45', RateLimitGuard::DEFAULT_SECRET), $storage->saved[0]);
         }
@@ -227,7 +227,7 @@ final class RateLimitGuardTest extends TestCase
     public function testTenantAndUserKeysAreNotHashed(): void
     {
         $storage = $this->recordingStorage();
-        (new RateLimitGuard($this->factoryOver($storage), 'tenant', 'app-secret'))->check($this->index(), new Actor(tenant: 7));
+        new RateLimitGuard($this->factoryOver($storage), 'tenant', 'app-secret')->check($this->index(), new Actor(tenant: 7));
 
         self::assertStringContainsString('search-7', $storage->saved[0]);
     }

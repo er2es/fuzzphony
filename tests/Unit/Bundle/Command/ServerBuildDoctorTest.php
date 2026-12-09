@@ -55,7 +55,7 @@ final class ServerBuildDoctorTest extends TestCase
 
     private static function check(string $version): Check
     {
-        return (new ServerBuildCheck(self::connection($version)))->check();
+        return new ServerBuildCheck(self::connection($version))->check();
     }
 
     private static function connection(string $version): Connection

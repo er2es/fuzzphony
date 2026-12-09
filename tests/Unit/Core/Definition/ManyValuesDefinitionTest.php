@@ -48,7 +48,7 @@ final class ManyValuesDefinitionTest extends TestCase
     public function testBuilderYamlAndDefinitionClassAreTheSameDefinition(): void
     {
         $builder = self::byBuilder();
-        $yaml = (new ArrayDefinitionLoader())->load('customers', self::yaml());
+        $yaml = new ArrayDefinitionLoader()->load('customers', self::yaml());
         $class = IndexDefinitionClass::fromClass(CustomersManyIndex::class);
 
         self::assertEquals($builder, $yaml);
@@ -140,21 +140,21 @@ final class ManyValuesDefinitionTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage($expected);
-        (new ArrayDefinitionLoader())->load('customers', $config);
+        new ArrayDefinitionLoader()->load('customers', $config);
     }
 
     public function testExportersWriteTheDeclaration(): void
     {
         $index = self::byBuilder();
 
-        $array = (new ArrayExporter())->export($index);
+        $array = new ArrayExporter()->export($index);
         self::assertSame(['name' => ['weight' => 'A', 'fuzzy' => true], 'city' => ['weight' => 'C', 'many' => self::CITY]], $array['fields'] ?? null);
         self::assertSame(['city' => ['type' => 'string', 'many' => self::CITY]], $array['filters'] ?? null);
-        self::assertEquals($index, (new ArrayDefinitionLoader())->load('customers', $array));
-        self::assertStringContainsString("many: ['from' => 'address', 'key' => 'customer_id', 'column' => 'city', 'limit' => 20]", (new BuilderExporter())->export($index));
-        self::assertFalse((new AttributeExporter())->supports($index), 'attributes cannot say it');
+        self::assertEquals($index, new ArrayDefinitionLoader()->load('customers', $array));
+        self::assertStringContainsString("many: ['from' => 'address', 'key' => 'customer_id', 'column' => 'city', 'limit' => 20]", new BuilderExporter()->export($index));
+        self::assertFalse(new AttributeExporter()->supports($index), 'attributes cannot say it');
         $this->expectException(InvalidArgument::class);
-        (new AttributeExporter())->export($index);
+        new AttributeExporter()->export($index);
     }
 
     public function testTheValuesTableAndTheFilterColumnExistOnlyForAnIndexThatDeclaresMany(): void

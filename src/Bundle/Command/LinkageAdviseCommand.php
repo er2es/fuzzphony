@@ -73,7 +73,7 @@ final class LinkageAdviseCommand extends Command
             $query = $this->linker->profile($profile)->asSystem()->unlogged()->viaCommand('fuzzphony:linkage:advise');
             $labels = (is_string($tenant) ? $query->forTenant($tenant) : $query)->labels();
             $key = $this->trainer->tenantKey($profile, is_string($tenant) ? $tenant : null);
-            $advice = (new ActiveTuning($this->store, $this->profiles))->advise($profile, $key, $labels, $precision, $recall, $min);
+            $advice = new ActiveTuning($this->store, $this->profiles)->advise($profile, $key, $labels, $precision, $recall, $min);
         } catch (InvalidQuery|InvalidConfiguration|SearchRefused|LinkageNotTrained $e) {
             $io->error($e->getMessage());
 

@@ -32,7 +32,7 @@ final class SearchLogPurgeCommand extends Command
     {
         $dry = $input->getOption('dry-run') === true;
         $deleted = $this->fuzzphony->analytics()->purge(new \DateTimeImmutable(sprintf('-%d days', $this->retentionDays)), $dry);
-        (new SymfonyStyle($input, $output))->success($dry
+        new SymfonyStyle($input, $output)->success($dry
             ? sprintf('Dry run: %d search log rows older than %d days would be deleted; nothing was changed.', $deleted, $this->retentionDays)
             : sprintf('Deleted %d search log rows older than %d days.', $deleted, $this->retentionDays));
 

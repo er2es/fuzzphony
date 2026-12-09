@@ -37,7 +37,7 @@ final class ReturnableDefinitionTest extends TestCase
 
     public function testTheBuilderTheYamlAndTheWithersGiveTheSameAllowList(): void
     {
-        $yaml = (new ArrayDefinitionLoader())->load('items', ['source' => ['table' => 'item'], 'fields' => ['title' => 'A'], 'returnable' => ['title', 'slug', 'price']]);
+        $yaml = new ArrayDefinitionLoader()->load('items', ['source' => ['table' => 'item'], 'fields' => ['title' => 'A'], 'returnable' => ['title', 'slug', 'price']]);
 
         self::assertSame(['title', 'slug', 'price'], self::single()->returnable);
         self::assertEquals(self::single(), $yaml);
@@ -50,7 +50,7 @@ final class ReturnableDefinitionTest extends TestCase
     public function testASourceDeclaresItsOwnColumns(): void
     {
         $index = self::multi();
-        $yaml = (new ArrayDefinitionLoader())->load('site', ['sources' => ['item' => ['table' => 'item', 'returnable' => ['slug', 'price']], 'article' => ['query' => 'SELECT id, headline AS title, url FROM article', 'id_type' => 'uuid', 'returnable' => ['url'], 'watch' => ['article' => 'SELECT :id']], 'tag' => ['table' => 'tag']], 'fields' => ['title' => 'A']]);
+        $yaml = new ArrayDefinitionLoader()->load('site', ['sources' => ['item' => ['table' => 'item', 'returnable' => ['slug', 'price']], 'article' => ['query' => 'SELECT id, headline AS title, url FROM article', 'id_type' => 'uuid', 'returnable' => ['url'], 'watch' => ['article' => 'SELECT :id']], 'tag' => ['table' => 'tag']], 'fields' => ['title' => 'A']]);
 
         self::assertEquals($index, $yaml);
         self::assertSame(['slug', 'price', 'url'], $index->returnableNames());
@@ -72,7 +72,7 @@ final class ReturnableDefinitionTest extends TestCase
             [['sources' => ['item' => ['table' => 'item']], 'returnable' => ['x'], 'fields' => ['title' => 'A']], 'inside each source'],
         ] as [$config, $message]) {
             try {
-                (new ArrayDefinitionLoader())->load('x', $config);
+                new ArrayDefinitionLoader()->load('x', $config);
                 self::fail('InvalidDefinition expected for ' . $message);
             } catch (InvalidDefinition $e) {
                 self::assertStringContainsString($message, $e->getMessage());
@@ -124,12 +124,12 @@ final class ReturnableDefinitionTest extends TestCase
     public function testTheExportersRoundTripItAndTheAttributesSayTheyCannotExpressIt(): void
     {
         $index = self::single();
-        self::assertSame(['title', 'slug', 'price'], (new ArrayExporter())->export($index)['returnable']);
-        self::assertStringContainsString("returnable: [title, slug, price]", (new YamlExporter())->export($index));
-        self::assertStringContainsString("->returnable('title', 'slug', 'price')", (new BuilderExporter())->export($index));
-        self::assertEquals($index, (new ArrayDefinitionLoader())->load('items', (new ArrayExporter())->export($index)));
-        self::assertFalse((new AttributeExporter())->supports($index));
-        self::assertTrue((new AttributeExporter())->supports(IndexDefinition::builder('items')->fromTable('item')->field('title', 'A')->build()));
+        self::assertSame(['title', 'slug', 'price'], new ArrayExporter()->export($index)['returnable']);
+        self::assertStringContainsString("returnable: [title, slug, price]", new YamlExporter()->export($index));
+        self::assertStringContainsString("->returnable('title', 'slug', 'price')", new BuilderExporter()->export($index));
+        self::assertEquals($index, new ArrayDefinitionLoader()->load('items', new ArrayExporter()->export($index)));
+        self::assertFalse(new AttributeExporter()->supports($index));
+        self::assertTrue(new AttributeExporter()->supports(IndexDefinition::builder('items')->fromTable('item')->field('title', 'A')->build()));
     }
 
     public function testAHitCarriesTheDataOnlyWhenThereIsSome(): void

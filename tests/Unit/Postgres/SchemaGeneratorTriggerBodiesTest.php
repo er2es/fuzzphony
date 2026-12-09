@@ -26,11 +26,11 @@ final class SchemaGeneratorTriggerBodiesTest extends TestCase
 
     public function testAQueueTriggerQueuesTextIdsAndATriggerRefreshesTypedIds(): void
     {
-        $queue = (new PostgresSchemaGenerator())->index(self::items('queue', 'row'))->toSql();
+        $queue = new PostgresSchemaGenerator()->index(self::items('queue', 'row'))->toSql();
         self::assertStringContainsString("SELECT 'items', a.doc_id::text FROM (", $queue);
         self::assertStringNotContainsString('a.doc_id::bigint', $queue);
 
-        $trigger = (new PostgresSchemaGenerator())->index(self::items('trigger', 'row'))->toSql();
+        $trigger = new PostgresSchemaGenerator()->index(self::items('trigger', 'row'))->toSql();
         self::assertStringContainsString('(ARRAY(SELECT a.doc_id::bigint FROM (', $trigger);
         self::assertStringNotContainsString("SELECT 'items', a.doc_id::text", $trigger);
     }
@@ -45,7 +45,7 @@ final class SchemaGeneratorTriggerBodiesTest extends TestCase
             ->triggerLevel('row')
             ->build();
 
-        $sql = (new PostgresSchemaGenerator())->index($index)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($index)->toSql();
 
         self::assertStringContainsString("AND starts_with(doc_id, 'item:')", $sql);
         self::assertStringContainsString("AND starts_with(doc_id, 'note:')", $sql);

@@ -117,7 +117,7 @@ final class PostgresTestCase
     /** Moves what the shared trigger logged into the index queue (what a worker does before it takes a batch); nothing for an index outside the shared trigger. */
     public static function drain(Connection $connection, IndexDefinition $index): int
     {
-        return SharedWatch::applies($index) ? Coerce::int($connection->fetchValue(sprintf('SELECT %s()', (new Names())->drainFunction($index)))) : 0;
+        return SharedWatch::applies($index) ? Coerce::int($connection->fetchValue(sprintf('SELECT %s()', new Names()->drainFunction($index)))) : 0;
     }
 
     /** @param array{brands: list<array{int, string}>, products: list<array{int, string, string, int, int, bool, float, string}>} $rows */
@@ -137,7 +137,7 @@ final class PostgresTestCase
         foreach ($rows['products'] as [$id, $name, $description, $brand, $price, $inStock, $popularity, $published]) {
             $connection->execute(
                 'INSERT INTO fz_product VALUES (:id, :name, :description, :brand, :price, :stock, :popularity, :published)',
-                ['id' => $id, 'name' => $name, 'description' => $description, 'brand' => $brand, 'price' => $price, 'stock' => $inStock, 'popularity' => $popularity, 'published' => (new \DateTimeImmutable($published))->format(DATE_ATOM)],
+                ['id' => $id, 'name' => $name, 'description' => $description, 'brand' => $brand, 'price' => $price, 'stock' => $inStock, 'popularity' => $popularity, 'published' => new \DateTimeImmutable($published)->format(DATE_ATOM)],
             );
         }
     }

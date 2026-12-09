@@ -35,7 +35,7 @@ final class DefinitionClassKernelTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        (new Filesystem())->remove($this->dir);
+        new Filesystem()->remove($this->dir);
     }
 
     public function testTheTaggedServiceJoinsTheAttributeIndexOfTheSameEntity(): void
@@ -65,7 +65,7 @@ final class DefinitionClassKernelTest extends TestCase
     public function testClearingTheCacheDirBuildsTheDefinitionAgain(): void
     {
         $this->boot(false, [ArticleAdminIndex::class]);
-        (new Filesystem())->remove($this->dir . '/cache'); // what cache:clear does
+        new Filesystem()->remove($this->dir . '/cache'); // what cache:clear does
         [$registry, $pool] = $this->boot(false, [ArticleAdminIndex::class]);
 
         self::assertTrue($registry->has('articles_admin'));
@@ -97,7 +97,7 @@ final class DefinitionClassKernelTest extends TestCase
      */
     private function boot(bool $debug, array $classes): array
     {
-        (new \ReflectionProperty(PhpFilesAdapter::class, 'valuesCache'))->setValue(null, []);
+        new \ReflectionProperty(PhpFilesAdapter::class, 'valuesCache')->setValue(null, []);
         $kernel = new RegistryCacheKernel($this->dir, $debug, true, [], $classes);
         $kernel->boot();
         try {

@@ -49,7 +49,7 @@ final class IpLimitTest extends TestCase
         $this->kernel?->shutdown();
         $this->resetTrustedProxies();
         $this->dropTables();
-        (new Filesystem())->remove($this->scratch);
+        new Filesystem()->remove($this->scratch);
     }
 
     private function resetTrustedProxies(): void

@@ -17,7 +17,7 @@ final class SearchLogRepositoryMutationsTest extends TestCase
         $connection = new RecordingConnection(static fn(): null => null);
         $record = new SearchRecord(new \DateTimeImmutable('2026-01-02 03:04:05'), 'products', 7, null, 'mouse', 3, 1.5, false);
 
-        (new SearchLogRepository($connection, new Names()))->write([$record]);
+        new SearchLogRepository($connection, new Names())->write([$record]);
 
         self::assertCount(1, $connection->log);
         self::assertSame('7', $connection->log[0][1]['tn0']);
@@ -28,7 +28,7 @@ final class SearchLogRepositoryMutationsTest extends TestCase
         $connection = new RecordingConnection(static fn(): null => null);
         $record = new SearchRecord(new \DateTimeImmutable('2026-01-02 03:04:05'), 'products', null, null, 'mouse', 3, 1.5, false);
 
-        (new SearchLogRepository($connection, new Names()))->write([$record]);
+        new SearchLogRepository($connection, new Names())->write([$record]);
 
         self::assertNull($connection->log[0][1]['tn0']);
     }
@@ -37,7 +37,7 @@ final class SearchLogRepositoryMutationsTest extends TestCase
     {
         $connection = new RecordingConnection(static fn(): null => null);
 
-        (new SearchLogRepository($connection, new Names()))->top('products', new \DateTimeImmutable('2026-01-01'), null, 10, 42, false);
+        new SearchLogRepository($connection, new Names())->top('products', new \DateTimeImmutable('2026-01-01'), null, 10, 42, false);
 
         self::assertCount(1, $connection->log);
         self::assertStringContainsString('tenant = :tn', $connection->log[0][0]);

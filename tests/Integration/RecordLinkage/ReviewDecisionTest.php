@@ -182,7 +182,7 @@ final class ReviewDecisionTest extends TestCase
     private static function dedupe(string $profile, string $tenant): void
     {
         $fz = self::fuzzphony();
-        $result = (new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names)))->run($profile, $tenant);
+        $result = new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names))->run($profile, $tenant);
         self::assertSame('done', $result->status);
     }
 
@@ -344,7 +344,7 @@ final class ReviewDecisionTest extends TestCase
         // no connection, no dedupe
         $fz = self::fuzzphony();
         try {
-            (new Linker($fz, self::profiles($fz)))->profile('rvp')->asSystem()->forTenant('a')->clusterOf(1);
+            new Linker($fz, self::profiles($fz))->profile('rvp')->asSystem()->forTenant('a')->clusterOf(1);
             self::fail('no connection');
         } catch (InvalidConfiguration) {
             self::addToAssertionCount(1);
@@ -457,7 +457,7 @@ final class ReviewDecisionTest extends TestCase
         self::$connection->execute(sprintf("UPDATE %s SET actor = 'user:mallory' WHERE seq = :s", $log), ['s' => $seq]);
         self::assertSame($seq, AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
         $fz = self::fuzzphony();
-        $checks = (new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en']));
+        $checks = new DecisionDoctor(self::$connection, self::$names)->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en']));
         $mine = array_values(array_filter($checks, static fn($c): bool => str_contains($c->name, '(string:a)')));
         self::assertSame(CheckStatus::Error, $mine[0]->status);
         self::assertStringContainsString('BROKEN at seq ' . $seq, $mine[0]->message);
@@ -468,7 +468,7 @@ final class ReviewDecisionTest extends TestCase
         $newest = $seq + 1;
         $hash = self::$connection->fetchValue(sprintf("SELECT encode(row_hash, 'hex') FROM %s WHERE seq = :s", $log), ['s' => $newest]);
         self::$connection->execute(sprintf('UPDATE %s SET row_hash = NULL WHERE seq = :s', $log), ['s' => $newest]);
-        $mine = array_values(array_filter((new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
+        $mine = array_values(array_filter(new DecisionDoctor(self::$connection, self::$names)->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
         self::assertSame(CheckStatus::Warning, $mine[0]->status);
         self::assertStringContainsString('1 without a hash (blanked', $mine[0]->message);
         self::$connection->execute(sprintf("UPDATE %s SET row_hash = decode(:h, 'hex') WHERE seq = :s", $log), ['h' => Coerce::str($hash), 's' => $newest]);
@@ -559,7 +559,7 @@ final class ReviewDecisionTest extends TestCase
             self::assertCount(1, $back);
             self::assertSame(ReviewDecision::Same, $back[0]->previous, 'back in review with the previous decision');
             $fz = self::fuzzphony();
-            $doctor = static fn(string $p): array => array_values(array_filter((new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get($p), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
+            $doctor = static fn(string $p): array => array_values(array_filter(new DecisionDoctor(self::$connection, self::$names)->checks(self::profiles($fz)->get($p), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
             self::assertSame(CheckStatus::Warning, $doctor('rvp')[0]->status);
             self::assertStringContainsString('1 whose rows changed since (kept', $doctor('rvp')[0]->message);
             self::assertStringContainsString('1 whose rows changed since (suspended', $doctor('rvp_suspend')[0]->message);

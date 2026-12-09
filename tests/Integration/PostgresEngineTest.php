@@ -81,7 +81,7 @@ final class PostgresEngineTest extends TestCase
         $this->connection->execute('DELETE FROM fz_product WHERE id = 2');
 
         self::assertSame(4, $this->drainedQueueSize($index)); // 1, 4, 6, 2 (deduplicated)
-        self::assertSame(4, (new Worker($this->engine))->runOnce([$index]));
+        self::assertSame(4, new Worker($this->engine)->runOnce([$index]));
         self::assertSame(0, $this->drainedQueueSize($index));
 
         self::assertEqualsCanonicalizing([1, 4, 6], $fuzzphony->in('products')->query('brand:"logitech g"')->thresholds(['typo' => ['mode' => 'never']])->get()->ids());
@@ -100,11 +100,11 @@ final class PostgresEngineTest extends TestCase
         $this->connection->execute("UPDATE fz_product SET description = 'changed' WHERE id >= 100"); // same ids: deduplicated
         self::assertSame(1000, $this->drainedQueueSize($index));
 
-        (new Worker($this->engine))->runOnce([$index], 250);
+        new Worker($this->engine)->runOnce([$index], 250);
         self::assertSame(1000, $fuzzphony->in('products')->query('bulk')->thresholds(['typo' => ['mode' => 'never']])->get()->total);
 
         $this->connection->execute('DELETE FROM fz_product WHERE id >= 100');
-        (new Worker($this->engine))->runOnce([$index]);
+        new Worker($this->engine)->runOnce([$index]);
         self::assertSame(0, $fuzzphony->in('products')->query('bulk')->thresholds(['typo' => ['mode' => 'never']])->get()->total);
     }
 

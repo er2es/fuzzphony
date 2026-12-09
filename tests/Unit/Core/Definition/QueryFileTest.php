@@ -145,19 +145,19 @@ final class QueryFileTest extends TestCase
     public function testQueryAndQueryFileTogetherAreAProblem(): void
     {
         try {
-            (new ArrayDefinitionLoader($this->base . '/project'))->load('catalog', ['source' => ['query' => 'SELECT 1', 'query_file' => 'sql/catalog.sql'], 'fields' => ['name' => 'A']]);
+            new ArrayDefinitionLoader($this->base . '/project')->load('catalog', ['source' => ['query' => 'SELECT 1', 'query_file' => 'sql/catalog.sql'], 'fields' => ['name' => 'A']]);
             self::fail('expected InvalidDefinition');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString('"query_file" or "query", not both', $e->getMessage());
         }
         $this->expectException(InvalidDefinition::class);
-        (new ArrayDefinitionLoader($this->base . '/project'))->load('catalog', ['source' => ['table' => 'product', 'query_file' => 'sql/catalog.sql']]);
+        new ArrayDefinitionLoader($this->base . '/project')->load('catalog', ['source' => ['table' => 'product', 'query_file' => 'sql/catalog.sql']]);
     }
 
     public function testAMistypedKeyGetsADidYouMean(): void
     {
         try {
-            (new ArrayDefinitionLoader($this->base . '/project'))->load('catalog', ['source' => ['query_fil' => 'sql/catalog.sql']]);
+            new ArrayDefinitionLoader($this->base . '/project')->load('catalog', ['source' => ['query_fil' => 'sql/catalog.sql']]);
             self::fail('expected InvalidDefinition');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString('query_file', $e->getMessage());
@@ -168,6 +168,6 @@ final class QueryFileTest extends TestCase
     public function testANonStringPathIsAProblem(): void
     {
         $this->expectException(InvalidDefinition::class);
-        (new ArrayDefinitionLoader($this->base . '/project'))->load('catalog', ['source' => ['query_file' => ['a']]]);
+        new ArrayDefinitionLoader($this->base . '/project')->load('catalog', ['source' => ['query_file' => ['a']]]);
     }
 }

@@ -96,6 +96,6 @@ final class EntityLoaderMappingTest extends TestCase
         $em->expects(self::never())->method('getClassMetadata');
         $em->expects(self::never())->method('getRepository');
 
-        self::assertSame([], (new EntityLoader($em))->load(self::resultOf(), Article::class));
+        self::assertSame([], new EntityLoader($em)->load(self::resultOf(), Article::class));
     }
 }

@@ -98,7 +98,7 @@ final class CompositeIdDefinitionTest extends TestCase
 
     public function testACompositeSourceOfAMultiSourceIndex(): void
     {
-        $index = (new ArrayDefinitionLoader())->load('site', [
+        $index = new ArrayDefinitionLoader()->load('site', [
             'sources' => [
                 'line' => ['table' => 'order_line', 'id' => ['order_id', 'line_no'], 'id_type' => ['order_id' => 'int', 'line_no' => 'int'], 'watch' => ['order_note' => ['ids' => 'SELECT :order_id, :line_no', 'key' => ['order_id', 'line_no']]]],
                 'order' => ['table' => 'orders'],
@@ -120,7 +120,7 @@ final class CompositeIdDefinitionTest extends TestCase
 
     public function testTheAttributeNamesTheIdColumnsWithTheirTypes(): void
     {
-        $index = (new AttributeDefinitionLoader())->load(CompositeOrderLine::class);
+        $index = new AttributeDefinitionLoader()->load(CompositeOrderLine::class);
 
         self::assertSame(['order_id' => IdType::Int, 'line_no' => IdType::Int], $index->compositeKey()?->parts);
         self::assertSame('order_line', $index->source->table);
@@ -205,7 +205,7 @@ final class CompositeIdDefinitionTest extends TestCase
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage($message);
 
-        (new ArrayDefinitionLoader())->load('t', $config);
+        new ArrayDefinitionLoader()->load('t', $config);
     }
 
     public function testTheFingerprintsOfASingleIdIndexAreUnchangedAndACompositeKeyChangesThem(): void
@@ -224,7 +224,7 @@ final class CompositeIdDefinitionTest extends TestCase
 
     public function testManyValuesPairTheirKeyWithTheIdPartsAndKeepEveryListInTheirExports(): void
     {
-        $yaml = (new ArrayDefinitionLoader())->load('orders', [
+        $yaml = new ArrayDefinitionLoader()->load('orders', [
             'source' => ['table' => 'orders', 'id' => ['tenant_id', 'order_no']],
             'id_type' => ['tenant_id' => 'int', 'order_no' => 'string'],
             'fields' => ['title' => 'A', 'lines' => ['many' => ['from' => 'order_line', 'key' => ['tenant_id', 'order_no'], 'column' => 'description', 'id' => ['tenant_id', 'order_no', 'line_no']]]],
@@ -236,10 +236,10 @@ final class CompositeIdDefinitionTest extends TestCase
         self::assertSame(['tenant_id', 'order_no', 'line_no'], $many->idColumns());
         self::assertSame(['from' => 'order_line', 'key' => ['tenant_id', 'order_no'], 'column' => 'description', 'id' => ['tenant_id', 'order_no', 'line_no']], $many->toArray());
         self::assertSame(['order_line', 'key:tenant_id, order_no', 'description', 50, 'id:tenant_id, order_no, line_no'], $many->documentsFingerprint());
-        self::assertSame(['order_line', 'customer_id', 'city', 50, 'id'], (new ManyValues('order_line', 'customer_id', 'city'))->documentsFingerprint(), 'a single column keeps its hash');
+        self::assertSame(['order_line', 'customer_id', 'city', 50, 'id'], new ManyValues('order_line', 'customer_id', 'city')->documentsFingerprint(), 'a single column keeps its hash');
         $watch = $yaml->manyWatches()[0];
         self::assertSame(['order_line', 'SELECT :tenant_id, :order_no', ['tenant_id', 'order_no']], [$watch->table, $watch->affectedIds, $watch->keyColumns]);
-        $sql = (new PostgresSchemaGenerator())->index($yaml)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($yaml)->toSql();
         self::assertStringContainsString('c."tenant_id" = d."tenant_id" AND c."order_no" = d."order_no"', $sql);
         self::assertStringContainsString('ROW(c."tenant_id", c."order_no", c."line_no") AS pk', $sql);
         self::assertStringContainsString('doc text COLLATE "C" NOT NULL', $sql);
@@ -258,7 +258,7 @@ final class CompositeIdDefinitionTest extends TestCase
             ->sourceFromTable('line', 'order_line', idType: ['order_id' => 'int', 'line_no' => 'int'], idColumn: ['order_id', 'line_no'])
             ->sourceFromTable('order', 'orders')
             ->field('name', 'A')->build();
-        $sql = (new PostgresSchemaGenerator())->index($site)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($site)->toSql();
 
         self::assertStringContainsString("'line:' || ((d.\"order_id\")::bigint::text || '|' || (d.\"line_no\")::bigint::text)::text AS fz_id", $sql);
         self::assertStringContainsString('"id" text COLLATE "C"', $sql);
@@ -277,17 +277,17 @@ final class CompositeIdDefinitionTest extends TestCase
         self::assertFalse(SharedWatch::applies($composite));
         self::assertFalse(SharedWatch::applies($keyedWatch));
         self::assertTrue(SharedWatch::applies($keyedWatch->withWatches([new Watch('t')])));
-        $sql = (new PostgresSchemaGenerator())->index($composite)->toSql();
+        $sql = new PostgresSchemaGenerator()->index($composite)->toSql();
         self::assertStringContainsString('Remove the function that drains the shared change log (this sync mode does not use it)', $sql);
         self::assertStringContainsString('REFERENCING NEW TABLE AS fz_new', $sql);
         self::assertStringContainsString(
             "SELECT DISTINCT 'order_lines', ((a.fz_p1)::bigint::text || '|' || (a.fz_p2)::bigint::text) FROM fz_new AS r LEFT JOIN fz_old o ON (o.\"order_id\", o.\"line_no\") = (r.\"order_id\", r.\"line_no\") CROSS JOIN LATERAL (SELECT r.\"order_id\", r.\"line_no\") AS a(fz_p1, fz_p2) WHERE a.fz_p1 IS NOT NULL AND a.fz_p2 IS NOT NULL AND (o.\"order_id\" IS NULL OR (",
             $sql,
         );
-        $grants = array_map(static fn(Grant $g): string => implode(',', $g->privileges) . ' ' . $g->object, (new Grants(new Names(), false))->for(GrantRole::Search, [$composite]));
+        $grants = array_map(static fn(Grant $g): string => implode(',', $g->privileges) . ' ' . $g->object, new Grants(new Names(), false)->for(GrantRole::Search, [$composite]));
         self::assertContains('INSERT,UPDATE "public"."fuzzphony_queue"', $grants, 'a writer queues the changed rows itself');
         self::assertNotContains('INSERT "public"."fuzzphony_watch_log"', $grants);
-        $row = (new PostgresSchemaGenerator())->index($composite->withSync(SyncMode::Trigger)->withTriggerLevel(TriggerLevel::Row))->toSql();
+        $row = new PostgresSchemaGenerator()->index($composite->withSync(SyncMode::Trigger)->withTriggerLevel(TriggerLevel::Row))->toSql();
         self::assertStringContainsString('OR NEW."order_id" IS DISTINCT FROM OLD."order_id" OR NEW."line_no" IS DISTINCT FROM OLD."line_no") THEN', $row, 'a changed key part refreshes the old and the new document');
         self::assertStringContainsString('FROM (SELECT OLD."order_id", OLD."line_no") AS a(fz_p1, fz_p2) WHERE a.fz_p1 IS NOT NULL AND a.fz_p2 IS NOT NULL', $row);
     }
@@ -302,7 +302,7 @@ final class CompositeIdDefinitionTest extends TestCase
     /** A call with an argument of the wrong shape (what a hand-written array or YAML can pass), out of the static types' sight. */
     private static function call(object $object, string $method, mixed ...$arguments): mixed
     {
-        return (new \ReflectionMethod($object, $method))->invoke($object, ...$arguments);
+        return new \ReflectionMethod($object, $method)->invoke($object, ...$arguments);
     }
 
     private static function orderLines(): IndexDefinition

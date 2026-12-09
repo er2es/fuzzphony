@@ -91,7 +91,7 @@ final class CompositeMultiSourceTest extends TestCase
     private function settle(): void
     {
         if ($this->sync === 'queue') {
-            (new Worker($this->engine))->runOnce([$this->fuzzphony->definition('cms_site')]);
+            new Worker($this->engine)->runOnce([$this->fuzzphony->definition('cms_site')]);
         }
     }
 

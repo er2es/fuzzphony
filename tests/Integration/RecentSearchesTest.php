@@ -27,7 +27,7 @@ final class RecentSearchesTest extends TestCase
     {
         $this->connection = PostgresTestCase::connect();
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_search_log CASCADE');
-        (new PostgresEngine($this->connection, searchLog: true))->globalSchema()->apply($this->connection);
+        new PostgresEngine($this->connection, searchLog: true)->globalSchema()->apply($this->connection);
         $this->now = new \DateTimeImmutable('2026-10-12 10:00:00');
     }
 

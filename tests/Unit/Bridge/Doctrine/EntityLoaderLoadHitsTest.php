@@ -125,6 +125,6 @@ final class EntityLoaderLoadHitsTest extends TestCase
         $em->expects(self::never())->method('getRepository');
         $result = new \Fuzzphony\Core\Search\SearchResult([self::hit('notes', 'notes', 'article-1')], 1, false, 0.1, false, [], 20, 0);
 
-        self::assertSame([], (new EntityLoader($em))->load($result, Article::class));
+        self::assertSame([], new EntityLoader($em)->load($result, Article::class));
     }
 }

@@ -57,6 +57,6 @@ final class AccessTest extends TestCase
         self::assertSame(7, $e->retryAfter);
         self::assertSame('Too many searches: try again in 7 seconds.', $e->getMessage());
         self::assertSame($previous, $e->getPrevious());
-        self::assertNull((new RateLimited(1))->getPrevious());
+        self::assertNull(new RateLimited(1)->getPrevious());
     }
 }

@@ -278,7 +278,7 @@ final class FuzzyQueryCompilerTest extends TestCase
         $compiler = $this->compiler();
 
         self::assertSame($stops = ["'to'", "'the'"], $compiler->keepingStopWords(self::parse('to the'), $stops), '"to" must match exactly, which a stop word never does: nothing to run');
-        self::assertSame($stops = ["'the'"], (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(minLength: 6))))->keepingStopWords(self::parse('the'), $stops));
+        self::assertSame($stops = ["'the'"], new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(minLength: 6)))->keepingStopWords(self::parse('the'), $stops));
         self::assertSame([], $compiler->keepingStopWords(self::parse('abc'), ["'abc'"]), 'exactly the minimum length is long enough');
     }
 
@@ -303,7 +303,7 @@ final class FuzzyQueryCompilerTest extends TestCase
     {
         $noFuzzyFields = IndexDefinition::builder('plain')->fromTable('fz_product')->field('name', 'A')->build();
 
-        self::assertSame($stops = ["'the'"], (new FuzzyQueryCompiler($noFuzzyFields, new Thresholds()))->keepingStopWords(self::parse('the'), $stops));
+        self::assertSame($stops = ["'the'"], new FuzzyQueryCompiler($noFuzzyFields, new Thresholds())->keepingStopWords(self::parse('the'), $stops));
     }
 
     public function testHasFuzzyLeaf(): void
@@ -315,13 +315,13 @@ final class FuzzyQueryCompilerTest extends TestCase
         self::assertFalse($compiler->hasFuzzyLeaf(self::parse('ab cd')), 'every word is below fuzzyMinLength');
         self::assertFalse($compiler->hasFuzzyLeaf(self::parse('ab -mouse')), 'negated words never match fuzzily');
         self::assertFalse($compiler->hasFuzzyLeaf(self::parse('for ab'), ["'for'"]), 'stop words are dropped');
-        self::assertFalse((new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(minLength: 6))))->hasFuzzyLeaf(self::parse('mouse')));
+        self::assertFalse(new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(minLength: 6)))->hasFuzzyLeaf(self::parse('mouse')));
         self::assertTrue($compiler->hasFuzzyLeaf(self::parse('abc')), 'exactly fuzzyMinLength is long enough');
         self::assertFalse($compiler->hasFuzzyLeaf(self::parse('"a b"')), 'the length counts letters, not the spaces of a phrase');
         self::assertFalse($compiler->hasFuzzyLeaf(self::parse('éé')), 'the length counts characters, not bytes');
 
         $noFuzzyFields = IndexDefinition::builder('plain')->fromTable('fz_product')->field('name', 'A')->build();
-        self::assertFalse((new FuzzyQueryCompiler($noFuzzyFields, new Thresholds()))->hasFuzzyLeaf(self::parse('mouse')));
+        self::assertFalse(new FuzzyQueryCompiler($noFuzzyFields, new Thresholds())->hasFuzzyLeaf(self::parse('mouse')));
     }
 
     public function testLeafQueriesListEveryDroppableUnit(): void
@@ -497,7 +497,7 @@ final class FuzzyQueryCompilerTest extends TestCase
     public function testAFlatSimilarityNeverAddsARecheck(): void
     {
         foreach ([0.3, 0.5] as $flat) {
-            $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: $flat))))->compile(self::parse('mouse'), new ParameterBag());
+            $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: $flat)))->compile(self::parse('mouse'), new ParameterBag());
 
             self::assertNotNull($match);
             self::assertSame('(s.tsv @@ q.ft0 OR q.fn1 OPERATOR("public".<%) s.fz)', $match->predicate, "flat $flat");
@@ -545,7 +545,7 @@ final class FuzzyQueryCompilerTest extends TestCase
 
     public function testAFlatSimilarityIsTheSessionSimilarity(): void
     {
-        self::assertSame(0.5, (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.5))))->lowestSimilarity(self::parse('mouse headphones')));
+        self::assertSame(0.5, new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.5)))->lowestSimilarity(self::parse('mouse headphones')));
     }
 
     private function compiler(): FuzzyQueryCompiler
@@ -561,7 +561,7 @@ final class FuzzyQueryCompilerTest extends TestCase
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

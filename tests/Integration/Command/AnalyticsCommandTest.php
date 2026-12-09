@@ -75,7 +75,7 @@ final class AnalyticsCommandTest extends TestCase
         self::assertStringContainsString('2026-10-12 06:00:00 -04:00', $newYork->getDisplay());
         $lastSeen = self::json($json)[0]['last_seen'];
         self::assertIsString($lastSeen);
-        self::assertSame(1_791_799_200, (new \DateTimeImmutable($lastSeen))->getTimestamp());
+        self::assertSame(1_791_799_200, new \DateTimeImmutable($lastSeen)->getTimestamp());
         self::assertNotFalse(\DateTimeImmutable::createFromFormat(\DATE_ATOM, $lastSeen));
     }
 

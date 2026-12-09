@@ -88,7 +88,7 @@ final class ArrayExporter
             $out['synonyms'] = $index->synonyms->toEntries();
         }
 
-        $defaults = (new RankingProfile())->toArray();
+        $defaults = new RankingProfile()->toArray();
         foreach ($index->profiles as $name => $profile) {
             $diff = array_filter($profile->toArray(), static fn(mixed $v, string $k): bool => $v !== $defaults[$k], ARRAY_FILTER_USE_BOTH);
             if ($name !== 'default' || $diff !== []) {
@@ -107,7 +107,7 @@ final class ArrayExporter
     /** @return array<string, mixed> only the options that differ from the default, per group */
     private function thresholds(Thresholds $t): array
     {
-        $default = (new Thresholds())->toArray();
+        $default = new Thresholds()->toArray();
         $out = [];
         foreach ($t->toArray() as $group => $options) {
             foreach ($options as $key => $value) {

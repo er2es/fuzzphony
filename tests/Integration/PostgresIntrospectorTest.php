@@ -31,7 +31,7 @@ final class PostgresIntrospectorTest extends TestCase
 
     private function profile(string $table, bool $withRelations = true): TableProfile
     {
-        return (new PostgresIntrospector($this->connection))->describe($table, $withRelations);
+        return new PostgresIntrospector($this->connection)->describe($table, $withRelations);
     }
 
     private static function column(TableProfile $profile, string $name): ColumnProfile

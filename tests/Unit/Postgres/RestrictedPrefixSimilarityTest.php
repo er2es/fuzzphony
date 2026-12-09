@@ -23,7 +23,7 @@ final class RestrictedPrefixSimilarityTest extends TestCase
     /** @param list<string>|null $allowed */
     private static function lowest(string $text, ?array $allowed, ?Thresholds $thresholds = null): float
     {
-        $root = (new QueryParser())->parse($text)->root;
+        $root = new QueryParser()->parse($text)->root;
         self::assertNotNull($root);
         $compiler = new FuzzyQueryCompiler(Indexes::products(), $thresholds ?? new Thresholds(), new Names(), [], $allowed);
         $probe = array_values($compiler->probes($root, 100))[0]['similarity'];

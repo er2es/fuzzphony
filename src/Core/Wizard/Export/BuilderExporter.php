@@ -94,8 +94,8 @@ final class BuilderExporter
         if (!$index->synonyms->isEmpty()) {
             $lines[] = sprintf('    ->synonyms(%s)', $e($index->synonyms->toEntries()));
         }
-        $defaults = (new RankingProfile())->toArray();
-        $defaultLabels = (new RankingProfile())->labelWeights;
+        $defaults = new RankingProfile()->toArray();
+        $defaultLabels = new RankingProfile()->labelWeights;
         foreach ($index->profiles as $name => $profile) {
             $changed = array_filter($profile->toArray(), static fn(mixed $v, string $k): bool => $k !== 'label_weights' && $v !== $defaults[$k], ARRAY_FILTER_USE_BOTH);
             $labels = array_filter($profile->labelWeights, static fn(float $weight, string $label): bool => $weight !== $defaultLabels[$label], ARRAY_FILTER_USE_BOTH);
@@ -118,7 +118,7 @@ final class BuilderExporter
         $lines[] = '    ->build();';
 
         $uses = ['Definition\\IndexDefinition'];
-        if ($index->thresholds->typo->mode !== (new Thresholds())->typo->mode) {
+        if ($index->thresholds->typo->mode !== new Thresholds()->typo->mode) {
             $uses[] = 'Ranking\\FuzzyMode';
         }
         $uses[] = 'Ranking\\RankingProfile';
@@ -137,7 +137,7 @@ final class BuilderExporter
     /** @return list<string> the named constructor arguments of the thresholds that differ from the default, one object per group */
     private function thresholds(Thresholds $t): array
     {
-        $default = (new Thresholds())->toArray();
+        $default = new Thresholds()->toArray();
         $classes = ['relevance' => 'RelevanceThresholds', 'typo' => 'TypoThresholds', 'rescue' => 'RescueThresholds', 'limits' => 'LimitThresholds'];
         $args = [];
         foreach ($t->toArray() as $group => $options) {

@@ -40,7 +40,7 @@ final class ReviewFixesV0127Test extends TestCase
 
     private function drained(): int
     {
-        return PostgresTestCase::drain($this->connection, (new IndexRegistry([IndexDefinition::builder('products')->fromTable('fz_product')->field('name', 'A')->sync('queue')->build()]))->get('products'));
+        return PostgresTestCase::drain($this->connection, new IndexRegistry([IndexDefinition::builder('products')->fromTable('fz_product')->field('name', 'A')->sync('queue')->build()])->get('products'));
     }
 
     /** @return array<string, array{list<array{string, ?string}>, list<array{string, ?string}>}> */

@@ -34,7 +34,7 @@ final class FuzzphonySearchFilterTest extends TestCase
         DoctrineTestCase::createArticleTable($connection);
 
         $this->em = DoctrineTestCase::entityManager();
-        $registry = new IndexRegistry((new DoctrineIndexDiscovery($this->em))->discover());
+        $registry = new IndexRegistry(new DoctrineIndexDiscovery($this->em)->discover());
         $engine = new PostgresEngine($connection);
         $fuzzphony = new Fuzzphony($engine, $registry);
         $fuzzphony->schema()->apply($connection);
@@ -90,7 +90,7 @@ final class FuzzphonySearchFilterTest extends TestCase
     private function rankedIdsFor(string $query): array
     {
         $connection = PostgresTestCase::connect();
-        $registry = new IndexRegistry((new DoctrineIndexDiscovery($this->em))->discover());
+        $registry = new IndexRegistry(new DoctrineIndexDiscovery($this->em)->discover());
         $fuzzphony = new Fuzzphony(new PostgresEngine($connection), $registry);
 
         return array_map('intval', $fuzzphony->in('articles')->query($query)->limit(500)->get()->ids());

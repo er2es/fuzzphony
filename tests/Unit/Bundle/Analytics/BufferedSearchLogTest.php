@@ -38,7 +38,7 @@ final class BufferedSearchLogTest extends TestCase
     {
         $store = new FakeSearchLogStore();
 
-        (new BufferedSearchLog($store, new RecordingMetricsCollector()))->flush();
+        new BufferedSearchLog($store, new RecordingMetricsCollector())->flush();
 
         self::assertSame([], $store->batches);
     }

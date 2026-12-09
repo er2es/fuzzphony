@@ -18,7 +18,7 @@ final class RelaxationTest extends TestCase
 {
     private static function parse(string $text): Node
     {
-        $root = (new QueryParser())->parse($text)->root;
+        $root = new QueryParser()->parse($text)->root;
         self::assertNotNull($root);
 
         return $root;

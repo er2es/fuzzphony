@@ -37,7 +37,7 @@ final class SchemaNoLockApplyTest extends TestCase
     private function columnStatements(): array
     {
         $engine = new PostgresEngine($this->connection, searchLog: true);
-        $index = (new IndexRegistry([IndexDefinition::builder('nolock')->fromQuery('SELECT id, name, body FROM fz_nolock_doc')->field('name', 'A', fuzzy: true)->field('body', 'B', fuzzy: true)->language('english')->sync('manual')->build()]))->get('nolock');
+        $index = new IndexRegistry([IndexDefinition::builder('nolock')->fromQuery('SELECT id, name, body FROM fz_nolock_doc')->field('name', 'A', fuzzy: true)->field('body', 'B', fuzzy: true)->language('english')->sync('manual')->build()])->get('nolock');
         $statements = [...$engine->globalSchema($index)->statements, ...$engine->indexSchema($index)->statements];
 
         return array_values(array_filter($statements, static fn(Statement $s): bool => str_contains($s->sql, 'ADD COLUMN')));

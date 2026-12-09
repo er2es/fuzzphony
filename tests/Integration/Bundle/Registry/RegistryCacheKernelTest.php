@@ -36,7 +36,7 @@ final class RegistryCacheKernelTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        (new Filesystem())->remove($this->dir);
+        new Filesystem()->remove($this->dir);
     }
 
     public function testProductionDiscoversOnceAndAFreshKernelOnTheSameCacheDirReadsItFromCacheSystem(): void
@@ -87,7 +87,7 @@ final class RegistryCacheKernelTest extends TestCase
         $this->boot(false);
         self::assertSame(0, RegistryCacheKernel::$metadataEnumerations, 'precondition: warm cache');
 
-        (new Filesystem())->remove($this->dir . '/cache'); // what cache:clear does
+        new Filesystem()->remove($this->dir . '/cache'); // what cache:clear does
         [$registry, $pool] = $this->boot(false);
 
         self::assertSame(1, RegistryCacheKernel::$metadataEnumerations, 'after cache:clear the entities are discovered again');
@@ -99,7 +99,7 @@ final class RegistryCacheKernelTest extends TestCase
     private function boot(bool $debug, bool $cacheInCli = true): array
     {
         // PhpFilesAdapter memoises the values it read in a process-wide static; a new process starts without it
-        (new \ReflectionProperty(PhpFilesAdapter::class, 'valuesCache'))->setValue(null, []);
+        new \ReflectionProperty(PhpFilesAdapter::class, 'valuesCache')->setValue(null, []);
         // cache.system chains APCu in front of the files when APCu is enabled in the CLI; a new CLI process starts with an empty APCu.
         // Its namespace carries container.build_id (a hash of the build time in seconds), so a container rebuilt within the same second
         // as the cleared one reused the old namespace and hit the stale APCu item (the flaky "0 is identical to 1" after cache:clear).

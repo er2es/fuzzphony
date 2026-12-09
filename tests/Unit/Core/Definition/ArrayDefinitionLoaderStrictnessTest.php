@@ -45,7 +45,7 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
         $config += ['source' => ['table' => 'article']];
 
         try {
-            (new ArrayDefinitionLoader())->load('articles', $config);
+            new ArrayDefinitionLoader()->load('articles', $config);
             self::fail('InvalidDefinition expected');
         } catch (InvalidDefinition $e) {
             self::assertSame('articles', $e->index);
@@ -55,7 +55,7 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
 
     public function testAGrantedFieldKeepsItsAttributeAndAFieldWithoutTheKeyStaysOpen(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A', 'salary' => ['weight' => 'B', 'granted' => 'ROLE_HR']]]);
+        $definition = new ArrayDefinitionLoader()->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A', 'salary' => ['weight' => 'B', 'granted' => 'ROLE_HR']]]);
 
         self::assertSame([null, 'ROLE_HR'], array_map(static fn($f): ?string => $f->granted, $definition->fields));
     }
@@ -78,12 +78,12 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/must be true or false \(a boolean, not a string\), got /');
 
-        (new ArrayDefinitionLoader())->load('articles', $config + ['source' => ['table' => 'article']]);
+        new ArrayDefinitionLoader()->load('articles', $config + ['source' => ['table' => 'article']]);
     }
 
     public function testRealBooleansStillWork(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('articles', [
+        $definition = new ArrayDefinitionLoader()->load('articles', [
             'source' => ['table' => 'article'],
             'fields' => ['title' => ['weight' => 'A', 'fuzzy' => true, 'highlight' => false], 'body' => ['weight' => 'C', 'fuzzy' => false]],
             'unaccent' => false,
@@ -98,7 +98,7 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
     public function testEveryProblemIsListedAtOnce(): void
     {
         try {
-            (new ArrayDefinitionLoader())->load('articles', ['source' => ['tabel' => 'a'], 'fields' => ['title' => ['wieght' => 'A', 'fuzzy' => 'false']], 'logg' => true]);
+            new ArrayDefinitionLoader()->load('articles', ['source' => ['tabel' => 'a'], 'fields' => ['title' => ['wieght' => 'A', 'fuzzy' => 'false']], 'logg' => true]);
             self::fail('InvalidDefinition expected');
         } catch (InvalidDefinition $e) {
             self::assertCount(4, $e->violations);
@@ -118,10 +118,10 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
     #[DataProvider('overrideKeysThatCannotApply')]
     public function testAnOverrideRefusesWhatItCannotApplyToAnAttributeIndex(string $key, mixed $value): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
+        $base = new AttributeDefinitionLoader()->load(Product::class);
 
         try {
-            (new ArrayDefinitionLoader())->override($base, [$key => $value]);
+            new ArrayDefinitionLoader()->override($base, [$key => $value]);
             self::fail('InvalidDefinition expected');
         } catch (InvalidDefinition $e) {
             self::assertSame($base->name, $e->index);
@@ -132,9 +132,9 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
 
     public function testAnOverrideStillTakesEverythingItCanApply(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
+        $base = new AttributeDefinitionLoader()->load(Product::class);
 
-        $merged = (new ArrayDefinitionLoader())->override($base, [
+        $merged = new ArrayDefinitionLoader()->override($base, [
             'sync' => 'queue', 'trigger_level' => 'row', 'language' => 'german', 'unaccent' => false, 'boost' => 'price', 'recency' => 'price',
             'log' => false, 'profiles' => ['x' => ['boost' => 0.1]], 'thresholds' => ['relevance' => ['min_score' => 0.2]], 'synonyms' => [['tv', 'television']],
             'watch' => ['brand' => 'SELECT :id'],
@@ -146,18 +146,18 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
 
     public function testAnOverrideTypoGetsADidYouMean(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
+        $base = new AttributeDefinitionLoader()->load(Product::class);
 
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/Did you mean "thresholds" for "treshold"\?/');
 
-        (new ArrayDefinitionLoader())->override($base, ['treshold' => []]);
+        new ArrayDefinitionLoader()->override($base, ['treshold' => []]);
     }
 
     public function testAThresholdsTypoNamesTheRealIndex(): void
     {
         try {
-            (new ArrayDefinitionLoader())->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'thresholds' => ['relevance' => ['min_scor' => 1]]]);
+            new ArrayDefinitionLoader()->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'thresholds' => ['relevance' => ['min_scor' => 1]]]);
             self::fail('InvalidDefinition expected');
         } catch (InvalidDefinition $e) {
             self::assertSame('articles', $e->index);
@@ -168,11 +168,11 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
 
     public function testARankingProfileTypoNamesTheRealIndexAndTheProfile(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
+        $base = new AttributeDefinitionLoader()->load(Product::class);
 
         foreach ([
-            static fn() => (new ArrayDefinitionLoader())->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'profiles' => ['popular' => ['bost' => 1]]]),
-            static fn() => (new ArrayDefinitionLoader())->override($base, ['profiles' => ['popular' => ['bost' => 1]]]),
+            static fn() => new ArrayDefinitionLoader()->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'profiles' => ['popular' => ['bost' => 1]]]),
+            static fn() => new ArrayDefinitionLoader()->override($base, ['profiles' => ['popular' => ['bost' => 1]]]),
         ] as $attempt) {
             try {
                 $attempt();
@@ -186,7 +186,7 @@ final class ArrayDefinitionLoaderStrictnessTest extends TestCase
 
     public function testAnEmptySectionIsNotAMistake(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'filters' => [], 'watch' => [], 'profiles' => [], 'thresholds' => []]);
+        $definition = new ArrayDefinitionLoader()->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'filters' => [], 'watch' => [], 'profiles' => [], 'thresholds' => []]);
 
         self::assertSame([], $definition->filters);
     }

@@ -42,7 +42,7 @@ final class SchemaWatchRegisterLockTest extends TestCase
 
     private function apply(IndexDefinition $index): void
     {
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index])))->schema()->apply($this->connection);
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]))->schema()->apply($this->connection);
     }
 
     private function narrower(): IndexDefinition

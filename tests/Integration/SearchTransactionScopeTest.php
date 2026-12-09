@@ -84,6 +84,6 @@ final class SearchTransactionScopeTest extends TestCase
 
     private function in(Connection $connection): SearchBuilder
     {
-        return (new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([Indexes::products('manual', tenant: true)])))->in('products');
+        return new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([Indexes::products('manual', tenant: true)]))->in('products');
     }
 }

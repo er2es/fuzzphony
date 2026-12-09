@@ -38,7 +38,7 @@ final class FuzzyQueryCompilerCandidatesTest extends TestCase
 
     public function testAFlatSimilarityIsTheSessionsAndNeedsNoRecheck(): void
     {
-        $probes = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)), new Names()))->probes(self::parse('mouse'), 10);
+        $probes = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)), new Names())->probes(self::parse('mouse'), 10);
 
         self::assertCount(1, $probes);
         $probe = array_values($probes)[0];
@@ -48,8 +48,8 @@ final class FuzzyQueryCompilerCandidatesTest extends TestCase
 
     public function testAProbeAppliesTheSearchsConditions(): void
     {
-        $conditions = (new \Fuzzphony\Core\Query\SearchQuery())->where('brand_id', '=', 1)->where('price', '<', 5000)->conditions;
-        $probe = array_values((new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)), new Names()))->probes(self::parse('mouse'), 10, [], $conditions))[0];
+        $conditions = new \Fuzzphony\Core\Query\SearchQuery()->where('brand_id', '=', 1)->where('price', '<', 5000)->conditions;
+        $probe = array_values(new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)), new Names())->probes(self::parse('mouse'), 10, [], $conditions))[0];
 
         self::assertSame("SELECT s.id\nFROM \"public\".\"fuzzphony_products\" AS s\nWHERE \"public\".\"fuzzphony_norm\"(:p0) OPERATOR(\"public\".<%) s.fz AND s.\"f_brand_id\" = :p1 AND s.\"f_price\" < :p2\nLIMIT 11", $probe['sql']);
         self::assertSame(['p0' => 'mouse', 'p1' => 1, 'p2' => 5000], $probe['params']);
@@ -87,7 +87,7 @@ final class FuzzyQueryCompilerCandidatesTest extends TestCase
         self::assertNotNull($key);
 
         $params = new ParameterBag();
-        $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), [$key => [3, 17]]))->compile($root, $params);
+        $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), [$key => [3, 17]])->compile($root, $params);
 
         self::assertNotNull($match);
         self::assertSame('(s.tsv @@ q.ft0 OR s.id = ANY(q.id3))', $match->predicate);
@@ -99,7 +99,7 @@ final class FuzzyQueryCompilerCandidatesTest extends TestCase
 
     public function testAWordWithoutCandidatesKeepsItsTrigramCondition(): void
     {
-        $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), ['another word' => [1]]))->compile(self::parse('mouse'), new ParameterBag());
+        $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), ['another word' => [1]])->compile(self::parse('mouse'), new ParameterBag());
 
         self::assertNotNull($match);
         self::assertStringContainsString('OPERATOR("public".<%) s.fz', $match->predicate);
@@ -113,7 +113,7 @@ final class FuzzyQueryCompilerCandidatesTest extends TestCase
         self::assertNotNull($key);
 
         $params = new ParameterBag();
-        (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), [$key => []]))->compile($root, $params);
+        new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), [$key => []])->compile($root, $params);
 
         self::assertSame('{}', $params->all()['p3']);
     }
@@ -123,11 +123,11 @@ final class FuzzyQueryCompilerCandidatesTest extends TestCase
         foreach ([[IdType::Uuid, 'uuid[]', '{"6f1d0c1e-0000-4000-8000-000000000001"}'], [IdType::String, 'text[]', '{"a\"b"}']] as [$type, $cast, $literal]) {
             $index = IndexDefinition::builder('things')->fromTable('thing')->idType($type)->field('name', 'A', fuzzy: true)->build();
             $root = self::parse('mouse');
-            $key = array_key_first((new FuzzyQueryCompiler($index, new Thresholds(), new Names()))->probes($root, 10));
+            $key = array_key_first(new FuzzyQueryCompiler($index, new Thresholds(), new Names())->probes($root, 10));
             self::assertNotNull($key);
 
             $params = new ParameterBag();
-            $match = (new FuzzyQueryCompiler($index, new Thresholds(), new Names(), [$key => [$type === IdType::Uuid ? '6f1d0c1e-0000-4000-8000-000000000001' : 'a"b']]))->compile($root, $params);
+            $match = new FuzzyQueryCompiler($index, new Thresholds(), new Names(), [$key => [$type === IdType::Uuid ? '6f1d0c1e-0000-4000-8000-000000000001' : 'a"b']])->compile($root, $params);
 
             self::assertNotNull($match);
             self::assertSame(sprintf('CAST(:p3 AS %s) AS id3', $cast), $match->columns[3]);
@@ -177,7 +177,7 @@ final class FuzzyQueryCompilerCandidatesTest extends TestCase
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

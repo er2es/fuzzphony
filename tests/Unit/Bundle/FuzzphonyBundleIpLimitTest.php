@@ -211,7 +211,7 @@ final class FuzzphonyBundleIpLimitTest extends TestCase
                 }
             });
         }
-        $extension = (new FuzzphonyBundle())->getContainerExtension();
+        $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertInstanceOf(PrependExtensionInterface::class, $extension);
         $container->registerExtension($extension);
         foreach ($fuzzphony !== null ? [$fuzzphony] : $files as $file) {

@@ -15,7 +15,7 @@ final class SchemaGeneratorSearchLogTest extends TestCase
     /** @return list<Statement> the statements that mention the search log */
     private static function logStatements(bool $searchLog): array
     {
-        $plan = (new PostgresSchemaGenerator(new Names(), searchLog: $searchLog))->global();
+        $plan = new PostgresSchemaGenerator(new Names(), searchLog: $searchLog)->global();
 
         return array_values(array_filter($plan->statements, static fn(Statement $s): bool => str_contains($s->sql, 'search_log')));
     }
@@ -27,9 +27,9 @@ final class SchemaGeneratorSearchLogTest extends TestCase
 
     public function testTheLogIsOffByDefault(): void
     {
-        $default = (new PostgresSchemaGenerator())->global();
+        $default = new PostgresSchemaGenerator()->global();
 
-        self::assertEquals((new PostgresSchemaGenerator(new Names(), searchLog: false))->global(), $default);
+        self::assertEquals(new PostgresSchemaGenerator(new Names(), searchLog: false)->global(), $default);
     }
 
     public function testWithTheLogTheSharedSchemaCreatesTheTableTheIpAndRescuedColumnsAndTheThreeIndexes(): void
@@ -71,7 +71,7 @@ final class SchemaGeneratorSearchLogTest extends TestCase
 
     public function testTheIpColumnStatementFollowsTheConfiguredSchema(): void
     {
-        $plan = (new PostgresSchemaGenerator(new Names('ext', 'fz'), searchLog: true))->global();
+        $plan = new PostgresSchemaGenerator(new Names('ext', 'fz'), searchLog: true)->global();
         $sql = array_values(array_filter($plan->statements, static fn(Statement $s): bool => str_contains($s->sql, 'actor_ip')))[0]->sql;
 
         self::assertStringContainsString('to_regclass(\'"fz"."fuzzphony_search_log"\')', $sql);
@@ -80,11 +80,11 @@ final class SchemaGeneratorSearchLogTest extends TestCase
 
     public function testTheTableFollowsTheConfiguredSchema(): void
     {
-        $plan = (new PostgresSchemaGenerator(new Names('ext', 'fz'), searchLog: true))->global();
+        $plan = new PostgresSchemaGenerator(new Names('ext', 'fz'), searchLog: true)->global();
         $create = array_values(array_filter($plan->statements, static fn(Statement $s): bool => str_starts_with($s->sql, 'CREATE TABLE IF NOT EXISTS "fz"."fuzzphony_search_log"')));
 
         self::assertCount(1, $create);
-        self::assertSame('"fz"."fuzzphony_search_log"', (new Names('ext', 'fz'))->searchLog());
-        self::assertSame('fuzzphony_search_log_index_at', (new Names())->searchLogIndexName('index_at'));
+        self::assertSame('"fz"."fuzzphony_search_log"', new Names('ext', 'fz')->searchLog());
+        self::assertSame('fuzzphony_search_log_index_at', new Names()->searchLogIndexName('index_at'));
     }
 }

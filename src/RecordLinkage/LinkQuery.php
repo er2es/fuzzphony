@@ -468,7 +468,7 @@ final class LinkQuery
         }
         $file = new PairsFile();
 
-        return $this->linker->evaluate($this->profile, $this->query, static fn(PairScorer $scorer): EvaluationReport => (new Evaluator())->evaluate($scorer, $file, $pairsFile, $thresholds, $hypothetical, $errors));
+        return $this->linker->evaluate($this->profile, $this->query, static fn(PairScorer $scorer): EvaluationReport => new Evaluator()->evaluate($scorer, $file, $pairsFile, $thresholds, $hypothetical, $errors));
     }
 
     /**

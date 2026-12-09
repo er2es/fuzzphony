@@ -296,7 +296,7 @@ final class SearchAnalyticsTest extends TestCase
         $from = new \DateTimeImmutable('-7 days');
         $to = new \DateTimeImmutable('-1 day');
 
-        (new SearchAnalytics($store, new IndexRegistry([Indexes::products()])))->recentSearches('products', $from, $to, 7, 'acme', false, 'ada', false, RecordStatus::Denied);
+        new SearchAnalytics($store, new IndexRegistry([Indexes::products()]))->recentSearches('products', $from, $to, 7, 'acme', false, 'ada', false, RecordStatus::Denied);
 
         self::assertSame(['products', $from, $to, 7, 'acme', false, 'ada', false, RecordStatus::Denied], $store->seen);
     }
@@ -314,7 +314,7 @@ final class SearchAnalyticsTest extends TestCase
     {
         $engine = self::createStub(Engine::class);
 
-        self::assertInstanceOf(SearchAnalytics::class, (new Fuzzphony($engine, new IndexRegistry([Indexes::products()])))->analytics());
+        self::assertInstanceOf(SearchAnalytics::class, new Fuzzphony($engine, new IndexRegistry([Indexes::products()]))->analytics());
     }
 }
 

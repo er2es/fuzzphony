@@ -45,7 +45,7 @@ final class SearchSqlBuilderBestValueTest extends TestCase
         $compiler = new TsQueryCompiler($index);
         $scoped = $allowed !== null || $compiler->dependsOnPositions($root) ? $root : null;
 
-        return (new SearchSqlBuilder($index, new Names(), [], $allowed, bestValues: $bestValues))->ranked($compiler->compile($root), $text, $fuzzy ? $root : null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $scoped)['sql'];
+        return new SearchSqlBuilder($index, new Names(), [], $allowed, bestValues: $bestValues)->ranked($compiler->compile($root), $text, $fuzzy ? $root : null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $scoped)['sql'];
     }
 
     public function testTheRankIsTheBestValueWithTheWholeFieldRankAsFallback(): void
@@ -133,7 +133,7 @@ final class SearchSqlBuilderBestValueTest extends TestCase
         foreach ([['name'], ['name', 'note'], []] as $allowed) {
             foreach (['szeged', 'fo utca -kossuth', 'city:szeged', '"fo utca" sze*', 'kiss OR nagy'] as $text) {
                 $root = self::parse($text);
-                $tsquery = (new TsQueryCompiler($best))->compile($root);
+                $tsquery = new TsQueryCompiler($best)->compile($root);
                 $a = new SearchSqlBuilder($whole, new Names(), ['x' => [1]], $allowed);
                 $b = new SearchSqlBuilder($best, new Names(), ['x' => [1]], $allowed, bestValues: ['city']);
                 foreach ($thresholds as $t) {
@@ -163,15 +163,15 @@ final class SearchSqlBuilderBestValueTest extends TestCase
         self::assertStringNotContainsString('fts_scan', $whole, 'a rank: whole index keeps its two scans');
         self::assertStringContainsString("fts_fast AS (\n    SELECT s.id, ts_rank_cd(", $whole);
         $root = self::parse('szeged');
-        $wide = (new SearchSqlBuilder(self::index(), new Names()))->ranked("'szeged'", 'szeged', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], null, false, ['conditions' => [], 'filter' => 'kind', 'values' => 5])['sql'];
+        $wide = new SearchSqlBuilder(self::index(), new Names())->ranked("'szeged'", 'szeged', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], null, false, ['conditions' => [], 'filter' => 'kind', 'values' => 5])['sql'];
         self::assertSame(3, substr_count($wide, "v.field = 'city' AND v.t @@ q.tsany"), 'wide, fts_fast and the ordered selection');
-        $total = (new SearchSqlBuilder(self::index(), new Names()))->exactTotal("'szeged'", 'szeged', $root, [], new RankingProfile(), new Thresholds())['sql'];
+        $total = new SearchSqlBuilder(self::index(), new Names())->exactTotal("'szeged'", 'szeged', $root, [], new RankingProfile(), new Thresholds())['sql'];
         self::assertSame(1, substr_count($total, "v.field = 'city' AND v.t @@ q.tsany"));
     }
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

@@ -65,7 +65,7 @@ final class BulkCriteriaTest extends TestCase
     public function testTheConstructorRefusesWhatWouldReachSql(array $p, array $f): void
     {
         $this->expectException(InvalidQuery::class);
-        (new \ReflectionClass(BulkCriteria::class))->newInstanceArgs([$p, $f]); // untyped input, as an API caller may give it
+        new \ReflectionClass(BulkCriteria::class)->newInstanceArgs([$p, $f]); // untyped input, as an API caller may give it
     }
 
     /** @return iterable<string, array{list<mixed>, list<mixed>}> */

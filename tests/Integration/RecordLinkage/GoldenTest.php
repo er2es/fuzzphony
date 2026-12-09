@@ -102,7 +102,7 @@ final class GoldenTest extends TestCase
             );
         }
         foreach (['a', 'b'] as $tenant) {
-            self::assertSame('done', (new DedupeRun($fz, self::$connection, $profiles, new PostgresWeights(self::$connection, self::$names)))->run('gld', $tenant)->status);
+            self::assertSame('done', new DedupeRun($fz, self::$connection, $profiles, new PostgresWeights(self::$connection, self::$names))->run('gld', $tenant)->status);
         }
         self::$access = null;
         self::$records = [];
@@ -300,7 +300,7 @@ final class GoldenTest extends TestCase
         // two overridden clusters merge in a rerun: the older override wins, and an override by the other member is a real change
         self::$connection->execute("INSERT INTO fz_lkgo_person VALUES (6, 'a', 'Nagy Béla', 'Eger', 's6', '1960-05-05', '8000000008', '2024-01-01'), (7, 'a', 'Nagy Béla', 'Eger', 's7', '1960-05-05', '8000000008', '2024-01-01')");
         self::fuzzphony()->reindex('lkgo_people');
-        $run = static fn(): string => (new DedupeRun(self::fuzzphony(), self::$connection, self::profiles(self::fuzzphony()), new PostgresWeights(self::$connection, self::$names)))->run('gld', 'a')->status;
+        $run = static fn(): string => new DedupeRun(self::fuzzphony(), self::$connection, self::profiles(self::fuzzphony()), new PostgresWeights(self::$connection, self::$names))->run('gld', 'a')->status;
         self::assertSame('done', $run());
         $a = self::linker()->profile('gld')->asSystem()->forTenant('a');
         self::assertTrue($a->overrideGolden(1, 'name'));
@@ -576,15 +576,15 @@ final class GoldenTest extends TestCase
 
     public function testTheDoctorAndTheGrants(): void
     {
-        self::assertSame(CheckStatus::Ok, (new GoldenDoctor(self::$connection, self::$names))->checks(self::profiles(self::fuzzphony())->get('gld'))[0]->status);
+        self::assertSame(CheckStatus::Ok, new GoldenDoctor(self::$connection, self::$names)->checks(self::profiles(self::fuzzphony())->get('gld'))[0]->status);
         self::linker()->profile('gld')->asSystem()->forTenant('a')->overrideGolden(1, 'name');
         // an override whose member left every cluster is ignored and listed
         self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND id = 1", self::t('clusters')));
-        $check = (new GoldenDoctor(self::$connection, self::$names))->checks(self::profiles(self::fuzzphony())->get('gld'))[0];
+        $check = new GoldenDoctor(self::$connection, self::$names)->checks(self::profiles(self::fuzzphony())->get('gld'))[0];
         self::assertSame(CheckStatus::Warning, $check->status);
         self::assertStringContainsString('1 of 1 manual overrides name a row that is in no cluster', $check->message);
-        self::assertNotSame([], (new GoldenDoctor(self::$connection, self::$names))->checks(self::profiles(self::fuzzphony())->get('gld')));
-        self::assertSame([], (new GoldenDoctor(self::$connection, self::$names))->checks(self::profiles(self::fuzzphony(), ['dedupe' => true] + self::PROFILE)->get('gld')));
+        self::assertNotSame([], new GoldenDoctor(self::$connection, self::$names)->checks(self::profiles(self::fuzzphony())->get('gld')));
+        self::assertSame([], new GoldenDoctor(self::$connection, self::$names)->checks(self::profiles(self::fuzzphony(), ['dedupe' => true] + self::PROFILE)->get('gld')));
         // search reads the table, the worker writes it, the admin owns it
         $grants = new Grants(self::$names, false, true, ['gld'], [], ['gld']);
         $on = static fn(GrantRole $role): array => array_values(array_filter(array_map(static fn($g) => $g->privileges, array_filter($grants->for($role, [self::index()]), static fn($g): bool => str_contains($g->object, 'golden_override')))));
@@ -637,7 +637,7 @@ final class GoldenTest extends TestCase
             sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('glm', '', 3, true, 'lkgm_people', 3, 1, CAST(:j AS jsonb), '{}')", self::$names->linkageWeights()),
             ['j' => json_encode(WeightsStore::encode(Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.1), []), \JSON_THROW_ON_ERROR)],
         );
-        self::assertSame('done', (new DedupeRun($fz, $c, $profiles, new PostgresWeights($c, self::$names)))->run('glm', null)->status);
+        self::assertSame('done', new DedupeRun($fz, $c, $profiles, new PostgresWeights($c, self::$names))->run('glm', null)->status);
         $linker = new Linker($fz, $profiles, new PostgresWeights($c, self::$names), new NullMetricsCollector(), null, $c, null);
         $golden = $linker->profile('glm')->asSystem()->golden('erp:e9');
         self::assertSame(2, $golden?->size);

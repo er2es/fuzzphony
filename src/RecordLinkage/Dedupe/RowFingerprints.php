@@ -29,7 +29,7 @@ final readonly class RowFingerprints
         LocalePack $pack,
         private bool|int|float|string|null $tenant,
     ) {
-        [$this->select, $columns, $alt] = (new Blocking($index, $names, $profile, $pack))->select($profile->fields());
+        [$this->select, $columns, $alt] = new Blocking($index, $names, $profile, $pack)->select($profile->fields());
         $values = [];
         foreach ($profile->fields() as $field) {
             $values[] = $columns[$field];

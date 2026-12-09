@@ -49,7 +49,7 @@ final class ConsoleVocabularyTest extends TestCase
     public function testAnUnknownFormatIsRefused(): void
     {
         $this->expectException(InvalidOptionException::class);
-        (new CommandTester(self::command(false)))->execute(['--format' => 'xml']);
+        new CommandTester(self::command(false))->execute(['--format' => 'xml']);
     }
 
     private static function command(bool $deprecated): Command

@@ -289,7 +289,7 @@ final class LinkerTest extends TestCase
             $this->connection->execute("UPDATE fz_lk_person SET birth_place = 'Budapest XI. kerület' WHERE id = 1");
             $this->fuzzphony()->reindex('lkt_people');
             $profile = $this->profile();
-            $weights = (new InMemoryWeights())->set('person', 'a', self::weightsFor($profile));
+            $weights = new InMemoryWeights()->set('person', 'a', self::weightsFor($profile));
             $levels = function (array $gazetteerPaths, string $name, string $place, int $id) use ($profile, $weights, $dir): string {
                 $linker = Linker::postgres($this->fuzzphony($this->gate()), [$profile], $weights, gazetteerPaths: $gazetteerPaths === [] ? [] : [$dir]);
                 $result = $linker->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->match(['name' => $name, 'birth_place' => $place]);
@@ -392,7 +392,7 @@ final class LinkerTest extends TestCase
     public function testWithoutAGateTheTenantRulesStillHold(): void
     {
         $profile = $this->profile();
-        $linker = Linker::postgres($this->fuzzphony(), [$profile], (new InMemoryWeights())->set('person', 'a', self::weightsFor($profile)));
+        $linker = Linker::postgres($this->fuzzphony(), [$profile], new InMemoryWeights()->set('person', 'a', self::weightsFor($profile)));
         self::assertSame([1, 2], array_slice(self::ids($linker->profile('person')->forTenant('a')->match(['name' => 'Kovács János', 'birth_date' => '1975-03-12'])), 0, 2));
         try {
             $linker->profile('person')->match(['name' => 'Kovács János']);
@@ -652,7 +652,7 @@ final class LinkerTest extends TestCase
         self::assertSame([], $this->records, 'not a refusal of the actor: nothing is recorded');
         $profile = $this->profile();
         $stale = new Model(0.1, ['name' => ['exact' => [0.9, 0.1]]]);
-        $linker = Linker::postgres($this->fuzzphony(), [$profile], (new InMemoryWeights())->set('person', 'a', new Weights(3, $stale)));
+        $linker = Linker::postgres($this->fuzzphony(), [$profile], new InMemoryWeights()->set('person', 'a', new Weights(3, $stale)));
         $this->expectExceptionMessageMatches('/do not fit the profile \(field "name": unknown level|field "name": the model has no m\/u/');
         $linker->profile('person')->forTenant('a')->match(['name' => 'Kovács János']);
     }
@@ -722,7 +722,7 @@ final class LinkerTest extends TestCase
             'index' => 'lkt_flat', 'locales' => ['hu'],
             'compare' => ['name' => 'company_name', 'birth_place' => 'place', 'code' => 'identifier', 'tax_int' => 'exact', 'score' => 'exact', 'birth_date' => 'date'],
             'block' => ['code', 'tax_int', 'score', 'birth_place', 'name', 'birth_date'],
-        ]], (new InMemoryWeights())->set('flat', null, self::weightsFor($profile)));
+        ]], new InMemoryWeights()->set('flat', null, self::weightsFor($profile)));
         $query = $linker->profile('flat')->includeNonMatches()->limit(100);
         self::assertSame([1], self::ids($query->match(['code' => '8123456786'])), 'an identifier on a fuzzy field');
         self::assertSame([7], self::ids($query->match(['tax_int' => 8999999999])), 'an int filter');

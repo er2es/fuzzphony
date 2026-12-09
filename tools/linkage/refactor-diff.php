@@ -99,7 +99,7 @@ if ($phase === 'setup') {
     $fuzzphony->reindex('lk_companies');
     DedupeSchema::plan($names, $registry, $fuzzphony)->apply($connection);
     foreach (['person' => 'person_plain', 'company' => 'company'] as $file => $profile) {
-        $r = (new Trainer($fuzzphony, $connection, $registry))->train($profile, null, new TrainOptions(sample: 20000, randomPairs: 200000));
+        $r = new Trainer($fuzzphony, $connection, $registry)->train($profile, null, new TrainOptions(sample: 20000, randomPairs: 200000));
         file_put_contents($weightsDir . '/weights-' . $file . '.json', json_encode(WeightsStore::encode($r->model, $r->hashes), \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
     }
     echo "setup done\n";

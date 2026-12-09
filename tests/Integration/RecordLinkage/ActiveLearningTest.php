@@ -84,7 +84,7 @@ final class ActiveLearningTest extends TestCase
             );
         }
         foreach (['a', 'b'] as $tenant) {
-            $result = (new DedupeRun($fz, self::$connection, $profiles, new PostgresWeights(self::$connection, self::$names)))->run('alp', $tenant);
+            $result = new DedupeRun($fz, self::$connection, $profiles, new PostgresWeights(self::$connection, self::$names))->run('alp', $tenant);
             self::assertSame('done', $result->status);
         }
     }

@@ -76,7 +76,7 @@ final class SearchGateEdgesTest extends TestCase
             }
         };
         $gate = new SearchGate(guards: [$guard]);
-        $query = (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada'))->restrictedTo(['zzz', 'name', 'yyy', 'brand']);
+        $query = new SearchQuery('mouse')->withActor(new Actor(user: 'ada'))->restrictedTo(['zzz', 'name', 'yyy', 'brand']);
 
         $gate->search($engine, Indexes::products(), $query);
 
@@ -89,7 +89,7 @@ final class SearchGateEdgesTest extends TestCase
         $gate = new SearchGate(log: $log, allowSystem: false);
 
         try {
-            $gate->logSearch(Indexes::products(), (new SearchQuery('mouse'))->asSystem(), 1, 1.0, false, false);
+            $gate->logSearch(Indexes::products(), new SearchQuery('mouse')->asSystem(), 1, 1.0, false, false);
             self::fail('a system search was logged');
         } catch (AccessDenied) {
             self::assertSame([], $log->records);
@@ -100,7 +100,7 @@ final class SearchGateEdgesTest extends TestCase
     {
         $log = new RecordingSearchLog();
         $gate = new SearchGate(log: $log);
-        $query = (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada'));
+        $query = new SearchQuery('mouse')->withActor(new Actor(user: 'ada'));
 
         try {
             $gate->logSearch(Indexes::products('queue', tenant: true), $query, 1, 1.0, false, false);
@@ -113,7 +113,7 @@ final class SearchGateEdgesTest extends TestCase
     public function testAnIndexCannotBeLoggedWhereNoLogIsConfigured(): void
     {
         $this->expectException(InvalidArgument::class);
-        (new SearchGate())->logSearch(Indexes::products(), (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada')), 1, 1.0, false, false);
+        new SearchGate()->logSearch(Indexes::products(), new SearchQuery('mouse')->withActor(new Actor(user: 'ada')), 1, 1.0, false, false);
     }
 
     public function testALogThatFailsNeverFailsTheCallerAndIsCounted(): void
@@ -152,7 +152,7 @@ final class SearchGateEdgesTest extends TestCase
         );
         $gate = new SearchGate(metrics: $metrics, logger: $logger, log: $log);
 
-        $logged = $gate->logSearch(Indexes::products(), (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada')), 3, 2.0, false, false);
+        $logged = $gate->logSearch(Indexes::products(), new SearchQuery('mouse')->withActor(new Actor(user: 'ada')), 3, 2.0, false, false);
 
         self::assertSame(3, $logged->hits);
         self::assertSame(['fuzzphony.search_log.failed'], $metrics->events);
@@ -170,7 +170,7 @@ final class SearchGateEdgesTest extends TestCase
         };
         $gate = new SearchGate(log: $log);
 
-        $logged = $gate->logSearch(Indexes::products(), (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada')), 3, 2.0, false, false);
+        $logged = $gate->logSearch(Indexes::products(), new SearchQuery('mouse')->withActor(new Actor(user: 'ada')), 3, 2.0, false, false);
 
         self::assertSame(3, $logged->hits);
     }
@@ -179,7 +179,7 @@ final class SearchGateEdgesTest extends TestCase
     {
         $log = new RecordingSearchLog();
         $gate = new SearchGate(log: $log);
-        $query = (new SearchQuery('mouse'))->withActor(new Actor(tenant: 3, user: 'ada'))->forTenant(9);
+        $query = new SearchQuery('mouse')->withActor(new Actor(tenant: 3, user: 'ada'))->forTenant(9);
 
         $gate->logSearch(Indexes::products(), $query, 1, 1.0, false, false);
 
@@ -190,7 +190,7 @@ final class SearchGateEdgesTest extends TestCase
     {
         $log = new RecordingSearchLog();
         $gate = new SearchGate(log: $log);
-        $query = (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada'));
+        $query = new SearchQuery('mouse')->withActor(new Actor(user: 'ada'));
 
         $gate->logSearch(Indexes::products(), $query, -5, -2.5, false, false);
         $gate->logSearch(Indexes::products(), $query, 0, 0.5, false, false);
@@ -204,7 +204,7 @@ final class SearchGateEdgesTest extends TestCase
         $log = new RecordingSearchLog();
         $engine = self::createStub(Engine::class);
         $gate = new SearchGate(log: $log);
-        $query = (new SearchQuery('mouse'))->withActor(new Actor(tenant: 3, user: 'ada'))->forTenant(9);
+        $query = new SearchQuery('mouse')->withActor(new Actor(tenant: 3, user: 'ada'))->forTenant(9);
 
         try {
             $gate->search($engine, Indexes::products(tenant: true), $query);

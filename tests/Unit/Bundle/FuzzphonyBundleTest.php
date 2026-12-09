@@ -289,7 +289,7 @@ final class FuzzphonyBundleTest extends TestCase
      */
     public function testTemplatesAreWhereTwigBundleLooksForThem(): void
     {
-        $template = (new FuzzphonyBundle())->getPath() . '/templates/components/Search.html.twig';
+        $template = new FuzzphonyBundle()->getPath() . '/templates/components/Search.html.twig';
 
         self::assertFileExists($template);
     }
@@ -572,7 +572,7 @@ final class FuzzphonyBundleTest extends TestCase
                 }
             });
         }
-        $extension = (new FuzzphonyBundle())->getContainerExtension();
+        $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertInstanceOf(PrependExtensionInterface::class, $extension);
         $container->registerExtension($extension);
         $container->loadFromExtension('fuzzphony', $fuzzphony);

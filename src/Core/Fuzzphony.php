@@ -239,7 +239,7 @@ final readonly class Fuzzphony
             $definition = $definition->withOnlySource($options->source);
         }
 
-        return (new Reindexer($this->engine))->run($definition, $options);
+        return new Reindexer($this->engine)->run($definition, $options);
     }
 
     /**
@@ -252,7 +252,7 @@ final readonly class Fuzzphony
      */
     public function rebuildVocabulary(string $index): int
     {
-        return (new Reindexer($this->engine))->vocabulary($this->registry->get($index));
+        return new Reindexer($this->engine)->vocabulary($this->registry->get($index));
     }
 
     /**
@@ -270,7 +270,7 @@ final readonly class Fuzzphony
      */
     public function pruneVocabulary(string $index, array $words = []): int
     {
-        return (new Reindexer($this->engine))->pruneVocabulary($this->registry->get($index), array_values($words));
+        return new Reindexer($this->engine)->pruneVocabulary($this->registry->get($index), array_values($words));
     }
 
     /**

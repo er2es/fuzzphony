@@ -30,7 +30,7 @@ final class SynonymsTest extends TestCase
 
         self::assertSame([['tv', 'television']], $synonyms->groups);
         self::assertSame([['source' => 'a', 'targets' => ['b', 'c']]], $synonyms->rules);
-        self::assertTrue((new Synonyms())->isEmpty());
+        self::assertTrue(new Synonyms()->isEmpty());
         self::assertTrue(Synonyms::fromEntries([])->isEmpty());
     }
 
@@ -155,7 +155,7 @@ a, b => c
         self::assertSame([['tv', 'television', 'telly']], $synonyms->groups);
         self::assertSame([['source' => 'laptop', 'targets' => ['notebook', 'portable']], ['source' => 'a', 'targets' => ['c']], ['source' => 'b', 'targets' => ['c']]], $synonyms->rules);
         self::assertEquals($synonyms, Synonyms::fromText($synonyms->toText()));
-        self::assertSame('', (new Synonyms())->toText());
+        self::assertSame('', new Synonyms()->toText());
     }
 
     public function testAFileIsRead(): void

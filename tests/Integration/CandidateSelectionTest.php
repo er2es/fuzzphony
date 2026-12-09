@@ -335,7 +335,7 @@ final class CandidateSelectionTest extends TestCase
         $this->loadCorpus();
         $profile = new RankingProfile();
         $run = function (int $budget) use ($profile): array {
-            $statement = (new SearchSqlBuilder($this->index, new Names(), [], null, false, max(1, $budget)))
+            $statement = new SearchSqlBuilder($this->index, new Names(), [], null, false, max(1, $budget))
                 ->ranked("'common'", 'common', null, [], $profile, new Thresholds(limits: new LimitThresholds(candidates: 10), typo: new TypoThresholds(mode: FuzzyMode::Never)), 5, 0);
 
             return $this->connection->fetchAll($statement['sql'], $statement['params']);
@@ -358,7 +358,7 @@ final class CandidateSelectionTest extends TestCase
     {
         $this->loadCorpus();
         $run = function (string $tsquery, int $budget): array {
-            $statement = (new SearchSqlBuilder($this->index, new Names(), [], null, false, max(1, $budget)))
+            $statement = new SearchSqlBuilder($this->index, new Names(), [], null, false, max(1, $budget))
                 ->ranked($tsquery, 'common', null, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 10), typo: new TypoThresholds(mode: FuzzyMode::Never)), 5, 0);
 
             return array_map(static fn(array $r): int => Coerce::int($r['id']), $this->connection->fetchAll($statement['sql'], $statement['params']));

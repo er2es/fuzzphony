@@ -130,7 +130,7 @@ final class SameRowFilterTest extends TestCase
 
     private function column(): string
     {
-        return (new Names())->sameRowColumnName(self::definition()->filter('city'));
+        return new Names()->sameRowColumnName(self::definition()->filter('city'));
     }
 
     public function testTheCityHoldsForTheAddressThatHoldsTheWords(): void
@@ -321,14 +321,14 @@ final class SameRowFilterTest extends TestCase
         // the option moved to another field (post): the address rows are no longer coupled
         $f->reindex('srcust');
         self::assertSame([self::X], self::find($f, 'fő utca'));
-        $post = (new Names())->sameRowColumnName(self::definition('post')->filter('city'));
+        $post = new Names()->sameRowColumnName(self::definition('post')->filter('city'));
         $f = $this->install(self::definition('post'), reindex: false);
         self::assertTrue($exists($post));
         self::assertFalse($exists($column));
         self::assertSame([self::X, self::Y, self::Z], self::find($f, 'fő utca'));
 
         // the filter column changed (city -> zip): another hashed name, NULL until the reindex
-        $zip = (new Names())->sameRowColumnName(self::definition(column: 'zip')->filter('city'));
+        $zip = new Names()->sameRowColumnName(self::definition(column: 'zip')->filter('city'));
         self::assertNotSame($column, $zip);
         $f = $this->install(self::definition(column: 'zip'), reindex: false);
         self::assertFalse($exists($post));
@@ -472,7 +472,7 @@ final class SameRowFilterTest extends TestCase
     {
         $old = $this->install(self::definition());
         self::assertSame([self::X], self::find($old, 'fő utca'), 'the column is known to this process now');
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([self::definition(null)])))->schema()->apply($this->connection);
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([self::definition(null)]))->schema()->apply($this->connection);
 
         try {
             $this->connection->transactional(static fn(): array => self::find($old, 'fő utca'));

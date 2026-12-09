@@ -12,7 +12,7 @@ final class ConventionNamingStrategy implements NamingStrategy
     #[\Override]
     public function table(string $class): string
     {
-        return Identifier::snake((new \ReflectionClass($class))->getShortName());
+        return Identifier::snake(new \ReflectionClass($class)->getShortName());
     }
 
     #[\Override]
