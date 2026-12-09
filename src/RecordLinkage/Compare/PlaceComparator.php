@@ -51,12 +51,36 @@ final class PlaceComparator implements Comparator
             return new Comparison('exact', 1.0);
         }
         $similarity = Similarity::jaroWinkler($a, $b);
+        $related = $this->related($probe, $candidate, $similarity);
+        if ($related !== null) {
+            return $related;
+        }
         if ($similarity >= 0.90) {
             return new Comparison('close', $similarity);
         }
         $region = $this->parser->region($a);
 
         return $region !== null && $region === $this->parser->region($b) ? new Comparison('same_region', $similarity) : new Comparison('disagree', $similarity);
+    }
+
+    /** With a gazetteer and both places known: the same id, an ancestor (Budapest vs Budapest XI) or a shared containing place; null = decide as without. */
+    private function related(string $probe, string $candidate, float $similarity): ?Comparison
+    {
+        $x = $this->parser->id($probe);
+        $y = $x === null ? null : $this->parser->id($candidate);
+        if ($x === null || $y === null) {
+            return null;
+        }
+        if ($x === $y) {
+            return new Comparison('exact', 1.0);
+        }
+        $up = $this->parser->ancestors($x);
+        $other = $this->parser->ancestors($y);
+        if (in_array($y, $up, true) || in_array($x, $other, true)) {
+            return new Comparison('close', max(0.90, $similarity));
+        }
+
+        return array_intersect($up, $other) !== [] ? new Comparison('same_region', $similarity) : null;
     }
 
     private function parsed(string $value): string

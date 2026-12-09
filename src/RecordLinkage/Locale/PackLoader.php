@@ -12,8 +12,9 @@ final class PackLoader
     /**
      * @param list<string> $locales first = default (scalar settings come from it)
      * @param list<string> $extraPaths directories whose `<name>.php` extends/overrides the shipped pack (entries there win)
+     * @param list<string> $gazetteerPaths directories with `<locale>.places.csv` (opt-in; empty = no gazetteer, the pack is exactly the shipped one)
      */
-    public static function load(array $locales, array $extraPaths = []): LocalePack
+    public static function load(array $locales, array $extraPaths = [], array $gazetteerPaths = []): LocalePack
     {
         if ($locales === []) {
             throw new InvalidDefinition('locale packs', ['at least one locale is required']);
@@ -36,7 +37,9 @@ final class PackLoader
             $packs[] = LocalePack::merge(...$found);
         }
 
-        return LocalePack::merge(...$packs);
+        $pack = LocalePack::merge(...$packs);
+
+        return $gazetteerPaths === [] ? $pack : $pack->withGazetteer(GazetteerLoader::load($gazetteerPaths, $locales));
     }
 
     /** @return array<array-key, mixed> */

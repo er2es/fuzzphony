@@ -27,6 +27,7 @@ use Fuzzphony\Bundle\Command\LinkageGoldenExportCommand;
 use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageNextLabelsCommand;
+use Fuzzphony\Bundle\Command\LinkagePlacesCheckCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
 use Fuzzphony\Bundle\Command\LinkageRefitCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
@@ -276,6 +277,7 @@ final class FuzzphonyBundle extends AbstractBundle
                     ->info('(experimental) Record linkage: absent = nothing is registered or built; `linkage: ~` turns it on without profiles of its own (profile classes with #[AsLinkProfile] are found as services)')
                     ->children()
                         ->arrayNode('locale_paths')->scalarPrototype()->end()->info('Directories with extra or overriding locale packs (<locale>.php)')->end()
+                        ->arrayNode('gazetteer_paths')->scalarPrototype()->end()->info('(opt-in) Directories with place gazetteers, one <locale>.places.csv each (id,name,kind,parent,valid_to); default none = places compare exactly as without')->end()
                         ->arrayNode('profiles')
                             ->info('Link profiles by name; validated by Fuzzphony with precise error messages')
                             ->useAttributeAsKey('name')
@@ -561,9 +563,10 @@ final class FuzzphonyBundle extends AbstractBundle
             ProfileLoader::fromArray((string) $name, is_array($profile) ? $profile : []);
         }
         $paths = is_array($linkage['locale_paths'] ?? null) ? array_values($linkage['locale_paths']) : [];
+        $gazetteers = is_array($linkage['gazetteer_paths'] ?? null) ? array_values($linkage['gazetteer_paths']) : [];
         $services->set('fuzzphony.linkage.profiles', ProfileRegistry::class)
             ->factory([ProfileRegistryFactory::class, 'create'])
-            ->args([service('fuzzphony.registry'), $profiles, $paths, tagged_iterator(self::LINK_PROFILE_TAG)]);
+            ->args([service('fuzzphony.registry'), $profiles, $paths, tagged_iterator(self::LINK_PROFILE_TAG), $gazetteers]);
         $services->alias(ProfileRegistry::class, 'fuzzphony.linkage.profiles')->public();
         // the trigram GINs of the profiles that opt in (trigram_index): every engine that builds or checks a schema (apply, shadow rebuild, doctor) knows them
         $services->set('fuzzphony.linkage.index_requirements', LinkageIndexes::class)->args([service_closure('fuzzphony.linkage.profiles')]);
@@ -601,6 +604,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set(LinkageReviewCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageDecideCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageDecideWhereCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkagePlacesCheckCommand::class)->tag('console.command');
         $services->set(LinkageWhyCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenExportCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');

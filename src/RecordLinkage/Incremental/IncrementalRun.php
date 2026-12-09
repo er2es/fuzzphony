@@ -441,7 +441,7 @@ final class IncrementalRun
         if ($this->connection->fetchValue('SELECT to_regclass(:t) IS NOT NULL AND to_regclass(:m) IS NOT NULL', ['t' => $this->names->linkageDedupe($profile->name, 'state'), 'm' => $this->names->linkageMeta()]) !== true) {
             throw new InvalidConfiguration(sprintf('The incremental tables of linkage profile "%s" are missing: run bin/console fuzzphony:schema --apply.', $profile->name));
         }
-        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths());
+        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths());
         $comparators = ComparatorFactory::build($profile, $pack);
         $weights = function () use ($profile, $index, $tenant, $comparators): Weights {
             $active = $this->weights->active($profile->name, $tenant) ?? throw LinkageNotTrained::forProfile($profile->name, $index->tenant !== null);
