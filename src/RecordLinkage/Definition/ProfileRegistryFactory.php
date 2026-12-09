@@ -13,10 +13,11 @@ final class ProfileRegistryFactory
      * @param array<string, array<array-key, mixed>> $yaml name => profile config
      * @param list<string> $localePaths
      * @param iterable<object> $classes the services with #[AsLinkProfile]
+     * @param list<string> $gazetteerPaths
      */
-    public static function create(IndexRegistry $indexes, array $yaml = [], array $localePaths = [], iterable $classes = []): ProfileRegistry
+    public static function create(IndexRegistry $indexes, array $yaml = [], array $localePaths = [], iterable $classes = [], array $gazetteerPaths = []): ProfileRegistry
     {
-        $registry = new ProfileRegistry($indexes, $localePaths);
+        $registry = new ProfileRegistry($indexes, $localePaths, $gazetteerPaths);
         foreach ($classes as $instance) {
             $registry->register(ProfileLoader::fromInstance($instance), 'class ' . $instance::class);
         }

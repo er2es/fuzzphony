@@ -99,7 +99,7 @@ final class Trainer
         $profile = $this->profiles->get($name);
         $index = $this->fuzzphony->definition($profile->index);
         $tenant = $this->tenant($index, $tenant);
-        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths());
+        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths());
         $comparators = ComparatorFactory::build($profile, $pack);
         $blocking = new Blocking($index, $this->engine->names(), $profile, $pack);
         $fields = $profile->fields();
@@ -217,6 +217,7 @@ final class Trainer
             'capped' => $capped,
             'frequent_values' => array_map(count(...), $freq),
             'warnings' => $warnings,
+            ...($pack->gazetteer === null ? [] : ['gazetteer' => $pack->gazetteer->fingerprint()]),
         ]);
     }
 
@@ -267,7 +268,7 @@ final class Trainer
         $passes = [];
         $union = [];
         $pairs = [];
-        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths());
+        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths());
         $forcedBy = [];
         foreach ($profile->blocks as $block) {
             $forcedBy[Blocking::label($block)] = array_filter([$block->key, $block->with, $profile->compare[$block->key]->alsoAgainst], static fn(?string $f): bool => $f !== null);

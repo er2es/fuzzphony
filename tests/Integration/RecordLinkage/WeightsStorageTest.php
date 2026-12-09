@@ -25,6 +25,7 @@ use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Exception\TrainingRefused;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Locale\GazetteerLoader;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Training\Trainer;
@@ -437,6 +438,40 @@ final class WeightsStorageTest extends TestCase
         }
 
         return $checks;
+    }
+
+    public function testTheDoctorWarnsAboutAGazetteerTheWeightsWereNotTrainedWith(): void
+    {
+        $dir = sys_get_temp_dir() . '/fz-gaz-doc-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/hu.sample.csv', $dir . '/hu.places.csv');
+        try {
+            $this->profiles = new ProfileRegistry($this->fuzzphony->registry(), [], [$dir]);
+            $this->profiles->register(ProfileLoader::fromArray('gaz', ['index' => 'lkw_people', 'compare' => ['name' => 'place'], 'block' => ['name']] + self::PERSON), 'test');
+            $check = 'Linkage "gaz" gazetteer';
+            self::assertSame(CheckStatus::Ok, $this->checks()[$check][0], 'no weights yet: the weights check speaks, the gazetteer loads');
+            $this->store->save($this->trained('gaz'));
+            self::assertSame(CheckStatus::Warning, $this->checks()[$check][0]);
+            self::assertStringContainsString('trained without this gazetteer', $this->checks()[$check][1]);
+            $fingerprint = GazetteerLoader::load([$dir], ['hu'])?->fingerprint();
+            $this->connection->execute(sprintf("UPDATE %s SET stats = jsonb_set(stats, '{gazetteer}', to_jsonb(CAST(:f AS text))) WHERE profile = 'gaz'", $this->names->linkageWeights()), ['f' => $fingerprint]);
+            self::assertSame(CheckStatus::Ok, $this->checks()[$check][0], $this->checks()[$check][1]);
+            file_put_contents($dir . '/hu.places.csv', "id,name,kind
+x,Aa,canonical
+");
+            $this->connection->execute(sprintf("UPDATE %s SET stats = stats - 'gazetteer' WHERE profile = 'gaz'", $this->names->linkageWeights()));
+            self::assertSame(CheckStatus::Warning, $this->checks()[$check][0]);
+            unlink($dir . '/hu.places.csv');
+            self::assertStringContainsString('no <locale>.places.csv found', $this->checks()[$check][1]);
+            file_put_contents($dir . '/hu.places.csv', "bad header
+");
+            self::assertSame(CheckStatus::Error, $this->checks()[$check][0]);
+        } finally {
+            foreach ((array) glob($dir . '/*') as $f) {
+                unlink((string) $f);
+            }
+            rmdir($dir);
+        }
     }
 
     public function testTheDoctorChecksProfilesAndWeights(): void

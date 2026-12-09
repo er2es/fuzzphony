@@ -40,6 +40,37 @@ with `granted` access cannot be compared. The demo's profiles and the rule sets 
 
 `fuzzphony:wizard` can draft a profile: it asks "Set up record linkage for this index?" (default no; `--linkage` answers yes), proposes comparators from the index fields and one blocking pass, and prints the validated profile with a rule sample and the pepper and retention reminder as comments ([commands](commands.md#the-configuration-wizard)). It is a starting point, not a tuned profile.
 
+## Places: a gazetteer (experimental, opt-in)
+
+By default a `place` comparator knows only the small maps of the locale pack (aliases such as `Bp.`, a place-to-region map, a Roman-numeral `ker.` stripper). A **gazetteer** compares places by what they are: every spelling (alias, historical name, district) of a place maps to one stable id, and the ids form a hierarchy (district, city, county, region).
+
+```yaml
+fuzzphony:
+  linkage:
+    gazetteer_paths: ['%kernel.project_dir%/config/places']   # directories with <locale>.places.csv; default [] = nothing changes
+```
+
+Plain PHP: `Linker::postgres(..., gazetteerPaths: [__DIR__ . '/places'])`. With no path the behaviour is exactly that of 1.1.6 (a test pins it).
+
+**Data format.** One UTF-8 CSV per locale (`hu.places.csv`; a `.php` file returning the same rows as arrays is read too), header required, one row per name:
+
+```csv
+id,name,kind,parent,valid_to
+hu:budapest,Budapest,canonical,hu:central,
+hu:budapest,Bp.,alias,hu:central,
+hu:budapest-xi,Budapest XI. ker.,district,hu:budapest,
+sk:bratislava,Bratislava,canonical,,
+sk:bratislava,Pozsony,historical,,1920
+```
+
+`kind` is `canonical`, `alias`, `historical` or `district`; `parent` is the id of the containing place; `valid_to` is a year, information only (people are born under the old name, so it never excludes a match). Names are normalised like the `z_` columns (case, accents, punctuation), so `Pozsony` and `pozsony` are one key. A name that two different ids claim is **ambiguous**: it is dropped and reported, never guessed. A cycle in the hierarchy or a malformed row fails the load (limits: 20 MB and 200 000 rows per file; 200 000 names take about 0.9 s and 43 MB resident to load, parsed once per process).
+
+**What changes.** The levels stay `exact`, `close`, `same_region`, `disagree`, `missing`, so trained weights keep their schema and rules keep working. When both places are known: the same id is `exact`; one place inside the other (Budapest and Budapest XI) is `close`; two places that share a containing place are `same_region`; anything else is decided as before (spelling similarity, the pack's region map). Unknown names behave exactly as without a gazetteer, a typo of a historical name stays `close` to it. The order of precedence is gazetteer, your locale pack, the shipped pack.
+
+**Turn it on with care.** The place levels now mean something else, so re-train after enabling it; `fuzzphony:doctor` warns while the active weights were trained without this very gazetteer (the training stores a fingerprint of it in the weights' stats). It changes scoring of candidates that blocking already found; **blocking still sees the raw spelling**, so a place used as a block key is not made better by it. A wrong alias merges people: the data decides the quality, validate a file offline with `fuzzphony:linkage:places:check <file>`.
+
+**What is shipped.** Only a small Hungarian sample, [`src/RecordLinkage/Resources/places/hu.sample.csv`](../src/RecordLinkage/Resources/places/hu.sample.csv) (Budapest districts, county seats, a dozen historical names of towns outside today's Hungary), for tests and as a template; it is never loaded unless you copy it into a gazetteer directory as `hu.places.csv`. Real data (GeoNames, an official list) is yours to bring and to verify; no other country is covered. What it brings on the generator is measured in [linkage-accuracy.md](linkage-accuracy.md#place-gazetteer).
+
 ## From a first lookup to a reviewed register
 
 ```bash

@@ -119,7 +119,7 @@ final class LinkageWeightsCommand extends Command
             return null; // activate() reports the missing version
         }
         $profile = $this->profiles->get($name);
-        $comparators = ComparatorFactory::build($profile, PackLoader::load($profile->locales, $this->profiles->localePaths()));
+        $comparators = ComparatorFactory::build($profile, PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths()));
         $problems = [...ProfileValidator::modelProblems($comparators, $stored[0]['weights']->model), ...ProfileValidator::hashProblems(Weights::hashes($profile, $comparators), $stored[0]['weights']->hashes)];
         if ($problems !== []) {
             return 'it was trained for other comparators, its lookups would be refused (' . $problems[0] . ')';

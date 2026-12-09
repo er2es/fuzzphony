@@ -18,6 +18,7 @@ use Fuzzphony\Bundle\Command\LinkageGoldenExportCommand;
 use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageNextLabelsCommand;
+use Fuzzphony\Bundle\Command\LinkagePlacesCheckCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
 use Fuzzphony\Bundle\Command\LinkageRefitCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
@@ -154,6 +155,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'service:' . LinkageIncrementalCommand::class,
             'service:' . LinkageMatchCommand::class,
             'service:' . LinkageNextLabelsCommand::class,
+            'service:' . LinkagePlacesCheckCommand::class,
             'service:' . LinkagePurgeCommand::class,
             'service:' . LinkageRefitCommand::class,
             'service:' . LinkageReviewCommand::class,
@@ -190,6 +192,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
             'tag:' . LinkageIncrementalCommand::class . ':console.command',
             'tag:' . LinkageMatchCommand::class . ':console.command',
             'tag:' . LinkageNextLabelsCommand::class . ':console.command',
+            'tag:' . LinkagePlacesCheckCommand::class . ':console.command',
             'tag:' . LinkagePurgeCommand::class . ':console.command',
             'tag:' . LinkageRefitCommand::class . ':console.command',
             'tag:' . LinkageReviewCommand::class . ':console.command',

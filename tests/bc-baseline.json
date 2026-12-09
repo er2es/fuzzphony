@@ -8459,6 +8459,13 @@
                             "optional": true,
                             "variadic": false,
                             "byRef": false
+                        },
+                        {
+                            "name": "gazetteerPaths",
+                            "type": "array",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
                         }
                     ],
                     "return": "self"
@@ -9198,6 +9205,8 @@
         "indexes": "PrototypedArrayNode",
         "indexes.*": "VariableNode",
         "linkage": "ArrayNode",
+        "linkage.gazetteer_paths": "PrototypedArrayNode",
+        "linkage.gazetteer_paths.*": "ScalarNode",
         "linkage.locale_paths": "PrototypedArrayNode",
         "linkage.locale_paths.*": "ScalarNode",
         "linkage.pepper": "ScalarNode",
@@ -9936,6 +9945,15 @@
                     "array": false
                 }
             }
+        },
+        "fuzzphony:linkage:places:check": {
+            "arguments": {
+                "file": {
+                    "required": true,
+                    "array": false
+                }
+            },
+            "options": []
         },
         "fuzzphony:linkage:purge": {
             "arguments": {

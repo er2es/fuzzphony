@@ -24,6 +24,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Changed
 
 - **Demo, Review tab:** the Bulk decisions panel is now at the top of the tab, above the review queue.
+### Added
+
+- **Record linkage: an opt-in place gazetteer (experimental):** `fuzzphony.linkage.gazetteer_paths` (plain PHP: `Linker::postgres(gazetteerPaths:)`) loads `<locale>.places.csv` files (id, name, kind, parent, valid_to): aliases, historical names and districts map to one id, a place inside another is `close`, places sharing a parent `same_region`. Default empty: behaviour is exactly that of 1.1.6. Re-train after enabling it (the doctor warns); `fuzzphony:linkage:places:check` validates a file; only a small Hungarian sample is shipped. See [docs/linkage.md](docs/linkage.md#places-a-gazetteer-experimental-opt-in).
 
 ## [1.1.6] - 2026-12-09
 

@@ -18,8 +18,11 @@ final class ProfileRegistry
     /** @var array<string, string> */
     private array $origins = [];
 
-    /** @param list<string> $localePaths extra/overriding locale pack directories */
-    public function __construct(private readonly IndexRegistry $indexes, private readonly array $localePaths = []) {}
+    /**
+     * @param list<string> $localePaths extra/overriding locale pack directories
+     * @param list<string> $gazetteerPaths directories with `<locale>.places.csv` (opt-in)
+     */
+    public function __construct(private readonly IndexRegistry $indexes, private readonly array $localePaths = [], private readonly array $gazetteerPaths = []) {}
 
     public function register(ProfileDefinition $profile, string $origin): void
     {
@@ -54,5 +57,11 @@ final class ProfileRegistry
     public function localePaths(): array
     {
         return $this->localePaths;
+    }
+
+    /** @return list<string> */
+    public function gazetteerPaths(): array
+    {
+        return $this->gazetteerPaths;
     }
 }

@@ -40,7 +40,7 @@ final readonly class Freshness
     {
         $active = array_values(array_filter($versions, static fn(array $v): bool => $v['active']));
         $rows = $this->rows($index);
-        $comparators = ComparatorFactory::build($profile, PackLoader::load($profile->locales, $this->profiles->localePaths()));
+        $comparators = ComparatorFactory::build($profile, PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths()));
         $hashes = Weights::hashes($profile, $comparators);
         $stale = [];
         $drift = [];
