@@ -51,10 +51,56 @@ final readonly class GoldenStore
     public function of(mixed $key, ?array $fields, ?array $allowed): ?GoldenRecord
     {
         $tables = $this->tables();
-        $rows = $this->read->fetchAll(
+
+        return $this->build($this->read->fetchAll(
             sprintf('SELECT c.cluster_id, CAST(m.id AS text) AS id FROM %1$s c JOIN %1$s m ON m.tenant = c.tenant AND m.cluster_id = c.cluster_id WHERE c.tenant = :t AND c.id = %2$s ORDER BY m.id', $tables->t('clusters'), $tables->keyExpr('k')),
             ['t' => $this->tenantKey, 'k' => DecisionStore::key($this->index, $key)],
+        ), $fields, $allowed);
+    }
+
+    /**
+     * The golden record of a cluster by its id (the id of the last completed run); null when the tenant has no such cluster.
+     *
+     * @param list<string>|null $fields
+     * @param list<string>|null $allowed
+     *
+     * @throws InvalidQuery a field the index does not have (for a viewer who sees every field)
+     */
+    public function byCluster(int $clusterId, ?array $fields, ?array $allowed): ?GoldenRecord
+    {
+        $tables = $this->tables();
+
+        return $this->build($this->read->fetchAll(
+            sprintf('SELECT cluster_id, CAST(id AS text) AS id FROM %s WHERE tenant = :t AND cluster_id = :c ORDER BY id', $tables->t('clusters')),
+            ['t' => $this->tenantKey, 'c' => $clusterId],
+        ), $fields, $allowed);
+    }
+
+    /**
+     * The next cluster ids of the tenant after `$after`, ascending: the keyset page an export walks (memory is one page).
+     *
+     * @return list<int>
+     */
+    public function clusterIdsAfter(int $after, int $limit): array
+    {
+        $tables = $this->tables();
+
+        $sql = sprintf('SELECT DISTINCT cluster_id FROM %s WHERE tenant = :t AND cluster_id > :a ORDER BY cluster_id LIMIT :n', $tables->t('clusters'));
+
+        return array_map(
+            static fn(array $r): int => Coerce::int($r['cluster_id']),
+            $this->read->fetchAll($sql, ['t' => $this->tenantKey, 'a' => $after, 'n' => max(1, $limit)]),
         );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows    the cluster's members (cluster_id, id), empty = no such cluster
+     * @param list<string>|null          $fields
+     * @param list<string>|null          $allowed
+     */
+    private function build(array $rows, ?array $fields, ?array $allowed): ?GoldenRecord
+    {
+        $tables = $this->tables();
         $all = array_map(static fn($f): string => $f->name, $this->index->fields);
         $want = $fields ?? $all;
         foreach ($want as $name) {
@@ -62,26 +108,57 @@ final readonly class GoldenStore
                 throw new InvalidQuery(sprintf('Index "%s" has no field "%s" for a golden record.', $this->index->name, $name));
             }
         }
-        $visible = array_values(array_filter($want, static fn(string $f): bool => $allowed === null || in_array($f, $allowed, true)));
+        // a field whose `most_recent` filter reads a field the viewer may not see is left out like a hidden one (its winner would depend on hidden data)
+        $see = fn(string $f): bool => $allowed === null || (in_array($f, $allowed, true) && in_array($this->golden->recentFilter($f)['field'] ?? $f, $allowed, true));
+        $visible = array_values(array_filter($want, $see));
         if ($rows === []) {
             return null;
         }
         $members = array_map(static fn(array $r): string => Coerce::str($r['id']), $rows);
-        $values = $this->values($members, $visible);
+        $gates = array_values(array_unique(array_map(fn(string $f): string => $this->golden->recentFilter($f)['field'] ?? '', $visible)));
+        $values = $this->values($members, $visible, array_values(array_filter($gates, static fn(string $g): bool => $g !== '')));
         $overrides = $this->overrides($members);
         $kinds = $this->index->isMultiSource() ? array_map(static fn($s): string => $s->name, $this->index->activeSources()) : [];
         $golden = [];
         foreach ($visible as $field) {
+            $filter = $this->golden->recentFilter($field);
             $candidates = [];
             foreach ($members as $m) {
                 $v = $values[$m] ?? null;
-                $candidates[] = ['key' => $tables->typed($m), 'value' => $v['fields'][$field] ?? null, 'kind' => $v['kind'] ?? null, 'recency' => $v['recency'] ?? null, 'at' => $v['at'] ?? null];
+                $candidates[] = ['key' => $tables->typed($m), 'value' => $v['fields'][$field] ?? null, 'kind' => $v['kind'] ?? null, 'recency' => $v['recency'] ?? null, 'at' => $v['at'] ?? null, 'gate' => $filter === null ? null : ($v['fields'][$filter['field']] ?? null)];
             }
-            /** @var non-empty-list<array{key: int|string, value: ?string, kind: ?string, recency: ?float, at: ?string}> $candidates */
-            $golden[$field] = Survivorship::decide($candidates, $this->golden->chain($field), $kinds, $overrides[$field] ?? null);
+            /** @var non-empty-list<array{key: int|string, value: ?string, kind: ?string, recency: ?float, at: ?string, gate: ?string}> $candidates */
+            $golden[$field] = Survivorship::decide($candidates, $this->golden->chain($field), $kinds, $overrides[$field] ?? null, $filter['in'] ?? null);
         }
 
         return new GoldenRecord(Coerce::int($rows[0]['cluster_id']), count($members), $golden, count($want) - count($visible));
+    }
+
+    /**
+     * Clears the manual override of a field of the row's cluster (whichever member holds it): the chain decides the field again. Audited like setting one
+     * (`golden_clear`, naming the member whose override went). False when the field had none.
+     *
+     * @param list<string>|null $allowed the index fields the viewer may see (null = every one)
+     *
+     * @throws InvalidQuery a field that is not an index field or that the viewer may not see, a row in no cluster
+     */
+    public function clearOverride(mixed $key, string $field, ?array $allowed, string $actor, string $via): bool
+    {
+        if (!array_any($this->index->fields, static fn($f): bool => $f->name === $field) || ($allowed !== null && !in_array($field, $allowed, true))) {
+            throw new InvalidQuery(sprintf('Index "%s" has no field "%s" for a golden override.', $this->index->name, $field));
+        }
+        $canonical = DecisionStore::key($this->index, $key);
+        $tables = $this->tables();
+
+        return $this->write->transactional(function (Connection $c) use ($canonical, $field, $actor, $via, $tables): bool {
+            $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $this->profile->name, $this->tenantKey)]);
+            $removed = $this->dropOverrides($c, $tables, $this->clusterIdOf($c, $tables, $canonical, 'clear'), $field);
+            foreach ($removed as $member) {
+                AuditChain::append($c, $this->auditChainTable, $this->auditChain, $this->tenantKey, 'golden_clear', $member, null, $tables->keyType(), null, null, null, $actor, $via, false);
+            }
+
+            return $removed !== [];
+        });
     }
 
     /**
@@ -105,16 +182,13 @@ final readonly class GoldenStore
 
         return $this->write->transactional(function (Connection $c) use ($canonical, $field, $actor, $via, $tables): bool {
             $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))', ['k' => DedupeRun::mutationLock($this->names, $this->profile->name, $this->tenantKey)]);
-            $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $tables->t('clusters'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical]);
-            if ($cluster === null || $cluster === false) {
-                throw new InvalidQuery('That row is in no cluster of the last completed run: nothing to override.');
-            }
+            $cluster = $this->clusterIdOf($c, $tables, $canonical, 'override');
             $same = '(SELECT id FROM ' . $tables->t('clusters') . ' WHERE tenant = :t2 AND cluster_id = :c)';
             $current = $c->fetchValue(sprintf('SELECT CAST(member AS text) FROM %s WHERE tenant = :t AND field = :f AND member IN %s ORDER BY at, member LIMIT 1', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
             if ($current === $canonical) {
                 return false;
             }
-            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND field = :f AND member IN %s', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => Coerce::int($cluster)]);
+            $this->dropOverrides($c, $tables, $cluster, $field);
             $c->execute(sprintf('INSERT INTO %s (tenant, member, field, actor) VALUES (:t, %s, :f, :a)', $tables->t('golden_override'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical, 'f' => $field, 'a' => $actor]);
             AuditChain::append($c, $this->auditChainTable, $this->auditChain, $this->tenantKey, 'golden', $canonical, null, $tables->keyType(), null, null, null, $actor, $via, false);
 
@@ -122,16 +196,41 @@ final readonly class GoldenStore
         });
     }
 
+    /** @throws InvalidQuery the row is in no cluster of the last completed run */
+    private function clusterIdOf(Connection $c, LinkageTables $tables, string $canonical, string $what): int
+    {
+        $cluster = $c->fetchValue(sprintf('SELECT cluster_id FROM %s WHERE tenant = :t AND id = %s', $tables->t('clusters'), $tables->keyExpr('k')), ['t' => $this->tenantKey, 'k' => $canonical]);
+        if ($cluster === null || $cluster === false) {
+            throw new InvalidQuery(sprintf('That row is in no cluster of the last completed run: nothing to %s.', $what));
+        }
+
+        return Coerce::int($cluster);
+    }
+
+    /**
+     * Deletes the overrides of a field held by members of a cluster.
+     *
+     * @return list<string> the members whose override went
+     */
+    private function dropOverrides(Connection $c, LinkageTables $tables, int $cluster, string $field): array
+    {
+        $same = '(SELECT id FROM ' . $tables->t('clusters') . ' WHERE tenant = :t2 AND cluster_id = :c)';
+
+        return array_map(static fn(array $r): string => Coerce::str($r['member']), $c->fetchAll(sprintf('DELETE FROM %s WHERE tenant = :t AND field = :f AND member IN %s RETURNING CAST(member AS text) AS member', $tables->t('golden_override'), $same), ['t' => $this->tenantKey, 'f' => $field, 't2' => $this->tenantKey, 'c' => $cluster]));
+    }
+
     /**
      * The members' values of the fields, read with the index's own document SQL for exactly these keys.
      *
      * @param list<string> $members canonical keys
      * @param list<string> $fields  the visible fields: only their columns are selected
+     * @param list<string> $extra   the filter fields a `most_recent` filter reads (selected too, visible to the viewer)
      *
      * @return array<string, array{kind: ?string, recency: ?float, at: ?string, fields: array<string, ?string>}>
      */
-    private function values(array $members, array $fields): array
+    private function values(array $members, array $fields, array $extra = []): array
     {
+        $fields = array_values(array_unique([...$fields, ...$extra]));
         if ($fields === []) {
             return [];
         }

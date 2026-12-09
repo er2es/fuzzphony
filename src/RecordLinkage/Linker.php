@@ -26,6 +26,7 @@ use Fuzzphony\RecordLinkage\Evaluate\EvaluationReport;
 use Fuzzphony\RecordLinkage\Evaluate\PairScorer;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Golden\GoldenRecord;
+use Fuzzphony\RecordLinkage\Golden\GoldenStore;
 use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Lookup\Blocking;
@@ -231,7 +232,7 @@ final class Linker
      * @internal LinkQuery::clusterOf(), reviewQueue(), decide(), undo(), forget(), subjectReport(): one gated call on the
      * profile's dedupe output
      *
-     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|BulkOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|bool|null
+     * @template T of ClusterInfo|ReviewPage|DecisionOutcome|BulkOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|GoldenStore|bool|null
      *
      * @param 'cluster'|'golden'|'review'|'decide'|'forget'|'subject' $action
      * @param \Closure(DecisionStore, list<string>, string, list<string>|null): T $work the store, the visible compared fields, the actor's audit id, the index fields the viewer may see (null = all)

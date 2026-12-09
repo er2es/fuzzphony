@@ -19,6 +19,7 @@ use Fuzzphony\RecordLinkage\Evaluate\PairScorer;
 use Fuzzphony\RecordLinkage\Evaluate\PairsFile;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Golden\GoldenRecord;
+use Fuzzphony\RecordLinkage\Golden\GoldenStore;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
@@ -171,6 +172,71 @@ final class LinkQuery
         $this->requireGolden();
 
         return $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): ?GoldenRecord => $s->golden()->of($key, $fields, $allowed));
+    }
+
+    /**
+     * The golden record of a cluster by its id (`ClusterInfo::$clusterId`, `GoldenRecord::$clusterId`), null when the tenant has no such cluster. Gated,
+     * rate limited and logged like golden().
+     *
+     * @param list<string>|null $fields the index fields wanted (null = all)
+     *
+     * @throws InvalidQuery a profile without golden, a field the index does not have
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function goldenOfCluster(int $clusterId, ?array $fields = null): ?GoldenRecord
+    {
+        $this->requireGolden();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): ?GoldenRecord => $s->golden()->byCluster($clusterId, $fields, $allowed));
+    }
+
+    /**
+     * Every golden record of the tenant, one cluster at a time in cluster-id order, read in keyset pages (memory is one cluster, never the register); an
+     * erased key is in no cluster, so it is not in an export. The gate, rate limit and log run once, when the iteration starts. Meant for a batch
+     * export (`fuzzphony:linkage:golden:export`); the records are as current as the last completed run.
+     *
+     * @param list<string>|null $fields the index fields wanted (null = all)
+     *
+     * @return \Generator<int, GoldenRecord>
+     *
+     * @throws InvalidQuery a profile without golden, a field the index does not have
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function goldenExport(?array $fields = null, int $pageSize = 200): \Generator
+    {
+        $this->requireGolden();
+        // the gate, the rate limit and the log run here, at the first iteration; the pages are read after it
+        $allowed = null;
+        $store = $this->linker->dedupe($this->profile, $this->query, 'golden', $this->label, static function (DecisionStore $s, array $visible, string $actor, ?array $viewer) use (&$allowed): GoldenStore {
+            $allowed = $viewer;
+
+            return $s->golden();
+        });
+        for ($after = 0; ($ids = $store->clusterIdsAfter($after, $pageSize)) !== []; $after = $ids[array_key_last($ids)]) {
+            foreach ($ids as $id) {
+                $record = $store->byCluster($id, $fields, $allowed);
+                if ($record !== null) {
+                    yield $record;
+                }
+            }
+        }
+    }
+
+    /**
+     * Clears the manual override of a field of a row's cluster (whichever member holds it); the survivorship chain decides the field again. Audit-logged as
+     * `golden_clear` naming the member whose override went. False when the field had none. Needs FUZZPHONY_LINK_DECIDE and an identified actor.
+     *
+     * @param int|string|array<array-key, mixed> $key
+     *
+     * @throws InvalidQuery a profile without golden, a field the index does not have (or the viewer may not see), a row in no cluster
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function clearGoldenOverride(int|string|array $key, string $field): bool
+    {
+        $this->requireGolden();
+        $via = $this->via();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor, ?array $allowed): bool => $s->golden()->clearOverride($key, $field, $allowed, $actor, $via));
     }
 
     /**
