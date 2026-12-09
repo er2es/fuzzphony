@@ -1,5 +1,5 @@
 parameters:
-    # The five DEMO_ALLOW_* switches (ANALYZE, DEEP_DOCTOR, EXACT, DECIDE, FORGET) are read with %env(demoflag:...)% (App\Service\DemoFlags):
+    # The six DEMO_ALLOW_* switches (ANALYZE, DEEP_DOCTOR, EXACT, DECIDE, FORGET, EXPORT) are read with %env(demoflag:...)% (App\Service\DemoFlags):
     # unset/empty/auto = on when the web port is published on loopback only (DEMO_BIND), off on any other address; an explicit 0/1 always wins.
     # EXPLAIN ANALYZE in the playground re-runs every query, /doctor?deep=1 counts every row exactly, DECIDE and FORGET write to the database.
     env(DEMO_BIND): '127.0.0.1'
@@ -9,6 +9,10 @@ parameters:
     env(DEMO_ALLOW_DECIDE): ''
     # The Privacy tab of /linkage: the real erasure (forget) follows the rule above (DEMO_ALLOW_FORGET=0 switches it off) (docker compose down -v resets the data).
     env(DEMO_ALLOW_FORGET): ''
+    # The golden-record download streams the whole register: DEMO_ALLOW_EXPORT, same rule (off on a public bind).
+    env(DEMO_ALLOW_EXPORT): ''
+    # The Live changes page (/linkage/live) inserts, edits and deletes demo person rows (DEMO_ALLOW_LIVE=0 switches it off).
+    env(DEMO_ALLOW_LIVE): ''
     # The linkage retention (config/packages/fuzzphony.yaml uses it; the Privacy tab shows it).
     app.linkage.retention: { audit_days: 730, orphan_decisions_days: 30, review_days: 180 }
     env(DEMO_ALLOW_DEEP_DOCTOR): ''

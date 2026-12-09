@@ -7,7 +7,7 @@ namespace Fuzzphony\RecordLinkage\Locale;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 
 /**
- * @internal (experimental) Reads `<locale>.places.csv` (or `.php`, a list of row arrays) from the configured directories. CSV only, UTF-8 (BOM and CRLF
+ * @internal (experimental) Reads `<locale>.places.csv` from the configured directories. CSV only (no PHP files: nothing is ever executed), UTF-8 (BOM and CRLF
  * tolerated), header required; no includes. Limits: 20 MB and 200 000 rows per file.
  */
 final class GazetteerLoader
@@ -42,7 +42,7 @@ final class GazetteerLoader
     {
         $base = rtrim($dir, '/\\') . '/' . $locale . '.places.';
 
-        return array_values(array_filter([$base . 'csv', $base . 'php'], is_file(...)));
+        return is_file($base . 'csv') ? [$base . 'csv'] : [];
     }
 
     /** @throws InvalidDefinition */
@@ -59,15 +59,6 @@ final class GazetteerLoader
         if ($size === false || $size > self::MAX_BYTES) {
             throw new InvalidDefinition('gazetteer ' . $file, [sprintf('the file is unreadable or larger than %d bytes', self::MAX_BYTES)]);
         }
-        if (str_ends_with($file, '.php')) {
-            $data = (static fn(): mixed => require $file)();
-            if (!is_array($data) || !array_is_list($data) || count($data) > self::MAX_ROWS) {
-                throw new InvalidDefinition('gazetteer ' . $file, [sprintf('the file must return a list of at most %d rows', self::MAX_ROWS)]);
-            }
-
-            return Gazetteer::fromRows(array_map(static fn(mixed $r): array => is_array($r) ? $r : [], $data), basename($file));
-        }
-
         return Gazetteer::fromRows(self::csv($file), basename($file));
     }
 
@@ -84,10 +75,11 @@ final class GazetteerLoader
                 $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', $header[0]);
             }
             $columns = is_array($header) ? array_map(static fn(?string $c): string => strtolower(trim((string) $c)), $header) : [];
+            $duplicate = count($columns) !== count(array_unique($columns));
             $unknown = array_diff($columns, self::COLUMNS);
             $missing = array_diff(['id', 'name', 'kind'], $columns);
-            if ($unknown !== [] || $missing !== []) {
-                throw new InvalidDefinition('gazetteer ' . $file, [sprintf('the header must be %s (parent, valid_to optional)', implode(',', self::COLUMNS))]);
+            if ($duplicate || $unknown !== [] || $missing !== []) {
+                throw new InvalidDefinition('gazetteer ' . $file, [sprintf('the header must be %s (parent, valid_to optional; each column once)', implode(',', self::COLUMNS))]);
             }
             $rows = [];
             while (($line = fgetcsv($handle, null, ',', '"', '')) !== false) {

@@ -12,7 +12,8 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\LinkQuery;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\BulkOptions;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Completion\CompletionInput;
@@ -26,11 +27,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * @internal (experimental) The fuzzphony:linkage:decide-where console command: decides (or with --undo reverts) all review pairs the conditions
- * select. A dry run unless --yes. Runs as system: the decisions and their audit rows name `system:fuzzphony:linkage:decide-where` via `bulk-command`.
+ * select. A dry run unless --apply (alias --yes). Runs as system: the decisions and their audit rows name `system:fuzzphony:linkage:decide-where` via `bulk-command`.
  */
 #[AsCommand(name: self::NAME, description: '(experimental) Decide all review pairs that match a probability bound (and field relations) in one go; dry run unless --yes')]
 final class LinkageDecideWhereCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public const string NAME = 'fuzzphony:linkage:decide-where';
 
     public function __construct(private readonly Linker $linker)
@@ -43,21 +46,25 @@ final class LinkageDecideWhereCommand extends Command
         $this
             ->addArgument('profile', InputArgument::REQUIRED, 'Linkage profile name (with dedupe)')
             ->addOption('decision', null, InputOption::VALUE_REQUIRED, 'same or different')
-            ->addOption('p', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Probability condition (required, repeatable, ANDed): ">=0.97", "<0.6", "between:0.9,0.99"')
+            ->addOption('probability', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Probability condition (required, repeatable, ANDed): ">=0.97", "<0.6", "between:0.9,0.99"')
+            ->addOption('p', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Alias of --probability')
             ->addOption('field', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Field relation of the two rows (repeatable): tax_id:equal, tax_id:different, tax_id:both-present')
             ->addOption('note', null, InputOption::VALUE_REQUIRED, 'Why (at most 494 characters, no personal data; stored as "bulk: ...")')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
             ->addOption('max', null, InputOption::VALUE_REQUIRED, 'The most pairs to decide (more matching pairs are refused)', (string) LinkQuery::BULK_DEFAULT)
             ->addOption('undo', null, InputOption::VALUE_NONE, 'Revert the decisions of the selection (pairs decided as --decision)')
-            ->addOption('yes', null, InputOption::VALUE_NONE, 'Apply (without it: a dry run that changes nothing)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the outcome as JSON');
+            ->addOption('apply', null, InputOption::VALUE_NONE, 'Apply (without it: a dry run that changes nothing)')
+            ->addOption('yes', null, InputOption::VALUE_NONE, 'Alias of --apply')
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the outcome)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = self::wantsJson($input, $output); // validated before anything is changed
         $io = new SymfonyStyle($input, $output);
         $label = $input->getOption('decision');
-        $decision = is_string($label) ? Decision::fromLabel($label) : null;
+        $decision = is_string($label) ? ReviewDecision::fromLabel($label) : null;
         if ($decision === null) {
             $io->error('Give --decision=same or --decision=different.');
 
@@ -72,18 +79,18 @@ final class LinkageDecideWhereCommand extends Command
         $tenant = $input->getOption('tenant');
         $note = $input->getOption('note');
         $undo = $input->getOption('undo') === true;
-        $apply = $input->getOption('yes') === true;
+        $apply = $input->getOption('apply') === true || $input->getOption('yes') === true;
         try {
-            $criteria = BulkCriteria::parse(array_map(Coerce::str(...), array_values((array) $input->getOption('p'))), array_map(Coerce::str(...), array_values((array) $input->getOption('field'))));
+            $criteria = BulkCriteria::parse(array_map(Coerce::str(...), array_values([...(array) $input->getOption('probability'), ...(array) $input->getOption('p')])), array_map(Coerce::str(...), array_values((array) $input->getOption('field'))));
             $query = $this->linker->profile(Coerce::str($input->getArgument('profile')))->asSystem()->unlogged()->viaCommand(self::NAME);
             $query = is_string($tenant) ? $query->forTenant($tenant) : $query;
-            $outcome = $query->decideWhere($criteria, $decision, is_string($note) ? $note : null, (int) $max, $apply, $undo);
+            $outcome = $query->decideWhere($criteria, $decision, is_string($note) ? $note : null, new BulkOptions((int) $max, $apply, $undo));
         } catch (InvalidQuery|InvalidConfiguration|SearchRefused $e) {
             $io->error(str_replace('<', '\<', $e->getMessage())); // a user's text must not open a style tag; a plain > is harmless
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if ($json) {
             $output->writeln(json_encode($outcome, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;
@@ -95,7 +102,7 @@ final class LinkageDecideWhereCommand extends Command
             $verb .= ' (including decisions made by hand)';
         }
         if (!$outcome->applied) {
-            $io->success(sprintf('Dry run: %d pair(s) would %s%s. Sample (seeded): %s. Nothing was changed; add --yes to apply.', $outcome->selected, $verb, $range, $sample === '' ? '-' : $sample));
+            $io->success(sprintf('Dry run: %d pair(s) would %s%s. Sample (seeded): %s. Nothing was changed; add --apply to apply.', $outcome->selected, $verb, $range, $sample === '' ? '-' : $sample));
 
             return Command::SUCCESS;
         }

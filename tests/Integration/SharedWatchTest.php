@@ -87,6 +87,19 @@ final class SharedWatchTest extends TestCase
         }
     }
 
+    public function testAnUpdateLogsAKeyOnceWhenItIsUnchangedAndBothKeysWhenItChanges(): void
+    {
+        $this->install([$this->index('sw_a', 'name')]);
+        $keys = fn(): array => array_map(static fn(array $r): string => Coerce::str($r['key']), $this->connection->fetchAll("SELECT key FROM fuzzphony_watch_log WHERE op = 'U' AND key_column = 'id' ORDER BY key"));
+
+        $this->connection->execute("UPDATE fz_product SET name = name || ' x' WHERE id IN (1, 2)");
+        self::assertSame(['1', '2'], $keys(), 'the key did not change: one row per document, not two');
+
+        $this->connection->execute('DELETE FROM fuzzphony_watch_log');
+        $this->connection->execute('UPDATE fz_product SET id = 901 WHERE id = 1');
+        self::assertSame(['1', '901'], $keys(), 'the key changed: the old and the new key are both logged');
+    }
+
     public function testOneUpdateRefreshesEveryIndexThatWatchesTheTable(): void
     {
         $indexes = [$this->index('sw_a', 'name'), $this->index('sw_b', 'name', 'price'), $this->index('sw_c', 'description')];

@@ -31,6 +31,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:next-labels', description: '(experimental) The next pairs worth labelling: uncertain and different from each other (active learning)')]
 final class LinkageNextLabelsCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(private readonly Linker $linker)
     {
         parent::__construct();
@@ -42,7 +44,8 @@ final class LinkageNextLabelsCommand extends Command
             ->addArgument('profile', InputArgument::REQUIRED, 'Linkage profile name (with dedupe)')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Pairs to show (1 to ' . NextLabels::MAX_LIMIT . ')', '10')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the pairs as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the pairs)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -63,7 +66,7 @@ final class LinkageNextLabelsCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($labels, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

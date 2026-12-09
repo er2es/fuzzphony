@@ -11,6 +11,47 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-10
+
+### Breaking
+
+- **Record linkage (experimental): two types renamed, no aliases.** `RecordLinkage\Scoring\Thresholds` is `MatchThresholds` and `RecordLinkage\Review\Decision` is `ReviewDecision`;
+  stored data is unchanged. `LinkQuery::decideWhere()` takes a `BulkOptions` and `LinkQuery::forget()` an `ErasureOptions` instead of loose booleans. See [UPGRADE.md](UPGRADE.md#118).
+- **`fuzzphony.linkage.pepper` is required** when linkage is configured (it used to default to `%kernel.secret%`). Install on the old default: set it to the current kernel secret, unchanged,
+  so the erasure block list stays valid. See [UPGRADE.md](UPGRADE.md#118).
+
+### Added
+
+- **Demo, Linkage > Live changes** (experimental, opt-in): the person profile sets `dedupe.incremental`, and `/linkage/live` lets a visitor add, edit or delete a demo person row
+  (`DEMO_ALLOW_LIVE`) and watch the `worker` pick it up. See the [demo README](demo/README.md).
+- `Fuzzphony::logSearch()` takes a `LogOptions` and `SearchAnalytics::forget()` a `ForgetOptions`; additive, the loose parameters keep working and the object wins when both are given.
+
+### Changed
+
+- **Console options, one vocabulary**: `--format=json` (was `--json`), `--apply` (was `--yes` on `decide-where`), `--offboard`, `--include-review`, `--probability`;
+  every old spelling still works, `--json` warns on the two core commands. See [UPGRADE.md](UPGRADE.md#118) and [commands](docs/commands.md#one-option-vocabulary).
+- **The watch trigger logs one row per updated document** when its key did not change (was two). Run `fuzzphony:schema --apply`.
+- **Batch dedupe builds the candidate table's primary key after the pairs are inserted**: the candidate phase is about 20% faster at 10M pairs.
+- Demo: every Linkage view says that all data is generated; the Quality, Clusters, Review, Analytics, Benchmark, Privacy and Security pages explain their numbers and shared state.
+- Demo: Linkage is marked experimental in the menu; the wizard picker leaves out technical tables and marks the Japanese sample experimental; the footer documentation link follows the page.
+
+### Fixed
+
+- **A viewer who holds some, not all, of an index's `granted` fields no longer scans the table** for a word that is common in a field it may not see (was 21 to 31 s at 500 000 rows):
+  each word is looked up in the allowed fields' own indexes, built by `fuzzphony:schema --apply`. See [UPGRADE.md](UPGRADE.md#118).
+- Active learning: a refit candidate keeps the active weights' gazetteer fingerprint and frequent-value counts (the doctor warned "trained without this gazetteer" after activation).
+- Golden export: every CSV cell is defused against spreadsheet formulas, with one public `CsvCell` helper; the demo download needs `DEMO_ALLOW_EXPORT`.
+- Gazetteer: the display label is canonical-first and part of the fingerprint; merging files reports cross-file ambiguities and cycles; `.php` gazetteer files are no longer read.
+- Demo flows: the Tune info-button count is no longer hard-coded; the en-typo chip and bulk dry run checks skip with a reason on small data.
+- Demo: every control hidden by a `DEMO_ALLOW_*` switch shows one identical line (what is off, which switch, default on for loopback and off for a public bind); the golden-export links are hidden when export is off.
+- Demo: init revokes the `lk_person` write grants when `DEMO_ALLOW_LIVE` is off (a restart with the switch off used to keep them) and a refused live POST answers 403.
+- Demo: the Privacy tab dry run no longer fails with a 500 (a missing `ErasureOptions` import).
+
+### Documentation
+
+- **Run PostgreSQL from a glibc image, not `-alpine`.** `ts_rank_cd` is 20-40 times slower in the musl builds (892 ms against 95 ms on 500 000 rows). No change in the library.
+  See [benchmarks](docs/benchmarks.md#use-a-glibc-postgresql-image-not--alpine) and [production](docs/production.md).
+
 ## [1.1.7] - 2026-12-09
 
 ### Fixed
@@ -1666,7 +1707,10 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.8...HEAD
+[1.1.8]: https://github.com/er2es/fuzzphony/compare/v1.1.7...v1.1.8
+[1.1.7]: https://github.com/er2es/fuzzphony/compare/v1.1.6...v1.1.7
+[1.1.6]: https://github.com/er2es/fuzzphony/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/er2es/fuzzphony/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/er2es/fuzzphony/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/er2es/fuzzphony/compare/v1.1.2...v1.1.3

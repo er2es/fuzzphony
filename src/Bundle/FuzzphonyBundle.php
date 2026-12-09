@@ -106,6 +106,7 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -160,6 +161,10 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_it
 final class FuzzphonyBundle extends AbstractBundle
 {
     protected string $extensionAlias = 'fuzzphony';
+
+    /** The message when record linkage is configured without a pepper (1.1.8: the kernel secret is no longer the silent default). */
+    public const string PEPPER_REQUIRED = 'fuzzphony.linkage.pepper is required when record linkage is configured: set it to an application secret kept outside the database, e.g. pepper: "%env(FUZZPHONY_LINKAGE_PEPPER)%". '
+        . 'An install that ran with the old default must carry the value over so its erasure digests stay valid: pepper: "%kernel.secret%" (the current APP_SECRET, and keep it unchanged). See docs/linkage-privacy.md#the-pepper and UPGRADE.md (1.1.8).';
 
     /** The tag of the services with #[AsIndexDefinition]. */
     public const string INDEX_DEFINITION_TAG = 'fuzzphony.index_definition';
@@ -292,7 +297,7 @@ final class FuzzphonyBundle extends AbstractBundle
                                 ->scalarNode('window')->defaultNull()->info('Only retrain in this daily window, server time, "HH:MM-HH:MM" (e.g. "02:00-05:00"); null = any time')->end()
                             ->end()
                         ->end()
-                        ->scalarNode('pepper')->defaultValue('%kernel.secret%')->cannotBeEmpty()->info('An application secret kept outside the database, mixed into the erasure digests of the block list; NEVER change it once keys are erased (linkage refuses a changed one); default: the kernel secret')->end()
+                        ->scalarNode('pepper')->cannotBeEmpty()->info('REQUIRED when linkage is configured: an application secret kept outside the database, mixed into the erasure digests of the block list; NEVER change it once keys are erased (linkage refuses a changed one); e.g. "%env(FUZZPHONY_LINKAGE_PEPPER)%"; to keep the pre-1.1.8 default, set it to "%kernel.secret%" explicitly')->end()
                         ->arrayNode('training')
                             ->addDefaultsIfNotSet()
                             ->children()
@@ -544,6 +549,9 @@ final class FuzzphonyBundle extends AbstractBundle
         $purge = $linkage !== null && ($retention['enabled'] ?? true) !== false;
         $this->registerConsole($services, $builder, $settings, $linkage !== null, $retrain !== null, $purge);
         if ($linkage !== null) {
+            if (!is_string($linkage['pepper'] ?? null) || $linkage['pepper'] === '') {
+                throw new InvalidConfigurationException(self::PEPPER_REQUIRED);
+            }
             $this->registerLinkage($services, $linkage, $settings, $retrain, $retention, $purge);
         }
     }
@@ -577,7 +585,7 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
         // the active trained versions, read by the application's (search) role; an application may set its own provider here
-        $services->set('fuzzphony.linkage.pepper', Pepper::class)->args([$linkage['pepper'] ?? '%kernel.secret%']);
+        $services->set('fuzzphony.linkage.pepper', Pepper::class)->args([$linkage['pepper']]);
         $services->set('fuzzphony.linkage.weights', PostgresWeights::class)
             ->args([service('fuzzphony.connection'), $names()])
             ->tag('kernel.reset', ['method' => 'resetCaches']);

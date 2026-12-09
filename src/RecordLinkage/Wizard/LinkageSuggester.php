@@ -129,7 +129,7 @@ final class LinkageSuggester
      */
     private function yaml(string $name, string $index, array $locales, array $compare, string $block, ?array $rule): string
     {
-        $y = "fuzzphony:\n  linkage:\n    profiles:\n      " . self::scalar($name) . ":\n";
+        $y = "fuzzphony:\n  linkage:\n    pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'\n    profiles:\n      " . self::scalar($name) . ":\n";
         $y .= '        index: ' . self::scalar($index) . "\n";
         $y .= '        locales: [' . implode(', ', array_map(self::scalar(...), $locales)) . "]\n";
         $y .= "        compare:\n";
@@ -149,7 +149,7 @@ final class LinkageSuggester
             $hints[] = '  ' . self::scalar($name) . ': { all: { ' . implode(', ', array_map(static fn(string $f, string $o): string => self::scalar($f) . ': ' . $o, array_keys($all), $all)) . ' }, cap: review }';
         }
         if (self::personal($compare)) {
-            $hints[] = 'Personal data: set fuzzphony.linkage.pepper to a secret kept outside the database (never change it afterwards) and check fuzzphony.linkage.retention, see docs/linkage-privacy.md.';
+            $hints[] = 'Personal data: set fuzzphony.linkage.pepper a secret kept outside the database (never change it afterwards) and check fuzzphony.linkage.retention, see docs/linkage-privacy.md.';
         }
         foreach ($hints as $hint) {
             $y .= '        # ' . $hint . "\n";

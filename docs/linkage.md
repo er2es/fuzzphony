@@ -15,6 +15,7 @@ A profile names an index, the fields to compare (with a comparator for each), an
 ```yaml
 fuzzphony:
   linkage:
+    pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'   # required since 1.1.8: a secret kept outside the database ([the pepper](linkage-privacy.md#the-pepper))
     profiles:
       person:
         index: people            # an index with these fields
@@ -54,7 +55,7 @@ fuzzphony:
 
 Plain PHP: `Linker::postgres(..., gazetteerPaths: [__DIR__ . '/places'])`. With no path the behaviour is exactly that of 1.1.6 (a test pins it).
 
-**Data format.** One UTF-8 CSV per locale (`hu.places.csv`; a `.php` file returning the same rows as arrays is read too), header required, one row per name:
+**Data format.** One UTF-8 CSV per locale (`hu.places.csv`; no PHP files, nothing is executed), header required (each column once), one row per name:
 
 ```csv
 id,name,kind,parent,valid_to
@@ -69,7 +70,9 @@ sk:bratislava,Pozsony,historical,,1920
 
 **What changes.** The levels stay `exact`, `close`, `same_region`, `disagree`, `missing`, so trained weights keep their schema and rules keep working. When both places are known: the same id is `exact`; one place inside the other (Budapest and Budapest XI) is `close`; two places that share a containing place are `same_region`; anything else is decided as before (spelling similarity, the pack's region map). Unknown names behave exactly as without a gazetteer, a typo of a historical name stays `close` to it. The order of precedence is gazetteer, your locale pack, the shipped pack.
 
-**Turn it on with care.** The place levels now mean something else, so re-train after enabling it; `fuzzphony:doctor` warns while the active weights were trained without this very gazetteer (the training stores a fingerprint of it in the weights' stats). It changes scoring of candidates that blocking already found; **blocking still sees the raw spelling**, so a place used as a block key is not made better by it. A wrong alias merges people: the data decides the quality, validate a file offline with `fuzzphony:linkage:places:check <file>`.
+**Rules of the data.** The label an id is shown and compared by is its `canonical` name (else a `district`, else the smallest name), whatever the row order. When several files are loaded, a name that two files give to different ids is ambiguous and dropped, a second parent for an id is ignored (the first file wins) and a cycle that only the combination makes is cut; the doctor lists all of these as warnings. A shared containing place makes two places `same_region`, a country-level root included: keep the top level of the hierarchy at region size, or every pair inside one country becomes `same_region`.
+
+**Turn it on with care.** The place levels now mean something else, so re-train after enabling it (the comparator hash of a place field covers the gazetteer, so weights and labels made before a change of it are stale); `fuzzphony:doctor` warns while the active weights were trained without this very gazetteer (the training stores a fingerprint of it in the weights' stats). It changes scoring of candidates that blocking already found; **blocking still sees the raw spelling**, so a place used as a block key is not made better by it. A wrong alias merges people: the data decides the quality, validate a file offline with `fuzzphony:linkage:places:check <file>`.
 
 **What is shipped.** Only a small Hungarian sample, [`src/RecordLinkage/Resources/places/hu.sample.csv`](../src/RecordLinkage/Resources/places/hu.sample.csv) (Budapest districts, county seats, a dozen historical names of towns outside today's Hungary), for tests and as a template; it is never loaded unless you copy it into a gazetteer directory as `hu.places.csv`. Real data (GeoNames, an official list) is yours to bring and to verify; no other country is covered. What it brings on the generator is measured in [linkage-accuracy.md](linkage-accuracy.md#place-gazetteer).
 
@@ -98,17 +101,17 @@ A worked example from index to review queue: the [ERP duplicates recipe](recipes
 
 ## Bulk decisions
 
-When the top of the review band is clearly the same people, decide it in one call instead of one `decide` per pair. A call needs a probability bound and is a dry run until `--yes`:
+When the top of the review band is clearly the same people, decide it in one call instead of one `decide` per pair. A call needs a probability bound and is a dry run until `--apply` (`--yes` still works):
 
 ```bash
 # how many open pairs would be decided "same"? (prints the count, a seeded sample of keys, the probability range; changes nothing)
-bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" --field=tax_id:equal
+bin/console fuzzphony:linkage:decide-where person --decision=same --probability=">=0.97" --field=tax_id:equal
 # apply (all or nothing), then revert the same selection if it was a mistake
-bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" --field=tax_id:equal --note="tax id matches" --yes
-bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" --field=tax_id:equal --yes --undo
+bin/console fuzzphony:linkage:decide-where person --decision=same --probability=">=0.97" --field=tax_id:equal --note="tax id matches" --apply
+bin/console fuzzphony:linkage:decide-where person --decision=same --probability=">=0.97" --field=tax_id:equal --apply --undo
 ```
 
-- **Conditions** (ANDed): `--p` is `=`, `!=`, `<`, `<=`, `>`, `>=` with a number from 0 to 1, or `between:LOW,HIGH`, and may be repeated; without any
+- **Conditions** (ANDed): `--probability` (alias `--p`) is `=`, `!=`, `<`, `<=`, `>`, `>=` with a number from 0 to 1, or `between:LOW,HIGH`, and may be repeated; without any
   probability bound the call is refused. `--field=NAME:equal|different|both-present` compares the two rows of a pair on one compared field
   (`equal` and `different` need the field filled on both rows; the values are the compared, normalised ones). A field that is unknown or that the viewer may not
   see is refused with the same message. A viewer from whom any compared field is hidden is refused as for `decide`, so a selection never depends on a field its caller cannot see.
@@ -118,7 +121,7 @@ bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" -
   (`via` is `bulk-api` or `bulk-command`), the note is stored as `bulk: <note>` (or `bulk` without one; no note when the profile keeps none). A pair whose row is gone or erased
   since the review run is skipped and counted. Decisions apply at the next dedupe run, as always.
 - **Rate limit:** the whole call is one gated call and takes one rate-limit token (a dry run too), however many pairs it covers; `--max` bounds the work instead. A call without a probability bound, with `--max` out of range or with a note that is too long is refused before the gate and costs no token.
-- **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), Decision::Same, apply: true)`; it needs
+- **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), ReviewDecision::Same, options: new BulkOptions(apply: true))`; it needs
   `FUZZPHONY_LINK_DECIDE` and an identified actor, and returns a `BulkOutcome`.
 - **Demo:** with `DEMO_ALLOW_DECIDE=1` the Review tab has a "Bulk decisions" panel: the answer, a relation (equal, different, both-present) per compared field, probability bounds, max pairs (at most 1000) and a note. A dry run shows the count and ten pairs and unlocks the apply button for exactly those criteria; after an apply, an undo button (with its own dry run) reverts the last run, hand-made decisions of the same pairs included, as `--undo` does.
 
@@ -139,7 +142,7 @@ bin/console fuzzphony:linkage:advise person                   # a match and revi
 - **`refit`** re-estimates the weights from the decisions on top of the active model (`--prior-weight`, default 50 pseudo-counts, keeps it stable), holds back a
   share of the labels (`--holdout`, default 0.3) and stores a candidate only with enough `same` and `different` labels (`--min-per-class`, default 30) and when its
   log loss on the held-out labels is not worse than the active model's. The candidate is **never activated** here: compare it and switch with
-  `fuzzphony:linkage:weights --activate=N`. Labels made under a model with other comparators are stale and skipped (counted). `--dry-run` checks and stores nothing.
+  `fuzzphony:linkage:weights --activate=N`. Labels made under a model with other comparators (or another gazetteer) are stale and skipped (counted). The stored candidate is fit on all usable labels, while the reported held-out log loss belongs to the model fit on the training split only: it is the check, not a measurement of the stored model. `--dry-run` checks and stores nothing.
 - **`advise`** recommends thresholds from the labels: the match threshold is the lowest probability whose point precision reaches `--target-precision`
   (default 0.99) on at least 20 labelled pairs, the review threshold keeps `--target-recall` (default 0.95) of the labelled `same` pairs. The Wilson 95 % interval
   of the precision is reported, with a note when the evidence is thin. It prints, it never applies.
@@ -193,7 +196,7 @@ $q->clearGoldenOverride($key, 'name');   // back to the rules; needs FUZZPHONY_L
 - **Overrides.** An override stores the member and the field, never a typed value (no new personal data); one per field and cluster, replaced by the next;
   it follows the member through merges and splits and is ignored (the doctor counts it) once the member is in no cluster. Every override is an audit
   row (`golden`, the actor, the member). A forget of a key and the offboarding of a tenant delete their overrides.
-- **Not included.** Golden-value search is not there yet. The demo shows the golden record of an opened cluster in the Clusters tab, with a CSV / JSONL export and, with `DEMO_ALLOW_DECIDE=1`, a Clear override button.
+- **Not included.** Golden-value search is not there yet. The demo shows the golden record of an opened cluster in the Clusters tab, with a CSV / JSONL export (`DEMO_ALLOW_EXPORT`, off on a public bind; every CSV cell is defused against spreadsheet formulas, as in the console export) and, with `DEMO_ALLOW_DECIDE=1`, a Clear override button.
 
 ## Operating it
 

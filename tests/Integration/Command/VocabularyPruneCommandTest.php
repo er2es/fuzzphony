@@ -29,8 +29,11 @@ final class VocabularyPruneCommandTest extends TestCase
         $fz->refresh('products', [6]);
         $tester = new CommandTester(new VocabularyPruneCommand($fz));
 
-        $tester->execute(['--word' => ['zsigmondovics'], '--json' => true]);
+        $tester->execute(['--word' => ['zsigmondovics'], '--format' => 'json']);
         self::assertSame('{"removed":{"products":1}}', trim($tester->getDisplay()));
+        $tester->execute(['--word' => ['zsigmondovics'], '--json' => true]);
+        self::assertStringContainsString('{"removed":{"products":0}}', $tester->getDisplay());
+        self::assertStringContainsString('--json option is deprecated, use --format=json', $tester->getDisplay());
         self::assertNotContains('zsigmondovics', array_column($c->fetchAll('SELECT word FROM fuzzphony_products__vocab'), 'word'));
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));

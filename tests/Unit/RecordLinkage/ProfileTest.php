@@ -21,8 +21,8 @@ use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistryFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileValidator;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Model;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -369,7 +369,7 @@ final class ProfileTest extends TestCase
         $registry = ProfileRegistryFactory::create($indexes, ['y' => ['index' => 'people', 'locales' => ['hu'], 'compare' => ['name' => 'person_name'], 'block' => ['name']]], [], [new AttributedProfile()]);
 
         self::assertSame(['tiny', 'y'], array_keys($registry->all()));
-        self::assertEquals(new Thresholds(), $registry->get('y')->thresholds);
+        self::assertEquals(new MatchThresholds(), $registry->get('y')->thresholds);
         self::assertSame([], array_keys(ProfileRegistryFactory::create($indexes)->all()));
     }
 }

@@ -15,9 +15,9 @@ use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
-use Fuzzphony\RecordLinkage\Review\Decision;
 use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Review\ReviewPage;
 use Fuzzphony\RecordLinkage\Review\ReviewPair;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
@@ -130,18 +130,18 @@ final class ReviewTest extends TestCase
 
     public function testTheValueObjectsSerialiseKeysAndLevelsOnly(): void
     {
-        self::assertSame(Decision::Same, Decision::fromLabel('same'));
-        self::assertSame(Decision::Different, Decision::fromLabel('different'));
-        self::assertNull(Decision::fromLabel('maybe'));
-        self::assertSame('different', Decision::Different->label());
+        self::assertSame(ReviewDecision::Same, ReviewDecision::fromLabel('same'));
+        self::assertSame(ReviewDecision::Different, ReviewDecision::fromLabel('different'));
+        self::assertNull(ReviewDecision::fromLabel('maybe'));
+        self::assertSame('different', ReviewDecision::Different->label());
         $field = new FieldComparison('name', 'exact', 3.5, 0.9, 0.08);
-        $pair = new ReviewPair(1, 2, 0.5, [$field], 4, 3, true, Decision::Same);
+        $pair = new ReviewPair(1, 2, 0.5, [$field], 4, 3, true, ReviewDecision::Same);
         self::assertSame(['a' => 1, 'b' => 2, 'probability' => 0.5, 'fields' => [$field->toArray()], 'run_id' => 4, 'weights_version' => 3, 'guard_cut' => true, 'previous' => 'same'], $pair->jsonSerialize());
         self::assertSame(['pairs' => [$pair->toArray()], 'next' => 'x'], (new ReviewPage([$pair], 'x'))->jsonSerialize());
         $cluster = new ClusterInfo(9, [1, 2, 3], 4);
         self::assertSame(3, $cluster->size());
         self::assertSame(['cluster_id' => 9, 'size' => 3, 'members' => [1, 2, 3], 'run_id' => 4, 'guard_cut' => false], $cluster->jsonSerialize());
-        $outcome = new DecisionOutcome(1, 2, null, Decision::Different, true, 5, [[1, 3]], 'why');
+        $outcome = new DecisionOutcome(1, 2, null, ReviewDecision::Different, true, 5, [[1, 3]], 'why');
         self::assertSame(['a' => 1, 'b' => 2, 'decision' => null, 'previous' => 'different', 'changed' => true, 'decision_id' => 5, 'conflicts' => [[1, 3]], 'explanation' => 'why'], $outcome->jsonSerialize());
     }
 

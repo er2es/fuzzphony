@@ -16,6 +16,7 @@ use Fuzzphony\Core\Ranking\Thresholds;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Text\CjkTokenizer;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Sql\Delete;
 use Fuzzphony\Engine\Postgres\Sql\Transpositions;
 
 /**
@@ -115,7 +116,7 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
             return Coerce::int($this->connection->transactional(function (Connection $c) use ($vocabulary, $stale, $params): int {
                 $c->fetchValue('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => $vocabulary]);
 
-                return $c->execute(implode(' ', ['DELETE FROM', $vocabulary, 'AS v WHERE', $stale]), $params);
+                return $c->execute(Delete::where($vocabulary, $stale, 'v'), $params);
             }));
         }, $hint);
     }

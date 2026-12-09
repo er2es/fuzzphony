@@ -24,17 +24,19 @@ use Fuzzphony\RecordLinkage\Evaluate\PairsFile;
 use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Golden\GoldenRecord;
 use Fuzzphony\RecordLinkage\Golden\GoldenStore;
+use Fuzzphony\RecordLinkage\Privacy\ErasureOptions;
 use Fuzzphony\RecordLinkage\Privacy\ErasureReport;
 use Fuzzphony\RecordLinkage\Privacy\SubjectReport;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
+use Fuzzphony\RecordLinkage\Review\BulkOptions;
 use Fuzzphony\RecordLinkage\Review\BulkOutcome;
 use Fuzzphony\RecordLinkage\Review\ClusterInfo;
-use Fuzzphony\RecordLinkage\Review\Decision;
 use Fuzzphony\RecordLinkage\Review\DecisionOutcome;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
 use Fuzzphony\RecordLinkage\Review\MembershipTrail;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Review\ReviewPage;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 
 /**
  * @experimental Public, but without a BC promise until declared stable. One lookup against a profile, built like a search: asActor() / asSystem() / forTenant() follow the rules of
@@ -50,7 +52,7 @@ final class LinkQuery
 
     private SearchQuery $query;
     private int $limit = 10;
-    private ?Thresholds $thresholds = null;
+    private ?MatchThresholds $thresholds = null;
     private bool $nonMatches = false;
     private string $label = 'api';
     private int $bulkCeiling = self::BULK_CEILING;
@@ -113,7 +115,7 @@ final class LinkQuery
     {
         $base = $this->thresholds ?? $this->profile->thresholds;
         try {
-            $thresholds = new Thresholds($match ?? $base->match, $review ?? $base->review);
+            $thresholds = new MatchThresholds($match ?? $base->match, $review ?? $base->review);
         } catch (InvalidDefinition $e) {
             throw new InvalidQuery(sprintf('Linkage thresholds: %s.', implode('; ', $e->violations)));
         }
@@ -358,7 +360,7 @@ final class LinkQuery
      * @throws InvalidQuery a key that is no row of the index (of this tenant), the same row twice, a note too long or not allowed
      * @throws AccessDenied|ActorRequired|RateLimited
      */
-    public function decide(int|string|array $a, int|string|array $b, Decision $decision, ?string $note = null): DecisionOutcome
+    public function decide(int|string|array $a, int|string|array $b, ReviewDecision $decision, ?string $note = null): DecisionOutcome
     {
         $via = $this->via();
 
@@ -402,11 +404,11 @@ final class LinkQuery
      * @throws InvalidQuery no probability bound, an unknown or hidden field, $max outside 1..the ceiling, more pairs than $max, a note too long or not allowed
      * @throws AccessDenied|ActorRequired|RateLimited
      */
-    public function decideWhere(BulkCriteria $criteria, Decision $decision, ?string $note = null, int $max = self::BULK_DEFAULT, bool $apply = false, bool $undo = false): BulkOutcome
+    public function decideWhere(BulkCriteria $criteria, ReviewDecision $decision, ?string $note = null, BulkOptions $options = new BulkOptions(self::BULK_DEFAULT)): BulkOutcome
     {
         $criteria->assertBounded(); // refused before the gate charges a token
-        if ($max < 1 || $max > $this->bulkCeiling) {
-            throw new InvalidQuery(sprintf('A bulk decision covers at most %d pairs (--max between 1 and %d), got %d.', $this->bulkCeiling, $this->bulkCeiling, $max));
+        if ($options->max < 1 || $options->max > $this->bulkCeiling) {
+            throw new InvalidQuery(sprintf('A bulk decision covers at most %d pairs (--max between 1 and %d), got %d.', $this->bulkCeiling, $this->bulkCeiling, $options->max));
         }
         if ($note !== null && mb_strlen(trim($note)) > DecisionStore::MAX_NOTE - 6) {
             throw new InvalidQuery(sprintf('A bulk decision note is at most %d characters.', DecisionStore::MAX_NOTE - 6));
@@ -414,7 +416,7 @@ final class LinkQuery
         $via = 'bulk-' . $this->via();
         $ceiling = $this->bulkCeiling;
 
-        return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor): BulkOutcome => $s->decideWhere($criteria, $decision, $note, $max, $ceiling, $apply, $undo, $visible, $actor, $via));
+        return $this->linker->dedupe($this->profile, $this->query, 'decide', $this->label, static fn(DecisionStore $s, array $visible, string $actor): BulkOutcome => $s->decideWhere($criteria, $decision, $note, $options->max, $ceiling, $options->apply, $options->undo, $visible, $actor, $via));
     }
 
     /**
@@ -430,11 +432,11 @@ final class LinkQuery
      * @throws InvalidQuery a key that is not one of the index's type, another reason, a missing or unexpected tenant
      * @throws AccessDenied|ActorRequired|RateLimited
      */
-    public function forget(int|string|array $key, string $reason = 'erasure', bool $dryRun = false): ErasureReport
+    public function forget(int|string|array $key, string $reason = 'erasure', ErasureOptions $options = new ErasureOptions()): ErasureReport
     {
         $via = $this->via();
 
-        return $this->linker->dedupe($this->profile, $this->query, 'forget', $this->label, static fn(DecisionStore $s, array $visible, string $actor): ErasureReport => $s->erasure()->forget($key, $reason, $actor, $via, $dryRun));
+        return $this->linker->dedupe($this->profile, $this->query, 'forget', $this->label, static fn(DecisionStore $s, array $visible, string $actor): ErasureReport => $s->erasure()->forget($key, $reason, $actor, $via, $options->dryRun));
     }
 
     /**

@@ -89,7 +89,7 @@ Fuzzphony follows [Semantic Versioning](https://semver.org/) from 1.0 (earlier b
 For the maintainer; a release is a pull request first.
 
 1. Move `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) to `## [x.y.z] - date`, add a fresh empty `[Unreleased]`, and update the
-   compare links at the bottom; check that [UPGRADE.md](UPGRADE.md) has the step from the previous version.
+   compare links at the bottom (`tests/Unit/ChangelogFooterTest.php` fails when a heading has no link or `[Unreleased]` compares from an older tag); check that [UPGRADE.md](UPGRADE.md) has the step from the previous version.
 2. Open the pull request, wait for `ci-ok`, merge it.
 3. Tag the merge commit (`git tag -s vX.Y.Z`, `git push origin vX.Y.Z`) and run `gh release create vX.Y.Z` with the CHANGELOG
    section as the notes.

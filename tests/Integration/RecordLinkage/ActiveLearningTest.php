@@ -19,7 +19,7 @@ use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
@@ -202,7 +202,7 @@ final class ActiveLearningTest extends TestCase
             self::assertGreaterThan(1000, $label->a);
         }
         $pick = $first[0];
-        $a->decide($pick->a, $pick->b, Decision::Different);
+        $a->decide($pick->a, $pick->b, ReviewDecision::Different);
         try {
             self::assertNotContains($pick->a . '-' . $pick->b, $keys($a->nextLabels(10)), 'a decided pair is never asked again');
         } finally {
@@ -218,7 +218,7 @@ final class ActiveLearningTest extends TestCase
         $tester = new CommandTester(new LinkageNextLabelsCommand(self::linker()));
         self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--limit' => '3']));
         self::assertStringContainsString('fuzzphony:linkage:decide alp', $tester->getDisplay());
-        self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
+        self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--format' => 'json']));
         $json = self::a(json_decode($tester->getDisplay(), true));
         self::assertArrayHasKey('probability', self::a($json[0]));
         self::assertSame(2, $tester->execute(['profile' => 'alp', '--limit' => 'x']));
@@ -284,7 +284,7 @@ final class ActiveLearningTest extends TestCase
             $refit = new CommandTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles));
             self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--dry-run' => true]));
             self::assertSame(0, self::n(sprintf("SELECT count(*) FROM %s WHERE version = 4", $weights)), 'a dry run stores nothing');
-            self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
+            self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--format' => 'json']));
             $report = self::a(json_decode($refit->getDisplay(), true));
             self::assertSame(4, $report['stored']);
             self::assertSame(3, $report['base_version']);
@@ -303,6 +303,26 @@ final class ActiveLearningTest extends TestCase
         } finally {
             self::clearLabels();
             self::$connection->execute(sprintf("DELETE FROM %s WHERE version IN (2, 4, 5) AND profile = 'alp'", $weights));
+        }
+    }
+
+    public function testTheRefitCandidateKeepsTheGazetteerFingerprintAndFrequentValueCounts(): void
+    {
+        [$store, $trainer, $profiles] = self::tuning();
+        $weights = self::$names->linkageWeights();
+        self::$connection->execute(sprintf("UPDATE %s SET stats = CAST(:s AS jsonb) WHERE profile = 'alp' AND tenant = 'string:a' AND version = 3", $weights), ['s' => '{"gazetteer":"abc123"}']);
+        self::seedLabels(60, 60);
+        try {
+            $refit = new CommandTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles));
+            self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
+            $stored = self::n(sprintf("SELECT max(version) FROM %s WHERE profile = 'alp' AND tenant = 'string:a'", $weights));
+            $stats = self::a(json_decode(Coerce::str(self::$connection->fetchAll(sprintf("SELECT CAST(stats AS text) AS s FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND version = %d", $weights, $stored))[0]['s']), true));
+            self::assertSame('abc123', $stats['gazetteer'], 'the candidate carries the active weights gazetteer fingerprint (the doctor reads it)');
+            self::assertIsArray($stats['frequent_values']);
+        } finally {
+            self::clearLabels();
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE version > 3 AND profile = 'alp'", $weights));
+            self::$connection->execute(sprintf("UPDATE %s SET stats = '{}' WHERE profile = 'alp' AND tenant = 'string:a' AND version = 3", $weights));
         }
     }
 }

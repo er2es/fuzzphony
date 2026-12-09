@@ -145,7 +145,7 @@ bin/console fuzzphony:search-log:forget --user=u-42
 ```
 
 The output has counts only (`--json` prints `{"dry_run":false,"records":17}`), never the id or the text, so it can go into an erasure ticket. It deletes across all indexes
-and tenants. From code: `$fuzzphony->analytics()->forget(user: 'u-42', query: null, ip: null, dryRun: false)` returns the number of records. Remember that the rows are dead tuples
+and tenants. From code: `$fuzzphony->analytics()->forget(user: 'u-42', options: new ForgetOptions(dryRun: false))` (the `dryRun:` parameter still works) returns the number of records. Remember that the rows are dead tuples
 until `VACUUM`, see [Erasure for plain indexes](limitations.md#erasure-for-plain-indexes).
 
 ## Keeping a search or an index out of the log
@@ -345,11 +345,11 @@ the [IP mode](#the-client-ip), the tenant of a tenant-scoped index, the 255 char
 $logged = $fuzzphony->logSearch(
     'products', 'wireless mouse', hits: 12, tookMs: 3.5,
     actor: new Actor(user: 'ada'),   // omitted: the current user; system: true for a job
-    usedFuzzy: false, rescued: false,
+    options: new LogOptions(usedFuzzy: false, rescued: false),   // system, forTenant too
 );   // returns the LoggedSearch that was stored (the redacted text)
 ```
 
-Pass everything after the text by name, as above (`hits:`, `tookMs:`, `actor:`, `usedFuzzy:`, `rescued:`, `system:`): the order of the optional parameters is not part of the API.
+Pass everything after the text by name, as above (`hits:`, `tookMs:`, `actor:`, `options:`): the order of the optional parameters is not part of the API. The flags travel in a `LogOptions` object; the loose `usedFuzzy:`, `rescued:`, `system:` and `forTenant:` parameters still work, and `options:` wins when both are given.
 
 It throws `InvalidArgument` where a search would not be recorded (the index has `log: false`, or the search log is off). A tenant-scoped index needs the
 actor's tenant (`ActorRequired`).

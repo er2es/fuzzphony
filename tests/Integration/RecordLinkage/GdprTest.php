@@ -37,11 +37,12 @@ use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Maintenance\PurgeJob;
 use Fuzzphony\RecordLinkage\Maintenance\RetrainSchedule;
+use Fuzzphony\RecordLinkage\Privacy\ErasureOptions;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use Fuzzphony\RecordLinkage\Privacy\Pepper;
 use Fuzzphony\RecordLinkage\Privacy\Retention;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
@@ -270,14 +271,14 @@ final class GdprTest extends TestCase
     {
         $a = self::linker(self::$connection)->profile('gdp')->asActor(new Actor('a', 'dpo'));
         self::assertNotNull($a->clusterOf(2), 'rows 1, 2 and 3 are one person');
-        $a->decide(2, 5, Decision::Different, 'not the same');
-        $a->decide(1, 2, Decision::Same);
+        $a->decide(2, 5, ReviewDecision::Different, 'not the same');
+        $a->decide(1, 2, ReviewDecision::Same);
         $fps = array_map(static fn(array $r): string => Coerce::str($r['f']), self::$connection->fetchAll(sprintf("SELECT encode(fp, 'hex') AS f FROM %s WHERE tenant = 'string:a' AND id = 2 UNION SELECT encode(fp_a, 'hex') FROM %s WHERE tenant = 'string:a' AND a = 2 UNION SELECT encode(fp_b, 'hex') FROM %s WHERE tenant = 'string:a' AND b = 2", self::t('clusters'), self::t('decisions'), self::t('decisions'))));
         self::assertNotSame([], $fps);
         $digest = self::digest('string:a', '2');
         self::assertNotSame([], self::remnants('string:a', '2', $fps));
 
-        $dry = $a->forget(2, dryRun: true);
+        $dry = $a->forget(2, options: new ErasureOptions(dryRun: true));
         self::assertTrue($dry->dryRun);
         self::assertSame(2, $dry->decisions);
         self::assertNotSame([], self::remnants('string:a', '2', $fps), 'a dry run changes nothing');
@@ -300,7 +301,7 @@ final class GdprTest extends TestCase
         self::assertSame($rows, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('decision_log'))));
         // a decision on an erased key is refused like a key that is no row
         try {
-            $a->decide(1, 2, Decision::Same);
+            $a->decide(1, 2, ReviewDecision::Same);
             self::fail('refused');
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('a key given is not one of them', $e->getMessage());
@@ -445,9 +446,9 @@ final class GdprTest extends TestCase
     public function testRetentionPurgesAPrefixOfTheChainOrphansAndOldReview(): void
     {
         $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
-        $q->decide(8, 9, Decision::Different);
-        $q->decide(10, 11, Decision::Different);
-        $q->decide(12, 13, Decision::Different);
+        $q->decide(8, 9, ReviewDecision::Different);
+        $q->decide(10, 11, ReviewDecision::Different);
+        $q->decide(12, 13, ReviewDecision::Different);
         $log = self::t('decision_log');
         // the oldest three rows are past the 730 days (their hash is invalid now, but they are the ones that go)
         $oldest = array_map(static fn(array $r): int => Coerce::int($r['seq']), self::$connection->fetchAll(sprintf("SELECT seq FROM %s WHERE tenant = 'string:a' ORDER BY seq LIMIT 3", $log)));
@@ -491,7 +492,7 @@ final class GdprTest extends TestCase
             self::assertStringContainsString('older than review_days', $retention[0]->message);
             // the index looks rebuilt (far fewer rows than the last run saw): no decision is marked orphan
             self::$connection->execute(sprintf("UPDATE %s SET stats = jsonb_set(stats, '{rows}', '100000') WHERE tenant = 'string:a' AND status = 'done'", $runs));
-            $q->decide(8, 9, Decision::Same);
+            $q->decide(8, 9, ReviewDecision::Same);
             self::$connection->execute('DELETE FROM fz_lkgd_person WHERE id = 9');
             self::fuzzphony()->reindex('lkgd_people');
             $guarded = $privacy->purge('gdp')[0]['counts'];
@@ -645,7 +646,7 @@ final class GdprTest extends TestCase
     public function testTheSubjectReportHoldsKeysAndLevelsOnly(): void
     {
         $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
-        $q->decide(1, 12, Decision::Different, 'checked the papers');
+        $q->decide(1, 12, ReviewDecision::Different, 'checked the papers');
         try {
             $report = $q->subjectReport(1);
             self::assertNull($report->erased);
@@ -720,7 +721,7 @@ final class GdprTest extends TestCase
                 }
             }
             // the worker may redact the keys; a rewritten subject is caught by verify() (GDPR review M1)
-            $q->decide(30, 31, Decision::Different);
+            $q->decide(30, 31, ReviewDecision::Different);
             $seq = self::scalar(sprintf("SELECT max(seq) FROM %s WHERE tenant = 'string:a'", self::t('decision_log')));
             $sessions['worker']->execute(sprintf('UPDATE %s SET a = 32, b = 33 WHERE seq = :s', self::t('decision_log')), ['s' => $seq]);
             self::assertSame($seq, AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
@@ -774,7 +775,7 @@ final class GdprTest extends TestCase
             default => (static function () use ($q): void {
                 for ($i = 0; $i < 20; ++$i) {
                     try {
-                        $q->decide(14, 15 + $i, $i % 2 === 0 ? Decision::Same : Decision::Different);
+                        $q->decide(14, 15 + $i, $i % 2 === 0 ? ReviewDecision::Same : ReviewDecision::Different);
                     } catch (InvalidQuery) {
                         return; // erased meanwhile
                     }
@@ -791,7 +792,7 @@ final class GdprTest extends TestCase
         $forget = new CommandTester(new LinkageForgetCommand($linker, $privacy));
         self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16', '17'], '--tenant' => 'a', '--dry-run' => true]));
         self::assertStringContainsString('Dry run', $forget->getDisplay());
-        self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16'], '--tenant' => 'a', '--json' => true]));
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', 'keys' => ['16'], '--tenant' => 'a', '--format' => 'json']));
         $json = json_decode($forget->getDisplay(), true);
         self::assertIsArray($json);
         self::assertIsArray($json[0]);
@@ -805,7 +806,9 @@ final class GdprTest extends TestCase
 
         // --all without --yes is a dry run
         $clusters = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters')));
-        self::assertSame(0, $forget->execute(['profile' => 'gdp', '--all' => true, '--tenant' => 'a']));
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', '--offboard' => true, '--tenant' => 'a']));
+        self::assertStringContainsString('with --yes to do it', $forget->getDisplay());
+        self::assertSame(0, $forget->execute(['profile' => 'gdp', '--all' => true, '--tenant' => 'a']), 'the old spelling');
         self::assertStringContainsString('with --yes to do it', $forget->getDisplay());
         self::assertSame($clusters, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('clusters'))));
 
@@ -986,7 +989,7 @@ final class GdprTest extends TestCase
                     self::assertStringContainsString('not the one the erasure block list was made with', $e->getMessage(), $what);
                 }
             };
-            $refused('decide', static fn() => self::linker(self::$connection, pepper: 'A')->profile('gdp')->asSystem()->forTenant('a')->decide(19, 24, Decision::Same));
+            $refused('decide', static fn() => self::linker(self::$connection, pepper: 'A')->profile('gdp')->asSystem()->forTenant('a')->decide(19, 24, ReviewDecision::Same));
             $refused('listed', static fn() => self::privacy(pepper: 'A')->erasure($gdp, 'string:a')->listed(19));
             $refused('export', static fn() => self::privacy(pepper: 'A')->export($gdp, null, self::memory()));
             $refused('listedKeys', static fn() => self::privacy(pepper: 'A')->listedKeys($gdp, 'string:a'));
@@ -1013,7 +1016,7 @@ final class GdprTest extends TestCase
             $status = (new DedupeRun($fz, $spy, self::profiles($fz), new PostgresWeights($spy, self::$names), $pepper))->run('gdp', 'a')->status;
             self::assertSame('done', $status);
             $query = (new Linker($fz, self::profiles($fz), new PostgresWeights($spy, self::$names), new NullMetricsCollector(), null, $spy, null, $pepper))->profile('gdp')->asSystem()->forTenant('a');
-            $query->decide(102, 103, Decision::Different);
+            $query->decide(102, 103, ReviewDecision::Different);
             $query->forget(100);
             $query->subjectReport(100);
             $privacy = new LinkagePrivacy($fz, $spy, self::profiles($fz), new Retention(), $pepper);

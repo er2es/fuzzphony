@@ -23,8 +23,11 @@ final readonly class OpenClass
 {
     public const string TRIGRAM = 'open_fz';
     public const string VECTOR = 'open_tsv';
-    /** The end of an open-class index name: kind and the hash of the definition (a PostgreSQL regex too). */
-    public const string NAME_TAIL = 'open_(fz|tsv)_[0-9a-f]{8}';
+    /** The per-field indexes (fieldIndexes()) of the same two kinds, named apart from the open-class ones. */
+    public const string FIELD_TRIGRAM = 'fld_fz';
+    public const string FIELD_VECTOR = 'fld_tsv';
+    /** The end of an open-class or per-field index name: kind and the hash of the definition (a PostgreSQL regex too). */
+    public const string NAME_TAIL = '(?:open|fld)_(?:fz|tsv)_[0-9a-f]{8}';
 
     /** @return list<FieldDefinition> the fields that are not granted, when the index has a granted field; else none */
     public static function fields(IndexDefinition $index): array
@@ -88,6 +91,50 @@ final readonly class OpenClass
         return $indexes;
     }
 
+    /**
+     * @return array<string, string> the per-field indexes of an index with a granted field, for the viewer who holds some of the granted
+     *                               fields and not all (a plain GIN over each field's `t_` column, a trigram GIN over each typo-tolerant
+     *                               field's `z_` column, in the same expressions the lookups use, see FuzzyQueryCompiler::perField()):
+     *                               each word is then looked up in the allowed fields' own columns instead of in `fz` / `tsv`, where a
+     *                               common word of a hidden field would make it read every row. Same shape as indexes(), under
+     *                               other names; one the open class already has (an index with one open field) is not repeated. None without a granted field.
+     */
+    public static function fieldIndexes(IndexDefinition $index, Names $names): array
+    {
+        return array_diff(self::fieldLookups($index, $names), self::indexes($index, $names));
+    }
+
+    /**
+     * @return array<string, string> the index name suffix => "USING ..." of every index the per-field lookups read: fieldIndexes(), and the
+     *                               open-class index where it is the same index (an index with one open field)
+     */
+    public static function fieldLookups(IndexDefinition $index, Names $names): array
+    {
+        if (!array_any($index->fields, static fn(FieldDefinition $f): bool => $f->granted !== null)) {
+            return [];
+        }
+        $open = array_flip(self::indexes($index, $names));
+        $indexes = [];
+        $add = static function (string $kind, string $definition) use (&$indexes, $open): void {
+            $suffix = $open[$definition] ?? $kind . '_' . hash('crc32b', $definition);
+            $indexes[$suffix] = $definition;
+        };
+        foreach ($index->fields as $field) {
+            $add(self::FIELD_VECTOR, sprintf('USING gin ((%s))', $names->fieldVector($index, $field->name, '')));
+            if ($field->fuzzy) {
+                $add(self::FIELD_TRIGRAM, sprintf('USING gin ((%s) %s.gin_trgm_ops)', $names->fieldFuzzy($index, $field->name, ''), $names->extension()));
+            }
+        }
+
+        return $indexes;
+    }
+
+    /** @return array<string, string> indexes() and fieldIndexes(): every index the granted fields add */
+    public static function allIndexes(IndexDefinition $index, Names $names): array
+    {
+        return self::indexes($index, $names) + self::fieldIndexes($index, $names);
+    }
+
     /** Whether an index name ends the way an open-class index's does (any length of name, see Names::indexName()); the same test everywhere. */
     public static function isOpenClassName(string $name): bool
     {
@@ -97,7 +144,7 @@ final readonly class OpenClass
     /** @return list<string> the names the open-class indexes of this definition have now (none without a granted field) */
     public static function expectedNames(IndexDefinition $index, Names $names): array
     {
-        return array_map(static fn(string $suffix): string => $names->indexName($index, $suffix), array_keys(self::indexes($index, $names)));
+        return array_map(static fn(string $suffix): string => $names->indexName($index, $suffix), array_keys(self::allIndexes($index, $names)));
     }
 
     /** @param list<string> $columns */

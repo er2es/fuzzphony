@@ -29,7 +29,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
   Public and documented, but without the backward-compatibility promise until a later release declares it stable
   ([what is covered](../CONTRIBUTING.md#backward-compatibility)); expect changes in minor releases.
 
-## 1.1.1 to 1.1.7 (done)
+## 1.1.1 to 1.1.8 (done)
 
 - **1.1.1:** a bug-fix release (scoring rules in dedupe and evaluate, the queue trigger grant note, `refresh()` id validation, `Linker::activeWeights()`, demo fixes).
 - **1.1.2:** a code-health release (record linkage, demo, wizard, tests): the linkage recipe ([ERP duplicates](recipes/record-linkage.md)) with tested code, the wizard's opt-in linkage question, a refactored lookup, dedupe and scoring pipeline, demo pages for the
@@ -40,7 +40,8 @@ What is done and what may come next; no dates are promised. Back to the [README]
 - **1.1.5:** an enterprise hardening release: parallel-safe tests, a BC check of the public API (required in CI), erasure and retention gaps closed, locks and error handling, a live demo start page ([CHANGELOG](../CHANGELOG.md)).
 - **1.1.6:** active learning and a tuning advisor, the golden record export, demo bulk decisions ([CHANGELOG](../CHANGELOG.md)).
 - **1.1.7:** the CJK analyzer (Japanese, Chinese, Korean; experimental, opt-in), a place gazetteer, active-learning and golden-record screens in the demo, a start-page timer fix ([CHANGELOG](../CHANGELOG.md)).
-  Next: **1.1.8**.
+- **1.1.8:** the backward-compatibility preparation of record linkage (renamed types, options objects, a required pepper, one console option vocabulary, frozen linkage defaults in the BC baseline), a fix for restricted viewers on big tables, linkage demo changes ([CHANGELOG](../CHANGELOG.md), [UPGRADE](../UPGRADE.md#118)).
+  Next: **1.1.9**.
 
 ## Release plan (planned, subject to change)
 
@@ -48,8 +49,8 @@ What is done and what may come next; no dates are promised. Back to the [README]
 |---|---|
 | **1.1.6** | Active learning and a tuning advisor for record linkage, a study of the candidate cap for slow incremental events, the rest of the golden record (export, lookup by cluster id, clearing an override, `most_recent` by a filter). |
 | **1.1.7** | A place gazetteer; the CJK analyzer (opt-in, experimental, Japanese, Chinese and Korean) is in. |
-| **1.1.8** | A bug review, preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), other enterprise items. |
-| **1.1.9** | Bug fixes and performance. |
+| **1.1.8** | Done: preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), a bug review. |
+| **1.1.9** | The OpenSSF Scorecard items and bug fixes. |
 | **1.2.0** | An enterprise release in which **record linkage is under the backward-compatibility promise** and no longer experimental. |
 | **2.0** | A candidate only: splitting the package into several (a monorepo). Not part of the 1.x line. |
 
@@ -57,8 +58,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
 
 Found in the public-API review; each item changes a name or an option, so it waits for the 1.1.8 round (before record linkage enters the promise in 1.2.0), not for a patch:
 
-- **Type and name collisions.** `Fuzzphony\Core\Ranking\Thresholds` and `Fuzzphony\RecordLinkage\Scoring\Thresholds`, and `Fuzzphony\Core\Wizard\Decision` and `Fuzzphony\RecordLinkage\Review\Decision`, share a short name: rename one of each pair (or move it) with a deprecated alias.
-- **Console options, one vocabulary.** `--format` against `--json` (one of them everywhere a command prints structured output), `--force` against `--yes` (what confirms a destructive change), `--all` (its meaning differs between commands), `--p` of `linkage:decide-where` (a descriptive name); the old spelling keeps working for a release.
+- **Console options, one vocabulary (done in 1.1.8, see [commands](commands.md#one-option-vocabulary)).** `--format` against `--json` (one of them everywhere a command prints structured output), `--force` against `--yes` (what confirms a destructive change), `--all` (its meaning differs between commands), `--p` of `linkage:decide-where` (a descriptive name); the old spelling keeps working for a release.
 - **An explicit pepper before 1.2.0.** The bundle's default pepper is the kernel secret, so rotating `APP_SECRET` changes it (see [the pepper](linkage-privacy.md#the-pepper)): make `fuzzphony.linkage.pepper` required (or default to an error) when linkage is configured, and document the migration.
 - **Named arguments.** Which optional parameters of `logSearch()`, `complete()`, `decideWhere()` and `forget()` are by-name only (enforced, not only documented).
 

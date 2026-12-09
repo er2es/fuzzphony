@@ -65,14 +65,14 @@ below); no personal data in notes; database security and encryption at rest; you
 ```php
 $report = $linker->profile('person')->asActor($dpo)->forget(42);                  // erasure (GDPR Art. 17)
 $linker->profile('person')->asActor($dpo)->forget(42, reason: 'objection');      // the person objects to linkage (Art. 21); the source row stays
-$linker->profile('person')->asActor($dpo)->forget(42, dryRun: true);             // counts only, nothing changes
-// pass reason: and dryRun: by name; the order of the optional parameters is not part of the API
+$linker->profile('person')->asActor($dpo)->forget(42, options: new ErasureOptions(dryRun: true));   // counts only, nothing changes
+// pass reason: and options: by name; the order of the optional parameters is not part of the API
 ```
 
 ```bash
 bin/console fuzzphony:linkage:forget person 42 977 --tenant=hu [--reason=objection] [--dry-run] [--json]
 bin/console fuzzphony:linkage:forget person 42 --tenant=hu --undo
-bin/console fuzzphony:linkage:forget person --all --tenant=hu [--yes]           # tenant offboarding: a dry run without --yes
+bin/console fuzzphony:linkage:forget person --offboard --tenant=hu [--yes]           # tenant offboarding: a dry run without --yes (--all still works as --offboard)
 ```
 
 One forget, under the same per-(profile, tenant) lock as the dedupe swap:
@@ -87,20 +87,20 @@ One forget, under the same per-(profile, tenant) lock as the dedupe swap:
 
 The report (`ErasureReport`) has counts only, never the key. The key does not need a row in the index (the source is usually deleted
 already). The source row is not touched: if it still exists, the doctor counts "listed keys still in the index". A decision naming an
-erased key is refused like a key that is no row. `--all` deletes every linkage row of the tenant (pairs, clusters, review, decisions,
+erased key is refused like a key that is no row. `--offboard` deletes every linkage row of the tenant (pairs, clusters, review, decisions,
 runs, the tenant's weights), redacts its audit rows and keeps its block list; it is refused while a dedupe run of the tenant runs.
 
 ## The pepper
 
 The digests' salt is in the database, so a copy of the database alone would let anyone hash every small integer
 key and find who was erased (200 000 ids take a fraction of a second). The digests therefore also take a secret **outside** the
-database: `fuzzphony.linkage.pepper` (by default the kernel secret; plain PHP: `Linker::postgres(..., pepper: $secret)`, the same for
+database: `fuzzphony.linkage.pepper` (**required** since 1.1.8: the bundle refuses to boot with linkage configured and no pepper; plain PHP: `Linker::postgres(..., pepper: $secret)`, the same for
 `LinkagePrivacy` and `DedupeRun`). **Never change it once keys are erased**: the block list would no longer match and erased people would
 come back, so linkage refuses a pepper other than the one it was first used with (a check value in the meta table) and the doctor reports
-it as an error; without a pepper the doctor warns. Set your own secret if you ever rotate the kernel secret.
+it as an error; without a pepper the doctor warns. The doctor prints the line to add when linkage is on and the check value is missing or differs.
 
-**Rotating `APP_SECRET` changes the default pepper** (the bundle's default is `%kernel.secret%`), and linkage then refuses every
-erasure-aware command. Pin an explicit pepper before you rotate the application secret, and keep it as long as the block list lives:
+**Before 1.1.8 the default was the kernel secret** (`%kernel.secret%`), so rotating `APP_SECRET` changed the pepper and linkage then refused every
+erasure-aware command. That silent default is gone: name the pepper, and keep it as long as the block list lives:
 
 ```yaml
 fuzzphony:
@@ -108,7 +108,7 @@ fuzzphony:
         pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'   # a secret of its own, set to the current kernel secret's value the first time
 ```
 
-(Today's value of the default is the kernel secret itself, so setting the new variable to it keeps the block list valid.) The pepper
+**Upgrading an install that ran on the old default:** set the new variable to the current `APP_SECRET` value (or write `pepper: '%kernel.secret%'`, knowingly), unchanged, so the existing digests stay valid; only then rotate `APP_SECRET` if you must. The pepper
 argument of `Linker::postgres()` is a `#[\SensitiveParameter]`: it stays out of stack traces.
 
 **The check value fails closed.** It is stored by `fuzzphony:schema --apply` (the admin role), by the first dedupe run or import, or by the

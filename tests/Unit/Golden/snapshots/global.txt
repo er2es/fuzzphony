@@ -142,7 +142,7 @@ BEGIN
         v_ins := v_ins || format('INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''I'', %L, r.%I::text FROM fz_new AS r; ', p_tbl, v_k, v_k);
         v_del := v_del || format('INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''D'', %L, r.%I::text FROM fz_old AS r; ', p_tbl, v_k, v_k);
         IF cardinality(v_cols) = 0 THEN
-            v_upd := v_upd || format('INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_new AS r; INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_old AS r; ', p_tbl, v_k);
+            v_upd := v_upd || format('INSERT INTO "public"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, u.k FROM (SELECT r.%2$I::text AS k FROM fz_new AS r UNION SELECT r.%2$I::text FROM fz_old AS r) AS u; ', p_tbl, v_k);
         ELSE
             SELECT string_agg(format('CASE WHEN r.%1$I IS DISTINCT FROM o.%1$I THEN %1$L END', x), ', ') INTO v_diff FROM unnest(v_cols) AS x;
             -- a big UPDATE runs as dynamic SQL: a plan cached for a 1-row firing (nested loop) would make a later bulk UPDATE in the same session crawl
@@ -395,7 +395,7 @@ BEGIN
         v_ins := v_ins || format('INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''I'', %L, r.%I::text FROM fz_new AS r; ', p_tbl, v_k, v_k);
         v_del := v_del || format('INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %L, v_x, ''D'', %L, r.%I::text FROM fz_old AS r; ', p_tbl, v_k, v_k);
         IF cardinality(v_cols) = 0 THEN
-            v_upd := v_upd || format('INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_new AS r; INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, r.%2$I::text FROM fz_old AS r; ', p_tbl, v_k);
+            v_upd := v_upd || format('INSERT INTO "fz"."fuzzphony_watch_log" (tbl, xid, op, key_column, key) SELECT %1$L, v_x, ''U'', %2$L, u.k FROM (SELECT r.%2$I::text AS k FROM fz_new AS r UNION SELECT r.%2$I::text FROM fz_old AS r) AS u; ', p_tbl, v_k);
         ELSE
             SELECT string_agg(format('CASE WHEN r.%1$I IS DISTINCT FROM o.%1$I THEN %1$L END', x), ', ') INTO v_diff FROM unnest(v_cols) AS x;
             -- a big UPDATE runs as dynamic SQL: a plan cached for a 1-row firing (nested loop) would make a later bulk UPDATE in the same session crawl

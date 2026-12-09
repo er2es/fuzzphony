@@ -80,7 +80,8 @@ final readonly class ActiveTuning
         }
         $model = Refit::fit($base, $names, $usable, $priorWeight);
         $report['stored'] = $this->store->save(new TrainingResult($profile, $active['index_name'], $tenantKey, $model, $active['weights']->hashes, $active['rows_at_train'], $active['seed'], [
-            'rows' => $active['rows_at_train'], 'sample' => 0, 'random_pairs' => 0, 'union_pairs' => 0, 'passes' => [], 'lambda_iterations' => 0, 'converged' => true, 'fallbacks' => [], 'capped' => [], 'frequent_values' => [], 'warnings' => [],
+            'rows' => $active['rows_at_train'], 'sample' => 0, 'random_pairs' => 0, 'union_pairs' => 0, 'passes' => [], 'lambda_iterations' => 0, 'converged' => true, 'fallbacks' => [], 'capped' => [], 'frequent_values' => array_map(count(...), $model->freq), 'warnings' => [],
+            ...(isset($active['stats']['gazetteer']) ? ['gazetteer' => $active['stats']['gazetteer']] : []),
             'active_learning' => ['origin' => 'decisions', 'base_version' => $active['version'], 'labels' => $report['labels'], 'prior_weight' => $priorWeight, 'holdout' => ['n' => $now['n'], 'log_loss_active' => $now['log_loss'], 'log_loss_candidate' => $then['log_loss']]],
         ]), false);
 
@@ -88,7 +89,7 @@ final readonly class ActiveTuning
     }
 
     /**
-     * @return array{array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int}, array<string, list<string>>, \Fuzzphony\RecordLinkage\Scoring\Thresholds}
+     * @return array{array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int, stats: array<int|string, mixed>}, array<string, list<string>>, \Fuzzphony\RecordLinkage\Scoring\MatchThresholds}
      */
     private function context(string $profile, string $tenantKey): array
     {
@@ -110,7 +111,7 @@ final readonly class ActiveTuning
      *
      * @param list<Label>                 $labels
      * @param array<string, list<string>> $names
-     * @param array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int} $active
+     * @param array{version: int, weights: Weights, index_name: string, rows_at_train: int, seed: int, stats: array<int|string, mixed>} $active
      *
      * @return array{list<Label>, int}
      */

@@ -24,6 +24,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:golden', description: '(experimental) The golden record of a row\'s cluster: the surviving value per field and where it comes from')]
 final class LinkageGoldenCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public const string NAME = 'fuzzphony:linkage:golden';
 
     public function __construct(private readonly Linker $linker)
@@ -41,7 +43,8 @@ final class LinkageGoldenCommand extends Command
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
             ->addOption('field', 'f', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Only this field (repeatable)')
             ->addOption('override', null, InputOption::VALUE_REQUIRED, 'Make this row\'s value win the given field (a manual override, audit-logged)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the golden record as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the golden record)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -86,7 +89,7 @@ final class LinkageGoldenCommand extends Command
 
             return Command::SUCCESS;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($golden, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Unit\Core;
 
 use Fuzzphony\Core\Analytics\IpMode;
+use Fuzzphony\Core\Analytics\LogOptions;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidArgument;
 use Fuzzphony\Core\Fuzzphony;
@@ -97,5 +98,17 @@ final class FuzzphonyGateBuildTest extends TestCase
 
         self::assertFalse($logged->usedFuzzy);
         self::assertFalse($log->records[0]->usedFuzzy);
+    }
+
+    public function testLogOptionsReplaceTheLooseFlags(): void
+    {
+        $log = new RecordingSearchLog();
+        $fuzzphony = Fuzzphony::postgres(self::connection(), [Indexes::products()], log: $log);
+
+        $logged = $fuzzphony->logSearch('products', 'mouse', 1, actor: new Actor(user: 'ada'), options: new LogOptions(usedFuzzy: true, rescued: true));
+
+        self::assertTrue($logged->usedFuzzy);
+        self::assertTrue($log->records[0]->usedFuzzy);
+        self::assertTrue($log->records[0]->rescued);
     }
 }

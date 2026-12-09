@@ -28,10 +28,10 @@ final readonly class RuleSet
     public function __construct(
         private array $rules = [],
         private array $types = [],
-        private Thresholds $thresholds = new Thresholds(),
+        private MatchThresholds $thresholds = new MatchThresholds(),
     ) {}
 
-    public static function of(ProfileDefinition $profile, Thresholds $thresholds): self
+    public static function of(ProfileDefinition $profile, MatchThresholds $thresholds): self
     {
         return new self($profile->rules, array_map(static fn(Comparator $c): string => $c->type, $profile->compare), $thresholds);
     }

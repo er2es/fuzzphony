@@ -24,6 +24,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: self::NAME, description: '(experimental) Report what record linkage holds about a key (GDPR subject access)')]
 final class LinkageSubjectCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public const string NAME = 'fuzzphony:linkage:subject';
 
     public function __construct(private readonly Linker $linker)
@@ -37,7 +39,8 @@ final class LinkageSubjectCommand extends Command
             ->addArgument('profile', InputArgument::REQUIRED, 'Linkage profile name (with dedupe)')
             ->addArgument('key', InputArgument::REQUIRED, 'The key of the row (a composite key encoded)')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the report as JSON (review the member and pair keys before handing it out)');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (review the member and pair keys before handing the report out)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -53,7 +56,7 @@ final class LinkageSubjectCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($report, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

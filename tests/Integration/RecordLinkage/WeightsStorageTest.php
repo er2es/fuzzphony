@@ -440,6 +440,28 @@ final class WeightsStorageTest extends TestCase
         return $checks;
     }
 
+    public function testThePlaceHashesCoverTheGazetteerContent(): void
+    {
+        $dir = sys_get_temp_dir() . '/fz-gaz-hash-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/hu.sample.csv', $dir . '/hu.places.csv');
+        try {
+            $this->profiles = new ProfileRegistry($this->fuzzphony->registry(), [], [$dir]);
+            $this->profiles->register(ProfileLoader::fromArray('gaz', ['index' => 'lkw_people', 'compare' => ['name' => 'place'], 'block' => ['name']] + self::PERSON), 'test');
+            $definition = $this->profiles->get('gaz');
+            $hash = static fn(string ...$paths): string => Weights::hashes($definition, ComparatorFactory::build($definition, PackLoader::load($definition->locales, [], array_values($paths))))['name'];
+            $with = $hash($dir);
+            self::assertNotSame($hash(), $with, 'weights trained without a gazetteer are not the ones of a place field with it');
+            file_put_contents($dir . '/hu.places.csv', "id,name,kind\nx,Aa,canonical\n");
+            self::assertNotSame($with, $hash($dir), 'a changed gazetteer changes the hash, so labels made before it are stale');
+        } finally {
+            foreach ((array) glob($dir . '/*') as $f) {
+                unlink((string) $f);
+            }
+            rmdir($dir);
+        }
+    }
+
     public function testTheDoctorWarnsAboutAGazetteerTheWeightsWereNotTrainedWith(): void
     {
         $dir = sys_get_temp_dir() . '/fz-gaz-doc-' . bin2hex(random_bytes(4));

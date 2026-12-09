@@ -4,6 +4,32 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.8
+
+Run `bin/console fuzzphony:schema --apply` (and restart long-running workers): an index with a `granted` field gets a plain GIN over each field's `t_` column and a trigram
+GIN over each typo-tolerant field's `z_` column (built with `CREATE INDEX CONCURRENTLY`, extra disk: see [benchmarks](docs/benchmarks.md#a-restricted-viewer-whose-hidden-fields-are-full-of-the-words-searched)),
+and the watch trigger function is replaced. Until the indexes are built and valid the viewers who hold some granted fields keep their old statements (same results, slower). An
+index without a `granted` field is unchanged. Results, scores and totals do not change.
+
+Record linkage is experimental, so these are clean breaks (no aliases); nothing in the core search API breaks.
+
+- **Renamed types.** `Fuzzphony\RecordLinkage\Scoring\Thresholds` -> `Fuzzphony\RecordLinkage\Scoring\MatchThresholds`, `Fuzzphony\RecordLinkage\Review\Decision` -> `Fuzzphony\RecordLinkage\Review\ReviewDecision` (they shared a short name with the core `Ranking\Thresholds` and `Wizard\Decision`, which are unchanged). Change the `use` lines and the type hints; the enum's string values and everything stored are unchanged.
+- **Options objects.** `$query->decideWhere($criteria, $decision, $note, $max, $apply, $undo)` is now `decideWhere($criteria, $decision, $note, new BulkOptions(max: 1000, apply: true, undo: false))`; `$query->forget($key, $reason, $dryRun)` is now `forget($key, $reason, new ErasureOptions(dryRun: true))`.
+- **The pepper is required.** `fuzzphony.linkage.pepper` no longer defaults to the kernel secret; the container refuses to build with `linkage:` configured and no pepper. An install that ran on the old default must keep its erasure digests valid: set the pepper to the **current value of `APP_SECRET`** (`pepper: '%kernel.secret%'`, or a new environment variable holding that same value) and leave it unchanged; only then rotate `APP_SECRET` if you must. A new install: any secret outside the database (`pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'`), never changed afterwards. See [the pepper](docs/linkage-privacy.md#the-pepper).
+- Additive in the core: `Fuzzphony::logSearch(..., options: new LogOptions(rescued: true))` and `SearchAnalytics::forget(..., options: new ForgetOptions(dryRun: true))`; the loose parameters keep working.
+
+Console options now share one vocabulary (table in [docs/commands.md](docs/commands.md#one-option-vocabulary)). Nothing breaks: every
+old spelling is still defined.
+
+| Old | New |
+|---|---|
+| `--json` | `--format=json` (on `search-log:forget` and `vocabulary:prune` the old one prints a deprecation warning, removed in 2.0) |
+| `linkage:decide-where --yes` | `--apply` |
+| `linkage:forget --all` | `--offboard` (`--yes` still confirms it) |
+| `linkage:match --all` | `--include-review` (`-a` unchanged) |
+| `linkage:decide-where --p` | `--probability` |
+| `reindex --force`, `schema --force` | `--yes` also accepted (same effect); `--force` stays |
+
 ## 1.1.5
 
 All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the

@@ -11,8 +11,8 @@ use Fuzzphony\RecordLinkage\Active\NextLabels;
 use Fuzzphony\RecordLinkage\Active\Posterior;
 use Fuzzphony\RecordLinkage\Active\Refit;
 use Fuzzphony\RecordLinkage\Active\Wilson;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Model;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use PHPUnit\Framework\TestCase;
 
 final class ActiveLearningTest extends TestCase
@@ -105,16 +105,16 @@ final class ActiveLearningTest extends TestCase
     public function testEvaluateCountsAndSkipsUnusablePatterns(): void
     {
         $labels = [...self::labels(5, 5), new Label(99, [0], true, 1)];
-        $report = Refit::evaluate(self::model(), self::NAMES, $labels, new Thresholds(0.9, 0.5));
+        $report = Refit::evaluate(self::model(), self::NAMES, $labels, new MatchThresholds(0.9, 0.5));
         self::assertSame(10, $report['n']);
         self::assertIsFloat($report['log_loss']);
         self::assertSame(0.9, $report['match']['threshold']);
-        self::assertNull(Refit::evaluate(self::model(), self::NAMES, [], new Thresholds(0.9, 0.5))['log_loss']);
+        self::assertNull(Refit::evaluate(self::model(), self::NAMES, [], new MatchThresholds(0.9, 0.5))['log_loss']);
     }
 
     public function testAdvisorRefusesToAdviseOnFewLabels(): void
     {
-        $advice = Advisor::advise(self::model(), self::NAMES, self::labels(10, 10), 0, new Thresholds(0.99, 0.5));
+        $advice = Advisor::advise(self::model(), self::NAMES, self::labels(10, 10), 0, new MatchThresholds(0.99, 0.5));
         self::assertFalse($advice->enough);
         self::assertSame(['match' => null, 'review' => null], $advice->recommended);
         self::assertStringContainsString('Not enough labels', implode(' ', $advice->notes));
@@ -130,7 +130,7 @@ final class ActiveLearningTest extends TestCase
             $labels[] = new Label($i, [0, 0], true, 1);
             $labels[] = new Label(1000 + $i, [2, 1], false, 1);
         }
-        $advice = Advisor::advise(self::model(), self::NAMES, $labels, 2, new Thresholds(0.99, 0.5));
+        $advice = Advisor::advise(self::model(), self::NAMES, $labels, 2, new MatchThresholds(0.99, 0.5));
         self::assertTrue($advice->enough);
         self::assertSame(2, $advice->labels['unusable']);
         self::assertNotNull($advice->recommended['match']);
@@ -152,7 +152,7 @@ final class ActiveLearningTest extends TestCase
             $labels[] = new Label($i, [0, 0], $i % 2 === 0, 1);
             $labels[] = new Label(1000 + $i, [0, 0], $i % 2 === 1, 1);
         }
-        $advice = Advisor::advise(self::model(), self::NAMES, $labels, 0, new Thresholds(0.99, 0.5));
+        $advice = Advisor::advise(self::model(), self::NAMES, $labels, 0, new MatchThresholds(0.99, 0.5));
         self::assertTrue($advice->enough);
         self::assertNull($advice->recommended['match']);
         self::assertStringContainsString('no match threshold is recommended', implode(' ', $advice->notes));

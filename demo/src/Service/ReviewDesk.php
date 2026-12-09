@@ -7,8 +7,9 @@ namespace App\Service;
 use App\Linkage\Tables;
 use Doctrine\DBAL\Connection as Dbal;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Review\BulkOptions;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Psr\Cache\CacheItemPoolInterface;
@@ -84,7 +85,7 @@ final readonly class ReviewDesk
         if (!$this->decideAllowed) {
             return;
         }
-        $this->linker->profile($profile)->asSystem()->unlogged()->decide($a, $b, $same ? Decision::Same : Decision::Different, 'demo review');
+        $this->linker->profile($profile)->asSystem()->unlogged()->decide($a, $b, $same ? ReviewDecision::Same : ReviewDecision::Different, 'demo review');
     }
 
     /** How many pairs the Active learning panel offers (the library allows 1 to 50). */
@@ -169,7 +170,7 @@ final readonly class ReviewDesk
         if (!$this->decideAllowed) {
             throw new InvalidQuery('Decisions are off in this demo (DEMO_ALLOW_DECIDE=1 enables them).');
         }
-        $decision = Decision::fromLabel($form['answer']);
+        $decision = ReviewDecision::fromLabel($form['answer']);
         if ($decision === null) {
             throw new InvalidQuery('Choose the answer: same or different.');
         }
@@ -193,7 +194,7 @@ final readonly class ReviewDesk
             $fields[] = $field . ':' . $relation;
         }
         $criteria = BulkCriteria::parse(array_values(array_filter([$min === '' ? '' : '>=' . $min, $max === '' ? '' : '<=' . $max])), $fields);
-        $outcome = $this->linker->profile($profile)->asSystem()->unlogged()->decideWhere($criteria, $decision, $form['note'] === '' ? 'demo' : $form['note'], $form['pairs'], $apply, $undo);
+        $outcome = $this->linker->profile($profile)->asSystem()->unlogged()->decideWhere($criteria, $decision, $form['note'] === '' ? 'demo' : $form['note'], new BulkOptions($form['pairs'], $apply, $undo));
         $ids = [];
         foreach (array_slice($outcome->sample, 0, self::BULK_SHOWN) as $p) {
             $ids[] = (int) $p[0];

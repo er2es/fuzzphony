@@ -93,6 +93,8 @@ final class FuzzyQueryCompiler
     private bool $readsWordThreshold = false;
     /** @var bool|null whether the lookups go through the open-class indexes (open()), asked once */
     private ?bool $open = null;
+    /** @var bool|null whether the lookups go through the per-field indexes (perField()), asked once */
+    private ?bool $perField = null;
     /** @var array<string, string> withinValues(): field => alias of the value row whose `t` / `z` stand for the field's own columns */
     private array $values = [];
 
@@ -102,7 +104,7 @@ final class FuzzyQueryCompiler
      * @param bool              $transpositions a typed word of 4 to 15 letters also matches, as a whole word of a typo-tolerant
      *                                          field, with two neighbouring letters swapped (see Transpositions); off keeps
      *                                          every statement as it was
-     * @param (\Closure(): bool)|null $openClass asked (only for a restricted viewer who holds none of the index's granted fields) whether the
+     * @param (\Closure(bool=): bool)|null $openClass asked (only for a restricted viewer who holds none of the index's granted fields) whether the
      *                                          open-class indexes exist, are valid and each is smaller than the one it replaces; null or false: the lookups
      *                                          stay on `fz` and `tsv`
      */
@@ -114,7 +116,7 @@ final class FuzzyQueryCompiler
         private readonly array $candidates = [],
         ?array $allowedFields = null,
         private readonly bool $transpositions = false,
-        /** @var (\Closure(): bool)|null whether the open-class indexes may serve a restricted viewer's lookups (TextConfigCache::openClass()); null: they may not */
+        /** @var (\Closure(bool=): bool)|null whether the open-class indexes may serve a restricted viewer's lookups (TextConfigCache::openClass()); null: they may not */
         private readonly ?\Closure $openClass = null,
         /**
          * @var array<string, array{word: string, score: float}> typed word (lowercase) => the word it most likely meant and the score of a
@@ -747,7 +749,7 @@ final class FuzzyQueryCompiler
         $checks = array_map(fn(FieldDefinition $f): string => sprintf('%s @@ %s', $this->vector($f), $query()), $targets);
         $check = count($checks) === 1 ? $checks[0] : '(' . implode(' OR ', $checks) . ')';
 
-        return $this->within() ? ($checks === [] ? 'false' : $check) : sprintf('(%s AND %s)', $this->vectorLookup($query()), $check);
+        return $this->within() || $this->perField() ? ($checks === [] ? 'false' : $check) : sprintf('(%s AND %s)', $this->vectorLookup($query()), $check);
     }
 
     /**
@@ -774,7 +776,7 @@ final class FuzzyQueryCompiler
             return [
                 'condition' => $this->within()
                     ? sprintf('%s >= %s', $similarity, $least)
-                    : sprintf('(%s OPERATOR(%s.<%%) %s AND %s >= %s)', $norm, $schema, $this->trigramColumn(), $similarity, $least),
+                    : sprintf('(%s AND %s >= %s)', $this->trigramLookup($norm, $schema), $similarity, $least),
                 'similarity' => $similarity,
             ];
         }
@@ -789,7 +791,7 @@ final class FuzzyQueryCompiler
         $lookup = $this->trigramColumn();
         $trigram = $field === null
             ? sprintf('%s OPERATOR(%s.<%%) %s', $norm, $schema, $lookup)
-            : sprintf('%1$s OPERATOR(%2$s.<%%) %4$s AND %1$s OPERATOR(%2$s.<%%) %3$s', $norm, $schema, $column, $lookup);
+            : ($this->perField() ? sprintf('%1$s OPERATOR(%2$s.<%%) %3$s', $norm, $schema, $column) : sprintf('%1$s OPERATOR(%2$s.<%%) %4$s AND %1$s OPERATOR(%2$s.<%%) %3$s', $norm, $schema, $column, $lookup));
 
         return [
             'condition' => $field === null && $recheck === '' ? $trigram : '(' . $trigram . $recheck . ')',
@@ -921,6 +923,9 @@ final class FuzzyQueryCompiler
             if ($this->within()) {
                 return $check; // the statement's own predicate finds the candidates
             }
+            if ($this->perField() && !($field === null && count($targets) > 1 && str_contains($tsquery, '<->'))) {
+                return $check; // each allowed field's own GIN finds the candidates (a phrase across fields keeps the lookup below)
+            }
             $lookup = $query;
             // The candidates come from the words alone (phrases ANDed, no weight labels), never from the phrase or the weights on
             // tsv: its positions are capped (16 383) after the fields joined before it, so a long hidden field in front of an
@@ -980,6 +985,38 @@ final class FuzzyQueryCompiler
             && OpenClass::fields($this->index) !== []
             && array_all($this->allowed, static fn(FieldDefinition $f): bool => $f->granted === null)
             && ($this->openClass)();
+    }
+
+    /**
+     * Whether this viewer's lookups go through the per-field indexes (OpenClass::fieldIndexes()): the index has a granted field, the
+     * viewer holds some of them (so not the open class) and every per-field index exists and is valid (the gate). Each word is then
+     * looked up in the allowed fields' own columns, `(t_a @@ w OR t_b @@ w)`, which is what its recheck decides anyway: nothing a
+     * hidden field holds (its common words) is read, and the lookup is exactly the match, so the same documents are found.
+     */
+    private function perField(): bool
+    {
+        return $this->perField ??= $this->allowed !== null && $this->allowed !== [] && $this->openClass !== null
+            && OpenClass::fields($this->index) !== []
+            && !$this->open()
+            && ($this->openClass)(true);
+    }
+
+    /** The condition of the trigram lookup `<%` on the allowed fuzzy fields' own columns, each served by its own GIN (perField()), else on `fz` / the open class. */
+    private function trigramLookup(string $norm, string $schema): string
+    {
+        if ($this->perField()) {
+            $terms = array_map(fn(FieldDefinition $f): string => sprintf('%s OPERATOR(%s.<%%) %s', $norm, $schema, $this->fuzzyColumn($f)), $this->fuzzyAllowed(null));
+
+            return count($terms) === 1 ? $terms[0] : '(' . implode(' OR ', $terms) . ')';
+        }
+
+        return sprintf('%s OPERATOR(%s.<%%) %s', $norm, $schema, $this->trigramColumn());
+    }
+
+    /** Whether the statement's lookups need no whole-query `tsv` condition: perField() decides them word by word. */
+    public function perFieldLookups(): bool
+    {
+        return $this->perField();
     }
 
     /** `s.tsv @@ <query>`, or the same on the open fields' vectors joined when this viewer's lookups go through the open-class indexes. */

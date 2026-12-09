@@ -31,7 +31,7 @@
     {% if error %}
         <p class="callout is-bad" role="alert">The search log cannot be read. A demo database created before 0.9 has no log table yet: run <code>bin/console fuzzphony:schema --apply</code> (in Docker: <code>docker compose run --rm init</code>) and reload this page.</p>
     {% elseif top is empty %}
-        <p class="callout" role="status">Nothing searched yet: <a href="{{ path('search') }}">search the catalogue</a> and come back.</p>
+        <p class="callout" role="status">Nothing searched in the product catalogue in the last seven days: <a href="{{ path('search') }}">search the catalogue</a> and come back. These two summaries count the <code>catalog</code> index only; the list below shows the searches of every index (including the Linkage lookups).</p>
     {% else %}
         <section aria-labelledby="top">
             <h2 id="top" class="list-title">Most searched</h2>
@@ -98,6 +98,6 @@
         </section>
     {% endif %}
 
-    <p class="muted">A search counts when you click an example, press Enter, or stop typing for about a second (also when you leave the page sooner); the half-typed words in between are not logged. A typo that the zero-result rescue answers (<code>mpuse</code> finds <code>mouse</code>) is logged as typed, with the hits of the rescued search and the mark <em>rescued</em> in the status column, so it is a search that found something and is not listed under &ldquo;Found nothing&rdquo;; only the text a visitor chose to search as typed (&ldquo;Search for &hellip; instead&rdquo;) and the texts nothing can rescue are. The log is written after the response, in one batch, so a search never waits for it. An e-mail address typed into the search box is stored as <code>[redacted]</code> (<code>search_log.redact: [email]</code>). Anyone who uses a publicly hosted demo can plant text that other visitors see here: only e-mail addresses are redacted. In the terminal: <code>bin/console fuzzphony:analytics catalog --since=7d</code>, <code>--zero</code> for the searches that found nothing, and <code>--recent</code> for who searched what.</p>
+    <p class="muted">This log is shared by every visitor of this demo (it is the demo's state, not yours). A search counts when you click an example, press Enter, or stop typing for about a second (also when you leave the page sooner); the half-typed words in between are not logged. A typo that the zero-result rescue answers (<code>mpuse</code> finds <code>mouse</code>) is logged as typed, with the hits of the rescued search and the mark <em>rescued</em> in the status column, so it is a search that found something and is not listed under &ldquo;Found nothing&rdquo;; only the text a visitor chose to search as typed (&ldquo;Search for &hellip; instead&rdquo;) and the texts nothing can rescue are. The log is written after the response, in one batch, so a search never waits for it. An e-mail address typed into the search box is stored as <code>[redacted]</code> (<code>search_log.redact: [email]</code>). Anyone who uses a publicly hosted demo can plant text that other visitors see here: only e-mail addresses are redacted. In the terminal: <code>bin/console fuzzphony:analytics catalog --since=7d</code>, <code>--zero</code> for the searches that found nothing, and <code>--recent</code> for who searched what.</p>
 </div>
 {% endblock %}

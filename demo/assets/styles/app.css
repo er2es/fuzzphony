@@ -187,6 +187,8 @@
     .nav a:hover, .nav summary:hover { background: var(--surface-2); color: var(--label); text-decoration: none; }
     .nav a[aria-current=page], .nav .menu:has(a[aria-current=page]) > summary { color: var(--label); background: var(--surface-2); font-weight: 500; }
     .nav .nav-icon { display: none; }
+    .nav-tag { font-size: .6875rem; text-transform: uppercase; letter-spacing: .03em; color: var(--label-2); border: 1px solid var(--hairline); border-radius: .75rem; padding: 0 .35rem; margin-left: .15rem; }
+    .menu-note { margin: 0; padding: .4rem .75rem; font-size: .8125rem; max-width: 16rem; }
     .nav .short { display: none; }
     .menu { position: relative; }
     .menu[open] > summary { color: var(--label); background: var(--surface-2); }
@@ -469,6 +471,7 @@
     .hero h1 { font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem); text-align: center; }
     .hero .lede { text-align: center; color: var(--label-2); }
     .hero .about { text-align: center; margin-top: -.5rem; }
+    .hero .story { text-align: center; max-width: 46rem; margin: .5rem auto 0; font-size: .9375rem; } .hero .story summary { cursor: pointer; } .hero .story p { margin: .5rem 0 0; text-align: left; }
     .hero .about a { text-decoration: underline; } /* a link inside a sentence must not rely on its colour alone */
     .hero .segmented { justify-self: center; }
     .field-wrap { position: relative; }
@@ -647,7 +650,7 @@
     .segmented.lang-switch { background: transparent; box-shadow: none; border: 1.5px solid var(--accent); align-items: center; gap: .1rem; padding: 2px 2px 2px .65rem; }
     .lang-switch .icon { width: 1rem; height: 1rem; color: var(--accent); margin-right: .35rem; flex: none; }
     .lang-switch a[aria-current] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
-    .lang-soon { padding: .3rem .85rem; border-radius: .45rem; border: 1px dashed var(--hairline); color: var(--label-2); font-size: .875rem; opacity: .7; cursor: not-allowed; user-select: none; white-space: nowrap; }
+    .lang-note { font-size: .875rem; flex-basis: 100%; }
     .lk-switches { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1rem; }
     .lk-examples { display: grid; gap: .5rem; justify-items: start; }
     .lk-pane { display: grid; gap: 1rem; min-width: 0; }

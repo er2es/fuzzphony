@@ -6,6 +6,8 @@ namespace App\Controller;
 
 use App\Service\GoldenDesk;
 use App\Service\Linkage as LinkageService;
+use Fuzzphony\Core\Exception\FuzzphonyException;
+use Fuzzphony\RecordLinkage\Golden\CsvCell;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,10 +26,21 @@ final class LinkageGoldenController extends AbstractController
         if (!in_array($profile, ['person', 'company'], true) || !$golden->enabled($profile)) {
             return new Response('Golden records are not on for this profile.', Response::HTTP_NOT_FOUND, ['Content-Type' => 'text/plain; charset=utf-8']);
         }
-        $response = new StreamedResponse(static function () use ($golden, $profile, $cluster, $format): void {
+        if (!$golden->exportAllowed()) {
+            return new Response('The golden-record download is off in this demo (DEMO_ALLOW_EXPORT=1 enables it).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        // the access gate runs at the first read: take it here, before the 200 and the first byte are sent
+        $rows = $golden->export($profile, $cluster);
+        try {
+            $rows->valid();
+        } catch (FuzzphonyException $e) {
+            return new Response($e->getMessage(), Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        $response = new StreamedResponse(static function () use ($rows, $format): void {
             $out = fopen('php://output', 'wb');
             $header = false;
-            foreach ($golden->export($profile, $cluster) as $row) {
+            for (; $rows->valid(); $rows->next()) {
+                $row = $rows->current();
                 if ($format === 'jsonl') {
                     fwrite($out, json_encode($row, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) . "\n");
                     continue;
@@ -36,8 +49,7 @@ final class LinkageGoldenController extends AbstractController
                     fputcsv($out, array_keys($row), ',', '"', '');
                     $header = true;
                 }
-                // a cell that starts with = + - @ is a formula in a spreadsheet: prefix it
-                fputcsv($out, array_map(static fn($v): string => is_string($v) && $v !== '' && strpbrk($v[0], '=+-@') !== false ? "'" . $v : (string) $v, $row), ',', '"', '');
+                fputcsv($out, CsvCell::row($row), ',', '"', '');
             }
             fclose($out);
         });

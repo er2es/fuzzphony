@@ -13,8 +13,6 @@ use Fuzzphony\Tests\Fixtures\Indexes;
 use Fuzzphony\Tests\Unit\Core\Observability\RecordingMetricsCollector;
 use PHPUnit\Framework\TestCase;
 
-require_once __DIR__ . '/ScriptedHrtime.php';
-
 /** The duration the handler reports: milliseconds, between the start and the end of the refresh, to three decimals. */
 final class RefreshDocumentsHandlerDurationTest extends TestCase
 {

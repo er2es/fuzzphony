@@ -33,6 +33,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:evaluate', description: '(experimental) Measure precision, recall and F1 of a linkage profile on your own labelled pairs (a CSV of key_a,key_b,label)')]
 final class LinkageEvaluateCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(private readonly Linker $linker)
     {
         parent::__construct();
@@ -46,7 +48,8 @@ final class LinkageEvaluateCommand extends Command
             ->addOption('thresholds', null, InputOption::VALUE_REQUIRED, 'Probability thresholds of the sweep, comma-separated', implode(',', Evaluator::DEFAULT_THRESHOLDS))
             ->addOption('what-if', null, InputOption::VALUE_REQUIRED, 'Hypothetical verdict thresholds, e.g. match:0.97,review:0.7')
             ->addOption('errors', null, InputOption::VALUE_REQUIRED, 'List the N worst false positives and false negatives (keys, score, per-field levels)', '0')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the report as JSON')
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the report)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'Read as this tenant (a tenant-scoped index needs it)')
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Read as this user');
     }
@@ -80,7 +83,7 @@ final class LinkageEvaluateCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($report, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

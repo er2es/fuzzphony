@@ -293,8 +293,13 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
             # a finished run is kept: a restart costs nothing; an interrupted one is resumed, else restarted; the stack never waits on a failed dedupe
             runs="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%lk\_${profile}\_\_runs' ORDER BY schemaname LIMIT 1")"
             if [ -n "$runs" ] && [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM $runs WHERE tenant = '' AND kind = 'batch' AND status = 'done')")" = t ]; then
-                log "the linkage profile $profile is already deduplicated"
-                continue
+                # an incremental profile (person) also needs its ledger, which only a batch run fills: a stack from before the ledger deduplicates once more
+                ledger="$(psql -tAc "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE tablename LIKE '%lk\_${profile}\_\_rows' ORDER BY schemaname LIMIT 1")"
+                if [ -z "$ledger" ] || [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM $ledger)")" = t ]; then
+                    log "the linkage profile $profile is already deduplicated"
+                    continue
+                fi
+                log "the linkage profile $profile has no incremental ledger yet: deduplicating once more"
             fi
             log "deduplicating the linkage profile $profile"
             t0="$(now)"
@@ -334,6 +339,26 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fuzzphony TO :"role
 -- (the dedupe decisions of the /linkage review tab, DEMO_ALLOW_DECIDE=1, take the audit sequence)
 GRANT USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA fuzzphony TO :"role";
 SQL
+
+# The Live changes page (/linkage/live, DEMO_ALLOW_LIVE, same rule as the other switches) writes person rows of the linkage data and nothing else:
+# insert, edit of the six compared columns, delete. Granted only when the switch resolves to on, so a public stack has no write path at all.
+case "$(printf %s "${DEMO_ALLOW_LIVE:-}" | tr 'A-Z' 'a-z')" in
+    1|true|yes|on) live_on=1 ;; 0|false|no|off) live_on=0 ;;
+    *) if is_loopback "${DEMO_BIND:-127.0.0.1}"; then live_on=1; else live_on=0; fi ;;
+esac
+if [ "$DEMO_LINKAGE" != 0 ] && [ "$live_on" = 1 ]; then
+    log "granting $APP_ROLE the writes of the Live changes page (lk_person)"
+    psql -q -v ON_ERROR_STOP=1 -v role="$APP_ROLE" <<'SQL'
+GRANT INSERT (locale, name, mother_name, birth_place, birth_date, tax_id, entity_id, flags) ON lk_person TO :"role";
+GRANT UPDATE (name, mother_name, birth_place, birth_date, tax_id) ON lk_person TO :"role";
+GRANT DELETE ON lk_person TO :"role";
+SQL
+elif [ "$DEMO_LINKAGE" != 0 ]; then
+    # a stack that had the switch on and now has it off (or a public bind) must not keep the writes of an earlier start
+    psql -q -v ON_ERROR_STOP=1 -v role="$APP_ROLE" <<'SQL'
+REVOKE INSERT, UPDATE, DELETE ON lk_person FROM :"role";
+SQL
+fi
 
 php bin/console fuzzphony:doctor --no-interaction
 log "done"

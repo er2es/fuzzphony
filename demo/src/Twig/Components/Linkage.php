@@ -221,6 +221,11 @@ final class Linkage
         return $this->linkage->comparators($this->getActiveProfile());
     }
 
+    public function isExportAllowed(): bool
+    {
+        return $this->goldenDesk->exportAllowed();
+    }
+
     public function isDecideAllowed(): bool
     {
         return $this->reviewDesk->decideAllowed();
@@ -434,7 +439,14 @@ final class Linkage
 
     public function getPrivacyKeyInt(): ?int
     {
-        return $this->privacy->key($this->privacyKey);
+        $key = $this->privacy->key($this->privacyKey);
+        if ($key === null && $this->view === 'privacy' && trim($this->privacyKey) === '') {
+            // First open: show the subject report of a clustered row (read-only) so the tab is not an empty system.
+            $chips = $this->privacy->chips($this->getActiveProfile());
+            $key = $chips === [] ? null : (int) reset($chips);
+        }
+
+        return $key;
     }
 
     /** @return array<string, int> */

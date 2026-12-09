@@ -82,7 +82,7 @@ final class DedicatedSchemaTest extends TestCase
 
         $this->connection->execute("UPDATE fz_brand SET name = 'Logitech G' WHERE id = 1"); // products 1 and 4
         $this->connection->execute('SET search_path TO pg_catalog');
-        self::assertSame(2, $engine->queueSize($index));
+        self::assertSame(1, $engine->queueSize($index), 'one pending change (brand 1, logged once: its key did not change); the drain turns it into two products');
         self::assertSame(2, (new Worker($engine))->runOnce([$index]));
         self::assertEqualsCanonicalizing([1, 4], $fuzzphony->in('products')->query('brand:"logitech g"')->thresholds(['typo' => ['mode' => 'never']])->get()->ids());
 

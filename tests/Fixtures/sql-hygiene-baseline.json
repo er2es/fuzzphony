@@ -31,7 +31,7 @@
     "src/RecordLinkage/Dedupe/DedupeSchema.php": 13,
     "src/RecordLinkage/Dedupe/DedupeTask.php": 1,
     "src/RecordLinkage/Dedupe/KeyPhase.php": 6,
-    "src/RecordLinkage/Dedupe/PairPhase.php": 2,
+    "src/RecordLinkage/Dedupe/PairPhase.php": 1,
     "src/RecordLinkage/Dedupe/RunContext.php": 6,
     "src/RecordLinkage/Dedupe/RunGraph.php": 2,
     "src/RecordLinkage/Dedupe/RunLedger.php": 6,

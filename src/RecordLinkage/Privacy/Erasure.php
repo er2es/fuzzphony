@@ -103,7 +103,7 @@ final readonly class Erasure
     }
 
     /**
-     * Tenant offboarding (`forget --all --tenant=X`): every linkage row of the tenant for this profile goes (pairs, members, cluster ids,
+     * Tenant offboarding (`forget --offboard --tenant=X`): every linkage row of the tenant for this profile goes (pairs, members, cluster ids,
      * review, decisions, runs and their run-time tables, the tenant's weights), its audit rows are redacted, one `forget` audit row is
      * appended. The block list stays (it is never purged). Refused while a dedupe run of the tenant runs.
      *

@@ -24,7 +24,7 @@ use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Lookup\LinkageIndexes;
 use Fuzzphony\RecordLinkage\Maintenance\LinkageIncrementalJob;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
@@ -333,13 +333,13 @@ final class IncrementalTest extends TestCase
         $before = self::clusters('inp');
         [$cluster, $pair] = self::pick($before, 2, false);
         $linker = new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection);
-        $linker->profile('inp')->asSystem()->decide($pair[0], $pair[1], Decision::Different);
+        $linker->profile('inp')->asSystem()->decide($pair[0], $pair[1], ReviewDecision::Different);
         self::assertSame(2, self::rows('inp', 'rows', 'fp IS NULL'), 'a decision marks both rows to be processed again');
         self::drain();
         $after = self::clusters('inp');
         self::assertArrayNotHasKey($pair[0], $after, 'kept apart by the human decision');
         self::assertArrayNotHasKey($pair[1], $after);
-        $linker->profile('inp')->asSystem()->decide($pair[0], $pair[1], Decision::Same);
+        $linker->profile('inp')->asSystem()->decide($pair[0], $pair[1], ReviewDecision::Same);
         self::drain();
         $again = self::clusters('inp');
         self::assertSame($again[$pair[0]], $again[$pair[1]], 'and together again by the opposite one');
@@ -460,7 +460,7 @@ final class IncrementalTest extends TestCase
         [$cluster, $pair] = self::pick($before, 2, false);
         sort($pair);
         $linker = new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection);
-        $linker->profile('inp_susp')->asSystem()->decide($pair[0], $pair[1], Decision::Different);
+        $linker->profile('inp_susp')->asSystem()->decide($pair[0], $pair[1], ReviewDecision::Different);
         self::drain('inp_susp');
         self::assertArrayNotHasKey($pair[0], self::clusters('inp_susp'));
         // the first row's compared values change (its name gets a second given name): the human's judgement was about other data
@@ -539,7 +539,7 @@ final class IncrementalTest extends TestCase
         $pair = self::$connection->fetchAll(sprintf('SELECT CAST(a AS text) a, CAST(b AS text) b FROM %s r WHERE NOT guard_cut AND NOT EXISTS (SELECT 1 FROM %s c WHERE c.id IN (r.a, r.b)) ORDER BY a, b LIMIT 1', self::$names->linkageDedupe('inp', 'review'), $clusters))[0] ?? null;
         self::assertNotNull($pair, 'no review pair of two unclustered rows');
         $linker = new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection);
-        $linker->profile('inp')->asSystem()->decide(Coerce::int($pair['a']), Coerce::int($pair['b']), Decision::Same);
+        $linker->profile('inp')->asSystem()->decide(Coerce::int($pair['a']), Coerce::int($pair['b']), ReviewDecision::Same);
         self::drain();
         $after = self::clusters('inp');
         $a = Coerce::int($pair['a']);

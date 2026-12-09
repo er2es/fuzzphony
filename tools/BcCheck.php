@@ -36,11 +36,11 @@ final class BcCheck
      * @param class-string<FuzzphonyBundle> $bundleClass
      * @param list<class-string<Command>> $commands
      *
-     * @return array{classes: array<string, array<string, mixed>>, config: array<string, string>, commands: array<string, array<string, mixed>>}
+     * @return array{classes: array<string, array<string, mixed>>, config: array<string, string>, defaults: array<string, string>, commands: array<string, array<string, mixed>>}
      */
     public static function snapshot(array $classes, array $commands, string $bundleClass): array
     {
-        $out = ['classes' => [], 'config' => self::config($bundleClass), 'commands' => []];
+        $out = ['classes' => [], 'config' => self::config($bundleClass), 'defaults' => self::defaults($bundleClass), 'commands' => []];
         foreach ($classes as $class) {
             $out['classes'][$class] = self::describeClass(new \ReflectionClass($class));
         }
@@ -49,6 +49,7 @@ final class BcCheck
         }
         ksort($out['classes']);
         ksort($out['config']);
+        ksort($out['defaults']);
         ksort($out['commands']);
 
         return $out;
@@ -118,6 +119,14 @@ final class BcCheck
                 $add('config ' . $path . ' removed', $exp);
             } elseif ($cur[$path] !== $type) {
                 $add('config ' . $path . ' type changed', $exp);
+            }
+        }
+
+        // frozen defaults: a changed default changes what an install without the key gets (linkage only warns until 1.2.0)
+        foreach (self::arr($baseline['defaults'] ?? []) as $path => $default) {
+            $cur = self::arr($live['defaults'] ?? []);
+            if (array_key_exists($path, $cur) && $cur[$path] !== $default) {
+                $add('config ' . $path . ' default changed from ' . self::str($default) . ' to ' . self::str($cur[$path]), $path === 'linkage' || str_starts_with($path, 'linkage.'));
             }
         }
 
@@ -390,6 +399,40 @@ final class BcCheck
         self::walk($tree->buildTree(), '', $out);
 
         return $out;
+    }
+
+    /**
+     * The default of every linkage configuration node that has one, as JSON text (the frozen defaults).
+     *
+     * @param class-string<FuzzphonyBundle> $bundleClass
+     *
+     * @return array<string, string>
+     */
+    private static function defaults(string $bundleClass): array
+    {
+        $tree = new TreeBuilder('fuzzphony');
+        $loader = new DefinitionFileLoader($tree, new FileLocator());
+        (new \ReflectionClass($bundleClass))->newInstance()->configure(new DefinitionConfigurator($tree, $loader, '', ''));
+        $out = [];
+        self::walkDefaults($tree->buildTree(), '', $out);
+
+        return $out;
+    }
+
+    /** @param array<string, string> $out */
+    private static function walkDefaults(NodeInterface $node, string $path, array &$out): void
+    {
+        $linkage = $path === 'linkage' || str_starts_with($path, 'linkage.');
+        if ($linkage && !$node instanceof PrototypedArrayNode && !$node instanceof ArrayNode && $node->hasDefaultValue()) {
+            $out[$path] = json_encode($node->getDefaultValue(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        }
+        if ($node instanceof PrototypedArrayNode) {
+            self::walkDefaults($node->getPrototype(), $path === '' ? '*' : $path . '.*', $out);
+        } elseif ($node instanceof ArrayNode) {
+            foreach ($node->getChildren() as $name => $child) {
+                self::walkDefaults($child, $path === '' ? (string) $name : $path . '.' . $name, $out);
+            }
+        }
     }
 
     /** @param array<string, string> $out */

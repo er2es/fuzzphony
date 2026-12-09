@@ -7,7 +7,7 @@ namespace Fuzzphony\RecordLinkage\Scoring;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 
 /** @experimental Public, but without a BC promise until declared stable. Verdict cut-offs on the match probability: 0 < review <= match < 1. */
-final readonly class Thresholds
+final readonly class MatchThresholds
 {
     /** The default match cut-off (0.99 since 1.1.4; 0.95 before): the best F1 on the measured sets, see docs/linkage-accuracy.md. */
     public const float DEFAULT_MATCH = 0.99;

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
-         bootstrap="vendor/autoload.php"
+         bootstrap="tests/bootstrap.php"
          colors="true"
          failOnRisky="true"
          failOnWarning="true"
@@ -23,6 +23,7 @@
         <env name="FUZZPHONY_TEST_DSN" value="" force="false"/>
         <!-- A fixed, wide console: the output of a command is wrapped at the terminal width, which differs between a developer machine and CI. -->
         <env name="COLUMNS" value="240" force="true"/>
+        <env name="FUZZPHONY_LINKAGE_PEPPER" value="recipe-test-pepper" force="true"/>
     </php>
     <source>
         <include>

@@ -346,6 +346,34 @@ DROP INDEX CONCURRENTLY IF EXISTS {name};
 -- Index fuzzphony_intranet__open_tsv_a9f7f80a (run outside a transaction)
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_intranet__open_tsv_a9f7f80a" ON "public"."fuzzphony_intranet" USING gin (("t_title" || "t_body"));
 
+-- Index fuzzphony_intranet__fld_tsv_ea5233e2: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_intranet__fld_tsv_ea5233e2"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_intranet__fld_tsv_ea5233e2 (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_intranet__fld_tsv_ea5233e2" ON "public"."fuzzphony_intranet" USING gin (("t_title"));
+
+-- Index fuzzphony_intranet__fld_tsv_cb4f93c3: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_intranet__fld_tsv_cb4f93c3"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_intranet__fld_tsv_cb4f93c3 (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_intranet__fld_tsv_cb4f93c3" ON "public"."fuzzphony_intranet" USING gin (("t_body"));
+
+-- Index fuzzphony_intranet__fld_tsv_6e6124e8: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_intranet__fld_tsv_6e6124e8"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_intranet__fld_tsv_6e6124e8 (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_intranet__fld_tsv_6e6124e8" ON "public"."fuzzphony_intranet" USING gin (("t_confidential"));
+
+-- Index fuzzphony_intranet__fld_fz_8655ea49: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
+-- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_intranet__fld_fz_8655ea49"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
+DROP INDEX CONCURRENTLY IF EXISTS {name};
+
+-- Index fuzzphony_intranet__fld_fz_8655ea49 (run outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_intranet__fld_fz_8655ea49" ON "public"."fuzzphony_intranet" USING gin (("z_confidential") "public".gin_trgm_ops);
+
 -- Index fuzzphony_intranet__f_company_id: drop it first when an interrupted concurrent build left it INVALID (run outside a transaction, once for each name this returns when the plan is applied)
 -- SELECT i.indexrelid::regclass::text AS name FROM pg_index AS i WHERE i.indexrelid = to_regclass('"public"."fuzzphony_intranet__f_company_id"') AND NOT i.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_stat_progress_create_index AS p WHERE p.index_relid = i.indexrelid)
 DROP INDEX CONCURRENTLY IF EXISTS {name};
@@ -368,7 +396,7 @@ DROP INDEX CONCURRENTLY IF EXISTS {name};
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "fuzzphony_intranet__vocab_prefix" ON "public"."fuzzphony_intranet__vocab" (word text_pattern_ops);
 
 -- Drop an open-class index built for other granted fields (run outside a transaction, once for each name this returns when the plan is applied)
--- SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass('"public"."fuzzphony_intranet"') AND c.relname ~ '_open_(fz|tsv)_[0-9a-f]{8}$' AND c.relname <> ALL (ARRAY['fuzzphony_intranet__open_fz_eb5ead02', 'fuzzphony_intranet__open_tsv_a9f7f80a', '']::text[])
+-- SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE i.indrelid = to_regclass('"public"."fuzzphony_intranet"') AND c.relname ~ '_(?:open|fld)_(?:fz|tsv)_[0-9a-f]{8}$' AND c.relname <> ALL (ARRAY['fuzzphony_intranet__open_fz_eb5ead02', 'fuzzphony_intranet__open_tsv_a9f7f80a', 'fuzzphony_intranet__fld_tsv_ea5233e2', 'fuzzphony_intranet__fld_tsv_cb4f93c3', 'fuzzphony_intranet__fld_tsv_6e6124e8', 'fuzzphony_intranet__fld_fz_8655ea49', '']::text[])
 DROP INDEX CONCURRENTLY IF EXISTS {name};
 
 -- Drop the value count column of a field that is no longer declared with many: { rank: best }
@@ -504,6 +532,10 @@ CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__tsv__next" ON "public"."fuzzphon
 CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fz__next" ON "public"."fuzzphony_intranet__next" USING gin (fz "public".gin_trgm_ops)
 CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__open_fz_eb5ead02__next" ON "public"."fuzzphony_intranet__next" USING gin ((CASE WHEN field_map = 'z_title=exact' THEN exact ELSE "z_title" END) "public".gin_trgm_ops)
 CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__open_tsv_a9f7f80a__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_title" || "t_body"))
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_tsv_ea5233e2__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_title"))
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_tsv_cb4f93c3__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_body"))
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_tsv_6e6124e8__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_confidential"))
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_fz_8655ea49__next" ON "public"."fuzzphony_intranet__next" USING gin (("z_confidential") "public".gin_trgm_ops)
 CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__f_company_id__next" ON "public"."fuzzphony_intranet__next" ("f_company_id")
 ANALYZE "public"."fuzzphony_intranet__next"
 
@@ -529,6 +561,10 @@ BEGIN
     ALTER INDEX "public"."fuzzphony_intranet__fz__next" RENAME TO "fuzzphony_intranet__fz";
     ALTER INDEX "public"."fuzzphony_intranet__open_fz_eb5ead02__next" RENAME TO "fuzzphony_intranet__open_fz_eb5ead02";
     ALTER INDEX "public"."fuzzphony_intranet__open_tsv_a9f7f80a__next" RENAME TO "fuzzphony_intranet__open_tsv_a9f7f80a";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_tsv_ea5233e2__next" RENAME TO "fuzzphony_intranet__fld_tsv_ea5233e2";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_tsv_cb4f93c3__next" RENAME TO "fuzzphony_intranet__fld_tsv_cb4f93c3";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_tsv_6e6124e8__next" RENAME TO "fuzzphony_intranet__fld_tsv_6e6124e8";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_fz_8655ea49__next" RENAME TO "fuzzphony_intranet__fld_fz_8655ea49";
     ALTER INDEX "public"."fuzzphony_intranet__f_company_id__next" RENAME TO "fuzzphony_intranet__f_company_id";
     DROP TABLE "public"."fuzzphony_intranet__changes";
 END
@@ -700,6 +736,14 @@ CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__open_fz_eb5ead02__next" ON "publ
 
 CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__open_tsv_a9f7f80a__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_title" || "t_body"))
 
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_tsv_ea5233e2__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_title"))
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_tsv_cb4f93c3__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_body"))
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_tsv_6e6124e8__next" ON "public"."fuzzphony_intranet__next" USING gin (("t_confidential"))
+
+CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__fld_fz_8655ea49__next" ON "public"."fuzzphony_intranet__next" USING gin (("z_confidential") "public".gin_trgm_ops)
+
 CREATE INDEX IF NOT EXISTS "fuzzphony_intranet__f_company_id__next" ON "public"."fuzzphony_intranet__next" ("f_company_id")
 
 ANALYZE "public"."fuzzphony_intranet__next"
@@ -752,6 +796,10 @@ BEGIN
     ALTER INDEX "public"."fuzzphony_intranet__fz__next" RENAME TO "fuzzphony_intranet__fz";
     ALTER INDEX "public"."fuzzphony_intranet__open_fz_eb5ead02__next" RENAME TO "fuzzphony_intranet__open_fz_eb5ead02";
     ALTER INDEX "public"."fuzzphony_intranet__open_tsv_a9f7f80a__next" RENAME TO "fuzzphony_intranet__open_tsv_a9f7f80a";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_tsv_ea5233e2__next" RENAME TO "fuzzphony_intranet__fld_tsv_ea5233e2";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_tsv_cb4f93c3__next" RENAME TO "fuzzphony_intranet__fld_tsv_cb4f93c3";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_tsv_6e6124e8__next" RENAME TO "fuzzphony_intranet__fld_tsv_6e6124e8";
+    ALTER INDEX "public"."fuzzphony_intranet__fld_fz_8655ea49__next" RENAME TO "fuzzphony_intranet__fld_fz_8655ea49";
     ALTER INDEX "public"."fuzzphony_intranet__f_company_id__next" RENAME TO "fuzzphony_intranet__f_company_id";
     DROP TABLE "public"."fuzzphony_intranet__changes";
 END

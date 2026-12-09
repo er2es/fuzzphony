@@ -22,6 +22,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:why', description: '(experimental) Why a row is in its cluster: the membership steps of an incremental profile')]
 final class LinkageWhyCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public const string NAME = 'fuzzphony:linkage:why';
 
     public function __construct(private readonly Linker $linker)
@@ -35,7 +37,8 @@ final class LinkageWhyCommand extends Command
             ->addArgument('profile', InputArgument::REQUIRED, 'Linkage profile name (with dedupe.incremental: true)')
             ->addArgument('key', InputArgument::REQUIRED, 'The key of the row (a composite key encoded)')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the trail as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the trail)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -51,7 +54,7 @@ final class LinkageWhyCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($trail, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

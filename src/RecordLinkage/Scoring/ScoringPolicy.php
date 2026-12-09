@@ -16,8 +16,8 @@ final readonly class ScoringPolicy
     private Scorer $scorer;
     private RuleSet $rules;
 
-    /** @param Thresholds $ruleThresholds the thresholds the rules' caps and floors map to (a lookup: the query's, a dedupe or an evaluation: the profile's) */
-    public function __construct(ProfileDefinition $profile, Model $model, Thresholds $ruleThresholds)
+    /** @param MatchThresholds $ruleThresholds the thresholds the rules' caps and floors map to (a lookup: the query's, a dedupe or an evaluation: the profile's) */
+    public function __construct(ProfileDefinition $profile, Model $model, MatchThresholds $ruleThresholds)
     {
         $this->scorer = new Scorer($model);
         $this->rules = RuleSet::of($profile, $ruleThresholds);

@@ -7,8 +7,8 @@ namespace Fuzzphony\RecordLinkage\Active;
 use Fuzzphony\RecordLinkage\Evaluate\Confusion;
 use Fuzzphony\RecordLinkage\Evaluate\Evaluator;
 use Fuzzphony\RecordLinkage\Evaluate\Sweep;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Model;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 
 /**
  * @internal (experimental) Recommends match and review thresholds from the human decisions: probabilities are recomputed from each
@@ -25,7 +25,7 @@ final class Advisor
      * @param list<Label>                 $labels      usable labels
      * @param int                         $unusable    labels left out (other comparators, undecodable)
      */
-    public static function advise(Model $model, array $levelNames, array $labels, int $unusable, Thresholds $current, float $targetPrecision = 0.99, float $targetRecall = 0.95, int $minPerClass = Refit::MIN_PER_CLASS): Advice
+    public static function advise(Model $model, array $levelNames, array $labels, int $unusable, MatchThresholds $current, float $targetPrecision = 0.99, float $targetRecall = 0.95, int $minPerClass = Refit::MIN_PER_CLASS): Advice
     {
         $thresholds = array_values(array_unique([...Evaluator::DEFAULT_THRESHOLDS, $current->match, $current->review]));
         $sweep = new Sweep($thresholds);

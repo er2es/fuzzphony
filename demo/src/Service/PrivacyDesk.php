@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Linkage\Tables;
 use Doctrine\DBAL\Connection as Dbal;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Privacy\ErasureOptions;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -52,7 +53,7 @@ final readonly class PrivacyDesk
             throw new \LogicException('Erasing is off in this demo (DEMO_ALLOW_FORGET=1 enables it).');
         }
 
-        return $this->linker->profile($profile)->asSystem()->unlogged()->forget($key, 'erasure', $dryRun)->toArray();
+        return $this->linker->profile($profile)->asSystem()->unlogged()->forget($key, 'erasure', new ErasureOptions($dryRun))->toArray();
     }
 
     /**
