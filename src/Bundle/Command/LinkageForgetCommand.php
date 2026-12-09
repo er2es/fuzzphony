@@ -7,6 +7,7 @@ namespace Fuzzphony\Bundle\Command;
 use Fuzzphony\Core\Exception\SearchRefused;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Privacy\ErasureOptions;
 use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -80,7 +81,7 @@ final class LinkageForgetCommand extends Command
                 // --undo is an operator action on the admin connection (the worker role may not delete block list entries)
                 $erasure = $undo ? $this->privacy->erasure($profile = $this->privacy->dedupeProfiles($name)[0], $this->privacy->tenantKey($profile, $tenant)) : null;
                 foreach ($keys as $key) {
-                    $results[] = $erasure !== null ? ['unlisted' => $erasure->unforget($key, 'system:' . self::NAME, 'command')] : $query->forget($key, $reason === 'objection' ? 'objection' : 'erasure', $dry)->toArray();
+                    $results[] = $erasure !== null ? ['unlisted' => $erasure->unforget($key, 'system:' . self::NAME, 'command')] : $query->forget($key, $reason === 'objection' ? 'objection' : 'erasure', new ErasureOptions($dry))->toArray();
                 }
             }
         } catch (InvalidArgumentException|SearchRefused $e) {

@@ -10,7 +10,7 @@ use Fuzzphony\Core\Exception\SearchRefused;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Linker;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Completion\CompletionInput;
@@ -54,7 +54,7 @@ final class LinkageDecideCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $undo = $input->getOption('undo') === true;
         $label = $input->getArgument('decision');
-        $decision = is_string($label) ? Decision::fromLabel($label) : null;
+        $decision = is_string($label) ? ReviewDecision::fromLabel($label) : null;
         if ($undo === is_string($label) || (!$undo && $decision === null)) {
             $io->error('Give same or different, or --undo (not both).');
 

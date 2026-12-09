@@ -101,11 +101,25 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         }
     }
 
+    public function testLinkageWithoutAPepperIsAConfigurationError(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('fuzzphony.linkage.pepper is required');
+        $this->buildContainer(['linkage' => null]);
+    }
+
+    public function testTheKernelSecretIsAPepperOnlyWhenNamedExplicitly(): void
+    {
+        $container = $this->buildContainer(['linkage' => ['pepper' => '%kernel.secret%']]);
+
+        self::assertSame(['%kernel.secret%'], $container->getDefinition('fuzzphony.linkage.pepper')->getArguments());
+    }
+
     public function testNoLinkageServiceIsBuiltWithANullArgument(): void
     {
         // The Names inline service is built once per consumer: a shared configurator is consumed by its first use and the
         // later consumers got null (WeightsStore::__construct(): Argument #2 ($names) must be of type Names, null given).
-        $container = $this->buildContainer(['linkage' => null]);
+        $container = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper']]);
         $checked = 0;
         foreach ($container->getDefinitions() as $id => $definition) {
             if (!str_starts_with($id, 'fuzzphony.linkage.')) {
@@ -134,7 +148,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
     public function testTheKeyAddsExactlyTheLinkageServices(): void
     {
         $without = $this->everything($this->buildContainer());
-        $with = $this->everything($this->buildContainer(['linkage' => null]));
+        $with = $this->everything($this->buildContainer(['linkage' => ['pepper' => 'test-pepper']]));
 
         $added = array_keys(array_diff_key($with, $without));
         sort($added);
@@ -212,7 +226,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
     public function testOnlyWithTheKeyTheSchemaGrantsAndDoctorCarryTheLinkageObjects(): void
     {
         $without = $this->buildContainer();
-        $with = $this->buildContainer(['linkage' => null]);
+        $with = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper']]);
 
         self::assertCount(3, $without->getDefinition(SchemaCommand::class)->getArguments(), 'the same arguments as before linkage existed');
         self::assertCount(5, $without->getDefinition(DoctorCommand::class)->getArguments());
@@ -234,14 +248,14 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         self::assertCount(4, $this->buildContainer()->getDefinition(WorkerCommand::class)->getArguments(), 'without linkage the worker is wired as before');
         self::assertFalse($this->buildContainer()->has('fuzzphony.linkage.retrain'));
 
-        $with = $this->buildContainer(['linkage' => null]);
+        $with = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper']]);
         $jobs = $with->getDefinition(WorkerCommand::class)->getArgument(4);
         self::assertIsArray($jobs);
         self::assertSame('fuzzphony.linkage.retrain', self::ref($jobs[0]));
         $schedule = self::inline($with->getDefinition('fuzzphony.linkage.retrain')->getArgument(5));
         self::assertSame([3600, 1, null], $schedule->getArguments());
 
-        $custom = $this->buildContainer(['linkage' => ['retrain' => ['interval' => 600, 'max_per_day' => 2, 'window' => '02:00-05:00']]]);
+        $custom = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'retrain' => ['interval' => 600, 'max_per_day' => 2, 'window' => '02:00-05:00']]]);
         self::assertSame([600, 2, '02:00-05:00'], self::inline($custom->getDefinition('fuzzphony.linkage.retrain')->getArgument(5))->getArguments());
 
         self::assertSame('fuzzphony.linkage.purge', self::ref($jobs[1]), 'the retention purge, default on');
@@ -249,12 +263,12 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         $purge = self::inline($with->getDefinition('fuzzphony.linkage.purge')->getArgument(1));
         self::assertSame([3600, 1, null, 'fuzzphony.linkage.retention'], $purge->getArguments());
 
-        $off = $this->buildContainer(['linkage' => ['retrain' => false]]);
+        $off = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'retrain' => false]]);
         self::assertFalse($off->has('fuzzphony.linkage.retrain'));
         $jobs = $off->getDefinition(WorkerCommand::class)->getArgument(4);
         self::assertIsArray($jobs);
         self::assertSame(['fuzzphony.linkage.purge', 'fuzzphony.linkage.incremental_job'], array_map(self::ref(...), $jobs));
-        $none = $this->buildContainer(['linkage' => ['retrain' => false, 'retention' => false]]);
+        $none = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'retrain' => false, 'retention' => false]]);
         self::assertFalse($none->has('fuzzphony.linkage.purge'));
         self::assertTrue($none->has('fuzzphony.linkage.privacy'), 'fuzzphony:linkage:purge stays');
         $noneJobs = $none->getDefinition(WorkerCommand::class)->getArgument(4);
@@ -265,7 +279,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
 
     public function testNullKeepsOrphanDecisionsAndReviewEntriesForever(): void
     {
-        $container = $this->buildContainer(['linkage' => ['retention' => ['orphan_decisions_days' => null, 'review_days' => null, 'decisions_days' => null, 'clusters_days' => null]]]);
+        $container = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'retention' => ['orphan_decisions_days' => null, 'review_days' => null, 'decisions_days' => null, 'clusters_days' => null]]]);
 
         $policy = self::inline($container->getDefinition('fuzzphony.linkage.privacy')->getArgument(3));
         self::assertSame(730, $policy->getArgument(0));
@@ -278,14 +292,14 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         $this->expectException(\Symfony\Component\Config\Definition\Exception\InvalidConfigurationException::class);
         $this->expectExceptionMessage('integer of at least 1');
 
-        $this->buildContainer(['linkage' => ['retention' => ['review_days' => 0]]]);
+        $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'retention' => ['review_days' => 0]]]);
     }
 
     public function testAWrongRetrainWindowFailsTheContainerBuild(): void
     {
         $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
 
-        $this->buildContainer(['linkage' => ['retrain' => ['window' => 'night']]]);
+        $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'retrain' => ['window' => 'night']]]);
     }
 
     private static function inline(mixed $argument): \Symfony\Component\DependencyInjection\Definition
@@ -297,14 +311,14 @@ final class FuzzphonyBundleLinkageTest extends TestCase
 
     public function testTheLinkerAsksTheVoterOnlyWithAuthorizationAndTheCommandUsesTheOperatorGate(): void
     {
-        $plain = $this->buildContainer(['linkage' => null]);
+        $plain = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper']]);
         self::assertNull($plain->getDefinition('fuzzphony.linkage.linker')->getArgument(4));
         self::assertFalse($plain->hasDefinition('fuzzphony.linkage.authorizer'));
         self::assertSame('fuzzphony.operator', self::ref($plain->getDefinition('fuzzphony.linkage.linker.operator')->getArgument(0)));
         self::assertSame('fuzzphony.linkage.linker.operator', self::ref($plain->getDefinition(LinkageMatchCommand::class)->getArgument(0)));
         self::assertTrue($plain->getAlias(Linker::class)->isPublic());
 
-        $guarded = $this->buildContainer(['linkage' => null, 'authorization' => ['enabled' => true]]);
+        $guarded = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper'], 'authorization' => ['enabled' => true]]);
         self::assertSame(LinkAuthorization::class, $guarded->getDefinition('fuzzphony.linkage.authorizer')->getClass());
         self::assertSame('fuzzphony.linkage.authorizer', self::ref($guarded->getDefinition('fuzzphony.linkage.linker')->getArgument(4)));
         self::assertNull($guarded->getDefinition('fuzzphony.linkage.linker.operator')->getArgument(4));
@@ -320,7 +334,7 @@ final class FuzzphonyBundleLinkageTest extends TestCase
 
     public function testTheRegistryServiceTakesTheYamlProfilesAndTheTaggedClasses(): void
     {
-        $container = $this->buildContainer(['linkage' => ['locale_paths' => ['%kernel.project_dir%/x'], 'profiles' => ['person' => self::PROFILE]]]);
+        $container = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'locale_paths' => ['%kernel.project_dir%/x'], 'profiles' => ['person' => self::PROFILE]]]);
         $definition = $container->getDefinition('fuzzphony.linkage.profiles');
 
         self::assertSame([ProfileRegistryFactory::class, 'create'], $definition->getFactory());
@@ -348,21 +362,21 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('unknown comparator "persn_name" (did you mean "person_name"?)');
 
-        $this->buildContainer(['linkage' => ['profiles' => ['person' => ['index' => 'people', 'locales' => ['hu'], 'compare' => ['name' => 'persn_name'], 'block' => ['name']]]]]);
+        $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'profiles' => ['person' => ['index' => 'people', 'locales' => ['hu'], 'compare' => ['name' => 'persn_name'], 'block' => ['name']]]]]);
     }
 
     public function testAProfileThatIsNotAMapFailsTheContainerBuild(): void
     {
         $this->expectException(InvalidDefinition::class);
 
-        $this->buildContainer(['linkage' => ['profiles' => ['person' => 'people']]]);
+        $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'profiles' => ['person' => 'people']]]);
     }
 
     public function testAnUnknownLinkageKeyIsRejectedByTheTree(): void
     {
         $this->expectException(InvalidConfigurationException::class);
 
-        $this->buildContainer(['linkage' => ['profile' => []]]);
+        $this->buildContainer(['linkage' => ['pepper' => 'test-pepper', 'profile' => []]]);
     }
 
     public function testTheBuiltRegistryValidatesAgainstTheIndexRegistry(): void

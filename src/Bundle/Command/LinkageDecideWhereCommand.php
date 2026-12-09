@@ -12,7 +12,8 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\LinkQuery;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\BulkOptions;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Completion\CompletionInput;
@@ -57,7 +58,7 @@ final class LinkageDecideWhereCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         $label = $input->getOption('decision');
-        $decision = is_string($label) ? Decision::fromLabel($label) : null;
+        $decision = is_string($label) ? ReviewDecision::fromLabel($label) : null;
         if ($decision === null) {
             $io->error('Give --decision=same or --decision=different.');
 
@@ -77,7 +78,7 @@ final class LinkageDecideWhereCommand extends Command
             $criteria = BulkCriteria::parse(array_map(Coerce::str(...), array_values((array) $input->getOption('p'))), array_map(Coerce::str(...), array_values((array) $input->getOption('field'))));
             $query = $this->linker->profile(Coerce::str($input->getArgument('profile')))->asSystem()->unlogged()->viaCommand(self::NAME);
             $query = is_string($tenant) ? $query->forTenant($tenant) : $query;
-            $outcome = $query->decideWhere($criteria, $decision, is_string($note) ? $note : null, (int) $max, $apply, $undo);
+            $outcome = $query->decideWhere($criteria, $decision, is_string($note) ? $note : null, new BulkOptions((int) $max, $apply, $undo));
         } catch (InvalidQuery|InvalidConfiguration|SearchRefused $e) {
             $io->error(str_replace('<', '\<', $e->getMessage())); // a user's text must not open a style tag; a plain > is harmless
 

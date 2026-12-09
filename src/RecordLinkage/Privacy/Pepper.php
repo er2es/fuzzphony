@@ -69,7 +69,7 @@ final readonly class Pepper
         // an int, not a boolean: a false column value reads as "no row"
         $same = $c->fetchValue(sprintf('SELECT CASE WHEN value = %s THEN 1 ELSE 0 END FROM %s WHERE name = :n', $check, $meta), ['n' => self::CHECK] + $params);
 
-        return $same !== null && Coerce::int($same) === 0 ? 'the linkage pepper (fuzzphony.linkage.pepper) is not the one the erasure block list was made with: erased keys would no longer be recognised; restore the previous secret' : null;
+        return $same !== null && Coerce::int($same) === 0 ? 'the linkage pepper (fuzzphony.linkage.pepper) is not the one the erasure block list was made with: erased keys would no longer be recognised; restore the previous secret (up to 1.1.7 the default was the kernel secret: pepper: "%kernel.secret%")' : null;
     }
 
     /** The check value: sha256(salt || pepper || 'check'). */

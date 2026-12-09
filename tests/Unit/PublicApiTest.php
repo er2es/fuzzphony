@@ -18,6 +18,8 @@ final class PublicApiTest extends TestCase
         \Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter::class,
         \Fuzzphony\Bundle\FuzzphonyBundle::class,
         \Fuzzphony\Core\Analytics\IpMode::class,
+        \Fuzzphony\Core\Analytics\ForgetOptions::class,
+        \Fuzzphony\Core\Analytics\LogOptions::class,
         \Fuzzphony\Core\Analytics\LoggedSearch::class,
         \Fuzzphony\Core\Analytics\QueryRedactor::class,
         \Fuzzphony\Core\Analytics\QueryStat::class,
@@ -115,18 +117,20 @@ final class PublicApiTest extends TestCase
         \Fuzzphony\RecordLinkage\Golden\GoldenField::class,
         \Fuzzphony\RecordLinkage\Golden\GoldenRecord::class,
         \Fuzzphony\RecordLinkage\Privacy\ErasureReport::class,
+        \Fuzzphony\RecordLinkage\Privacy\ErasureOptions::class,
         \Fuzzphony\RecordLinkage\Privacy\SubjectReport::class,
         \Fuzzphony\RecordLinkage\Review\BulkCriteria::class,
         \Fuzzphony\RecordLinkage\Review\BulkOutcome::class,
+        \Fuzzphony\RecordLinkage\Review\BulkOptions::class,
         \Fuzzphony\RecordLinkage\Review\ClusterInfo::class,
-        \Fuzzphony\RecordLinkage\Review\Decision::class,
+        \Fuzzphony\RecordLinkage\Review\ReviewDecision::class,
         \Fuzzphony\RecordLinkage\Review\DecisionOutcome::class,
         \Fuzzphony\RecordLinkage\Review\MembershipStep::class,
         \Fuzzphony\RecordLinkage\Review\MembershipTrail::class,
         \Fuzzphony\RecordLinkage\Review\ReviewPage::class,
         \Fuzzphony\RecordLinkage\Review\ReviewPair::class,
         \Fuzzphony\RecordLinkage\Scoring\FieldComparison::class,
-        \Fuzzphony\RecordLinkage\Scoring\Thresholds::class,
+        \Fuzzphony\RecordLinkage\Scoring\MatchThresholds::class,
         \Fuzzphony\RecordLinkage\Scoring\Verdict::class,
         \Fuzzphony\RecordLinkage\Security\LinkAuthorizer::class,
         \Fuzzphony\RecordLinkage\Weights\WeightsProvider::class,
@@ -154,8 +158,8 @@ final class PublicApiTest extends TestCase
         }
 
         self::assertSame([], $wrong);
-        self::assertCount(117, self::PUBLIC);
-        self::assertCount(438, self::classes());
+        self::assertCount(121, self::PUBLIC);
+        self::assertCount(442, self::classes());
     }
 
     public function testThePublicApiExposesNoInternalType(): void

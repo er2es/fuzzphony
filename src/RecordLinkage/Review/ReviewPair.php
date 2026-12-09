@@ -27,7 +27,7 @@ final readonly class ReviewPair implements \JsonSerializable
         public int $runId,
         public ?int $weightsVersion = null,
         public bool $guardCut = false,
-        public ?Decision $previous = null,
+        public ?ReviewDecision $previous = null,
     ) {}
 
     /** @return array{a: int|string, b: int|string, probability: ?float, fields: list<array{name: string, level: string, weight: float, m: float, u: float, similarity: ?float, note: ?string}>, run_id: int, weights_version: ?int, guard_cut: bool, previous: ?string} */

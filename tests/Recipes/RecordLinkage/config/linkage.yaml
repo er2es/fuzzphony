@@ -1,5 +1,6 @@
 fuzzphony:
   linkage:
+    pepper: recipe-test-pepper
     profiles:
       erp_company:
         index: erp_dupes

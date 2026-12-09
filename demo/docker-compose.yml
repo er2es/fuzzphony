@@ -38,6 +38,8 @@ x-app-env: &app-env
   APP_ENV: prod
   APP_DEBUG: "0"
   APP_SECRET: ${DEMO_APP_SECRET:-demo-only-not-a-secret-change-me}
+  # linkage pepper (required since 1.1.8); defaults to the app secret, the value earlier demo stacks used, so their erasure block list stays valid
+  FUZZPHONY_LINKAGE_PEPPER: ${DEMO_LINKAGE_PEPPER:-${DEMO_APP_SECRET:-demo-only-not-a-secret-change-me}}
   DATABASE_URL: "postgresql://fuzzphony_app:${DEMO_DB_PASSWORD:-fuzzphony}@db:5432/fuzzphony?serverVersion=18&charset=utf8"
   # The DEMO_ALLOW_* switches: empty = auto (on when DEMO_BIND is loopback, off on any other address), 0 / 1 always win.
   # ANALYZE / DEEP_DOCTOR / EXACT are expensive diagnostics; DECIDE and FORGET WRITE or ERASE data (the Review buttons, "Erase for real").

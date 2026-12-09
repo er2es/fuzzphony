@@ -11,9 +11,9 @@ use Fuzzphony\RecordLinkage\Compare\IdentifierComparator;
 use Fuzzphony\RecordLinkage\Compare\IdSchemes;
 use Fuzzphony\RecordLinkage\Compare\PersonNameComparator;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use PHPUnit\Framework\TestCase;
 
@@ -177,7 +177,7 @@ final class ScoringTest extends TestCase
 
     public function testThresholdsAndVerdicts(): void
     {
-        $t = new Thresholds(match: 0.95, review: 0.5);
+        $t = new MatchThresholds(match: 0.95, review: 0.5);
 
         self::assertSame(Verdict::Match, $t->verdict(0.95));
         self::assertSame(Verdict::Match, $t->verdict(0.999));
@@ -185,10 +185,10 @@ final class ScoringTest extends TestCase
         self::assertSame(Verdict::Review, $t->verdict(0.5));
         self::assertSame(Verdict::NonMatch, $t->verdict(0.4999));
         self::assertSame('non_match', Verdict::NonMatch->value);
-        self::assertSame(Verdict::Match, (new Thresholds(0.5, 0.5))->verdict(0.5));
+        self::assertSame(Verdict::Match, (new MatchThresholds(0.5, 0.5))->verdict(0.5));
         foreach ([[0.5, 0.0], [0.5, 0.6], [1.0, 0.5], [0.9, -0.1]] as [$match, $review]) {
             try {
-                new Thresholds($match, $review);
+                new MatchThresholds($match, $review);
                 self::fail('expected InvalidDefinition');
             } catch (InvalidDefinition $e) {
                 self::assertStringContainsString('0 < review <= match < 1', $e->getMessage());

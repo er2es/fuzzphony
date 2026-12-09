@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\RecordLinkage\Definition;
 
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 
 /** @experimental Public, but without a BC promise until declared stable. The fluent builder a profile class receives in build(); see ProfileDefinition. */
 final class LinkProfile
@@ -15,7 +15,7 @@ final class LinkProfile
     private array $compare = [];
     /** @var list<Block> */
     private array $blocks = [];
-    private Thresholds $thresholds;
+    private MatchThresholds $thresholds;
     private int $candidates = ProfileDefinition::DEFAULT_CANDIDATES;
     private ?Dedupe $dedupe = null;
     private ?string $granted = null;
@@ -26,7 +26,7 @@ final class LinkProfile
 
     public function __construct(private readonly string $name, private readonly string $index)
     {
-        $this->thresholds = new Thresholds();
+        $this->thresholds = new MatchThresholds();
     }
 
     public function locales(string ...$locales): self
@@ -51,9 +51,9 @@ final class LinkProfile
         return $this;
     }
 
-    public function thresholds(float $match = Thresholds::DEFAULT_MATCH, float $review = 0.50): self
+    public function thresholds(float $match = MatchThresholds::DEFAULT_MATCH, float $review = 0.50): self
     {
-        $this->thresholds = new Thresholds($match, $review);
+        $this->thresholds = new MatchThresholds($match, $review);
 
         return $this;
     }

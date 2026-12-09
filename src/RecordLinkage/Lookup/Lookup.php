@@ -12,8 +12,8 @@ use Fuzzphony\RecordLinkage\Compare\Comparator;
 use Fuzzphony\RecordLinkage\Compare\PersonNameComparator;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\LinkResult;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\ScoringPolicy;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use Fuzzphony\RecordLinkage\Store\RowValues;
 use Fuzzphony\RecordLinkage\Weights\Weights;
@@ -39,7 +39,7 @@ final readonly class Lookup
      * @param list<string>|null          $allowed the index fields the viewer may see (null = every one)
      * @param bool|int|float|string|null $tenant  normalised for the tenant filter
      */
-    public function run(Probe $probe, array $visible, ?array $allowed, bool|int|float|string|null $tenant, Weights $weights, Thresholds $thresholds, int $limit, bool $nonMatches, float $started): LinkResult
+    public function run(Probe $probe, array $visible, ?array $allowed, bool|int|float|string|null $tenant, Weights $weights, MatchThresholds $thresholds, int $limit, bool $nonMatches, float $started): LinkResult
     {
         $statement = $this->blocking->statement($probe, $visible, $allowed, $tenant, $this->profile->candidates);
         $rows = $statement === null ? [] : $this->engine->linkageRows($statement['sql'], $statement['params'], Blocking::TEXT_SIMILARITY);

@@ -6,7 +6,7 @@ namespace Fuzzphony\RecordLinkage\Evaluate;
 
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\RecordLinkage\Review\DecisionStore;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 
 /**
@@ -27,7 +27,7 @@ final class Evaluator
      *
      * @throws InvalidQuery a threshold outside 0..1, too many, an errors count outside 0..MAX_ERRORS, an unreadable or invalid file
      */
-    public function evaluate(PairScorer $scorer, PairsFile $file, string $path, array $thresholds = self::DEFAULT_THRESHOLDS, ?Thresholds $whatIf = null, int $errors = 0): EvaluationReport
+    public function evaluate(PairScorer $scorer, PairsFile $file, string $path, array $thresholds = self::DEFAULT_THRESHOLDS, ?MatchThresholds $whatIf = null, int $errors = 0): EvaluationReport
     {
         $started = hrtime(true);
         self::validate($thresholds, $errors);
@@ -154,7 +154,7 @@ final class Evaluator
     }
 
     /** @return array{match: array<string, mixed>, review: array<string, mixed>, band: array{size: int, same: int, different: int}} */
-    private static function at(Sweep $sweep, Thresholds $t): array
+    private static function at(Sweep $sweep, MatchThresholds $t): array
     {
         return ['match' => $sweep->at($t->match)->toArray(), 'review' => $sweep->at($t->review)->toArray(), 'band' => $sweep->band($t->review, $t->match)];
     }

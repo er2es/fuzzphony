@@ -52,7 +52,7 @@ final readonly class PrivacyDesk
             throw new \LogicException('Erasing is off in this demo (DEMO_ALLOW_FORGET=1 enables it).');
         }
 
-        return $this->linker->profile($profile)->asSystem()->unlogged()->forget($key, 'erasure', $dryRun)->toArray();
+        return $this->linker->profile($profile)->asSystem()->unlogged()->forget($key, 'erasure', new ErasureOptions($dryRun))->toArray();
     }
 
     /**

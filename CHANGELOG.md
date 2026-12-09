@@ -26,6 +26,14 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 - Active learning: a refit candidate keeps the active weights' gazetteer fingerprint and its frequent-value counts (the doctor warned "trained without this gazetteer" after activation); the place comparator hash now covers the gazetteer, so labels made before a gazetteer change are stale. The docs say the stored refit is fit on all labels while the reported held-out log loss belongs to the train split.
 - Golden export: every CSV cell (not only `value`) is defused against spreadsheet formulas, `=`, `+`, `-`, `@`, tab and CR, with one public `CsvCell` helper shared by the command and the demo; the gate runs before the header or the 200 is sent, and the demo download needs `DEMO_ALLOW_EXPORT` (off on a public bind).
 - Gazetteer: the display label is canonical-first and independent of the row order and is part of the fingerprint; merging files reports cross-file ambiguous names, different parents and cycles instead of silently winning; a duplicate header column is a header error; `.php` gazetteer files are no longer read (nothing is `require`d); a shared country root is documented as `same_region`.
+### Breaking
+
+- **Record linkage (experimental): two types renamed, no aliases.** `RecordLinkage\Scoring\Thresholds` is `MatchThresholds` and the enum `RecordLinkage\Review\Decision` is `ReviewDecision` (the core `Ranking\Thresholds` and `Wizard\Decision` keep their names); backed values and stored data are unchanged. `LinkQuery::decideWhere()` takes a `BulkOptions` (`max`, `apply`, `undo`) and `LinkQuery::forget()` an `ErasureOptions` (`dryRun`) instead of loose booleans. See UPGRADE.md.
+- **`fuzzphony.linkage.pepper` is required** when linkage is configured (the bundle refuses to boot without it; it used to default to `%kernel.secret%`). Install on the old default: set it to the current kernel secret, unchanged, so the erasure block list stays valid.
+
+### Changed
+
+- `Fuzzphony::logSearch()` takes a `LogOptions` (`usedFuzzy`, `rescued`, `system`, `forTenant`) and `SearchAnalytics::forget()` a `ForgetOptions` (`dryRun`); additive, the loose parameters keep working and the object wins when both are given.
 
 ## [1.1.7] - 2026-12-09
 

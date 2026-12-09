@@ -45,7 +45,7 @@ final readonly class DecisionDoctor
         $problem = $this->pepper->problem($this->connection, $this->names);
         if ($problem !== null) {
             // the erased-key comparison below would be wrong under another pepper: no numbers rather than false ones
-            return [Check::error(sprintf('Linkage "%s" decisions: pepper', $profile->name), $problem, 'set fuzzphony.linkage.pepper back to the secret the block list was made with')];
+            return [Check::error(sprintf('Linkage "%s" decisions: pepper', $profile->name), $problem, 'set fuzzphony.linkage.pepper back to the secret the block list was made with (up to 1.1.7 the default was the kernel secret: pepper: "%kernel.secret%")')];
         }
         $checks = [];
         foreach ($tenants as $tenantKey) {

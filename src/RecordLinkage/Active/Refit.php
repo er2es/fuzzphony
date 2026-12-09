@@ -6,8 +6,8 @@ namespace Fuzzphony\RecordLinkage\Active;
 
 use Fuzzphony\RecordLinkage\Compare\Comparison;
 use Fuzzphony\RecordLinkage\Evaluate\Sweep;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Model;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 
 /**
  * @internal (experimental) Refits m and u from human labels, blended with the active (EM) model as pseudo-counts: with few labels the result
@@ -78,7 +78,7 @@ final class Refit
      *
      * @return array{n: int, log_loss: float|null, match: array<string, mixed>, review: array<string, mixed>}
      */
-    public static function evaluate(Model $model, array $levelNames, array $labels, Thresholds $at): array
+    public static function evaluate(Model $model, array $levelNames, array $labels, MatchThresholds $at): array
     {
         $sweep = new Sweep([$at->review, $at->match]);
         $loss = 0.0;

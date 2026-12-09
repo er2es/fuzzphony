@@ -56,7 +56,7 @@ final class WizardCommandLinkageTest extends TestCase
         self::assertSame(Command::SUCCESS, $status, $tester->getDisplay(true));
         $display = $tester->getDisplay(true);
         self::assertStringContainsString('Linkage profile', $display);
-        self::assertStringContainsString("  linkage:\n    profiles:\n      peoples:\n        index: peoples\n", $display);
+        self::assertStringContainsString("  linkage:\n    pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'\n    profiles:\n      peoples:\n        index: peoples\n", $display);
         self::assertStringContainsString('name: person_name', $display);
         self::assertStringContainsString('birth_date: date', $display);
         self::assertStringContainsString('block: [name]', $display);

@@ -34,7 +34,8 @@ use Fuzzphony\RecordLinkage\LinkQuery;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\BulkOptions;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Review\ReviewPair;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
@@ -273,7 +274,7 @@ final class ReviewDecisionTest extends TestCase
         $messages = [];
         foreach ([1001, 999999] as $other) {
             try {
-                $a->decide(1, $other, Decision::Same);
+                $a->decide(1, $other, ReviewDecision::Same);
                 self::fail('refused');
             } catch (InvalidQuery $e) {
                 $messages[] = $e->getMessage();
@@ -281,7 +282,7 @@ final class ReviewDecisionTest extends TestCase
         }
         self::assertSame($messages[0], $messages[1]);
         $this->expectException(InvalidQuery::class);
-        $a->decide(5, '5', Decision::Same);
+        $a->decide(5, '5', ReviewDecision::Same);
     }
 
     public function testTheGateTenantAndAuthorizationAttributesApply(): void
@@ -309,7 +310,7 @@ final class ReviewDecisionTest extends TestCase
             self::assertSame('denied', end(self::$records)->status->value ?? 'denied');
         }
         self::assertNotSame([], $linker->profile('rvp')->asActor(new Actor('a', 'reviewer'))->reviewQueue()->pairs);
-        $viewer->decide(3, 4, Decision::Same, 'checked the papers');
+        $viewer->decide(3, 4, ReviewDecision::Same, 'checked the papers');
         self::assertSame([LinkAuthorizer::LINK, LinkAuthorizer::REVIEW, LinkAuthorizer::REVIEW, LinkAuthorizer::DECIDE], $authorizer->asked);
         self::assertSame('user:viewer', self::$connection->fetchValue(sprintf("SELECT actor FROM %s WHERE tenant = 'string:a' AND a = 3 AND b = 4", self::t('rvp', 'decisions'))));
         $viewer->undo(3, 4);
@@ -328,7 +329,7 @@ final class ReviewDecisionTest extends TestCase
         }
         // a decision needs an identified actor
         try {
-            $linker->profile('rvp')->asActor(new Actor('a'))->decide(3, 4, Decision::Same);
+            $linker->profile('rvp')->asActor(new Actor('a'))->decide(3, 4, ReviewDecision::Same);
             self::fail('anonymous');
         } catch (AccessDenied $e) {
             self::assertStringContainsString('identified actor', $e->getMessage());
@@ -354,7 +355,7 @@ final class ReviewDecisionTest extends TestCase
         self::assertEquals($system->clusterOf(1), $viewer->clusterOf(1));
         // a compared field hidden: the stored output embodies it, so all three are refused (not a filtered view)
         self::$access = ['name', 'birth_name', 'birth_place', 'birth_date', 'tax_id', 'tenant'];
-        foreach ([static fn() => $viewer->reviewQueue(), static fn() => $viewer->clusterOf(1), static fn() => $viewer->decide(3, 4, Decision::Same)] as $call) {
+        foreach ([static fn() => $viewer->reviewQueue(), static fn() => $viewer->clusterOf(1), static fn() => $viewer->decide(3, 4, ReviewDecision::Same)] as $call) {
             try {
                 $call();
                 self::fail('refused');
@@ -372,7 +373,7 @@ final class ReviewDecisionTest extends TestCase
         $linker = self::linker(self::$connection);
         $a = $linker->profile('rvp')->asActor(new Actor('a', 'jane'));
         $open = $a->reviewQueue(100)->pairs[0];
-        $first = $a->decide($open->b, $open->a, Decision::Different, 'two people');
+        $first = $a->decide($open->b, $open->a, ReviewDecision::Different, 'two people');
         self::assertTrue($first->changed);
         self::assertSame([$open->a, $open->b], [$first->a, $first->b], 'ordered a < b whatever the order given');
         self::assertNull($first->previous);
@@ -383,14 +384,14 @@ final class ReviewDecisionTest extends TestCase
 
         $log = self::t('rvp', 'decision_log');
         $rows = self::scalar(sprintf('SELECT count(*) FROM %s', $log));
-        $again = $a->decide($open->a, $open->b, Decision::Different, 'two people');
+        $again = $a->decide($open->a, $open->b, ReviewDecision::Different, 'two people');
         self::assertFalse($again->changed, 'the same decision again is a no-op');
         self::assertSame($first->decisionId, $again->decisionId);
         self::assertSame($rows, self::scalar(sprintf('SELECT count(*) FROM %s', $log)), 'and logs nothing');
-        $flip = $a->decide($open->a, $open->b, Decision::Same);
-        self::assertSame(Decision::Different, $flip->previous);
+        $flip = $a->decide($open->a, $open->b, ReviewDecision::Same);
+        self::assertSame(ReviewDecision::Different, $flip->previous);
         $undo = $a->undo($open->a, $open->b);
-        self::assertSame(Decision::Same, $undo->previous);
+        self::assertSame(ReviewDecision::Same, $undo->previous);
         self::assertFalse($a->undo($open->a, $open->b)->changed);
         $audit = self::$connection->fetchAll(sprintf("SELECT action, decision, previous, actor, via, has_note, a IS NOT NULL AS keyed, length(subject_digest) AS d FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 3", $log));
         self::assertSame([
@@ -410,14 +411,14 @@ final class ReviewDecisionTest extends TestCase
     {
         $linker = self::linker(self::$connection);
         try {
-            $linker->profile('rvp')->asSystem()->forTenant('a')->decide(8, 9, Decision::Different, str_repeat('x', 501));
+            $linker->profile('rvp')->asSystem()->forTenant('a')->decide(8, 9, ReviewDecision::Different, str_repeat('x', 501));
             self::fail('too long');
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('500', $e->getMessage());
         }
         foreach (["a\0b", "a\xC3\x28"] as $bad) {
             try {
-                $linker->profile('rvp')->asSystem()->forTenant('a')->decide(8, 9, Decision::Different, $bad);
+                $linker->profile('rvp')->asSystem()->forTenant('a')->decide(8, 9, ReviewDecision::Different, $bad);
                 self::fail('a note that is not text');
             } catch (InvalidQuery $e) {
                 self::assertStringContainsString('valid UTF-8', $e->getMessage());
@@ -425,12 +426,12 @@ final class ReviewDecisionTest extends TestCase
         }
         $quiet = $linker->profile('rvp_quiet')->asSystem()->forTenant('a');
         try {
-            $quiet->decide(8, 9, Decision::Different, 'a note');
+            $quiet->decide(8, 9, ReviewDecision::Different, 'a note');
             self::fail('notes off');
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('notes: false', $e->getMessage());
         }
-        $quiet->decide(8, 9, Decision::Different, '   ');
+        $quiet->decide(8, 9, ReviewDecision::Different, '   ');
         $row = self::$connection->fetchAll(sprintf("SELECT actor, via, row_hash IS NULL AS unchained FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('rvp_quiet', 'decision_log')))[0];
         self::assertSame(['actor' => 'system:api', 'via' => 'api', 'unchained' => true], $row);
         self::assertSame(['checked' => 0, 'unchained' => 1, 'broken' => null], AuditChain::verify(self::$connection, self::t('rvp_quiet', 'decision_log'), 'string:a'));
@@ -440,8 +441,8 @@ final class ReviewDecisionTest extends TestCase
     public function testTheAuditChainDetectsAnEdit(): void
     {
         $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
-        $a->decide(10, 11, Decision::Different);
-        $a->decide(10, 12, Decision::Different);
+        $a->decide(10, 11, ReviewDecision::Different);
+        $a->decide(10, 12, ReviewDecision::Different);
         $a->undo(10, 11);
         $log = self::t('rvp', 'decision_log');
         self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
@@ -497,7 +498,7 @@ final class ReviewDecisionTest extends TestCase
         self::$names = new Names();
         $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
         for ($i = 0; $i < 6; ++$i) {
-            $a->decide(20 + $worker * 10 + $i, 21 + $worker * 10 + $i, $i % 2 === 0 ? Decision::Same : Decision::Different);
+            $a->decide(20 + $worker * 10 + $i, 21 + $worker * 10 + $i, $i % 2 === 0 ? ReviewDecision::Same : ReviewDecision::Different);
         }
         for ($i = 0; $i < 6; ++$i) {
             $a->undo(20 + $worker * 10 + $i, 21 + $worker * 10 + $i);
@@ -509,16 +510,16 @@ final class ReviewDecisionTest extends TestCase
         $a = self::linker(self::$connection)->profile('rvp')->asActor(new Actor('a', 'jane'));
         $cluster = $a->clusterOf(1);
         self::assertNotNull($cluster);
-        $split = $a->decide(1, 2, Decision::Different);
+        $split = $a->decide(1, 2, ReviewDecision::Different);
         self::assertSame([], $split->conflicts);
         self::assertContains(2, $a->clusterOf(1)->members ?? [], 'nothing changes before the next run');
         // a chain of "same" against a "different": explained, "different" wins
-        $a->decide(5, 6, Decision::Same);
-        $a->decide(6, 7, Decision::Same);
-        $conflict = $a->decide(5, 7, Decision::Different);
+        $a->decide(5, 6, ReviewDecision::Same);
+        $a->decide(6, 7, ReviewDecision::Same);
+        $conflict = $a->decide(5, 7, ReviewDecision::Different);
         self::assertSame([[5, 6], [6, 7]], $conflict->conflicts);
         self::assertStringContainsString('"different" decision wins', $conflict->explanation ?? '');
-        $same = $a->decide(6, 7, Decision::Same, 'again, with a note');
+        $same = $a->decide(6, 7, ReviewDecision::Same, 'again, with a note');
         self::assertSame([[5, 7]], $same->conflicts);
         self::assertStringStartsWith('"different" wins', $same->explanation ?? '');
 
@@ -539,8 +540,8 @@ final class ReviewDecisionTest extends TestCase
     {
         $keep = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
         $suspend = self::linker(self::$connection)->profile('rvp_suspend')->asSystem()->forTenant('a');
-        $keep->decide(3, 9, Decision::Same);
-        $suspend->decide(3, 9, Decision::Same);
+        $keep->decide(3, 9, ReviewDecision::Same);
+        $suspend->decide(3, 9, ReviewDecision::Same);
         $mother = self::$connection->fetchValue('SELECT mother_name FROM fz_lkrv_person WHERE id = 9');
         self::$connection->execute("UPDATE fz_lkrv_person SET mother_name = 'Kiss Ilonka' WHERE id = 9");
         self::fuzzphony()->reindex('lkrv_people');
@@ -552,14 +553,14 @@ final class ReviewDecisionTest extends TestCase
             self::assertNull($suspend->clusterOf(9), 'suspend: not applied');
             $back = array_values(array_filter($suspend->reviewQueue(100)->pairs, static fn(ReviewPair $p): bool => [$p->a, $p->b] === [3, 9]));
             self::assertCount(1, $back);
-            self::assertSame(Decision::Same, $back[0]->previous, 'back in review with the previous decision');
+            self::assertSame(ReviewDecision::Same, $back[0]->previous, 'back in review with the previous decision');
             $fz = self::fuzzphony();
             $doctor = static fn(string $p): array => array_values(array_filter((new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get($p), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
             self::assertSame(CheckStatus::Warning, $doctor('rvp')[0]->status);
             self::assertStringContainsString('1 whose rows changed since (kept', $doctor('rvp')[0]->message);
             self::assertStringContainsString('1 whose rows changed since (suspended', $doctor('rvp_suspend')[0]->message);
             // a new decision on the changed rows takes the current fingerprints: applied again
-            self::assertTrue($suspend->decide(3, 9, Decision::Same)->changed, 'the fingerprints differ: not a no-op');
+            self::assertTrue($suspend->decide(3, 9, ReviewDecision::Same)->changed, 'the fingerprints differ: not a no-op');
             self::assertStringContainsString('0 whose rows changed', $doctor('rvp_suspend')[0]->message);
             self::assertStringContainsString('1 not applied yet', $doctor('rvp_suspend')[0]->message);
             self::dedupe('rvp_suspend', 'a');
@@ -605,7 +606,7 @@ final class ReviewDecisionTest extends TestCase
             $a = self::linker($sessions['search'], null, $sessions['worker'])->profile('rvp')->asActor(new Actor('a', 'jane'));
             self::assertNotNull($a->clusterOf(1));
             self::assertNotSame([], $a->reviewQueue(1)->pairs[0]->fields, 'the weights are readable for the explanation');
-            self::assertTrue($a->decide(14, 15, Decision::Different, 'roles')->changed);
+            self::assertTrue($a->decide(14, 15, ReviewDecision::Different, 'roles')->changed);
             self::assertTrue($a->undo(14, 15)->changed);
             self::assertNull(AuditChain::verify(self::$connection, self::t('rvp', 'decision_log'), 'string:a')['broken']);
             foreach ([
@@ -641,11 +642,11 @@ final class ReviewDecisionTest extends TestCase
         $pair = $a->reviewQueue(1)->pairs[0];
         $review = self::t('rvp', 'review');
         $row = self::$connection->fetchAll(sprintf("SELECT run_id, probability, CAST(levels AS text) AS l, weights_version FROM %s WHERE tenant = 'string:a' AND a = :a AND b = :b", $review), ['a' => $pair->a, 'b' => $pair->b])[0];
-        $a->decide($pair->a, $pair->b, Decision::Different);
+        $a->decide($pair->a, $pair->b, ReviewDecision::Different);
         try {
             // a run that read the decisions before this decide swapped its queue in: the pair is back; the same decision again takes it out
             self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, levels, weights_version) VALUES ('string:a', :a, :b, :r, :p, CAST(:l AS smallint[]), :w)", $review), ['a' => $pair->a, 'b' => $pair->b, 'r' => Coerce::int($row['run_id']), 'p' => Coerce::float($row['probability']), 'l' => Coerce::str($row['l']), 'w' => Coerce::int($row['weights_version'])]);
-            self::assertFalse($a->decide($pair->a, $pair->b, Decision::Different)->changed);
+            self::assertFalse($a->decide($pair->a, $pair->b, ReviewDecision::Different)->changed);
             self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND a = :a AND b = :b", $review), ['a' => $pair->a, 'b' => $pair->b]));
             // the swap drops a pair decided since the run started (the run below reads the decision: it never queues the pair)
             self::dedupe('rvp', 'a');
@@ -709,28 +710,28 @@ final class ReviewDecisionTest extends TestCase
         $before = self::decided();
         $records = count(self::$records);
         try {
-            $dry = $a->decideWhere($criteria, Decision::Different);
+            $dry = $a->decideWhere($criteria, ReviewDecision::Different);
             self::assertFalse($dry->applied);
             self::assertSame(count($expected), $dry->selected);
             self::assertLessThanOrEqual(10, count($dry->sample));
             foreach ($dry->sample as [$x, $y]) {
                 self::assertContains($x . '-' . $y, $expected);
             }
-            self::assertEquals($dry, $a->decideWhere($criteria, Decision::Different), 'the sample is seeded: the same selection gives the same sample');
+            self::assertEquals($dry, $a->decideWhere($criteria, ReviewDecision::Different), 'the sample is seeded: the same selection gives the same sample');
             self::assertSame($before, self::decided(), 'a dry run decides nothing');
             self::assertSame($logged, self::scalar(sprintf('SELECT count(*) FROM %s', $log)), 'and logs nothing');
             self::assertStringNotContainsString('Kov', json_encode($dry, \JSON_THROW_ON_ERROR));
 
             // over --max: refused, never a silent subset
             try {
-                $a->decideWhere($criteria, Decision::Different, null, count($expected) - 1, true);
+                $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions(count($expected) - 1, true));
                 self::fail('over max');
             } catch (InvalidQuery $e) {
                 self::assertStringContainsString('more than --max', $e->getMessage());
             }
             foreach ([0, LinkQuery::BULK_CEILING + 1] as $bad) {
                 try {
-                    $a->decideWhere($criteria, Decision::Different, null, $bad, true);
+                    $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions($bad, true));
                     self::fail('max range');
                 } catch (InvalidQuery $e) {
                     self::assertStringContainsString('--max between 1 and', $e->getMessage());
@@ -740,7 +741,7 @@ final class ReviewDecisionTest extends TestCase
             $mark = count(self::$records);
 
             $bulkRows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'decide' AND has_note", $log)); // other tests of this class may have left bulk rows in the same log
-            $done = $a->decideWhere($criteria, Decision::Different, 'top of the band', 5000, true);
+            $done = $a->decideWhere($criteria, ReviewDecision::Different, 'top of the band', new BulkOptions(5000, true));
             self::assertTrue($done->applied);
             self::assertSame([count($expected), count($expected), 0], [$done->selected, $done->changed, $done->skipped]);
             self::assertSame($expected, array_values(array_diff(self::decided(), $before)), 'exactly the selected pairs');
@@ -752,16 +753,16 @@ final class ReviewDecisionTest extends TestCase
             self::assertSame(0, count(self::openPairs()) - (count($open) - count($expected)), 'decided pairs left the queue');
 
             // the same call again changes nothing; the undo reverts the same selection
-            self::assertSame(0, $a->decideWhere($criteria, Decision::Different, 'top of the band', 5000, true)->changed);
+            self::assertSame(0, $a->decideWhere($criteria, ReviewDecision::Different, 'top of the band', new BulkOptions(5000, true))->changed);
             $undoRows = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'undo'", $log));
-            $undo = $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
+            $undo = $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions(5000, true, true));
             self::assertSame([count($expected), count($expected)], [$undo->selected, $undo->changed]);
             self::assertSame($before, self::decided());
             self::assertSame(count($expected), self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND via = 'bulk-api' AND action = 'undo'", $log)) - $undoRows);
             self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
-            self::assertSame(0, $a->decideWhere($criteria, Decision::Same, null, 5000, false, true)->selected, 'an undo selects only the decisions of the kind given');
+            self::assertSame(0, $a->decideWhere($criteria, ReviewDecision::Same, null, new BulkOptions(5000, false, true))->selected, 'an undo selects only the decisions of the kind given');
         } finally {
-            $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
+            $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions(5000, true, true));
             self::dedupe('rvp', 'a');
         }
         self::assertGreaterThan($records, count(self::$records));
@@ -786,20 +787,20 @@ final class ReviewDecisionTest extends TestCase
         self::assertNotSame([], $different);
         foreach ([['birth_place:equal', $equal], ['birth_place:different', $different], ['tax_id:both-present', $taxPresent]] as [$field, $want]) {
             $criteria = BulkCriteria::parse(['>=0'], [$field]);
-            self::assertSame(count($want), $a->decideWhere($criteria, Decision::Same)->selected, $field);
+            self::assertSame(count($want), $a->decideWhere($criteria, ReviewDecision::Same)->selected, $field);
             try {
-                self::assertSame(count($want), $a->decideWhere($criteria, Decision::Different, null, 5000, true)->changed);
+                self::assertSame(count($want), $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions(5000, true))->changed);
                 self::assertSame(array_values($want), array_values(array_diff(self::decided(), $before)), $field . ': exactly these pairs');
             } finally {
-                $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
+                $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions(5000, true, true));
                 self::dedupe('rvp', 'a');
             }
         }
         self::assertSame($before, self::decided());
         // the conditions are ANDed: a field relation and an impossible bound select nothing
-        self::assertSame(0, $a->decideWhere(BulkCriteria::parse(['>=0', '<0'], ['birth_place:equal']), Decision::Same)->selected);
-        self::assertSame(count($open), $a->decideWhere(BulkCriteria::parse(['between:0,1']), Decision::Same)->selected);
-        self::assertSame(0, $a->decideWhere(BulkCriteria::parse(['>0.99999']), Decision::Same)->selected);
+        self::assertSame(0, $a->decideWhere(BulkCriteria::parse(['>=0', '<0'], ['birth_place:equal']), ReviewDecision::Same)->selected);
+        self::assertSame(count($open), $a->decideWhere(BulkCriteria::parse(['between:0,1']), ReviewDecision::Same)->selected);
+        self::assertSame(0, $a->decideWhere(BulkCriteria::parse(['>0.99999']), ReviewDecision::Same)->selected);
     }
 
     public function testBulkRefusals(): void
@@ -811,7 +812,7 @@ final class ReviewDecisionTest extends TestCase
         $mark = count(self::$records);
         foreach ([[], ['tax_id:equal']] as $fields) {
             try {
-                $a->decideWhere(BulkCriteria::parse([], $fields), Decision::Same, null, 10, true);
+                $a->decideWhere(BulkCriteria::parse([], $fields), ReviewDecision::Same, null, new BulkOptions(10, true));
                 self::fail('unbounded');
             } catch (InvalidQuery $e) {
                 self::assertSame('decide-where needs a probability bound, e.g. --p=">=0.97" (review pairs only; see docs/linkage.md#bulk-decisions)', $e->getMessage());
@@ -822,7 +823,7 @@ final class ReviewDecisionTest extends TestCase
         $messages = [];
         foreach (['nosuch', 'notes', "tax_id') OR 1=1 --", 'tenant'] as $field) {
             try {
-                $a->decideWhere(BulkCriteria::parse(['>=0.5'], [$field . ':equal']), Decision::Same, null, 10, true);
+                $a->decideWhere(BulkCriteria::parse(['>=0.5'], [$field . ':equal']), ReviewDecision::Same, null, new BulkOptions(10, true));
                 self::fail('field');
             } catch (InvalidQuery $e) {
                 $messages[] = str_replace($field, 'F', $e->getMessage());
@@ -832,32 +833,32 @@ final class ReviewDecisionTest extends TestCase
         // a viewer from whom a compared field is hidden is refused wholesale (the selection can never depend on a field he may not see)
         self::$access = ['name', 'birth_name', 'birth_place', 'birth_date', 'tax_id', 'tenant'];
         try {
-            $linker->profile('rvp')->asActor(new Actor('a', 'jane'))->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, null, 10, true);
+            $linker->profile('rvp')->asActor(new Actor('a', 'jane'))->decideWhere(BulkCriteria::parse(['>=0.5']), ReviewDecision::Same, null, new BulkOptions(10, true));
             self::fail('hidden');
         } catch (AccessDenied $e) {
             self::assertStringContainsString('computed on fields this actor may not see', $e->getMessage());
         }
         self::$access = null;
         try {
-            $linker->profile('rvp')->asActor(new Actor('a'))->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, null, 10, true);
+            $linker->profile('rvp')->asActor(new Actor('a'))->decideWhere(BulkCriteria::parse(['>=0.5']), ReviewDecision::Same, null, new BulkOptions(10, true));
             self::fail('anonymous');
         } catch (AccessDenied $e) {
             self::assertStringContainsString('identified actor', $e->getMessage());
         }
         try {
-            $linker->profile('rvp')->asSystem()->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same);
+            $linker->profile('rvp')->asSystem()->decideWhere(BulkCriteria::parse(['>=0.5']), ReviewDecision::Same);
             self::fail('no tenant');
         } catch (InvalidQuery) {
             self::addToAssertionCount(1);
         }
         try {
-            $linker->profile('rvp_quiet')->asSystem()->forTenant('a')->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, 'a note');
+            $linker->profile('rvp_quiet')->asSystem()->forTenant('a')->decideWhere(BulkCriteria::parse(['>=0.5']), ReviewDecision::Same, 'a note');
             self::fail('notes off');
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('notes: false', $e->getMessage());
         }
         try {
-            $a->decideWhere(BulkCriteria::parse(['>=0.5']), Decision::Same, str_repeat('x', 495));
+            $a->decideWhere(BulkCriteria::parse(['>=0.5']), ReviewDecision::Same, str_repeat('x', 495));
             self::fail('note');
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('494', $e->getMessage());
@@ -869,7 +870,7 @@ final class ReviewDecisionTest extends TestCase
             self::addToAssertionCount(1);
         }
         try {
-            $a->bulkCeiling(5)->decideWhere(BulkCriteria::parse(['>=0']), Decision::Same, null, 6);
+            $a->bulkCeiling(5)->decideWhere(BulkCriteria::parse(['>=0']), ReviewDecision::Same, null, new BulkOptions(6));
             self::fail('over the configured ceiling');
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('at most 5', $e->getMessage());
@@ -878,9 +879,9 @@ final class ReviewDecisionTest extends TestCase
         // an actor of the tenant decides in bulk as user:<id>
         $viewer = $linker->profile('rvp')->asActor(new Actor('a', 'jane'));
         $top = sprintf('>=%.9F', max([0.0, ...array_column(self::openPairs(), 2)]));
-        $viewer->decideWhere(BulkCriteria::parse([$top]), Decision::Different, null, 100, true);
+        $viewer->decideWhere(BulkCriteria::parse([$top]), ReviewDecision::Different, null, new BulkOptions(100, true));
         self::assertSame('user:jane', self::$connection->fetchValue(sprintf("SELECT actor FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", self::t('rvp', 'decision_log'))));
-        $viewer->decideWhere(BulkCriteria::parse([$top]), Decision::Different, null, 100, true, true);
+        $viewer->decideWhere(BulkCriteria::parse([$top]), ReviewDecision::Different, null, new BulkOptions(100, true, true));
         self::dedupe('rvp', 'a');
     }
 

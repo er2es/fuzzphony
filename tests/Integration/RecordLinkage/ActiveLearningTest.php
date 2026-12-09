@@ -19,7 +19,7 @@ use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
-use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
@@ -202,7 +202,7 @@ final class ActiveLearningTest extends TestCase
             self::assertGreaterThan(1000, $label->a);
         }
         $pick = $first[0];
-        $a->decide($pick->a, $pick->b, Decision::Different);
+        $a->decide($pick->a, $pick->b, ReviewDecision::Different);
         try {
             self::assertNotContains($pick->a . '-' . $pick->b, $keys($a->nextLabels(10)), 'a decided pair is never asked again');
         } finally {

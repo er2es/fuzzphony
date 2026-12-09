@@ -17,11 +17,11 @@ use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\Rule;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Scoring\FieldComparison;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Scoring\RuleSet;
 use Fuzzphony\RecordLinkage\Scoring\Score;
 use Fuzzphony\RecordLinkage\Scoring\Scorer;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
 use Fuzzphony\RecordLinkage\Scoring\Verdict;
 use PHPUnit\Framework\TestCase;
 
@@ -55,7 +55,7 @@ final class ScoringRulesTest extends TestCase
     }
 
     /** @param array<string, Comparison> $c */
-    private function score(ProfileDefinition $profile, array $c, Thresholds $t = new Thresholds()): Score
+    private function score(ProfileDefinition $profile, array $c, MatchThresholds $t = new MatchThresholds()): Score
     {
         return RuleSet::of($profile, $t)->apply((new Scorer($this->model()))->score($c), $c);
     }
@@ -77,8 +77,8 @@ final class ScoringRulesTest extends TestCase
         $c = ['name' => new Comparison('exact'), 'born' => new Comparison('exact')];
         $plain = (new Scorer($this->model()))->score($c);
 
-        self::assertSame($plain, RuleSet::of($this->profile(), new Thresholds())->apply($plain, $c));
-        self::assertTrue(RuleSet::of($this->profile(), new Thresholds())->isEmpty());
+        self::assertSame($plain, RuleSet::of($this->profile(), new MatchThresholds())->apply($plain, $c));
+        self::assertTrue(RuleSet::of($this->profile(), new MatchThresholds())->isEmpty());
     }
 
     public function testABonusAndAPenaltyAreExplainedLinesInBits(): void
@@ -116,7 +116,7 @@ final class ScoringRulesTest extends TestCase
 
     public function testAFloorLiftsAndACapLowersJustPastTheCutOffAndTheVetoWins(): void
     {
-        $t = new Thresholds(0.9, 0.4);
+        $t = new MatchThresholds(0.9, 0.4);
         $floor = $this->profile(['hard' => new Rule(all: ['tax' => ['exact_valid']], floor: 'match')]);
         $weak = ['tax' => new Comparison('exact_valid'), 'name' => new Comparison('disagree'), 'mother' => new Comparison('disagree'), 'born' => new Comparison('disagree')];
         $s = $this->score($floor, $weak, $t);

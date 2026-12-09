@@ -6,7 +6,7 @@ namespace Fuzzphony\RecordLinkage\Definition;
 
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\RecordLinkage\Attribute\AsLinkProfile;
-use Fuzzphony\RecordLinkage\Scoring\Thresholds;
+use Fuzzphony\RecordLinkage\Scoring\MatchThresholds;
 
 /** @internal (experimental) Builds a ProfileDefinition from a YAML/array entry or from a class with #[AsLinkProfile]; all problems of one profile in one InvalidDefinition. */
 final class ProfileLoader
@@ -51,15 +51,15 @@ final class ProfileLoader
                 $blocks[] = $block;
             }
         }
-        $thresholds = self::guard(static function () use ($config, &$problems): Thresholds {
+        $thresholds = self::guard(static function () use ($config, &$problems): MatchThresholds {
             $t = self::map($config['thresholds'] ?? [], 'thresholds', $problems);
-            $match = $t['match'] ?? Thresholds::DEFAULT_MATCH;
+            $match = $t['match'] ?? MatchThresholds::DEFAULT_MATCH;
             $review = $t['review'] ?? 0.50;
             if (!(is_int($match) || is_float($match)) || !(is_int($review) || is_float($review))) {
                 throw new InvalidDefinition('', ['thresholds: match and review must be numbers']);
             }
 
-            return new Thresholds((float) $match, (float) $review);
+            return new MatchThresholds((float) $match, (float) $review);
         }, $problems);
         $candidates = $config['candidates'] ?? ProfileDefinition::DEFAULT_CANDIDATES;
         if (!is_int($candidates)) {
@@ -94,7 +94,7 @@ final class ProfileLoader
             throw new InvalidDefinition($where, $problems);
         }
 
-        return new ProfileDefinition($name, $index, $compare, $locales, $blocks, $thresholds ?? new Thresholds(), $candidates, $dedupe, $granted, $trigram, $rules);
+        return new ProfileDefinition($name, $index, $compare, $locales, $blocks, $thresholds ?? new MatchThresholds(), $candidates, $dedupe, $granted, $trigram, $rules);
     }
 
     /** @param object $instance a class with #[AsLinkProfile] and a build(LinkProfile $profile): void method */
