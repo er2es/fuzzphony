@@ -98,7 +98,7 @@ final class LinkagePlacesController extends AbstractController
             return $back();
         }
         $action = (string) $request->request->get('action', '');
-        $line = $request->request->getInt('line');
+        $line = (int) $request->request->get('line', 0);
         $store->seed();
         $before = $this->fingerprint($store);
         $problems = match ($action) {

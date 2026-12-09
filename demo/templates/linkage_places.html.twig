@@ -94,7 +94,7 @@
         </form>
         <p class="muted">{{ matching }} of {{ total }} rows{{ q ? ' match' }}; page {{ page }} of {{ pages }}. <code>kind</code> is canonical, alias, historical or district; <code>parent</code> is the id of the containing place; <code>valid_to</code> is a year, information only.</p>
         <div class="table-card"><table>
-            <thead><tr><th>#</th><th>id</th><th>name</th><th>kind</th><th>parent</th><th>valid_to</th>{% if allowed %}<th><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+            <thead><tr><th>#</th><th>id</th><th>name</th><th>kind</th><th>parent</th><th>valid_to</th>{% if allowed %}<th>Actions</th>{% endif %}</tr></thead>
             <tbody>
                 {% for line, r in rows %}
                     <tr>
