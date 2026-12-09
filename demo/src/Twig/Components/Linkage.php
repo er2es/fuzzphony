@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Linkage\ClusterView;
+use App\Service\GoldenDesk;
 use App\Linkage\PrivacyView;
 use App\Linkage\ProbeForm;
 use App\Service\Linkage as Service;
@@ -92,6 +93,7 @@ final class Linkage
         private readonly PrivacyDesk $privacyDesk,
         private readonly ProbeForm $form,
         private readonly ClusterView $clusters,
+        private readonly GoldenDesk $goldenDesk,
         private readonly PrivacyView $privacy,
         #[Autowire('%env(demoflag:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
     ) {}
@@ -250,6 +252,28 @@ final class Linkage
     {
         $this->clusterPage = max(1, $page);
         $this->cluster = 0;
+    }
+
+    /** The golden record of the open cluster (null: none open, golden off for the profile, or no such cluster). */
+    public function getGolden(): ?\Fuzzphony\RecordLinkage\Golden\GoldenRecord
+    {
+        return $this->view === 'clusters' && $this->cluster > 0 ? $this->goldenDesk->of($this->getActiveProfile(), $this->cluster) : null;
+    }
+
+    public function isGoldenOn(): bool
+    {
+        return $this->goldenDesk->enabled($this->getActiveProfile());
+    }
+
+    /** Hands a field of the golden record back to the survivorship rules (only with DEMO_ALLOW_DECIDE=1). */
+    #[LiveAction]
+    public function clearOverride(#[LiveArg] int $source, #[LiveArg] string $field): void
+    {
+        try {
+            $this->goldenDesk->clear($this->getActiveProfile(), $source, $field);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+        }
     }
 
     /** Opens (or closes) the members of a cluster. */

@@ -14,6 +14,9 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Fixed
 
 - Demo start page: the running step no longer shows 0s/1s while it has run for minutes. `status.json` is only rewritten on a log line or step change, so a quiet step was as old as the file; init now writes its own clock (`now`) and the page ages the step from it (server `Date` header, no browser clock comparison), never runs backwards, and the total elapsed uses the same age.
+### Added
+
+- **Demo, Clusters tab, golden record**: the open cluster shows its golden record (`LinkQuery::goldenOfCluster()`): the best value per field with the source row, the rule and the candidate count, and a CSV / JSONL export of the cluster or of all clusters (`/linkage/golden/export`, streamed by `goldenExport()`); with `DEMO_ALLOW_DECIDE=1` a manual override has a Clear override button (`clearGoldenOverride()`). The person and company demo profiles turn `dedupe.golden` on. See [docs/linkage.md](docs/linkage.md#golden-record-experimental-opt-in).
 
 ## [1.1.6] - 2026-12-09
 

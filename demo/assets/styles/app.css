@@ -710,7 +710,12 @@
     .lk-danger { background: var(--bad); color: #fff; }
     .lk-pager { display: flex; align-items: center; gap: .75rem; justify-content: center; }
     .lk-best th, .lk-best td { font-weight: 700; }
-    .lk-members { font-size: .8125rem; }
+    .lk-members, .lk-golden-table { font-size: .8125rem; }
+    .lk-golden { margin-top: .75rem; border-top: 1px solid var(--hairline); padding-top: .5rem; }
+    .lk-golden h4 { margin: 0 0 .4rem; font-size: .9rem; }
+    .lk-golden-table th[scope=row] { font-weight: 600; }
+    .lk-golden-export { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .6rem 0 0; font-size: .8125rem; }
+    .lk-golden-export .chip { text-decoration: none; }
     .lk-weights th, .lk-weights td { font-variant-numeric: tabular-nums; }
     @media (max-width: 40rem) { .lk-weights { font-size: .8125rem; } .lk-weights th, .lk-weights td { padding: .4rem .3rem; } .lk-weights small { display: none; } .lk-weights tbody th { white-space: normal; } }
     @media (max-width: 52rem) {
