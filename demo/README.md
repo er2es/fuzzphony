@@ -150,7 +150,7 @@ sprite ([`templates/_sprite.html.twig`](templates/_sprite.html.twig)); nothing i
   remembered in the session, so the address says who is searching.
 - **Why a row was found.** On the Relevance page every row has a "Why" line: which field matched and how (the word or its stem, a synonym, or typo
   tolerance with the word pair and its trigram similarity, from `Catalog::closestWords()`).
-- **Config wizard picker.** It offers the sample sources only: `demo_*`, `fuzzphony_*` and the linkage lookup tables (`lk_corruption_rates`, `lk_place_alias`) are left out (a `?table=` link to one still works). The Linkage menu is tagged experimental; every control behind a `DEMO_ALLOW_*` switch says on the page why it is missing when the switch is off.
+- **Config wizard picker.** It offers the sample sources only: `demo_*`, `fuzzphony_*` and the linkage lookup tables (`lk_corruption_rates`, `lk_place_alias`) are left out (a `?table=` link to one still works). The Linkage menu is tagged experimental; every control behind a `DEMO_ALLOW_*` switch is replaced, when the switch is off, by one line of the same wording (one shared partial, `templates/_switch_off.html.twig`): what is off, the switch to set to `1`, and that the switch defaults to on for a loopback bind and off for a public bind. The golden-record export links, the review buttons, the bulk panel, the erase button, the live form, EXPLAIN ANALYZE, exact counts and the deep doctor all use it.
 - **Config wizard sample.** `/under-the-hood/wizard?sample=1` shows one complete definition of the catalogue as YAML, builder and attributes; Tune starts
   from it with `/tune?start=sample`. The data lives in `src/Service/SampleConfig.php`.
 - **Info tooltips on Tune** come from [`SettingHelp`](src/Service/SettingHelp.php); **loading** looks the same everywhere (a top bar, a dimmed page, a
@@ -338,7 +338,7 @@ Several stacks side by side (a second checkout, a test run): `docker compose -p 
 | `DEMO_ALLOW_EXPORT` | auto | the golden-record download (`/linkage/golden/export`), which streams the whole register; off on a public bind |
 | `DEMO_ALLOW_EXACT` | auto | exact totals and facets over every match in the playground, instead of the candidate-limited ones |
 | `DEMO_ALLOW_DECIDE` | auto | the same / different buttons (also in the Active learning panel) and the Bulk decisions panel of the Linkage Review tab, and the Clear override button of the golden record in the Clusters tab: they **write** as the system actor |
-| `DEMO_ALLOW_LIVE` | auto | the form of the Linkage Live changes page (`/linkage/live`): it **writes** person rows of the linkage data (insert, edit, delete of rows added there); `init` grants the database role those writes only when the switch is on at start, so a public stack has no write path |
+| `DEMO_ALLOW_LIVE` | auto | the form of the Linkage Live changes page (`/linkage/live`): it **writes** person rows of the linkage data (insert, edit, delete of rows added there); `init` grants the database role those writes only when the switch is on at start and **revokes** them when it is off (also on a restart of a stack that had it on), so a public stack has no write path; a POST while it is off answers 403 |
 | `DEMO_ALLOW_FORGET` | auto | "Erase for real" on the Privacy tab (`LinkQuery::forget`): it **erases data**; `docker compose down -v` resets it |
 | `DEMO_ROWS` | `500000` | catalogue size, used when the database is empty |
 | `DEMO_REINDEX` | `auto` | `always` reindexes on every start, `never` skips it |
