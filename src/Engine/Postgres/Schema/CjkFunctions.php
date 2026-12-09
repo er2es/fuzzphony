@@ -22,7 +22,7 @@ final class CjkFunctions
     private const string FOLD = 'SELECT translate(normalize($1, NFKC), @HIRAGANA@, @KATAKANA@)';
 
     /** Every run of CJK characters (m.g[1]) becomes its bigrams and its last character; the rest (m.g[2]) is left to the parser. */
-    private const string TOKENS = 'SELECT coalesce(string_agg(CASE WHEN m.g[1] IS NOT NULL THEN \' \' || (SELECT string_agg(substr(m.g[1], i, CASE WHEN i < length(m.g[1]) THEN 2 ELSE 1 END), \' \' ORDER BY i) FROM generate_series(1, length(m.g[1])) AS i) || \' \' ELSE m.g[2] END, \'\' ORDER BY m.n), \'\') FROM regexp_matches(regexp_replace(@FOLD@($1), @JOIN@, \'\\1\', \'g\'), @RUNS@, \'g\') WITH ORDINALITY AS m(g, n)';
+    private const string TOKENS = 'SELECT coalesce(string_agg(CASE WHEN m.g[1] IS NOT NULL THEN \' \' || (SELECT string_agg(b.t, \' \' ORDER BY b.n) FROM (SELECT s.n, s.c || coalesce(lead(s.c) OVER (ORDER BY s.n), \'\') AS t FROM regexp_split_to_table(m.g[1], \'\') WITH ORDINALITY AS s(c, n)) AS b) || \' \' ELSE m.g[2] END, \'\' ORDER BY m.n), \'\') FROM regexp_matches(regexp_replace(@FOLD@($1), @JOIN@, \'\\1\', \'g\'), @RUNS@, \'g\') WITH ORDINALITY AS m(g, n)';
 
     /** A Hangul syllable as its conjoining jamo (CjkTokenizer::decomposeHangul()): typo tolerance compares jamo, not whole syllables. */
     private const string JAMO = 'SELECT coalesce(string_agg(CASE WHEN ascii(c) BETWEEN 44032 AND 55203 THEN chr(4352 + (ascii(c) - 44032) / 588) || chr(4449 + ((ascii(c) - 44032) % 588) / 28) || CASE WHEN (ascii(c) - 44032) % 28 > 0 THEN chr(4519 + (ascii(c) - 44032) % 28) ELSE \'\' END ELSE c END, \'\' ORDER BY n), \'\') FROM regexp_split_to_table($1, \'\') WITH ORDINALITY AS s(c, n)';

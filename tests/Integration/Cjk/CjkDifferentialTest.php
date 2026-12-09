@@ -103,6 +103,30 @@ final class CjkDifferentialTest extends TestCase
         self::assertGreaterThan(40000, $checked);
     }
 
+    /** Linear indexing: a 100,000-character run (82 s with the old substr() scan) takes a fraction of a second and equals the PHP twin. */
+    public function testLongRunIsLinearAndAgrees(): void
+    {
+        $text = str_repeat("東京タワー大阪", 14000) . ' tail';
+        $start = microtime(true);
+        $sql = $this->sql($text);
+        self::assertLessThan(5.0, microtime(true) - $start);
+        self::assertSame(CjkTokenizer::indexText($text), $sql);
+    }
+
+    /** Random strings over CJK, Latin, space and kana: PHP == SQL. */
+    public function testRandomStringsAgree(): void
+    {
+        mt_srand(117);
+        $pool = ['東', '京', 'タ', 'ワ', 'ー', 'a', 'B', ' ', 'り', 'ん', '한', '글', '1', '々', '、', '･', 'ｶ'];
+        for ($i = 0; $i < 300; ++$i) {
+            $text = '';
+            for ($j = mt_rand(0, 40), $n = count($pool); $j > 0; --$j) {
+                $text .= $pool[mt_rand(0, $n - 1)];
+            }
+            self::assertSame(CjkTokenizer::indexText($text), $this->sql($text), json_encode($text, JSON_UNESCAPED_UNICODE) ?: '');
+        }
+    }
+
     private function sql(string $text): string
     {
         return Coerce::str(self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkTokensFunction()), ['t' => $text]));
