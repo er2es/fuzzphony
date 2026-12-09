@@ -49,7 +49,6 @@ final readonly class PostgresEngine implements Engine
     private VocabularyService $vocabulary;
     private SearchRunner $searches;
     private IndexMaintenance $maintenance;
-    private bool $searchLogEnabled;
     private PostgresIntrospector $introspector;
     private SearchSession $session;
 
@@ -65,13 +64,12 @@ final readonly class PostgresEngine implements Engine
         string $extensionSchema = 'public',
         string $schema = 'public',
         private MetricsCollector $metrics = new NullMetricsCollector(),
-        bool $searchLog = false,
+        private bool $searchLog = false,
         private int $searchLogRetentionDays = 90,
         ?IndexRequirements $indexRequirements = null,
     ) {
         $this->names = new Names($extensionSchema, $schema);
         $this->introspector = new PostgresIntrospector($connection, $schema);
-        $this->searchLogEnabled = $searchLog;
         $this->schema = new PostgresSchemaGenerator($this->names, $searchLog, $indexRequirements);
         $this->guard = new EngineGuard($metrics);
         $this->session = $session = new SearchSession($connection, $this->guard);
@@ -339,7 +337,7 @@ final readonly class PostgresEngine implements Engine
     {
         return $this->guard->run(
             'inspection',
-            fn(): InspectionReport => new PostgresInspector($this->connection, $this->schema, $this->searchLogEnabled, $this->searchLogRetentionDays)->inspect($index, $options),
+            fn(): InspectionReport => new PostgresInspector($this->connection, $this->schema, $this->searchLog, $this->searchLogRetentionDays)->inspect($index, $options),
             'Check that this connection can read the catalog and the source.',
         );
     }

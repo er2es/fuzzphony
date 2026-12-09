@@ -86,7 +86,7 @@ final class FuzzphonyGateBuildTest extends TestCase
         self::assertIsObject($engine);
 
         self::assertSame(90, new \ReflectionProperty($engine, 'searchLogRetentionDays')->getValue($engine));
-        self::assertFalse(new \ReflectionProperty($engine, 'searchLogEnabled')->getValue($engine));
+        self::assertFalse(new \ReflectionProperty($engine, 'searchLog')->getValue($engine));
         $this->expectException(InvalidArgument::class);
         $fuzzphony->logSearch('products', 'mouse', 1, actor: new Actor(user: 'ada'));
     }
