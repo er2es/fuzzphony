@@ -47,6 +47,16 @@ final class Examples
         'prefix' => 'ergono*',
     ];
 
+    /**
+     * The indexes with the experimental cjk analyzer, which the Doctor and Observability pages can look at besides the catalogue:
+     * index => [label, queries worth trying (label => query)].
+     */
+    public const array CJK = [
+        'lang_ja' => ['Japanese', ['no spaces' => 'コードレスドリル', 'hiragana' => 'こーひーめーかー', 'full-width' => 'ＬＥＤデスクライト', 'mixed' => 'USB ハブ']],
+        'lang_zh' => ['Chinese', ['no spaces' => '无线鼠标', 'inside a word' => '电钻', 'mixed' => 'USB 集线器']],
+        'lang_ko' => ['Korean', ['words' => '무선 마우스', 'part of a word' => '마우', 'mixed' => 'USB 허브']],
+    ];
+
     /** The Benchmark's nine queries: the catalogue examples and two plain ones. */
     public const array BENCHMARK = self::CATALOGUE + ['plain word' => 'wireless', 'two words' => 'wireless mouse'];
 

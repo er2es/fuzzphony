@@ -31,6 +31,9 @@ final class SynonymsController extends AbstractController
         'lang_fr' => ['télé', 'tv', 'écouteurs'],
         'lang_es' => ['tele', 'televisor', 'auriculares'],
         'lang_hu' => ['tévé', 'televízió', 'fülhallgató'],
+        'lang_ja' => ['ヘッドフォン', 'PC', 'ケトル'],
+        'lang_zh' => ['滑鼠', '耳麦', '计算机'],
+        'lang_ko' => ['헤드셋', '랩톱', '포트'],
     ];
 
     #[Route('/under-the-hood/synonyms', name: 'synonyms', methods: ['GET', 'POST'])]

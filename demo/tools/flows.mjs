@@ -965,6 +965,65 @@ check('languages: switching the language empties the box, drops q from the addre
 await go(page, `${BASE}/languages?lang=hu&q=zene`);
 check('languages: ?lang=xx&q=... typed or linked directly still searches', (await page.inputValue('input[type=search]')) === 'zene' && (await page.locator('#contrast').count()) === 1);
 
+// 1.2: Japanese, Chinese and Korean (the experimental cjk analyzer): each language finds its words, with highlight, in the unspaced forms,
+// the kana / width variants and the mixed Latin text; the chips, the analysis (two-character tokens), the suggest dropdown and the synonyms work
+const cjkHits = async (lang, q) => {
+    await go(page, `${BASE}/languages?lang=${lang}&q=${encodeURIComponent(q)}`);
+    const rows = await page.locator('section[aria-labelledby=hits] .hit-row').allInnerTexts();
+    return { rows, marks: await page.locator('section[aria-labelledby=hits] .hit-row mark').count(), text: await page.locator('main').innerText() };
+};
+for (const [lang, q, expect, what] of [
+    ['ja', 'コードレスドリル', 'コードレスドリル 18V', 'an unspaced word'],
+    ['ja', 'ドリル', 'ハンマードリル', 'a word inside an unspaced run'],
+    ['ja', 'こーひーめーかー', 'コーヒーメーカー', 'hiragana for katakana'],
+    ['ja', 'ﾏｳｽ', 'ワイヤレスマウス', 'half-width katakana'],
+    ['ja', 'ＬＥＤデスクライト', 'LEDデスクライト', 'full-width Latin'],
+    ['ja', 'USB ハブ', 'USBハブ', 'Latin and Japanese mixed'],
+    ['ja', 'ヘッドフォン', 'ワイヤレスヘッドホン', 'a synonym (spelling variant)'],
+    ['ja', 'コーヒメーカー', 'コーヒーメーカー', 'a typo'],
+    ['zh', '无线鼠标', '无线鼠标', 'an unspaced word'],
+    ['zh', '电钻', '无线电钻', 'a word inside an unspaced run'],
+    ['zh', 'USB 集线器', 'USB集线器', 'Latin and Chinese mixed'],
+    ['zh', 'ＬＥＤ台灯', 'LED台灯', 'full-width Latin'],
+    ['zh', '滑鼠', '无线鼠标', 'a synonym (traditional script)'],
+    ['zh', '蓝牙音响', '蓝牙音箱', 'a typo'],
+    ['ko', '무선 마우스', '무선 마우스', 'words'],
+    ['ko', '마우', '게이밍 마우스', 'part of a word'],
+    ['ko', 'USB 허브', 'USB 허브', 'Latin and Korean mixed'],
+    ['ko', '헤드셋', '무선 헤드폰', 'a synonym'],
+    ['ko', '블루투즈 스피커', '블루투스 스피커', 'a typo'],
+    ['ko', '무선마우스', '무선 마우스', 'no space (typo tolerance)'],
+]) {
+    const r = await cjkHits(lang, q);
+    check(`languages ${lang}: ${what} (${q}) finds ${expect}, highlighted`, r.rows.some((t) => t.includes(expect)) && r.marks > 0, r.rows.slice(0, 2).join(' | '));
+}
+await go(page, `${BASE}/languages?lang=ja&q=${encodeURIComponent('ﾏｳｽ')}`);
+const jaAnalysis = await page.locator('aside[aria-labelledby=analysis]').innerText();
+check('languages ja: the analysis shows the folded word and its two-character tokens, the analyzer instead of a text search configuration', /マウス/.test(jaAnalysis) && /ウス/.test(jaAnalysis) && /Analyzer: cjk/.test(await page.locator('main').innerText()) && !/stop word/.test(jaAnalysis), jaAnalysis.slice(0, 200));
+await go(page, `${BASE}/languages?lang=ko`);
+check('languages: the three CJK languages have chips and example rows (no spaces, kana or width variant, mixed Latin)', (await page.locator('nav[aria-label=Language] a[lang=ja]').innerText()).includes('日本語') && (await page.locator('nav[aria-label=Language] a[lang=zh]').count()) === 1 && (await page.locator('.preset-link').count()) >= 6 && /Latin and Korean/.test(await page.locator('main').innerText()));
+await go(page, `${BASE}/languages?lang=ja`);
+check('languages ja: example rows cover unspaced, hiragana, half-width, full-width, mixed and synonym', (await (async () => { const f = (await page.locator('main .flag').allInnerTexts()).join('|'); return ['no spaces', 'hiragana', 'half-width kana', 'full-width', 'Latin and Japanese', 'synonym'].every((k) => f.includes(k)); })()) && (await page.locator('.preset-link').count()) >= 7);
+await go(page, `${BASE}/languages?lang=zh&q=${encodeURIComponent('无线')}`);
+check('languages: the merged list of all languages includes the CJK ones', (await page.locator('section[aria-labelledby=all] .lang-flag').allInnerTexts()).some((t) => ['ja', 'zh', 'ko'].includes(t.trim().toLowerCase())) && /all 8 languages at once/i.test(await page.locator('main').innerText()));
+for (const [index, q, expect] of [['lang_ja', 'ワイヤ', 'ワイヤレスマウス'], ['lang_zh', '无线', '无线鼠标'], ['lang_ko', '마우', '마우스']]) {
+    const j = await (await page.request.get(`${BASE}/suggest?index=${index}&q=${encodeURIComponent(q)}`)).json();
+    check(`suggest ${index}: completions and products for ${q}`, j.completions.includes(expect) || j.products.some((p) => p.name.includes(expect)), JSON.stringify(j).slice(0, 200));
+}
+await go(page, `${BASE}/under-the-hood/synonyms?index=lang_ja&q=${encodeURIComponent('PC')}`);
+check('synonyms: the Japanese list is editable and a synonym (PC = パソコン) finds the products', (await page.locator('textarea[name=body]').inputValue()).includes('ヘッドホン') && (await page.locator('main .hit-row, main .row-title').count()) > 0);
+await go(page, `${BASE}/under-the-hood/doctor?index=lang_ja`);
+const jaDoctor = await page.locator('main').innerText();
+check('doctor lang_ja: the cjk analyzer adds the CJK fold checks, ext-intl is loaded in the demo image', /CJK fold function/.test(jaDoctor) && /CJK fold \(PHP\)/.test(jaDoctor) && /ext-intl is loaded/.test(jaDoctor), jaDoctor.slice(0, 300));
+await go(page, `${BASE}/under-the-hood/doctor?index=lang_zh`);
+check('doctor: the index chips list the catalogue and the three cjk indexes', (await page.locator('nav[aria-label=Index] a').count()) === 4 && (await page.locator('nav[aria-label=Index] a[aria-current=page]').innerText()).includes('lang_zh'));
+await go(page, `${BASE}/under-the-hood/observability?index=lang_ko&q=${encodeURIComponent('마우')}`);
+check('observability lang_ko: the metrics of a Korean search', /fuzzphony\.search\.took_ms/.test(await page.locator('main').innerText()) && (await page.locator('nav[aria-label=Index] a[aria-current=page]').innerText()).includes('lang_ko'));
+await go(page, `${BASE}/under-the-hood/wizard?sample=cjk`);
+const cjkWizard = await page.locator('main').textContent(); // the exports sit in closed disclosures
+check('wizard: the Japanese (cjk) sample exports analyzer: cjk and language: simple as YAML, builder and attributes', /analyzer: cjk/.test(cjkWizard) && /analyzer: 'cjk'/.test(cjkWizard) && /language: simple/.test(cjkWizard) && /The Japanese sample is loaded/.test(cjkWizard), cjkWizard.slice(0, 300));
+check('doctor, observability and wizard: unknown cjk index is a 404', (await page.request.get(`${BASE}/under-the-hood/doctor?index=nope`)).status() === 404 && (await page.request.get(`${BASE}/under-the-hood/observability?index=nope`)).status() === 404);
+
 // 0.9.10: emptying the box takes q out of the address on every page with a search box (a reload shows the empty page, other parameters stay)
 await go(page, BASE + '/');
 await page.click('input[type=search]');

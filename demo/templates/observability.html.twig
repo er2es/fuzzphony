@@ -6,9 +6,14 @@
     <div class="hero">
         <h1>Observability</h1>
         <p class="lede">Fuzzphony reports every search, sync and reindex operation through a <code>MetricsCollector</code>: nothing, structured log lines, or Prometheus.</p>
-        {{ ui.search_field(path('observability'), query, 'catalog', 'Query to measure') }}
+        {# which index: the catalogue, or one of the three with the experimental cjk analyzer (its checks include ext-intl) #}
+        <nav class="chips chips-center" aria-label="Index">
+            <a class="chip{{ index == 'catalog' ? ' is-current' }}" href="{{ path('observability', {q: query}) }}"{% if index == 'catalog' %} aria-current="page"{% endif %}>Catalogue</a>
+            {% for name, c in cjk %}<a class="chip{{ index == name ? ' is-current' }}" href="{{ path('observability', {index: name, q: query}) }}"{% if index == name %} aria-current="page"{% endif %}><code>{{ name }}</code> <small>{{ c[0] }}, cjk</small></a>{% endfor %}
+        </nav>
+        {{ ui.search_field(path('observability'), query, index, 'Query to measure', {index: index == 'catalog' ? null : index}) }}
     </div>
-    <div>{{ ui.examples(examples, 'observability') }}</div>
+    <div>{{ ui.examples(examples, 'observability', index == 'catalog' ? {} : {index: index}) }}</div>
 
     <section aria-labelledby="reported">
         <h2 id="reported" class="list-title">What this search reported · <code>{{ query }}</code> · {{ total }} hits</h2>
