@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Documentation
+
+- **Run PostgreSQL from a glibc image, not `-alpine`.** `ts_rank_cd`, which ranks every match of a common word, is 20-40 times slower in the musl builds (892 ms against 95 ms for `wireless` on 500 000 rows). This affects anyone on an `-alpine` image. No change in the library. See [benchmarks](docs/benchmarks.md#use-a-glibc-postgresql-image-not--alpine) and [production](docs/production.md).
+
 ## [1.1.7] - 2026-12-09
 
 ### Fixed
