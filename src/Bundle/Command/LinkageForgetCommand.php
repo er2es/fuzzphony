@@ -20,12 +20,14 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * @internal (experimental) The fuzzphony:linkage:forget console command: erases keys from a profile's linkage (GDPR erasure or objection),
- * takes keys off the block list (--undo), or offboards a whole tenant (--all). Runs as system: the audit rows name
+ * takes keys off the block list (--undo), or offboards a whole tenant (--offboard). Runs as system: the audit rows name
  * `system:fuzzphony:linkage:forget` via `command`. Prints counts per table, never a key or a value.
  */
-#[AsCommand(name: self::NAME, description: '(experimental) Erase keys from record linkage (GDPR erasure or objection); --all offboards a tenant')]
+#[AsCommand(name: self::NAME, description: '(experimental) Erase keys from record linkage (GDPR erasure or objection); --offboard offboards a tenant')]
 final class LinkageForgetCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public const string NAME = 'fuzzphony:linkage:forget';
 
     public function __construct(
@@ -44,16 +46,19 @@ final class LinkageForgetCommand extends Command
             ->addOption('reason', null, InputOption::VALUE_REQUIRED, 'erasure or objection', 'erasure')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print what would be deleted; change nothing')
             ->addOption('undo', null, InputOption::VALUE_NONE, 'Take the keys off the block list (a mistaken objection only)')
-            ->addOption('all', null, InputOption::VALUE_NONE, 'Offboard the tenant: delete every linkage row of it (with --tenant on a tenant-scoped index)')
-            ->addOption('yes', null, InputOption::VALUE_NONE, 'With --all: really delete (without it --all is a dry run that prints what would go)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the counts as JSON');
+            ->addOption('offboard', null, InputOption::VALUE_NONE, 'Offboard the tenant: delete every linkage row of it (with --tenant on a tenant-scoped index)')
+            ->addOption('all', null, InputOption::VALUE_NONE, 'Alias of --offboard')
+            ->addOption('yes', null, InputOption::VALUE_NONE, 'With --offboard: really delete (without it --offboard is a dry run that prints what would go)')
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the counts)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = self::wantsJson($input, $output); // validated before anything is changed
         $io = new SymfonyStyle($input, $output);
         $keys = array_map(Coerce::str(...), array_values((array) $input->getArgument('keys')));
-        $all = $input->getOption('all') === true;
+        $all = $input->getOption('offboard') === true || $input->getOption('all') === true;
         $undo = $input->getOption('undo') === true;
         $dry = $input->getOption('dry-run') === true;
         // offboarding deletes every linkage row of the tenant (of the whole profile on an index without tenants), human decisions
@@ -64,7 +69,7 @@ final class LinkageForgetCommand extends Command
         $tenant = is_string($tenant) ? $tenant : null;
         $reason = Coerce::str($input->getOption('reason'));
         if ($all === ($keys !== []) || ($all && $undo) || !in_array($reason, ['erasure', 'objection'], true)) {
-            $io->error('Give the keys to erase, or --all (not both; --undo takes keys); --reason is erasure or objection.');
+            $io->error('Give the keys to erase, or --offboard (not both; --undo takes keys); --reason is erasure or objection.');
 
             return Command::INVALID;
         }
@@ -89,7 +94,7 @@ final class LinkageForgetCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if ($json) {
             $output->writeln(json_encode($results, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT));
 
             return Command::SUCCESS;

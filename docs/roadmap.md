@@ -57,7 +57,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
 
 Found in the public-API review; each item changes a name or an option, so it waits for the 1.1.8 round (before record linkage enters the promise in 1.2.0), not for a patch:
 
-- **Console options, one vocabulary.** `--format` against `--json` (one of them everywhere a command prints structured output), `--force` against `--yes` (what confirms a destructive change), `--all` (its meaning differs between commands), `--p` of `linkage:decide-where` (a descriptive name); the old spelling keeps working for a release.
+- **Console options, one vocabulary (done in 1.1.8, see [commands](commands.md#one-option-vocabulary)).** `--format` against `--json` (one of them everywhere a command prints structured output), `--force` against `--yes` (what confirms a destructive change), `--all` (its meaning differs between commands), `--p` of `linkage:decide-where` (a descriptive name); the old spelling keeps working for a release.
 - **An explicit pepper before 1.2.0.** The bundle's default pepper is the kernel secret, so rotating `APP_SECRET` changes it (see [the pepper](linkage-privacy.md#the-pepper)): make `fuzzphony.linkage.pepper` required (or default to an error) when linkage is configured, and document the migration.
 - **Named arguments.** Which optional parameters of `logSearch()`, `complete()`, `decideWhere()` and `forget()` are by-name only (enforced, not only documented).
 

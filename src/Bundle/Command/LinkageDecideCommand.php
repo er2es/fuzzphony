@@ -29,6 +29,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: self::NAME, description: '(experimental) Decide that two rows are the same entity or different ones (applied by the next dedupe run)')]
 final class LinkageDecideCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public const string NAME = 'fuzzphony:linkage:decide';
 
     public function __construct(private readonly Linker $linker)
@@ -46,11 +48,13 @@ final class LinkageDecideCommand extends Command
             ->addOption('undo', null, InputOption::VALUE_NONE, 'Remove the decision on the two rows')
             ->addOption('note', null, InputOption::VALUE_REQUIRED, 'Why (at most 500 characters, no personal data; never copied to the audit log)')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the outcome as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the outcome)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = self::wantsJson($input, $output); // validated before anything is changed
         $io = new SymfonyStyle($input, $output);
         $undo = $input->getOption('undo') === true;
         $label = $input->getArgument('decision');
@@ -73,7 +77,7 @@ final class LinkageDecideCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if ($json) {
             $output->writeln(json_encode($outcome, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

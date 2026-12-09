@@ -47,7 +47,8 @@ final class ReindexCommand extends Command
             ->addOption('prune-empty', null, InputOption::VALUE_NONE, 'Prune even when the source returns no row at all (wipes the whole index)')
             ->addOption('source', null, InputOption::VALUE_REQUIRED, 'A multi-source index: rebuild only the rows of this source, in place (no second copy)')
             ->addOption('vocabulary', null, InputOption::VALUE_NONE, 'Rebuild only the vocabulary ("did you mean") from the documents already indexed; no document is written')
-            ->addOption('force', null, InputOption::VALUE_NONE, 'Skip the "--prune-empty" confirmation prompt (required in non-interactive runs)');
+            ->addOption('force', null, InputOption::VALUE_NONE, 'Skip the "--prune-empty" confirmation prompt (required in non-interactive runs)')
+            ->addOption('yes', null, InputOption::VALUE_NONE, 'Same as --force (confirm the prompt)');
     }
 
     /** A composite key holds `|` (a shell pipe): quoted in a command the operator copies. */
@@ -185,7 +186,7 @@ final class ReindexCommand extends Command
 
     private function confirmPruneEmpty(InputInterface $input, SymfonyStyle $io): bool
     {
-        if ($input->getOption('force') === true) {
+        if ($input->getOption('force') === true || $input->getOption('yes') === true) {
             return true;
         }
 

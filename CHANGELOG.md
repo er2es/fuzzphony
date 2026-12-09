@@ -34,6 +34,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Changed
 
 - `Fuzzphony::logSearch()` takes a `LogOptions` (`usedFuzzy`, `rescued`, `system`, `forTenant`) and `SearchAnalytics::forget()` a `ForgetOptions` (`dryRun`); additive, the loose parameters keep working and the object wins when both are given.
+### Changed
+
+- **Console options, one vocabulary**: `--format=json` (was `--json`), `--apply` (was `--yes` on `decide-where`), `--offboard`, `--include-review`, `--probability`;
+  every old spelling still works, `--json` warns on the two core commands. See [UPGRADE.md](UPGRADE.md#118) and [commands](docs/commands.md#one-option-vocabulary).
 
 ## [1.1.7] - 2026-12-09
 

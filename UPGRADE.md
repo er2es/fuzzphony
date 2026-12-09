@@ -18,6 +18,18 @@ Record linkage is experimental, so these are clean breaks (no aliases); nothing 
 - **The pepper is required.** `fuzzphony.linkage.pepper` no longer defaults to the kernel secret; the container refuses to build with `linkage:` configured and no pepper. An install that ran on the old default must keep its erasure digests valid: set the pepper to the **current value of `APP_SECRET`** (`pepper: '%kernel.secret%'`, or a new environment variable holding that same value) and leave it unchanged; only then rotate `APP_SECRET` if you must. A new install: any secret outside the database (`pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'`), never changed afterwards. See [the pepper](docs/linkage-privacy.md#the-pepper).
 - Additive in the core: `Fuzzphony::logSearch(..., options: new LogOptions(rescued: true))` and `SearchAnalytics::forget(..., options: new ForgetOptions(dryRun: true))`; the loose parameters keep working.
 
+Console options now share one vocabulary (table in [docs/commands.md](docs/commands.md#one-option-vocabulary)). Nothing breaks: every
+old spelling is still defined.
+
+| Old | New |
+|---|---|
+| `--json` | `--format=json` (on `search-log:forget` and `vocabulary:prune` the old one prints a deprecation warning, removed in 2.0) |
+| `linkage:decide-where --yes` | `--apply` |
+| `linkage:forget --all` | `--offboard` (`--yes` still confirms it) |
+| `linkage:match --all` | `--include-review` (`-a` unchanged) |
+| `linkage:decide-where --p` | `--probability` |
+| `reindex --force`, `schema --force` | `--yes` also accepted (same effect); `--force` stays |
+
 ## 1.1.5
 
 All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the

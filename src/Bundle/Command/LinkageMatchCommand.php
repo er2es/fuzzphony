@@ -30,6 +30,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:match', description: '(experimental) Look a person or company up with a linkage profile and see why each candidate matches')]
 final class LinkageMatchCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(private readonly Linker $linker)
     {
         parent::__construct();
@@ -42,10 +44,12 @@ final class LinkageMatchCommand extends Command
             ->addOption('set', 's', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'A probe value as key=value, e.g. -s name="Kovács János" -s birth_date=1975-03-12')
             ->addOption('probe', null, InputOption::VALUE_REQUIRED, 'The probe as a JSON object, e.g. --probe=\'{"name": "Kovács János"}\' (-s values win)')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Candidates to show', '10')
-            ->addOption('all', 'a', InputOption::VALUE_NONE, 'Also show the candidates below the review threshold')
+            ->addOption('include-review', 'a', InputOption::VALUE_NONE, 'Also show the candidates below the review threshold')
+            ->addOption('all', null, InputOption::VALUE_NONE, 'Alias of --include-review')
             ->addOption('match', null, InputOption::VALUE_REQUIRED, 'Match threshold for this run (0..1)')
             ->addOption('review', null, InputOption::VALUE_REQUIRED, 'Review threshold for this run (0..1)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the result as JSON')
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the result)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json')
             ->addOption('log', null, InputOption::VALUE_NONE, 'Write the lookup to the search log (off by default, as for fuzzphony:search)')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'Look up as this tenant (a tenant-scoped index needs it)')
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Look up as this user (carried for the search log)');
@@ -84,14 +88,14 @@ final class LinkageMatchCommand extends Command
             if ($match !== null || $review !== null) {
                 $query = $query->thresholds(is_numeric($match) ? (float) $match : null, is_numeric($review) ? (float) $review : null);
             }
-            $query = $input->getOption('all') === true ? $query->includeNonMatches() : $query;
+            $query = ($input->getOption('include-review') === true || $input->getOption('all') === true) ? $query->includeNonMatches() : $query;
             $result = ($input->getOption('log') === true ? $query : $query->unlogged())->match($probe);
         } catch (InvalidQuery|InvalidDefinition|LinkageNotTrained|SearchRefused $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($result, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

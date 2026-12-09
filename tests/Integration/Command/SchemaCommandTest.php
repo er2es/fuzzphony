@@ -63,7 +63,7 @@ final class SchemaCommandTest extends TestCase
     {
         $this->tester->execute(['--apply' => true], ['interactive' => false]);
 
-        $status = $this->tester->execute(['--drop' => true, '--apply' => true, '--force' => true], ['interactive' => true]);
+        $status = $this->tester->execute(['--drop' => true, '--apply' => true, '--yes' => true], ['interactive' => true]);
 
         self::assertSame(Command::SUCCESS, $status);
         self::assertStringNotContainsString('Drop these Fuzzphony objects?', $this->tester->getDisplay(true));

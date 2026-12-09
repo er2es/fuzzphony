@@ -736,11 +736,14 @@ final class LinkerTest extends TestCase
         self::assertMatchesRegularExpression('/name\s+exact\s+\+\d/', $out);
         self::assertSame([], $this->records, 'unlogged unless --log');
 
-        self::assertSame(0, $tester->execute(['profile' => 'person', '--probe' => '{"name": "Kovács János", "tax_id": null}', '--tenant' => 'a', '--json' => true, '--all' => true, '--log' => true]));
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--probe' => '{"name": "Kovács János", "tax_id": null}', '--tenant' => 'a', '--format' => 'json', '--include-review' => true, '--log' => true]));
         $json = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
         self::assertIsArray($json);
         self::assertSame('person', $json['profile']);
         self::assertCount(1, $this->records);
+
+        self::assertSame(0, $tester->execute(['profile' => 'person', '--probe' => '{"name": "Kovács János"}', '--tenant' => 'a', '--json' => true, '--all' => true]), 'the old spellings');
+        self::assertIsArray(json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR));
 
         $capped = new CommandTester(new LinkageMatchCommand($this->linker($this->gate(false), candidates: 1)));
         $capped->execute(['profile' => 'person', '-s' => ['name=Kovács János'], '--tenant' => 'a']);
