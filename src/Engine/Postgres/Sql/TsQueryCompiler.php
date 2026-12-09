@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Engine\Postgres\Sql;
 
+use Fuzzphony\Core\Definition\Analyzer;
+use Fuzzphony\Core\Definition\FieldDefinition;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Query\Ast\AllOf;
 use Fuzzphony\Core\Query\Ast\AnyOf;
@@ -12,6 +14,7 @@ use Fuzzphony\Core\Query\Ast\Node;
 use Fuzzphony\Core\Query\Ast\Not;
 use Fuzzphony\Core\Query\Ast\Phrase;
 use Fuzzphony\Core\Query\Ast\Term;
+use Fuzzphony\Core\Text\CjkTokenizer;
 
 /**
  * @internal Compiles the AST into to_tsquery() input. Every lexeme is reduced to letters and digits,
@@ -37,6 +40,12 @@ final class TsQueryCompiler
     /** @var list<string> */
     private array $warnings = [];
 
+    /** True while a word is compiled that is searched in a field with the cjk analyzer (or in every field of an index that has one). */
+    private Analyzer $cjk;
+
+    /** True for an unscoped word in an index that has both a cjk field and a plain one: the plain fields keep their words whole, so the word is also looked up in its plain form. */
+    private bool $alsoPlain = false;
+
     /**
      * @param bool $positiveOnly every excluded part is left out (as an excluded field-scoped one is): the candidates of a
      *                           restricted viewer's strict branch, where "!'cable'" on the whole tsv would also exclude
@@ -53,11 +62,16 @@ final class TsQueryCompiler
         private readonly IndexDefinition $index,
         private readonly bool $positiveOnly = false,
         private readonly bool $lookupForm = false,
-    ) {}
+    ) {
+        $this->cjk = $index->analyzer();
+        $this->alsoPlain = self::mixed($index);
+    }
 
     public function compile(Node $node): ?string
     {
         $this->warnings = [];
+        $this->cjk = $this->index->analyzer();
+        $this->alsoPlain = self::mixed($this->index);
         $tsquery = $this->node($node, '');
 
         return $tsquery === self::UNCONSTRAINED ? null : $tsquery;
@@ -90,13 +104,16 @@ final class TsQueryCompiler
      * True when the query has a phrase, or a word that splits into several ("usb-c"), anywhere (excluded ones too): it is a
      * sequence on `tsv`, whose positions are capped (see $lookupForm).
      */
-    public function hasSequence(Node $node): bool
+    public function hasSequence(Node $node, ?Analyzer $cjk = null): bool
     {
+        $cjk ??= $this->index->analyzer();
+
         return match (true) {
-            $node instanceof Term => count(self::lexemes($node->text)) > 1,
-            $node instanceof Phrase => count(array_merge(...array_map(self::lexemes(...), $node->words))) > 1,
-            $node instanceof FieldScoped, $node instanceof Not => $this->hasSequence($node->node),
-            $node instanceof AllOf, $node instanceof AnyOf => array_any($node->nodes, $this->hasSequence(...)),
+            $node instanceof Term => count($this->tokens($node->text, $cjk)) > 1,
+            $node instanceof Phrase => count($this->tokens(implode(' ', $node->words), $cjk)) > 1,
+            $node instanceof FieldScoped => $this->hasSequence($node->node, ($field = $this->index->field($node->field)) !== null ? $field->analyzer : $cjk),
+            $node instanceof Not => $this->hasSequence($node->node, $cjk),
+            $node instanceof AllOf, $node instanceof AnyOf => array_any($node->nodes, fn(Node $n): bool => $this->hasSequence($n, $cjk)),
             default => false,
         };
     }
@@ -187,19 +204,34 @@ final class TsQueryCompiler
         return $node instanceof FieldScoped && $this->index->field($node->field) !== null;
     }
 
-    /** @return list<string> */
-    public static function lexemes(string $text): array
+    /**
+     * @param Analyzer $cjk the text is read as an index with a cjk field reads it: folded first (a CJK run stays one word here; the
+     *                      bigrams are the tsquery's business, see tokens())
+     *
+     * @return list<string>
+     */
+    public static function lexemes(string $text, Analyzer $cjk = Analyzer::None): array
     {
-        $split = preg_split('/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY);
+        $split = preg_split('/[^\p{L}\p{N}]+/u', $cjk !== Analyzer::None ? CjkTokenizer::fold($text, $cjk === Analyzer::CjkZh) : $text, -1, PREG_SPLIT_NO_EMPTY);
 
         return array_map(mb_strtolower(...), $split !== false ? $split : []);
+    }
+
+    /**
+     * What the text becomes in the tsquery: the words, or with the cjk analyzer the bigrams of its CJK runs (CjkTokenizer).
+     *
+     * @return list<array{string, bool, int}> lexeme, forced prefix, distance to the next lexeme
+     */
+    private function tokens(string $text, Analyzer $cjk): array
+    {
+        return $cjk !== Analyzer::None ? CjkTokenizer::queryTokens($text, $cjk === Analyzer::CjkZh) : array_map(static fn(string $l): array => [$l, false, 1], self::lexemes($text));
     }
 
     private function node(Node $node, string $weights): ?string
     {
         return match (true) {
             $node instanceof Term => $this->term($node, $weights),
-            $node instanceof Phrase => $this->sequence(array_merge(...array_map(self::lexemes(...), $node->words)), $weights, false),
+            $node instanceof Phrase => $this->words(implode(' ', $node->words), $weights, false),
             $node instanceof FieldScoped => $this->scoped($node),
             $node instanceof AllOf => $this->group($node->nodes, ' & ', $weights),
             $node instanceof AnyOf => $this->group($node->nodes, ' | ', $weights),
@@ -211,7 +243,24 @@ final class TsQueryCompiler
 
     private function term(Term $term, string $weights): ?string
     {
-        return $this->sequence(self::lexemes($term->text), $weights, $term->prefix);
+        return $this->words($term->text, $weights, $term->prefix);
+    }
+
+    private static function mixed(IndexDefinition $index): bool
+    {
+        return $index->hasCjk() && array_any($index->fields, static fn(FieldDefinition $f): bool => !$f->isCjk());
+    }
+
+    /** The words as the cjk fields store them, and (index with plain fields too, no field scope) also as the plain fields store them: an OR of the two. */
+    private function words(string $text, string $weights, bool $prefix): ?string
+    {
+        $cjk = $this->sequence($this->tokens($text, $this->cjk), $weights, $prefix);
+        if (!$this->alsoPlain || $this->cjk === Analyzer::None) {
+            return $cjk;
+        }
+        $plain = $this->sequence($this->tokens($text, Analyzer::None), $weights, $prefix);
+
+        return $cjk === null || $plain === null || $cjk === $plain ? ($cjk ?? $plain) : '(' . $cjk . ' | ' . $plain . ')';
     }
 
     private function scoped(FieldScoped $node): ?string
@@ -223,23 +272,35 @@ final class TsQueryCompiler
             return $this->node($node->node, '');
         }
 
-        return $this->node($node->node, $field->weight->value);
+        $outer = $this->cjk;
+        $outerPlain = $this->alsoPlain;
+        $this->cjk = $field->analyzer;
+        $this->alsoPlain = false;
+        try {
+            return $this->node($node->node, $field->weight->value);
+        } finally {
+            $this->cjk = $outer;
+            $this->alsoPlain = $outerPlain;
+        }
     }
 
-    /** @param list<string> $lexemes */
-    private function sequence(array $lexemes, string $weights, bool $prefix): ?string
+    /** @param list<array{string, bool, int}> $tokens */
+    private function sequence(array $tokens, string $weights, bool $prefix): ?string
     {
-        if ($lexemes === []) {
+        if ($tokens === []) {
             return null;
         }
-        $last = count($lexemes) - 1;
-        $parts = [];
-        foreach ($lexemes as $i => $lexeme) {
-            $label = ($prefix && $i === $last ? '*' : '') . ($this->lookupForm ? '' : $weights);
-            $parts[] = "'" . $lexeme . "'" . ($label !== '' ? ':' . $label : '');
+        $last = count($tokens) - 1;
+        $out = '';
+        foreach ($tokens as $i => [$lexeme, $forcedPrefix, $gap]) {
+            $label = (($prefix && $i === $last) || $forcedPrefix ? '*' : '') . ($this->lookupForm ? '' : $weights);
+            $out .= "'" . $lexeme . "'" . ($label !== '' ? ':' . $label : '');
+            if ($i !== $last) {
+                $out .= $this->lookupForm ? ' & ' : ($gap === 1 ? ' <-> ' : ' <' . $gap . '> ');
+            }
         }
 
-        return count($parts) === 1 ? $parts[0] : '(' . implode($this->lookupForm ? ' & ' : ' <-> ', $parts) . ')';
+        return $last === 0 ? $out : '(' . $out . ')';
     }
 
     /** @param list<Node> $nodes */

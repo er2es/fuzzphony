@@ -281,7 +281,7 @@ final class SearchSqlBuilder
             }
         }
         $q[] = $plain !== ''
-            ? sprintf('%s(%s) AS norm', $this->names->normFunction(), $params->add($plain))
+            ? sprintf('%s(%s) AS norm', $this->names->normFunction($this->index->hasCjk()), $params->add($plain))
             : "''::text AS norm";
         $compiler = new FuzzyQueryCompiler($this->index, $thresholds, $this->names, $this->candidates, $this->allowedFields, $this->transpositions, $this->openClass, $this->corrections);
         if ($lookup !== null && $this->allowedFields !== null) {

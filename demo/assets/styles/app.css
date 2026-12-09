@@ -333,7 +333,9 @@
     .chip:disabled { opacity: .45; cursor: not-allowed; }
     .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     /* review tab: the bulk decisions panel */
-    .lk-bulk { margin-top: 1.5rem; padding: 1rem; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
+    .lk-bulk, .lk-active { margin: 0 0 1.5rem; padding: 1rem; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
+    .lk-active { margin-top: 1.5rem; }
+    .lk-active h4 { margin: 1.25rem 0 .5rem; }
     .lk-bulk-form { display: flex; flex-direction: column; gap: .75rem; margin-bottom: .75rem; }
     .lk-bulk-set { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: 0; padding: 0; border: 0; min-width: 0; }
     .lk-bulk-set legend { padding: 0; margin-bottom: .25rem; color: var(--label-2); font-size: .8125rem; }
@@ -710,7 +712,12 @@
     .lk-danger { background: var(--bad); color: #fff; }
     .lk-pager { display: flex; align-items: center; gap: .75rem; justify-content: center; }
     .lk-best th, .lk-best td { font-weight: 700; }
-    .lk-members { font-size: .8125rem; }
+    .lk-members, .lk-golden-table { font-size: .8125rem; }
+    .lk-golden { margin-top: .75rem; border-top: 1px solid var(--hairline); padding-top: .5rem; }
+    .lk-golden h4 { margin: 0 0 .4rem; font-size: .9rem; }
+    .lk-golden-table th[scope=row] { font-weight: 600; }
+    .lk-golden-export { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .6rem 0 0; font-size: .8125rem; }
+    .lk-golden-export .chip { text-decoration: none; }
     .lk-weights th, .lk-weights td { font-variant-numeric: tabular-nums; }
     @media (max-width: 40rem) { .lk-weights { font-size: .8125rem; } .lk-weights th, .lk-weights td { padding: .4rem .3rem; } .lk-weights small { display: none; } .lk-weights tbody th { white-space: normal; } }
     @media (max-width: 52rem) {

@@ -11,6 +11,46 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-09
+
+### Fixed
+
+- CJK review fixes: the SQL tokens function of `analyzer: cjk` is linear in the length of a run (it rescanned the run with `substr()`: 32 000 characters took 3.8 s and 100 000 took 37 s, now 0.04 s and 0.15 s); an unscoped word in an index that has a cjk field and plain fields is also looked up in its plain form (a plain field holding `東京タワー` matched nothing); the highlighter marks Latin words as whole words or prefixes only and never inside HTML tags or entities, and its match scan is linear; the validator refuses `cjk` with `cjk_zh` in one index; the `cjk_zh` table is canonical (no `苎`/`苧` cycle, no chain) and drops the over-merges `俱`, `著`, `藉`; a `NOTICE` file carries the Unicode License v3 text for it.
+- Demo start page: the running step no longer shows 0s/1s while it has run for minutes. `status.json` is only rewritten on a log line or step change, so a quiet step was as old as the file; init now writes its own clock (`now`) and the page ages the step from it (server `Date` header, no browser clock comparison), never runs backwards, and the total elapsed uses the same age.
+### Added
+
+- **`LinkQuery::advise()` and `LinkQuery::refitDryRun()` (experimental)**: the read-only threshold advice (`Advice`, now public experimental) and the refit dry run, behind the same gate as `nextLabels()`/`labels()`. The demo's Active learning panel uses them instead of the internal `ActiveTuning`, `ProfileRegistry` and `WeightsStore`.
+- **Demo, Clusters tab, golden record**: the open cluster shows its golden record (`LinkQuery::goldenOfCluster()`): the best value per field with the source row, the rule and the candidate count, and a CSV / JSONL export of the cluster or of all clusters (`/linkage/golden/export`, streamed by `goldenExport()`); with `DEMO_ALLOW_DECIDE=1` a manual override has a Clear override button (`clearGoldenOverride()`). The person and company demo profiles turn `dedupe.golden` on. See [docs/linkage.md](docs/linkage.md#golden-record-experimental-opt-in).
+### Added
+
+- **Demo, Review tab, Active learning panel** (experimental): the open pairs most worth a label (`LinkQuery::nextLabels()`, same / different buttons only with `DEMO_ALLOW_DECIDE=1`), the decisions counted as labels (`labels()`), the read-only threshold advice of `fuzzphony:linkage:advise` (recommended match and review thresholds, precision with its Wilson 95 % interval, the notes) and a refit **dry run** (held-out log loss). Nothing is stored or activated from the page; that stays with the console.
+
+### Changed
+
+- **Demo, Review tab:** the Bulk decisions panel is now at the top of the tab, above the review queue.
+### Added
+
+- **Record linkage: an opt-in place gazetteer (experimental):** `fuzzphony.linkage.gazetteer_paths` (plain PHP: `Linker::postgres(gazetteerPaths:)`) loads `<locale>.places.csv` files (id, name, kind, parent, valid_to): aliases, historical names and districts map to one id, a place inside another is `close`, places sharing a parent `same_region`. Default empty: behaviour is exactly that of 1.1.6. Re-train after enabling it (the doctor warns); `fuzzphony:linkage:places:check` validates a file; only a small Hungarian sample is shipped. See [docs/linkage.md](docs/linkage.md#places-a-gazetteer-experimental-opt-in).
+### Added
+
+- **CJK analyzer (experimental, opt-in): `analyzer: cjk` (Japanese, Korean) and `analyzer: cjk_zh` (Chinese, simplified and traditional) on a field** make text
+  without spaces searchable in the whole core search (words, phrases, prefixes, exclusions, field scopes, synonyms, highlighting, typo tolerance, completion):
+  NFKC and kana fold, bigram tokens, a traditional-to-simplified table for `cjk_zh`, a jamo-level typo path for Korean, no word segmentation. An index
+  without it is byte-identical to 1.1.6. Needs `language: simple`; `ext-intl` is optional (`fuzzphony:doctor` reports it). Measured on small corpora, no native-speaker
+  review yet. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
+- **Linkage: `fold: cjk` / `fold: cjk_zh` on a text comparator** folds both values and compares them with and without the spaces between characters (names in
+  the three scripts). No `ja` locale pack, no reading lookup. [Linkage](docs/linkage.md).
+- **CJK analyzer (experimental, opt-in): `analyzer: cjk` on a field** makes Japanese text without spaces searchable in the whole core search (words, phrases,
+  prefixes, exclusions, field scopes, synonyms, highlighting, typo tolerance, completion): NFKC and kana fold, bigram tokens, no word segmentation. An index
+  without it is byte-identical to 1.1.6. Needs `language: simple`; `ext-intl` is optional (`fuzzphony:doctor` reports it). Korean and Chinese run through the same
+  mechanics but are not claimed. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
+- **Linkage: `fold: cjk` on a text comparator** folds both values (width forms, hiragana to katakana, no space between Han or kana characters) before the comparison.
+  No `ja` locale pack yet. [Linkage](docs/linkage.md).
+- **Demo: Japanese, Chinese and Korean.** The Languages page has three more indexes (`lang_ja`, `lang_zh`, `lang_ko`, 195 hand-written products, `analyzer: cjk`) with
+  examples per language (unspaced words, kana and width variants, Latin mixed with CJK, synonyms, typos), two-character tokens in the analysis panel, suggest, highlight
+  and synonym lists; the Config wizard has a Japanese (cjk) sample; Doctor and Observability can look at a CJK index (the Doctor shows the `ext-intl` check); the
+  demo image installs `ext-intl`. Linkage has no CJK data in the demo. [Demo README](demo/README.md).
+
 ## [1.1.6] - 2026-12-09
 
 ### Added

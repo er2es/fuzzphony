@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Linkage\ClusterView;
+use App\Service\GoldenDesk;
 use App\Linkage\PrivacyView;
 use App\Linkage\ProbeForm;
 use App\Service\Linkage as Service;
@@ -75,6 +76,8 @@ final class Linkage
     /** @var array<string, mixed>|null the form of the last applied (not undone) bulk decision of this page */
     #[LiveProp] public ?array $bulkLast = null;
     #[LiveProp] public string $bulkError = '';
+    /** @var array<string, mixed>|null the last dry-run refit report of the Active learning panel */
+    #[LiveProp] public ?array $refitResult = null;
 
     /** @var array<string, mixed>|null */
     private ?array $outcome = null;
@@ -92,6 +95,7 @@ final class Linkage
         private readonly PrivacyDesk $privacyDesk,
         private readonly ProbeForm $form,
         private readonly ClusterView $clusters,
+        private readonly GoldenDesk $goldenDesk,
         private readonly PrivacyView $privacy,
         #[Autowire('%env(demoflag:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
     ) {}
@@ -252,6 +256,28 @@ final class Linkage
         $this->cluster = 0;
     }
 
+    /** The golden record of the open cluster (null: none open, golden off for the profile, or no such cluster). */
+    public function getGolden(): ?\Fuzzphony\RecordLinkage\Golden\GoldenRecord
+    {
+        return $this->view === 'clusters' && $this->cluster > 0 ? $this->goldenDesk->of($this->getActiveProfile(), $this->cluster) : null;
+    }
+
+    public function isGoldenOn(): bool
+    {
+        return $this->goldenDesk->enabled($this->getActiveProfile());
+    }
+
+    /** Hands a field of the golden record back to the survivorship rules (only with DEMO_ALLOW_DECIDE=1). */
+    #[LiveAction]
+    public function clearOverride(#[LiveArg] int $source, #[LiveArg] string $field): void
+    {
+        try {
+            $this->goldenDesk->clear($this->getActiveProfile(), $source, $field);
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+        }
+    }
+
     /** Opens (or closes) the members of a cluster. */
     #[LiveAction]
     public function toggleCluster(#[LiveArg] int $id): void
@@ -271,6 +297,23 @@ final class Linkage
     {
         try {
             $this->reviewDesk->decide($this->getActiveProfile(), $a, $b, $answer === 'same');
+        } catch (FuzzphonyException $e) {
+            $this->error = $e->getMessage();
+        }
+    }
+
+    /** @return array{next: list<array<string, mixed>>, labels: array{same: int, different: int}, advice: \Fuzzphony\RecordLinkage\Active\Advice|null, error: string} */
+    public function getActive(): array
+    {
+        return $this->reviewDesk->activeLearning($this->getActiveProfile());
+    }
+
+    /** The refit as a dry run (nothing is stored, nothing is activated): the held-out check of a candidate fitted from the decisions. */
+    #[LiveAction]
+    public function refitDry(): void
+    {
+        try {
+            $this->refitResult = $this->reviewDesk->refitDry($this->getActiveProfile());
         } catch (FuzzphonyException $e) {
             $this->error = $e->getMessage();
         }

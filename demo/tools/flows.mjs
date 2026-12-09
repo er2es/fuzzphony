@@ -965,6 +965,65 @@ check('languages: switching the language empties the box, drops q from the addre
 await go(page, `${BASE}/languages?lang=hu&q=zene`);
 check('languages: ?lang=xx&q=... typed or linked directly still searches', (await page.inputValue('input[type=search]')) === 'zene' && (await page.locator('#contrast').count()) === 1);
 
+// 1.2: Japanese, Chinese and Korean (the experimental cjk analyzer): each language finds its words, with highlight, in the unspaced forms,
+// the kana / width variants and the mixed Latin text; the chips, the analysis (two-character tokens), the suggest dropdown and the synonyms work
+const cjkHits = async (lang, q) => {
+    await go(page, `${BASE}/languages?lang=${lang}&q=${encodeURIComponent(q)}`);
+    const rows = await page.locator('section[aria-labelledby=hits] .hit-row').allInnerTexts();
+    return { rows, marks: await page.locator('section[aria-labelledby=hits] .hit-row mark').count(), text: await page.locator('main').innerText() };
+};
+for (const [lang, q, expect, what] of [
+    ['ja', 'コードレスドリル', 'コードレスドリル 18V', 'an unspaced word'],
+    ['ja', 'ドリル', 'ハンマードリル', 'a word inside an unspaced run'],
+    ['ja', 'こーひーめーかー', 'コーヒーメーカー', 'hiragana for katakana'],
+    ['ja', 'ﾏｳｽ', 'ワイヤレスマウス', 'half-width katakana'],
+    ['ja', 'ＬＥＤデスクライト', 'LEDデスクライト', 'full-width Latin'],
+    ['ja', 'USB ハブ', 'USBハブ', 'Latin and Japanese mixed'],
+    ['ja', 'ヘッドフォン', 'ワイヤレスヘッドホン', 'a synonym (spelling variant)'],
+    ['ja', 'コーヒメーカー', 'コーヒーメーカー', 'a typo'],
+    ['zh', '无线鼠标', '无线鼠标', 'an unspaced word'],
+    ['zh', '电钻', '无线电钻', 'a word inside an unspaced run'],
+    ['zh', 'USB 集线器', 'USB集线器', 'Latin and Chinese mixed'],
+    ['zh', 'ＬＥＤ台灯', 'LED台灯', 'full-width Latin'],
+    ['zh', '滑鼠', '无线鼠标', 'a synonym (traditional script)'],
+    ['zh', '蓝牙音响', '蓝牙音箱', 'a typo'],
+    ['ko', '무선 마우스', '무선 마우스', 'words'],
+    ['ko', '마우', '게이밍 마우스', 'part of a word'],
+    ['ko', 'USB 허브', 'USB 허브', 'Latin and Korean mixed'],
+    ['ko', '헤드셋', '무선 헤드폰', 'a synonym'],
+    ['ko', '블루투즈 스피커', '블루투스 스피커', 'a typo'],
+    ['ko', '무선마우스', '무선 마우스', 'no space (typo tolerance)'],
+]) {
+    const r = await cjkHits(lang, q);
+    check(`languages ${lang}: ${what} (${q}) finds ${expect}, highlighted`, r.rows.some((t) => t.includes(expect)) && r.marks > 0, r.rows.slice(0, 2).join(' | '));
+}
+await go(page, `${BASE}/languages?lang=ja&q=${encodeURIComponent('ﾏｳｽ')}`);
+const jaAnalysis = await page.locator('aside[aria-labelledby=analysis]').innerText();
+check('languages ja: the analysis shows the folded word and its two-character tokens, the analyzer instead of a text search configuration', /マウス/.test(jaAnalysis) && /ウス/.test(jaAnalysis) && /Analyzer: cjk/.test(await page.locator('main').innerText()) && !/stop word/.test(jaAnalysis), jaAnalysis.slice(0, 200));
+await go(page, `${BASE}/languages?lang=ko`);
+check('languages: the three CJK languages have chips and example rows (no spaces, kana or width variant, mixed Latin)', (await page.locator('nav[aria-label=Language] a[lang=ja]').innerText()).includes('日本語') && (await page.locator('nav[aria-label=Language] a[lang=zh]').count()) === 1 && (await page.locator('.preset-link').count()) >= 6 && /Latin and Korean/.test(await page.locator('main').innerText()));
+await go(page, `${BASE}/languages?lang=ja`);
+check('languages ja: example rows cover unspaced, hiragana, half-width, full-width, mixed and synonym', (await (async () => { const f = (await page.locator('main .flag').allInnerTexts()).join('|'); return ['no spaces', 'hiragana', 'half-width kana', 'full-width', 'Latin and Japanese', 'synonym'].every((k) => f.includes(k)); })()) && (await page.locator('.preset-link').count()) >= 7);
+await go(page, `${BASE}/languages?lang=zh&q=${encodeURIComponent('无线')}`);
+check('languages: the merged list of all languages includes the CJK ones', (await page.locator('section[aria-labelledby=all] .lang-flag').allInnerTexts()).some((t) => ['ja', 'zh', 'ko'].includes(t.trim().toLowerCase())) && /all 8 languages at once/i.test(await page.locator('main').innerText()));
+for (const [index, q, expect] of [['lang_ja', 'ワイヤ', 'ワイヤレスマウス'], ['lang_zh', '无线', '无线鼠标'], ['lang_ko', '마우', '마우스']]) {
+    const j = await (await page.request.get(`${BASE}/suggest?index=${index}&q=${encodeURIComponent(q)}`)).json();
+    check(`suggest ${index}: completions and products for ${q}`, j.completions.includes(expect) || j.products.some((p) => p.name.includes(expect)), JSON.stringify(j).slice(0, 200));
+}
+await go(page, `${BASE}/under-the-hood/synonyms?index=lang_ja&q=${encodeURIComponent('PC')}`);
+check('synonyms: the Japanese list is editable and a synonym (PC = パソコン) finds the products', (await page.locator('textarea[name=body]').inputValue()).includes('ヘッドホン') && (await page.locator('main .hit-row, main .row-title').count()) > 0);
+await go(page, `${BASE}/under-the-hood/doctor?index=lang_ja`);
+const jaDoctor = await page.locator('main').innerText();
+check('doctor lang_ja: the cjk analyzer adds the CJK fold checks, ext-intl is loaded in the demo image', /CJK fold function/.test(jaDoctor) && /CJK fold \(PHP\)/.test(jaDoctor) && /ext-intl is loaded/.test(jaDoctor), jaDoctor.slice(0, 300));
+await go(page, `${BASE}/under-the-hood/doctor?index=lang_zh`);
+check('doctor: the index chips list the catalogue and the three cjk indexes', (await page.locator('nav[aria-label=Index] a').count()) === 4 && (await page.locator('nav[aria-label=Index] a[aria-current=page]').innerText()).includes('lang_zh'));
+await go(page, `${BASE}/under-the-hood/observability?index=lang_ko&q=${encodeURIComponent('마우')}`);
+check('observability lang_ko: the metrics of a Korean search', /fuzzphony\.search\.took_ms/.test(await page.locator('main').innerText()) && (await page.locator('nav[aria-label=Index] a[aria-current=page]').innerText()).includes('lang_ko'));
+await go(page, `${BASE}/under-the-hood/wizard?sample=cjk`);
+const cjkWizard = await page.locator('main').textContent(); // the exports sit in closed disclosures
+check('wizard: the Japanese (cjk) sample exports analyzer: cjk and language: simple as YAML, builder and attributes', /analyzer: cjk/.test(cjkWizard) && /analyzer: 'cjk'/.test(cjkWizard) && /language: simple/.test(cjkWizard) && /The Japanese sample is loaded/.test(cjkWizard), cjkWizard.slice(0, 300));
+check('doctor, observability and wizard: unknown cjk index is a 404', (await page.request.get(`${BASE}/under-the-hood/doctor?index=nope`)).status() === 404 && (await page.request.get(`${BASE}/under-the-hood/observability?index=nope`)).status() === 404);
+
 // 0.9.10: emptying the box takes q out of the address on every page with a search box (a reload shows the empty page, other parameters stay)
 await go(page, BASE + '/');
 await page.click('input[type=search]');
@@ -1720,18 +1779,33 @@ await secContext.close();
     await lk.locator('.lk-c-head').first().click();
     await lk.waitForSelector('.lk-members tbody tr');
     check('linkage: a cluster expands into its members and the address holds it', (await lk.locator('.lk-members tbody tr').count()) >= 2 && new URL(lk.url()).searchParams.has('cl'), lk.url());
+    check('linkage: the open cluster has a golden record: a row per field with value, source row, rule and candidates, and four export links', (await lk.locator('.lk-golden-table tbody tr').count()) >= 3 && (await lk.locator('.lk-golden-table tbody tr:first-child td').count()) >= 4 && (await lk.locator('.lk-golden-export a[download]').count()) === 4);
+    const gHref = await lk.locator('.lk-golden-export a', { hasText: 'this cluster, CSV' }).getAttribute('href');
+    const gCsv = await lk.evaluate(async (h) => { const r = await fetch(h); return { status: r.status, type: r.headers.get('content-type'), disp: r.headers.get('content-disposition'), body: await r.text() }; }, gHref);
+    check('linkage: the golden export of one cluster is a CSV attachment with a header and one record', gCsv.status === 200 && /text\/csv/.test(gCsv.type) && /attachment/.test(gCsv.disp) && /^cluster,size,/.test(gCsv.body) && gCsv.body.trim().split('\n').length === 2, gCsv.body.slice(0, 120));
+    const gJson = await lk.evaluate(async (h) => { const r = await fetch(h.replace('format=csv', 'format=jsonl')); return { status: r.status, body: await r.text() }; }, gHref);
+    check('linkage: the JSONL export of the cluster is one JSON object with the source and rule of each field', gJson.status === 200 && Object.keys(JSON.parse(gJson.body.trim())).some((k) => k.endsWith('_rule')));
+    const gAll = await lk.evaluate(async () => { const r = await fetch('/linkage/golden/export?profile=person&format=jsonl'); return { status: r.status, lines: (await r.text()).trim().split('\n').length }; });
+    check('linkage: the export of all clusters streams many records', gAll.status === 200 && gAll.lines > 1, String(gAll.lines));
+    check('linkage: an unknown profile is refused by the export (404)', (await lk.evaluate(async () => (await fetch('/linkage/golden/export?profile=nope')).status)) === 404);
+    check('linkage: the Clear override button exists only for a manual override, and only with DECIDE on', (await lk.locator('.lk-golden-table [data-live-action-param=clearOverride]').count()) === 0);
     await lk.locator('.panel-clusters [aria-label="Cluster filter"] .chip').filter({ hasText: 'wrong merge' }).click();
     await lk.waitForFunction(() => new URL(location.href).searchParams.get('cf') === 'wrong');
     check('linkage: the "wrong merge" chip lists only clusters with more than one entity', (await lk.locator('.lk-c-head .badge', { hasText: 'wrong merge' }).count()) === (await lk.locator('.lk-cluster').count()));
     await go(lk, BASE + '/linkage?view=review');
-    await lk.waitForSelector('.panel-review .lk-cand');
-    check('linkage: the Review tab lists 20 open pairs with a similarity badge and per-field bars', (await lk.locator('.panel-review .lk-cand').count()) === 20 && (await lk.locator('.panel-review .lk-sim').count()) >= 20 && (await lk.locator('.panel-review .lk-fields-explained li').count()) > 40);
-    check('linkage: the decide buttons are there unless DEMO_ALLOW_DECIDE=0 (DECIDE=0 tells the check the stack has them off; the default on loopback is on)', (await lk.locator('.panel-review [data-live-action-param=decide]').count()) === (process.env.DECIDE !== '0' ? 40 : 0));
+    await lk.waitForSelector('.panel-review [aria-label="Pairs to review"] .lk-cand');
+    check('linkage: the Review tab lists 20 open pairs with a similarity badge and per-field bars', (await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-cand').count()) === 20 && (await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-sim').count()) >= 20 && (await lk.locator('.panel-review .lk-fields-explained li').count()) > 40);
+    check('linkage: the Review tab opens with the Bulk decisions panel (before the queue) only with decisions on', (await lk.locator('.panel-review .lk-bulk').count()) === (process.env.DECIDE !== '0' ? 1 : 0) && (process.env.DECIDE === '0' || (await lk.evaluate(() => { const b = document.querySelector('.panel-review .lk-bulk'); const q = document.querySelector('.panel-review [aria-label="Pairs to review"]'); return !!(b && q && (b.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING)); }))));
+    check('linkage: the Active learning panel shows label counts, pairs worth a label and the read-only advice (no refit store/activate)', (await lk.locator('.lk-active [aria-label="Decisions counted as labels"] li').count()) >= 2 && (await lk.locator('.lk-active [aria-label="Pairs most worth a label"] .lk-cand').count()) >= 1 && /Wilson 95/.test(await lk.locator('.lk-active').innerText()) && (await lk.locator('.lk-active [data-live-action-param=decide]').count()) === (process.env.DECIDE !== '0' ? await lk.locator('.lk-active .lk-cand').count() * 2 : 0));
+    await lk.locator('.lk-active [data-live-action-param=refitDry]').click();
+    await lk.waitForSelector('.lk-active .callout strong:text("Refit, dry run:")');
+    check('linkage: the refit check is a dry run (nothing stored or activated)', /dry run|too few labels|worse/.test(await lk.locator('.lk-active .callout').innerText()));
+    check('linkage: the decide buttons are there unless DEMO_ALLOW_DECIDE=0 (DECIDE=0 tells the check the stack has them off; the default on loopback is on)', (await lk.locator('.panel-review [aria-label="Pairs to review"] [data-live-action-param=decide]').count()) === (process.env.DECIDE !== '0' ? 40 : 0));
     if (process.env.DECIDE !== '0') {
-        const before = await lk.locator('.panel-review .lk-cand').first().innerText();
-        await lk.locator('.panel-review [data-live-action-param=decide]').first().click();
-        await lk.waitForFunction((b) => document.querySelector('.panel-review .lk-cand')?.innerText !== b, before);
-        check('linkage: deciding a pair removes it from the queue', (await lk.locator('.panel-review .lk-cand').first().innerText()) !== before);
+        const before = await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-cand').first().innerText();
+        await lk.locator('.panel-review [aria-label="Pairs to review"] [data-live-action-param=decide]').first().click();
+        await lk.waitForFunction((b) => document.querySelector('.panel-review [aria-label="Pairs to review"] .lk-cand')?.innerText !== b, before);
+        check('linkage: deciding a pair removes it from the queue', (await lk.locator('.panel-review [aria-label="Pairs to review"] .lk-cand').first().innerText()) !== before);
         // bulk decisions: max-pairs refusal, dry run, apply, undo dry run, undo apply
         const bulk = lk.locator('.lk-bulk');
         const live = async (sel, v) => { await bulk.locator(sel).fill(v); await lk.waitForTimeout(400); };

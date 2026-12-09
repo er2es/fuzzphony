@@ -41,6 +41,7 @@ final class ArrayExporter
                 'column' => $field->column,
                 'granted' => $field->granted,
                 'code' => $field->code ? true : null,
+                'analyzer' => $field->isCjk() ? $field->analyzer->value : null,
                 'many' => $field->many?->toArray(),
             ], static fn(mixed $v): bool => $v !== null);
             $out['fields'][$field->name] = count($options) === 1 ? $field->weight->value : $options;

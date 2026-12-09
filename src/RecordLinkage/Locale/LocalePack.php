@@ -26,6 +26,7 @@ final readonly class LocalePack
      * @param array<string, string> $regions place => region
      * @param list<string> $idSchemes
      * @param list<string> $companyRegForms
+     * @param Gazetteer|null $gazetteer places by id and hierarchy (opt-in, fuzzphony.linkage.gazetteer_paths); null = the maps above only
      */
     public function __construct(
         public string $nameOrder = 'family_given',
@@ -40,7 +41,13 @@ final readonly class LocalePack
         public string $dateOrder = 'ymd',
         public array $idSchemes = [],
         public array $companyRegForms = [],
+        public ?Gazetteer $gazetteer = null,
     ) {}
+
+    public function withGazetteer(?Gazetteer $gazetteer): self
+    {
+        return new self($this->nameOrder, $this->titles, $this->suffixes, $this->marriedSuffix, $this->nicknames, $this->legalForms, $this->companyStop, $this->places, $this->regions, $this->dateOrder, $this->idSchemes, $this->companyRegForms, $gazetteer);
+    }
 
     /** @param array<array-key, mixed> $data */
     public static function fromArray(string $name, array $data): self
@@ -100,6 +107,7 @@ final readonly class LocalePack
                 $merged->dateOrder,
                 array_values(array_unique([...$merged->idSchemes, ...$next->idSchemes])),
                 array_values(array_unique([...$merged->companyRegForms, ...$next->companyRegForms])),
+                $merged->gazetteer,
             );
         }
 

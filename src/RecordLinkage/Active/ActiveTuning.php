@@ -95,7 +95,7 @@ final readonly class ActiveTuning
         $definition = $this->profiles->get($profile);
         foreach ($this->store->versions($profile, $tenantKey) as $stored) {
             if ($stored['active']) {
-                $comparators = ComparatorFactory::build($definition, PackLoader::load($definition->locales, $this->profiles->localePaths()));
+                $comparators = ComparatorFactory::build($definition, PackLoader::load($definition->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths()));
 
                 return [$stored, array_map(static fn($c): array => $c->levels(), $comparators), $definition->thresholds];
             }

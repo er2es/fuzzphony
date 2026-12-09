@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
@@ -88,6 +89,13 @@ final readonly class Highlighter
                     Sql::ident('c_' . $name),
                 );
             }
+            if ($index->field($name)?->isCjk() === true) {
+                // ts_headline reads an unspaced run as one word: the marks of a cjk field are made in PHP (CjkMarker) from the text
+                $columns[] = sprintf("left(translate(coalesce(d.%s::text, ''), %s, ''), %d) AS %s", Sql::ident('fld_' . $name), $params->add(self::START . self::STOP), self::MAX_CHARS, Sql::ident('cj_' . $name));
+                $columns[] = sprintf("''::text AS %s", Sql::ident('h_' . $name));
+
+                continue;
+            }
             $headline = fn(int $fragments): string => sprintf(
                 'ts_headline(%s, %s, to_tsquery(%s, %s), %s)',
                 $config,
@@ -155,6 +163,12 @@ final readonly class Highlighter
         $marked = [];
         foreach ($rows as $row) {
             foreach ($fields as $name) {
+                if ($index->field($name)?->isCjk() === true) {
+                    $text = Coerce::str($row['cj_' . $name] ?? '');
+                    $marked[Coerce::str($row['id'])][$name] = CjkMarker::mark($text, CjkMarker::lexemes($tsquery), mb_strlen($text) <= self::WHOLE_TEXT_CHARS, $index->field($name)->analyzer === Analyzer::CjkZh);
+
+                    continue;
+                }
                 $marked[Coerce::str($row['id'])][$name] = isset($row['c_' . $name]) ? self::spaced(Coerce::str($row['h_' . $name]), Coerce::str($row['c_' . $name])) : Coerce::str($row['h_' . $name]);
             }
         }
@@ -214,7 +228,7 @@ final readonly class Highlighter
         if ($words === []) {
             return $marked;
         }
-        $similarities = $this->typoMatches($typo, array_map(strval(...), array_slice(array_keys($words), 0, self::MAX_WORDS)));
+        $similarities = $this->typoMatches($index, $typo, array_map(strval(...), array_slice(array_keys($words), 0, self::MAX_WORDS)));
         foreach ($work as [$id, $name, $snippet, $text]) {
             $marked[$id][$name] = $text === null
                 ? $marker->extend($snippet, $name, $similarities)
@@ -233,10 +247,10 @@ final readonly class Highlighter
      *
      * @return array<string, array<int, float>> candidate => term index => similarity
      */
-    private function typoMatches(TypoPlan $typo, array $words): array
+    private function typoMatches(IndexDefinition $index, TypoPlan $typo, array $words): array
     {
         $params = new ParameterBag();
-        $norm = $this->names->normFunction();
+        $norm = $this->names->normFunction($index->hasCjk());
         $similarity = sprintf('%s.word_similarity', $this->names->extension());
         $selects = [];
         foreach ($typo->terms as $i => $term) {
@@ -304,6 +318,7 @@ final readonly class Highlighter
     private static function typoField(IndexDefinition $index, string $name, TypoPlan $typo): bool
     {
         return $index->field($name)?->fuzzy === true
+            && !$index->field($name)->isCjk()
             && array_any($typo->terms, static fn(TypoTerm $term): bool => $term->field === null || $term->field === $name);
     }
 

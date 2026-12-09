@@ -66,6 +66,30 @@
                                 <thead><tr><th scope="col">#</th><th scope="col">Entity</th>{% for f, control in this.controls %}<th scope="col">{{ control.label }}</th>{% endfor %}</tr></thead>
                                 <tbody>{% for m in c.members %}<tr><td>{{ m.id }}</td><td>{{ m.entity_id }}</td>{% for f, control in this.controls %}<td>{{ m[f] ?? '' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
                             </table></div>
+                            {% if this.goldenOn %}
+                                {% set g = this.golden %}
+                                <section class="lk-golden" aria-label="Golden record of cluster {{ c.id }}">
+                                    <h4>Golden record <small class="muted">(best value per field, from the members' current values)</small></h4>
+                                    {% if g is null %}
+                                        <p class="muted">No golden record for this cluster.</p>
+                                    {% else %}
+                                        <div class="table-scroll"><table class="erp-table lk-golden-table">
+                                            <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source row</th><th scope="col">Rule</th><th scope="col">Candidates</th>{% if this.decideAllowed %}<th scope="col">Action</th>{% endif %}</tr></thead>
+                                            <tbody>{% for name, f in g.fields %}<tr>
+                                                <th scope="row">{{ name }}</th><td>{{ f.value }}</td><td>{{ f.sourceKey }}</td><td><span class="badge {{ f.rule == 'manual' ? 'truth' : 'other' }}">{{ f.rule }}</span></td><td>{{ f.candidates }}</td>
+                                                {% if this.decideAllowed %}<td>{% if f.rule == 'manual' %}<button type="button" class="chip" data-action="live#action" data-live-action-param="clearOverride" data-live-source-param="{{ f.sourceKey }}" data-live-field-param="{{ name }}">Clear override</button>{% endif %}</td>{% endif %}
+                                            </tr>{% endfor %}</tbody>
+                                        </table></div>
+                                        {% if g.hiddenFields > 0 %}<p class="muted">{{ g.hiddenFields }} field(s) left out: not visible to this viewer.</p>{% endif %}
+                                    {% endif %}
+                                    <p class="lk-golden-export">Export:
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv', cluster: c.id}) }}" download>this cluster, CSV</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl', cluster: c.id}) }}" download>this cluster, JSONL</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv'}) }}" download>all clusters, CSV</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl'}) }}" download>all clusters, JSONL</a>
+                                    </p>
+                                </section>
+                            {% endif %}
                         {% endif %}
                     </li>
                 {% else %}
@@ -86,35 +110,6 @@
 <div class="panel panel-review">
     {% if view == 'review' %}
         {% set rv = this.review %}
-        {% if rv.pairs is empty %}
-            <p class="callout" role="status">The review queue of the {{ active }} profile is empty: either no dedupe run is stored (<code>DEMO_LINKAGE_DEDUPE=1</code> runs it at the start) or every uncertain pair is decided.</p>
-        {% else %}
-            <p class="muted">{{ rv.total|number_format }} open pairs, the most uncertain first (<code>LinkQuery::reviewQueue()</code>); the first {{ rv.pairs|length }} are shown. {% if this.decideAllowed %}The buttons record a human decision as the demo's system actor and the pair leaves the queue.{% else %}This public demo is read-only: decisions are off (<code>DEMO_ALLOW_DECIDE=1</code> enables the buttons).{% endif %}</p>
-            <ol class="lk-list" aria-label="Pairs to review">
-                {% for pair in rv.pairs %}
-                    {% set band = this.band(pair.probability ?? 0.0) %}
-                    <li class="lk-cand">
-                        <div class="lk-record">
-                            {% for side in [pair.a, pair.b] %}
-                                <div class="lk-title"><span class="row-title">{{ side.name ?? side.id }}</span> <span class="muted">#{{ side.id }}{% if side.locale is defined %} · {{ side.locale }}{% endif %}</span></div>
-                                <div class="row-sub">{% set parts = this.controls|keys|filter(f => f != 'name' and side[f] is defined and side[f]) %}{% for field in parts %}{{ side[field] }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
-                            {% endfor %}
-                            <div class="lk-prob">{% if pair.probability is not null %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="Probability of the same entity: {{ (pair.probability * 100)|number_format(1) }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: P, the probability that the two records are the same entity (the pairs are ordered by their distance to the match threshold, not by P)">P {{ (pair.probability * 100)|number_format(1) }} %</strong>{% else %}<strong class="lk-sim band-red" title="The pair has no score (a suspended decision)">not scored</strong>{% endif %}
-                                <span class="muted" title="The positive evidence as a share of all the evidence of the pair's fields (rule lines and missing values left out): a reading aid, not the probability">evidence share {{ (pair.similarity * 100)|round }} %{% if pair.guard %} · cut by the chaining guard{% endif %}</span>
-                                {% if pair.a.entity_id is defined and pair.b.entity_id is defined %}<span class="badge {{ pair.a.entity_id == pair.b.entity_id ? 'truth' : 'other' }}">{{ pair.a.entity_id == pair.b.entity_id ? 'Ground truth: same entity' : 'Ground truth: different entities' }}</span>{% endif %}</div>
-                            {% if this.decideAllowed %}
-                                <div class="chips">
-                                    <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="same">Same</button>
-                                    <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="different">Different</button>
-                                </div>
-                            {% endif %}
-                        </div>
-                        {% include 'linkage/_fields.html.twig' with {fields: pair.fields, comparators: comparators} only %}
-                    </li>
-                {% endfor %}
-            </ol>
-            <ul class="legend muted" aria-label="Bar colours"><li><i class="lk-pos"></i>evidence for (bits)</li><li><i class="lk-neg"></i>evidence against</li><li><i class="lk-none"></i>missing: no evidence</li><li><i class="lk-rule"></i>rule: a bonus, penalty, floor or cap of the profile, in bits</li></ul>
-        {% endif %}
         {% if this.decideAllowed %}
             {% set ch = this.bulkChoices %}
             {% set res = this.bulkResult %}
@@ -184,6 +179,102 @@
                 {% endif %}
             </section>
         {% endif %}
+        {% if rv.pairs is empty %}
+            <p class="callout" role="status">The review queue of the {{ active }} profile is empty: either no dedupe run is stored (<code>DEMO_LINKAGE_DEDUPE=1</code> runs it at the start) or every uncertain pair is decided.</p>
+        {% else %}
+            <p class="muted">{{ rv.total|number_format }} open pairs, the most uncertain first (<code>LinkQuery::reviewQueue()</code>); the first {{ rv.pairs|length }} are shown. {% if this.decideAllowed %}The buttons record a human decision as the demo's system actor and the pair leaves the queue.{% else %}This public demo is read-only: decisions are off (<code>DEMO_ALLOW_DECIDE=1</code> enables the buttons).{% endif %}</p>
+            <ol class="lk-list" aria-label="Pairs to review">
+                {% for pair in rv.pairs %}
+                    {% set band = this.band(pair.probability ?? 0.0) %}
+                    <li class="lk-cand">
+                        <div class="lk-record">
+                            {% for side in [pair.a, pair.b] %}
+                                <div class="lk-title"><span class="row-title">{{ side.name ?? side.id }}</span> <span class="muted">#{{ side.id }}{% if side.locale is defined %} · {{ side.locale }}{% endif %}</span></div>
+                                <div class="row-sub">{% set parts = this.controls|keys|filter(f => f != 'name' and side[f] is defined and side[f]) %}{% for field in parts %}{{ side[field] }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+                            {% endfor %}
+                            <div class="lk-prob">{% if pair.probability is not null %}<strong class="lk-sim band-{{ band.key }}" role="img" aria-label="Probability of the same entity: {{ (pair.probability * 100)|number_format(1) }} percent, {{ band.label }}" title="{{ band.label|capitalize }}: P, the probability that the two records are the same entity (the pairs are ordered by their distance to the match threshold, not by P)">P {{ (pair.probability * 100)|number_format(1) }} %</strong>{% else %}<strong class="lk-sim band-red" title="The pair has no score (a suspended decision)">not scored</strong>{% endif %}
+                                <span class="muted" title="The positive evidence as a share of all the evidence of the pair's fields (rule lines and missing values left out): a reading aid, not the probability">evidence share {{ (pair.similarity * 100)|round }} %{% if pair.guard %} · cut by the chaining guard{% endif %}</span>
+                                {% if pair.a.entity_id is defined and pair.b.entity_id is defined %}<span class="badge {{ pair.a.entity_id == pair.b.entity_id ? 'truth' : 'other' }}">{{ pair.a.entity_id == pair.b.entity_id ? 'Ground truth: same entity' : 'Ground truth: different entities' }}</span>{% endif %}</div>
+                            {% if this.decideAllowed %}
+                                <div class="chips">
+                                    <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="same">Same</button>
+                                    <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="different">Different</button>
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% include 'linkage/_fields.html.twig' with {fields: pair.fields, comparators: comparators} only %}
+                    </li>
+                {% endfor %}
+            </ol>
+            <ul class="legend muted" aria-label="Bar colours"><li><i class="lk-pos"></i>evidence for (bits)</li><li><i class="lk-neg"></i>evidence against</li><li><i class="lk-none"></i>missing: no evidence</li><li><i class="lk-rule"></i>rule: a bonus, penalty, floor or cap of the profile, in bits</li></ul>
+        {% endif %}
+        {% set al = this.active %}
+        <section class="lk-active" aria-labelledby="lk-active-h">
+            <h3 id="lk-active-h">Active learning <small class="muted">(experimental: <code>LinkQuery::nextLabels()</code>, <code>labels()</code>; the console commands <code>fuzzphony:linkage:next-labels</code>, <code>refit</code>, <code>advise</code>)</small></h3>
+            <p class="muted">Decisions are training data. This panel lists the open pairs a label would teach the most (near the match or review threshold, at most two per pattern of comparator levels) and reads the decisions back as advice. It only reads: no weight and no threshold is ever changed from this page.</p>
+            <ul class="lk-run" aria-label="Decisions counted as labels">
+                <li><strong>{{ al.labels.same|number_format }}</strong><span>labelled same</span></li>
+                <li><strong>{{ al.labels.different|number_format }}</strong><span>labelled different</span></li>
+                {% if al.advice is not null %}<li><strong>{{ al.advice.labels.used|number_format }}</strong><span>usable with the active weights</span></li><li><strong>{{ al.advice.labels.unusable|number_format }}</strong><span>stale or unusable</span></li>{% endif %}
+            </ul>
+            {% if al.next is empty %}
+                <p class="callout" role="status">No open pair to propose: there is no stored dedupe run for the {{ active }} profile, or every pair near the thresholds already has a decision.</p>
+            {% else %}
+                <h4>Most worth a label</h4>
+                <ol class="lk-list" aria-label="Pairs most worth a label">
+                    {% for pair in al.next %}
+                        {% set band = this.band(pair.probability) %}
+                        <li class="lk-cand">
+                            <div class="lk-record">
+                                {% for side in [pair.a, pair.b] %}
+                                    <div class="lk-title"><span class="row-title">{{ side.name ?? side.id }}</span> <span class="muted">#{{ side.id }}{% if side.locale is defined %} · {{ side.locale }}{% endif %}</span></div>
+                                    <div class="row-sub">{% set parts = this.controls|keys|filter(f => f != 'name' and side[f] is defined and side[f]) %}{% for field in parts %}{{ side[field] }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+                                {% endfor %}
+                                <div class="lk-prob"><strong class="lk-sim band-{{ band.key }}" role="img" aria-label="Probability of the same entity: {{ (pair.probability * 100)|number_format(1) }} percent, {{ band.label }}">P {{ (pair.probability * 100)|number_format(1) }} %</strong>
+                                    <span class="badge other">{{ {near_match: 'near the match threshold', near_review: 'near the review threshold', inside_band: 'inside the review band'}[pair.reason] ?? pair.reason }}</span></div>
+                                {% if this.decideAllowed %}
+                                    <div class="chips">
+                                        <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="same">Same</button>
+                                        <button type="button" class="chip" data-action="live#action" data-live-action-param="decide" data-live-a-param="{{ pair.a.id }}" data-live-b-param="{{ pair.b.id }}" data-live-answer-param="different">Different</button>
+                                    </div>
+                                {% endif %}
+                            </div>
+                            {% include 'linkage/_fields.html.twig' with {fields: pair.fields, comparators: comparators} only %}
+                        </li>
+                    {% endfor %}
+                </ol>
+                {% if not this.decideAllowed %}<p class="muted">This public demo is read-only: the same / different buttons appear with <code>DEMO_ALLOW_DECIDE=1</code>.</p>{% endif %}
+            {% endif %}
+            <h4>Threshold advice <small class="muted">(read-only, <code>fuzzphony:linkage:advise {{ active }}</code>)</small></h4>
+            {% if al.advice is null %}
+                <p class="callout" role="status">{{ al.error ?: 'No advice yet.' }}</p>
+            {% else %}
+                {% set adv = al.advice %}
+                <div class="table-scroll">
+                <table class="erp-table lk-weights">
+                    <thead><tr><th scope="col"></th><th scope="col">Match threshold</th><th scope="col">Review threshold</th></tr></thead>
+                    <tbody>
+                        <tr><th scope="row">Current (the profile)</th><td>{{ adv.current.match }}</td><td>{{ adv.current.review }}</td></tr>
+                        <tr><th scope="row">Recommended <small class="muted">(precision {{ (adv.targetPrecision * 100)|number_format(0) }} %, recall {{ (adv.targetRecall * 100)|number_format(0) }} %)</small></th><td>{{ adv.recommended.match ?? 'none' }}</td><td>{{ adv.recommended.review ?? 'none' }}</td></tr>
+                        {% set pm = adv.atCurrent.match %}
+                        <tr><th scope="row">Precision at the current match threshold <small class="muted">(Wilson 95 % interval)</small></th><td colspan="2">{% if pm.precision is null %}no labelled pair above it{% else %}{{ (pm.precision * 100)|number_format(2) }} %{% if pm.precision_ci95 is not null %} ({{ (pm.precision_ci95[0] * 100)|number_format(1) }} to {{ (pm.precision_ci95[1] * 100)|number_format(1) }} %){% endif %}{% endif %}</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                {% if not adv.enough %}<p class="muted">Not enough labels for a recommendation yet: at least 30 same and 30 different decisions are needed.</p>{% endif %}
+                <ul class="lk-bulk-sample" aria-label="Notes of the advice">{% for note in adv.notes %}<li class="muted">{{ note }}</li>{% endfor %}</ul>
+            {% endif %}
+            <div class="chips">
+                <button type="button" class="chip" data-action="live#action" data-live-action-param="refitDry">Check a refit (dry run)</button>
+            </div>
+            {% if this.refitResult is not null %}
+                {% set rf = this.refitResult %}
+                <div class="callout" role="status">
+                    <p><strong>Refit, dry run:</strong> {{ rf.labels.same|number_format }} same and {{ rf.labels.different|number_format }} different usable labels ({{ rf.labels.stale|number_format }} stale), on top of weights v{{ rf.base_version }}. {{ rf.reason }}.</p>
+                    {% if rf.holdout is not null and rf.holdout.n > 0 %}<p class="muted">Held-out labels: {{ rf.holdout.n|number_format }}; log loss {{ rf.holdout.active.log_loss is not null ? rf.holdout.active.log_loss|number_format(4) : 'n/a' }} with the active weights, {{ rf.holdout.candidate.log_loss is not null ? rf.holdout.candidate.log_loss|number_format(4) : 'n/a' }} with the candidate. Nothing was stored and nothing was activated; storing and activating a candidate stays with the console (<code>fuzzphony:linkage:refit</code>, <code>fuzzphony:linkage:weights --activate</code>).</p>{% endif %}
+                </div>
+            {% endif %}
+        </section>
         {% if this.error %}<p class="s-error" role="alert">{{ this.error }}</p>{% endif %}
     {% endif %}
 </div>

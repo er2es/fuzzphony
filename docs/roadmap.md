@@ -29,7 +29,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
   Public and documented, but without the backward-compatibility promise until a later release declares it stable
   ([what is covered](../CONTRIBUTING.md#backward-compatibility)); expect changes in minor releases.
 
-## 1.1.1 to 1.1.6 (done)
+## 1.1.1 to 1.1.7 (done)
 
 - **1.1.1:** a bug-fix release (scoring rules in dedupe and evaluate, the queue trigger grant note, `refresh()` id validation, `Linker::activeWeights()`, demo fixes).
 - **1.1.2:** a code-health release (record linkage, demo, wizard, tests): the linkage recipe ([ERP duplicates](recipes/record-linkage.md)) with tested code, the wizard's opt-in linkage question, a refactored lookup, dedupe and scoring pipeline, demo pages for the
@@ -39,14 +39,15 @@ What is done and what may come next; no dates are promised. Back to the [README]
 - **1.1.4:** fixes for the block-field index and the stale-index drop, `dedupe.worker_timeout`, a friendly `proc_open` error, and a public-data accuracy benchmark runner (`tools/linkage/real`) with a threshold study and a 1-million-row NC Voters row ([accuracy](linkage-accuracy.md)).
 - **1.1.5:** an enterprise hardening release: parallel-safe tests, a BC check of the public API (required in CI), erasure and retention gaps closed, locks and error handling, a live demo start page ([CHANGELOG](../CHANGELOG.md)).
 - **1.1.6:** active learning and a tuning advisor, the golden record export, demo bulk decisions ([CHANGELOG](../CHANGELOG.md)).
-  Next: **1.1.7**.
+- **1.1.7:** the CJK analyzer (Japanese, Chinese, Korean; experimental, opt-in), a place gazetteer, active-learning and golden-record screens in the demo, a start-page timer fix ([CHANGELOG](../CHANGELOG.md)).
+  Next: **1.1.8**.
 
 ## Release plan (planned, subject to change)
 
 | Release | Content |
 |---|---|
 | **1.1.6** | Active learning and a tuning advisor for record linkage, a study of the candidate cap for slow incremental events, the rest of the golden record (export, lookup by cluster id, clearing an override, `most_recent` by a filter). |
-| **1.1.7** | A place gazetteer and the CJK analyzer (spec first, opt-in). |
+| **1.1.7** | A place gazetteer; the CJK analyzer (opt-in, experimental, Japanese, Chinese and Korean) is in. |
 | **1.1.8** | A bug review, preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), other enterprise items. |
 | **1.1.9** | Bug fixes and performance. |
 | **1.2.0** | An enterprise release in which **record linkage is under the backward-compatibility promise** and no longer experimental. |
@@ -74,13 +75,11 @@ New record-linkage features, in this order. Linkage stays **opt-in and experimen
    golden record per cluster (`dedupe.golden`, computed on read, respects field visibility, [how it works](linkage.md#golden-record-experimental-opt-in)) are available as experimental opt-ins;
    a bulk export and golden-value search are next. A name-change graph in the clustering and company rename and relocation handling without identifiers.
 4. **Active learning and a tuning advisor.** The review queue learns from the decisions made in it; a blocking advisor (`fuzzphony:linkage:tune`).
-5. **A place gazetteer** (aliases, historical names, districts).
+5. **A place gazetteer** (aliases, historical names, districts): done in 1.1.7 as an opt-in (CSV files you bring); canonical-id blocking and importers (GeoNames) are later.
 6. **A simulator and a review screen.** The public-data runner is done (1.1.4); more metrics, a review screen (Symfony UX),
    and a what-if threshold simulator (parallel scoring is done).
-7. **A CJK analyzer (Japanese, Chinese, Korean), opt-in, for the whole search and for linkage.** Plan only, the spec comes first: an `analyzer: cjk`
-   per field (NFKC normalization, kana folding, unigram and bigram tokens built in SQL, the same split on the query side), and the same text handling in
-   the comparators. What works today is in [languages](languages.md); a bigram match is noisy (`京都` also matches `東京都`), a real word segmenter is on
-   the "After 1.0" list.
+7. **The CJK analyzer: done in 1.1.7** (`analyzer: cjk` / `cjk_zh` per field, bigram tokens, NFKC, kana and traditional-to-simplified fold, jamo typo path for Korean, opt-in, experimental; a fold option for
+   linkage comparators). Left: a review by native speakers of all three languages; a real word segmenter is on the "After 1.0" list.
 
 ## After 1.0
 

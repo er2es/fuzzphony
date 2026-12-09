@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Core\Attribute;
 
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\Weight;
 
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
@@ -18,5 +19,7 @@ final readonly class SearchField
         public ?string $granted = null,
         /** A code or identifier field (see FieldDefinition::$code). */
         public bool $code = false,
+        /** none (default) or cjk: bigram tokens for Japanese / Chinese / Korean text (see Analyzer; needs text language simple). */
+        public Analyzer|string $analyzer = Analyzer::None,
     ) {}
 }

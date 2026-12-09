@@ -134,6 +134,26 @@ final readonly class IndexDefinition
         return array_values(array_filter($this->fields, static fn(FieldDefinition $f): bool => $f->fuzzy));
     }
 
+    /** True when some field reads CJK text (analyzer: cjk): the index folds and tokenises it, and its sidecar uses the CJK normaliser. */
+    public function hasCjk(): bool
+    {
+        return array_any($this->fields, static fn(FieldDefinition $f): bool => $f->isCjk());
+    }
+
+    /** The analyzer the index folds its query words with: cjk_zh when a field has it, else cjk, else none. */
+    public function analyzer(): Analyzer
+    {
+        $found = Analyzer::None;
+        foreach ($this->fields as $field) {
+            if ($field->analyzer === Analyzer::CjkZh) {
+                return Analyzer::CjkZh;
+            }
+            $found = $field->analyzer !== Analyzer::None ? $field->analyzer : $found;
+        }
+
+        return $found;
+    }
+
     public function hasFuzzy(): bool
     {
         return $this->fuzzyFields() !== [];

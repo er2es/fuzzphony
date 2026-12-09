@@ -116,6 +116,27 @@ fuzzphony:
         query: "SELECT id, name, description, category FROM lang_product WHERE lang = 'hu'"
       language: hungarian
 
+    # Japanese, Chinese and Korean (sql/lang_cjk.sql): the experimental `analyzer: cjk` on every text field. Runs of CJK characters are
+    # split into two-character tokens and folded (full-width, half-width, hiragana to katakana); `language: simple` is required with it
+    # (bigrams must not be stemmed). `fuzzphony:doctor` adds a check for ext-intl (the exact NFKC fold of the search words, PHP side).
+    lang_ja: &cjk
+      <<: *lang
+      source:
+        query: "SELECT id, name, description, category FROM lang_product WHERE lang = 'ja'"
+      fields:
+        name: { weight: A, fuzzy: true, analyzer: cjk }
+        category: { weight: C, analyzer: cjk }
+        description: { weight: D, analyzer: cjk }
+      language: simple
+    lang_zh:
+      <<: *cjk
+      source:
+        query: "SELECT id, name, description, category FROM lang_product WHERE lang = 'zh'"
+    lang_ko:
+      <<: *cjk
+      source:
+        query: "SELECT id, name, description, category FROM lang_product WHERE lang = 'ko'"
+
     # The ERP-like data set (sql/erp.sql: customers, contacts, addresses, orders; DEMO_ERP=0 leaves the tables empty). The index
     # `people` is a definition class (src/Search/PeopleAdminIndex.php: customers who are persons, with their addresses as
     # several values each, ranked by the best one; src/Search/PeopleWholeIndex.php is the same with the default ranking, for the comparison). The next three show a company index with a many field and a code, an index with a join, and ONE index

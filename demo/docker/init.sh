@@ -52,8 +52,8 @@ write_status() { # <running|done|failed>
         steps="$steps${steps:+,}{\"id\":\"$id\",\"name\":\"$name\",\"state\":\"$st\",\"seconds\":$sec}"
     done < "$ST/steps"
     lines=$(tail -n 15 "$ST/log" | sed 's/.*/"&"/' | paste -sd, -)
-    printf '{"status":"%s","phase":%s,"total":%s,"current":"%s","started_at":%s,"elapsed":%s,"watch":"%s","steps":[%s],"log":[%s]}\n' \
-        "$1" "$phase" "$n" "$cur" "$START" "$((t - START))" "$WATCH_URL" "$steps" "$lines" > "$STATUS_DIR/.status.tmp" \
+    printf '{"status":"%s","phase":%s,"total":%s,"current":"%s","started_at":%s,"now":%s,"elapsed":%s,"watch":"%s","steps":[%s],"log":[%s]}\n' \
+        "$1" "$phase" "$n" "$cur" "$START" "$t" "$((t - START))" "$WATCH_URL" "$steps" "$lines" > "$STATUS_DIR/.status.tmp" \
         && chmod 644 "$STATUS_DIR/.status.tmp" && mv -f "$STATUS_DIR/.status.tmp" "$STATUS_DIR/status.json"
 }
 finish_step() { # <final state: done|failed>
@@ -143,6 +143,17 @@ else
     psql -q -1 -v ON_ERROR_STOP=1 -f sql/demo_synonym.sql
 fi
 
+# Japanese, Chinese and Korean products and their synonym lists (the /languages page, lang_ja/lang_zh/lang_ko): their own seed, so a
+# demo volume from before 1.2 gets them too (decided by the rows, not by the tables).
+cjk_seeded=0
+if [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM lang_product WHERE lang = 'ja')")" = t ]; then
+    log "Japanese, Chinese and Korean catalogue present, not seeding"
+else
+    log "seeding the Japanese, Chinese and Korean catalogue (sql/lang_cjk.sql)"
+    psql -q -1 -v ON_ERROR_STOP=1 -f sql/lang_cjk.sql
+    cjk_seeded=1
+fi
+
 # The intranet notes of the /under-the-hood/security page, seeded the same way (only while the table is missing).
 note_seeded=0
 # A volume seeded by an earlier version of this script has the table in the schema `fuzzphony` (the owner role is called
@@ -230,10 +241,10 @@ needs_reindex() { # <index> <its source was just seeded: 0|1>
     [ "$2" = 1 ] || [ "$(psql -tAc "SELECT EXISTS (SELECT 1 FROM fuzzphony.fuzzphony_$1)")" != t ]
 }
 step index
-indexes='catalog lang_en lang_de lang_fr lang_es lang_hu intranet people people_whole companies orders site'
+indexes='catalog lang_en lang_de lang_fr lang_es lang_hu lang_ja lang_zh lang_ko intranet people people_whole companies orders site'
 [ "$DEMO_LINKAGE" != 0 ] && indexes="$indexes lk_people lk_companies lk_tenant_people"
 for index in $indexes; do
-    case "$index" in catalog) fresh=$seeded ;; lk_people|lk_companies) fresh=$lk_seeded ;; lk_tenant_people) fresh=$lkt_seeded ;; intranet) fresh=$note_seeded ;; people|people_whole|companies|orders|site) fresh=$erp_seeded ;; *) fresh=$lang_seeded ;; esac
+    case "$index" in catalog) fresh=$seeded ;; lk_people|lk_companies) fresh=$lk_seeded ;; lk_tenant_people) fresh=$lkt_seeded ;; intranet) fresh=$note_seeded ;; lang_ja|lang_zh|lang_ko) fresh=$cjk_seeded ;; people|people_whole|companies|orders|site) fresh=$erp_seeded ;; *) fresh=$lang_seeded ;; esac
     if needs_reindex "$index" "$fresh"; then
         log "reindexing $index"
         php bin/console fuzzphony:reindex "$index" --batch=20000 --no-interaction

@@ -135,7 +135,7 @@ final class DedupeRun
             throw new DedupeRefused(sprintf('A dedupe run of linkage profile "%s"%s is already running.', $profile->name, $tenantKey === '' ? '' : ' for this tenant'));
         }
         try {
-            $pack = PackLoader::load($profile->locales, $this->profiles->localePaths());
+            $pack = PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths());
             $comparators = ComparatorFactory::build($profile, $pack);
             $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
 
@@ -157,7 +157,7 @@ final class DedupeRun
         $dedupe = $profile->dedupe ?? throw new InvalidQuery(sprintf('Linkage profile "%s" has no dedupe: add `dedupe: true` (or a map) to the profile.', $profile->name));
         $index = $this->fuzzphony->definition($profile->index);
         $tenant = $this->tenant($index, $tenant);
-        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths());
+        $pack = PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths());
         $comparators = ComparatorFactory::build($profile, $pack);
         $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
         (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, Weights::tenantKey($tenant), $pack, $comparators, $weights, $options, null, $this->pepper))->scorePart($part);

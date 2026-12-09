@@ -42,16 +42,81 @@ Typo tolerance (trigram similarity) works the same in every language.
 - One language per index. For a multilingual catalogue build one index per language (`->fromQuery("SELECT ... FROM product WHERE lang = 'de'")->language('german')`) and search the one matching the user's locale. The demo's Languages page does this.
 - A custom configuration you installed (a Hunspell dictionary, say) works with `unaccent: false`. With accent folding, Fuzzphony pairs the name with the built-in `<language>_stem` dictionary, so it must be one of the configurations above.
 
-## Japanese and other text without spaces (what works today)
+## Japanese, Chinese and Korean (experimental: `analyzer: cjk`)
 
-Chinese, Japanese and Korean text has no spaces between words. Measured on PostgreSQL 17 with a UTF-8 database and the `C.UTF-8` character
-classification (check yours: the characters must count as letters):
+Text without spaces between words is not split by PostgreSQL: the `simple` configuration keeps an unspaced run as one token, so a word inside it
+is not a lexeme. The opt-in `cjk` analyzer, set per field, makes such text searchable in the whole core search (words, phrases, prefixes, `-exclusions`,
+`field:` scopes, synonyms, highlighting, typo tolerance, completion). It is **experimental**: it works by construction and is measured on small
+corpora (below), but no native speaker has reviewed the results yet.
 
-- **Typo tolerance works in part.** `pg_trgm` takes the characters as letters, so `word_similarity('東京', '東京都に住んでいます')` is 0.67: a two-character
-  word is found inside a sentence by its trigrams.
-- **Full-text search does not segment.** The `simple` configuration keeps an unspaced run of text as one token, so a word inside it is not a lexeme.
-- **No folding is built in.** `normalize(text, NFKC)` (PostgreSQL 13 and later) makes full-width letters and half-width katakana plain, and
-  `translate()` can fold hiragana to katakana, but the library does not apply them.
-- **Variants of one word** (`林檎`, `りんご`, `リンゴ`) can be a [synonym group](searching.md).
+```yaml
+fields:
+  title: { weight: A, fuzzy: true, analyzer: cjk }      # Japanese, Korean
+  body:  { weight: B, analyzer: cjk_zh }                # Chinese: also folds traditional Han to simplified
+language: simple          # required with a cjk field (bigram tokens must not be stemmed)
+```
 
-A recipe, not covered by the test suite: in the source query build the field text with `normalize(title, NFKC)`, fold kana with `translate()` and append overlapping two-character tokens (`generate_series` and `substr`); split the query words the same way in the application (a phrase of two-character tokens). The split is noisy: `京都` also matches `東京都`. An opt-in CJK analyzer and a real word segmenter are on the [roadmap](roadmap.md).
+(`#[SearchField('A', analyzer: 'cjk')]` for an attribute, `->field('title', 'A', analyzer: 'cjk')` in the builder.) An index without a cjk field is
+untouched: it generates exactly the SQL of 1.1.6. `cjk` and `cjk_zh` fields cannot be mixed in one index (the validator refuses it). Plain fields next to a cjk field are fine: an unscoped word is looked up both as bigrams (cjk fields) and whole (plain fields), a scoped word with its own field's analyzer.
+
+**What it does, for every language.** The text is *folded* (Unicode NFKC: full-width letters and digits, half-width katakana, `㌔` become plain; then
+hiragana becomes katakana, so `りんご` and `リンゴ` are one word), and every run of Han, kana and Hangul characters becomes overlapping two-character
+tokens (bigrams) plus its last character on its own, so a one-character query (`猫`) also finds a character that only ends a word. Everything else
+(Latin words, digits) is left to the normal text parser: `Tokyo 東京タワー` keeps `tokyo`. A space between two Han or kana characters is dropped
+(`山田 太郎` is `山田太郎`); Hangul keeps its spaces. The query is split the same way: `東京都` is the phrase `東京` `京都`, a single character is a prefix,
+a quoted phrase `"東京 タワー"` matches `東京タワー`.
+
+**No word segmentation.** A query that is a piece of two words matches both (`京都` is also inside `東京都`, `京大` inside `北京大学`, Korean `울시` inside
+`서울시청`). On the test corpora, queries that are words found every relevant document (recall 1.00) and 0.82 to 0.84 of what they returned was relevant
+once these "piece of two words" queries are counted (precision, details below). A real segmenter (MeCab, Sudachi) is on the roadmap's "After 1.0" list.
+
+### Japanese
+
+- Hiragana, katakana, half-width and full-width forms are one word (`りんご` = `リンゴ` = `ﾘﾝｺﾞ`, `ＵＳＢ` = `usb`, `コーヒー` with the prolonged sound mark).
+  Kanji and kana spellings of one word (`林檎`, `りんご`) are not folded: use a [synonym group](configuration.md#synonyms) (`['林檎', 'りんご', 'リンゴ']`;
+  synonyms match whole words, not parts of a run, and compare the letters as written).
+- `cjk` keeps Han characters as written (a Japanese `国` is not changed). A reading (`ヤマダ` for `山田`) needs a dictionary: not part of the fold.
+- Measured (36 designed queries, 24 documents): every expected document found; 14 judged queries: recall 1.00, precision 0.82.
+- Highlighting marks the original characters (`ＵＳＢ` stays full-width); a Latin word is marked as a word or word prefix only (`pan` marks `Panasonic`, not the end of `Japan`), and never inside HTML tags or entities; a decomposed voiced mark that cannot be mapped back gives a snippet without marks.
+
+### Chinese (`analyzer: cjk_zh`)
+
+- Traditional Han characters are folded to the simplified ones with a table of 2 848 characters generated from ICU 75.1 "Traditional-Simplified"
+  (CLDR data, Unicode License v3, notice in [NOTICE](../NOTICE); `tools/gen-cjk-table.php` regenerates it). The table is canonical (folding twice equals folding once: the cycle `苎`/`苧` is left out) and leaves out three over-merges ICU makes, `俱`, `著` and `藉`, which are valid simplified characters of their own. It is one to one and ignores context: `髮` and `發` both become `发`
+  (`头发` finds `頭髮`, and `发` alone finds both). So `學習漢語` finds `学习汉语` and the other way round, `臺北` finds `台北`.
+- Vocabulary that differs between regions (`软件` and `軟體`, `计算机` and `電腦`) is not folded: use synonyms.
+- Completion offers the words as they were stored, so a traditional spelling completes to the traditional word.
+- Typo tolerance (trigram based) is weak for Han text: one wrong character in a five-character word was found, in a four-character word and in another
+  five-character word it was not, and words of two characters are never typo-searched (`min_length` 3). Do not rely on it.
+- Measured (26 designed queries, 22 documents): every expected document found; 15 judged queries: recall 1.00, precision 0.84.
+
+### Korean
+
+- Particles and endings attached to a word are normal: `서울` finds `서울에`, `서울의`, `서울시청`; a query with a particle (`문법을`) finds only text that has it,
+  so search the stem (`문법`). A one-syllable query is a prefix (`서`).
+- Typo tolerance compares jamo, not syllables: in the typo path every syllable is split into its jamo (`서` is `ㅅㅓ`), so one wrong jamo is a small
+  difference, not a wrong syllable. Measured trigram similarity (`word_similarity`, 1.0 is equal) typed against the intended text: `서욷` for `서울` 0.33
+  by syllables, 0.67 by jamo; `한구어` for `한국어` 0.25 and 0.63; `대한민곡` for `대한민국` 0.60 and 0.75; unrelated text stays at 0.00 to 0.10. In the test corpus all
+  six misspelt words of three or more syllables were found and nothing else. Words of two syllables are not typo-searched (`min_length` 3; lower it to search them).
+- Completion works at jamo level too: `서울시ㅊ` (a syllable still being typed) completes to `서울시청`. Words are shown as syllables again.
+- A space separates words, so Hangul keeps its spaces (unlike Han and kana).
+- Measured (22 designed queries, 16 documents): every expected document found; 14 judged queries: recall 1.00, precision 0.82.
+
+### What is not verified
+
+No native speaker has reviewed the results. Open questions: whether bigram hits feel acceptable for product and person search, how Korean endings
+(`-에서`, `-이다`) and compounds behave on real text, Chinese vocabulary differences between regions, and how highlights look. The numbers above are
+from small corpora written for the tests, not from real text. Supplementary-plane ideographs (rare kanji above U+FFFF), Hangul compatibility and
+extended jamo are not tokenised as CJK.
+
+### Other things to know
+
+- The index is bigger (about two tokens per character) and building it is slower (the tokens come from a SQL function); the tsvector of 100 000 rows of
+  80 random characters took 11 seconds to build and 106 MB in a measurement on PostgreSQL 17.
+- Completion (`complete()`) and "did you mean" work on the words between spaces and punctuation, which for unspaced text are whole runs: they complete
+  a title prefix, not a word inside a sentence.
+- Needs PostgreSQL 13 or later (`normalize()`) and a UTF-8 database. `ext-intl` is optional on the PHP side: with it the search words are folded exactly
+  as the stored text is (`composer suggest`; `fuzzphony:doctor` says whether it is loaded); without it a width-form approximation is used.
+- Record linkage: `fold: cjk` (or `fold: cjk_zh`) on a text comparator (`person_name`, `company_name`, `place`, `string`, `exact`) folds both values and
+  compares them with and without the spaces, so `山田 太郎` = `山田太郎`, `김 철수` = `김철수`, `やまだ たろう` = `ヤマダタロウ`, `太郎 山田` is the same
+  tokens in another order. A kanji name and its reading (`山田` and `ヤマダ`) are different strings; there is no `ja` locale pack (honorifics, readings) yet.

@@ -193,9 +193,25 @@ final readonly class Names
         return self::limit(self::PREFIX . 'search_log_' . $suffix);
     }
 
-    public function normFunction(): string
+    /** @param bool $cjk the normaliser of an index with a cjk field: the same, after the CJK fold (a function of its own, so the other indexes keep theirs) */
+    public function normFunction(bool $cjk = false): string
     {
-        return $this->qualify(self::PREFIX . 'norm');
+        return $this->qualify(self::PREFIX . ($cjk ? 'norm_cjk' : 'norm'));
+    }
+
+    public function cjkFoldFunction(bool $zh = false): string
+    {
+        return $this->qualify(self::PREFIX . ($zh ? 'cjk_fold_zh' : 'cjk_fold'));
+    }
+
+    public function cjkJamoFunction(): string
+    {
+        return $this->qualify(self::PREFIX . 'cjk_jamo');
+    }
+
+    public function cjkTokensFunction(bool $zh = false): string
+    {
+        return $this->qualify(self::PREFIX . ($zh ? 'cjk_tokens_zh' : 'cjk_tokens'));
     }
 
     public function refreshFunctionName(IndexDefinition $index): string

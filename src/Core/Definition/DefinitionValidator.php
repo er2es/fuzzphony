@@ -130,6 +130,26 @@ final class DefinitionValidator
             $v[] = sprintf('Language "%s" must be a text search configuration name such as english, hungarian, german or simple.', $index->text->language);
         }
 
+        foreach ($index->fields as $field) {
+            if (!$field->isCjk()) {
+                continue;
+            }
+            $what = sprintf('Field "%s"', $field->name);
+            if ($index->text->language !== 'simple') {
+                $v[] = $what . sprintf(': analyzer "cjk" needs the text language "simple" (bigram tokens must not be stemmed or stop-worded), the index has "%s".', $index->text->language);
+            }
+            if ($field->code) {
+                $v[] = $what . ': "analyzer: cjk" cannot be combined with "code".';
+            }
+            if ($field->many !== null) {
+                $v[] = $what . ': "analyzer: cjk" cannot be combined with "many".';
+            }
+        }
+
+        if (array_any($index->fields, static fn(FieldDefinition $f): bool => $f->analyzer === Analyzer::Cjk) && array_any($index->fields, static fn(FieldDefinition $f): bool => $f->analyzer === Analyzer::CjkZh)) {
+            $v[] = 'The analyzers "cjk" and "cjk_zh" cannot be mixed in one index: the index folds its query words one way, so use "cjk_zh" on every Chinese-capable field or "cjk" on all of them.';
+        }
+
         if (!isset($index->profiles['default'])) {
             $v[] = 'A ranking profile named "default" is required.';
         }

@@ -116,7 +116,7 @@ final readonly class LinkagePrivacy
     {
         $dedupe = $this->dedupe($profile);
         $index = $this->index($profile);
-        $fingerprints = new RowFingerprints($this->names, $profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths()), DecisionDoctor::tenant($tenantKey));
+        $fingerprints = new RowFingerprints($this->names, $profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths()), DecisionDoctor::tenant($tenantKey));
 
         return new Erasure($this->connection, $this->names, $profile, $dedupe, $index, $fingerprints, $tenantKey, $this->pepper);
     }
@@ -172,7 +172,7 @@ final readonly class LinkagePrivacy
     {
         $dedupe = $this->dedupe($profile);
         $index = $this->index($profile);
-        $fp = new RowFingerprints($this->names, $profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths()), DecisionDoctor::tenant($tenantKey));
+        $fp = new RowFingerprints($this->names, $profile, $index, PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths()), DecisionDoctor::tenant($tenantKey));
         $t = fn(string $o): string => $this->names->linkageDedupe($profile->name, $o);
         $r = $this->retention;
         $work = function (Connection $c) use ($profile, $dedupe, $index, $fp, $t, $r, $tenantKey): array {

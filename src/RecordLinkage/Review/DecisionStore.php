@@ -266,6 +266,12 @@ final readonly class DecisionStore
         return $out;
     }
 
+    /** The tenant key of this store ('' without a tenant). */
+    public function tenantKey(): string
+    {
+        return $this->tenantKey;
+    }
+
     /** @return list<Label> the decisions as training examples (levels and label only, no keys) */
     public function labels(): array
     {

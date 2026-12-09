@@ -14,6 +14,7 @@ use Fuzzphony\Core\Query\QueryRenderer;
 use Fuzzphony\Core\Query\SynonymExpander;
 use Fuzzphony\Core\Ranking\Thresholds;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Core\Text\CjkTokenizer;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Sql\Transpositions;
 
@@ -108,7 +109,7 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         return $this->guard->run('vocabulary', function () use ($index, $vocabulary, $words): int {
             $stale = $words === []
                 ? self::unusedWord($this->names, $index)
-                : sprintf("v.word IN (SELECT %s(x) FROM unnest(string_to_array(:words, chr(31))) AS x) AND NOT EXISTS (SELECT 1 FROM %s AS s WHERE s.fz LIKE '%%' || %s || '%%' AND ' ' || s.fz || ' ' LIKE '%% ' || %s || ' %%')", $this->names->normFunction(), $this->names->sidecar($index), self::LIKE_ESCAPED, self::LIKE_ESCAPED);
+                : sprintf("v.word IN (SELECT %s(x) FROM unnest(string_to_array(:words, chr(31))) AS x) AND NOT EXISTS (SELECT 1 FROM %s AS s WHERE s.fz LIKE '%%' || %s || '%%' AND ' ' || s.fz || ' ' LIKE '%% ' || %s || ' %%')", $this->names->normFunction($index->hasCjk()), $this->names->sidecar($index), self::LIKE_ESCAPED, self::LIKE_ESCAPED);
             $params = $words === [] ? [] : ['words' => implode(chr(31), $words)];
 
             return Coerce::int($this->connection->transactional(function (Connection $c) use ($vocabulary, $stale, $params): int {
@@ -140,6 +141,12 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         return sprintf("NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT w FROM %s AS s CROSS JOIN LATERAL unnest(string_to_array(s.fz, ' ')) AS w) AS x WHERE x.w = v.word)", $names->sidecar($index));
     }
 
+    /** A vocabulary word as it is shown: the typo path of a cjk index keeps Hangul as jamo, shown as syllables again. */
+    private static function shown(IndexDefinition $index, string $word): string
+    {
+        return $index->hasCjk() ? CjkTokenizer::composeHangul($word) : $word;
+    }
+
     /** @return list<string> */
     public function words(IndexDefinition $index, string $prefix, int $limit): array
     {
@@ -148,13 +155,13 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         }
         $vocabulary = $this->names->vocabulary($index);
 
-        return $this->guard->run('suggest', function () use ($vocabulary, $prefix, $limit): array {
+        return $this->guard->run('suggest', function () use ($index, $vocabulary, $prefix, $limit): array {
             // a vocabulary the schema has not created yet, or one this role may not read, suggests nothing instead of failing
             if (!$this->canRead($vocabulary)) {
                 return [];
             }
             // normalised like the words are, then bound as a constant pattern, so the planner can use the prefix index
-            $norm = Coerce::str($this->connection->fetchValue(sprintf('SELECT %s(:p)', $this->names->normFunction()), ['p' => $prefix]));
+            $norm = Coerce::str($this->connection->fetchValue(sprintf('SELECT %s(:p)', $this->names->normFunction($index->hasCjk())), ['p' => $prefix]));
             if ($norm === '') {
                 return [];
             }
@@ -163,7 +170,7 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
                 ['pattern' => str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $norm) . '%'],
             );
 
-            return array_values(array_map(static fn(array $row): string => Coerce::str($row['word']), $rows));
+            return array_values(array_map(static fn(array $row): string => self::shown($index, Coerce::str($row['word'])), $rows));
         }, Hints::INDEX);
     }
 
@@ -221,7 +228,7 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
             "SELECT q.w, q.n, (to_tsvector(%2\$s, q.w) = ''::tsvector OR EXISTS (SELECT 1 FROM %1\$s AS v WHERE v.word = q.n) OR EXISTS (SELECT 1 FROM %5\$s AS s WHERE s.tsv @@ plainto_tsquery(%2\$s, q.w))) AS known, c.word, c.freq FROM (SELECT t.w, %3\$s(t.w) AS n, t.v FROM unnest(string_to_array(:words, chr(31)), string_to_array(:variants, chr(29))) AS t(w, v)) AS q LEFT JOIN LATERAL ((SELECT v.word, v.freq FROM %1\$s AS v WHERE v.word OPERATOR(%4\$s.%%) q.n ORDER BY %4\$s.similarity(v.word, q.n) DESC, v.freq DESC LIMIT 10) UNION (SELECT v.word, v.freq FROM %1\$s AS v WHERE v.word = ANY(string_to_array(q.v, chr(30))))) AS c ON true",
             $vocabulary,
             $this->names->regconfig($index->text),
-            $this->names->normFunction(),
+            $this->names->normFunction($index->hasCjk()),
             $this->names->extension(),
             $this->names->sidecar($index),
         );
@@ -279,9 +286,9 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         }
         $oneEdit = null;
         if ($ones !== [] && array_all($ones, static fn(array $candidates): bool => count($candidates) === 1)) {
-            $oneEdit = QueryRenderer::render($typed, array_map(static fn(array $candidates): string => (string) array_key_first($candidates), $ones));
+            $oneEdit = QueryRenderer::render($typed, array_map(static fn(array $candidates): string => self::shown($index, (string) array_key_first($candidates)), $ones));
         }
-        $replace = array_map(static fn(array $rank): string => $rank[2], $best);
+        $replace = array_map(static fn(array $rank): string => self::shown($index, $rank[2]), $best);
 
         return new Suggestion($replace === [] ? null : QueryRenderer::render($typed, $replace), $statement, $oneEdit, self::corrections($nearest, $fewest));
     }

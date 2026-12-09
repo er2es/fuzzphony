@@ -907,6 +907,9 @@
             "constants": [],
             "cases": [],
             "properties": {
+                "analyzer": {
+                    "type": "Fuzzphony\\Core\\Definition\\Analyzer|string"
+                },
                 "code": {
                     "type": "bool"
                 },
@@ -968,6 +971,13 @@
                         {
                             "name": "code",
                             "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "analyzer",
+                            "type": "Fuzzphony\\Core\\Definition\\Analyzer|string",
                             "optional": true,
                             "variadic": false,
                             "byRef": false
@@ -1373,6 +1383,84 @@
                 }
             }
         },
+        "Fuzzphony\\Core\\Definition\\Analyzer": {
+            "kind": "enum",
+            "stability": "stable",
+            "constants": [],
+            "cases": [
+                "Cjk",
+                "CjkZh",
+                "None"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            },
+            "methods": {
+                "cases": {
+                    "static": true,
+                    "params": [],
+                    "return": "array"
+                },
+                "from": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "value",
+                            "type": "string|int",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "static"
+                },
+                "parse": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "value",
+                            "type": "self|string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "index",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "field",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "self"
+                },
+                "tryFrom": {
+                    "static": true,
+                    "params": [
+                        {
+                            "name": "value",
+                            "type": "string|int",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "?static"
+                }
+            }
+        },
         "Fuzzphony\\Core\\Definition\\DefinitionProvider": {
             "kind": "interface",
             "stability": "stable",
@@ -1393,6 +1481,9 @@
             "constants": [],
             "cases": [],
             "properties": {
+                "analyzer": {
+                    "type": "Fuzzphony\\Core\\Definition\\Analyzer"
+                },
                 "code": {
                     "type": "bool"
                 },
@@ -1477,6 +1568,13 @@
                             "optional": true,
                             "variadic": false,
                             "byRef": false
+                        },
+                        {
+                            "name": "analyzer",
+                            "type": "Fuzzphony\\Core\\Definition\\Analyzer",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
                         }
                     ],
                     "return": ""
@@ -1485,6 +1583,11 @@
                     "static": false,
                     "params": [],
                     "return": "string"
+                },
+                "isCjk": {
+                    "static": false,
+                    "params": [],
+                    "return": "bool"
                 }
             }
         },
@@ -1806,6 +1909,13 @@
                         {
                             "name": "many",
                             "type": "Fuzzphony\\Core\\Definition\\ManyValues|array|null",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "analyzer",
+                            "type": "Fuzzphony\\Core\\Definition\\Analyzer|string",
                             "optional": true,
                             "variadic": false,
                             "byRef": false
@@ -2306,6 +2416,11 @@
                     "params": [],
                     "return": "array"
                 },
+                "analyzer": {
+                    "static": false,
+                    "params": [],
+                    "return": "Fuzzphony\\Core\\Definition\\Analyzer"
+                },
                 "assertFacetable": {
                     "static": false,
                     "params": [
@@ -2385,6 +2500,11 @@
                     "static": false,
                     "params": [],
                     "return": "array"
+                },
+                "hasCjk": {
+                    "static": false,
+                    "params": [],
+                    "return": "bool"
                 },
                 "hasFuzzy": {
                     "static": false,
@@ -7017,6 +7137,122 @@
                 }
             }
         },
+        "Fuzzphony\\RecordLinkage\\Active\\Advice": {
+            "kind": "final class",
+            "stability": "experimental",
+            "constants": [],
+            "cases": [],
+            "properties": {
+                "atCurrent": {
+                    "type": "array"
+                },
+                "current": {
+                    "type": "array"
+                },
+                "enough": {
+                    "type": "bool"
+                },
+                "labels": {
+                    "type": "array"
+                },
+                "notes": {
+                    "type": "array"
+                },
+                "recommended": {
+                    "type": "array"
+                },
+                "sweep": {
+                    "type": "array"
+                },
+                "targetPrecision": {
+                    "type": "float"
+                },
+                "targetRecall": {
+                    "type": "float"
+                }
+            },
+            "methods": {
+                "__construct": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "labels",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "enough",
+                            "type": "bool",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "current",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "atCurrent",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "recommended",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "sweep",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "notes",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "targetPrecision",
+                            "type": "float",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "targetRecall",
+                            "type": "float",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": ""
+                },
+                "jsonSerialize": {
+                    "static": false,
+                    "params": [],
+                    "return": "array"
+                },
+                "toArray": {
+                    "static": false,
+                    "params": [],
+                    "return": "array"
+                }
+            }
+        },
         "Fuzzphony\\RecordLinkage\\Active\\NextLabel": {
             "kind": "final class",
             "stability": "experimental",
@@ -7164,6 +7400,12 @@
                 "alsoAgainst": {
                     "type": "?string"
                 },
+                "cjkFold": {
+                    "type": "bool"
+                },
+                "cjkZh": {
+                    "type": "bool"
+                },
                 "scheme": {
                     "type": "?string"
                 },
@@ -7198,6 +7440,19 @@
                 "exact": {
                     "static": true,
                     "params": [],
+                    "return": "self"
+                },
+                "foldCjk": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "zh",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
                     "return": "self"
                 },
                 "fromConfig": {
@@ -7856,6 +8111,33 @@
             "cases": [],
             "properties": [],
             "methods": {
+                "advise": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "targetPrecision",
+                            "type": "float",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "targetRecall",
+                            "type": "float",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "minPerClass",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "Fuzzphony\\RecordLinkage\\Active\\Advice"
+                },
                 "asActor": {
                     "static": false,
                     "params": [
@@ -8174,6 +8456,33 @@
                     ],
                     "return": "bool"
                 },
+                "refitDryRun": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "priorWeight",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "minPerClass",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "holdout",
+                            "type": "float",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "array"
+                },
                 "reviewQueue": {
                     "static": false,
                     "params": [
@@ -8456,6 +8765,13 @@
                         {
                             "name": "pepper",
                             "type": "string",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "gazetteerPaths",
+                            "type": "array",
                             "optional": true,
                             "variadic": false,
                             "byRef": false
@@ -9198,6 +9514,8 @@
         "indexes": "PrototypedArrayNode",
         "indexes.*": "VariableNode",
         "linkage": "ArrayNode",
+        "linkage.gazetteer_paths": "PrototypedArrayNode",
+        "linkage.gazetteer_paths.*": "ScalarNode",
         "linkage.locale_paths": "PrototypedArrayNode",
         "linkage.locale_paths.*": "ScalarNode",
         "linkage.pepper": "ScalarNode",
@@ -9936,6 +10254,15 @@
                     "array": false
                 }
             }
+        },
+        "fuzzphony:linkage:places:check": {
+            "arguments": {
+                "file": {
+                    "required": true,
+                    "array": false
+                }
+            },
+            "options": []
         },
         "fuzzphony:linkage:purge": {
             "arguments": {

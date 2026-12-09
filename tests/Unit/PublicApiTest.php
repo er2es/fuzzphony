@@ -47,6 +47,7 @@ final class PublicApiTest extends TestCase
         \Fuzzphony\Core\Definition\TextConfig::class,
         \Fuzzphony\Core\Definition\TriggerLevel::class,
         \Fuzzphony\Core\Definition\Watch::class,
+        \Fuzzphony\Core\Definition\Analyzer::class,
         \Fuzzphony\Core\Definition\Weight::class,
         \Fuzzphony\Core\Exception\AccessDenied::class,
         \Fuzzphony\Core\Exception\ActorRequired::class,
@@ -97,6 +98,7 @@ final class PublicApiTest extends TestCase
         \Fuzzphony\Core\Wizard\Suggestion::class,
         \Fuzzphony\Core\Wizard\Wizard::class,
         \Fuzzphony\RecordLinkage\Attribute\AsLinkProfile::class,
+        \Fuzzphony\RecordLinkage\Active\Advice::class,
         \Fuzzphony\RecordLinkage\Active\NextLabel::class,
         \Fuzzphony\RecordLinkage\Candidate::class,
         \Fuzzphony\RecordLinkage\Definition\Comparator::class,
@@ -151,8 +153,8 @@ final class PublicApiTest extends TestCase
         }
 
         self::assertSame([], $wrong);
-        self::assertCount(114, self::PUBLIC);
-        self::assertCount(429, self::classes());
+        self::assertCount(116, self::PUBLIC);
+        self::assertCount(437, self::classes());
     }
 
     public function testThePublicApiExposesNoInternalType(): void

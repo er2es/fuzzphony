@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Fuzzphony\RecordLinkage\Active;
 
 /**
- * @internal (experimental) What the tuning advisor found: the label counts, the numbers at the current and at the recommended thresholds, the
- * sweep, and the limits of the evidence. It only describes; nothing is applied.
+ * @experimental Public, but without a BC promise until declared stable. What the tuning advisor found (LinkQuery::advise()): the label counts,
+ * the numbers at the current and at the recommended thresholds, the sweep, and the limits of the evidence. It only describes; nothing is applied.
  */
 final readonly class Advice implements \JsonSerializable
 {

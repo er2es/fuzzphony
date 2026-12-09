@@ -9,7 +9,7 @@
 
     <form method="get" class="list settings-form" data-controller="autosubmit" data-loading-message="Introspecting the table…">
         {# a loaded sample stays loaded while the table or the language is changed #}
-        {% if sampleKind == 'erp' %}<input type="hidden" name="sample" value="erp">{% elseif sampleKind == 'catalogue' %}<input type="hidden" name="sample" value="1">{% elseif two %}<input type="hidden" name="sample" value="two">{% endif %}
+        {% if sampleKind == 'erp' %}<input type="hidden" name="sample" value="erp">{% elseif sampleKind == 'cjk' %}<input type="hidden" name="sample" value="cjk">{% elseif sampleKind == 'catalogue' %}<input type="hidden" name="sample" value="1">{% elseif two %}<input type="hidden" name="sample" value="two">{% endif %}
         <label class="setting select-row">Table
             <select name="table" data-action="change->autosubmit#submit">
                 {% for t in tables %}<option value="{{ t.table }}" {{ t.table == table ? 'selected' }}>{{ t.table }} (~{{ t.rows|number_format }} rows)</option>{% endfor %}
@@ -25,9 +25,11 @@
     {# The sample: a complete configuration of the demo catalogue (src/Service/SampleConfig.php), the wizard's output for it, and the same values in Tune. #}
     <div class="callout sample-offer" role="group" aria-labelledby="sample-title">
         <div class="callout-body">
-            <strong id="sample-title">{{ sample ? (sampleKind == 'erp' ? 'The ERP sample is loaded' : 'The sample configuration is loaded') : 'Or start from a sample' }}</strong>
+            <strong id="sample-title">{{ sample ? (sampleKind == 'erp' ? 'The ERP sample is loaded' : (sampleKind == 'cjk' ? 'The Japanese sample is loaded' : 'The sample configuration is loaded')) : 'Or start from a sample' }}</strong>
             {% if sampleKind == 'erp' %}
                 <span class="muted">One index over the ERP tables: a source joined to the billing address, several values per customer (<code>many</code>) from two child tables, an exact <code>code</code> field, <code>returnable</code> columns and column-aware watches.</span>
+            {% elseif sampleKind == 'cjk' %}
+                <span class="muted">The Japanese index of the Languages page: <code>analyzer: cjk</code> on every text field, <code>language: simple</code>, and what the first <code>fuzzphony:schema --apply</code> adds (experimental; the optional <code>ext-intl</code> is checked by the Doctor page).</span>
             {% else %}
                 <span class="muted">A complete definition of the demo catalogue: a joined source, weighted fields with typo tolerance, filters, watches, a language, popularity and recency, two ranking profiles and thresholds, with a note on synonyms.</span>
             {% endif %}
@@ -39,6 +41,9 @@
         {% endif %}
         {% if sampleKind != 'erp' %}
             <a class="button" href="{{ path('wizard', {sample: 'erp'}) }}" data-loading-message="Loading the ERP sample…">Load the ERP sample</a>
+        {% endif %}
+        {% if sampleKind != 'cjk' %}
+            <a class="button" href="{{ path('wizard', {sample: 'cjk'}) }}" data-loading-message="Loading the Japanese sample…">Load the Japanese (cjk) sample</a>
         {% endif %}
     </div>
 
@@ -112,6 +117,8 @@
             </details>
             {% if sampleKind == 'erp' %}
                 <p class="muted">Built with the library's public builder, so it is validated like any definition. It is not one of the demo's indexes: the <a href="{{ path('erp') }}">ERP page</a> searches those.</p>
+            {% elseif sampleKind == 'cjk' %}
+                <p class="muted">Built with the library's public builder, so it is validated like any definition. It is the definition of the <a href="{{ path('languages', {lang: 'ja'}) }}">Japanese catalogue</a> of the Languages page; <code>analyzer: cjk</code> is experimental and opt-in.</p>
             {% elseif sample %}
                 <p class="muted">Loaded through the library's own loader, so it is validated like any configuration. The Tune page starts from its default profile and thresholds with <em>Start from: sample</em>.</p>
             {% else %}

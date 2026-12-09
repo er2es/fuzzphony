@@ -91,6 +91,18 @@ sweep and the key completeness hold every pair in PHP memory and are skipped abo
   for the few true pairs, not for the volume.
 * These sets contain no date of birth or identifier; with a tax id or a birth date the person profile has stronger evidence than here.
 
+## Place gazetteer
+
+Measured with `php tools/linkage/gazetteer-bench.php <dir with hu.places.csv = the shipped sample>` on the generator's 100 000 rows (seed 42, locale hu): the place comparator over all pairs of one entity with two different non-empty birth places (7 962 pairs), without and with the sample gazetteer.
+
+| true pairs | without | with |
+|---|---|---|
+| exact | 2 384 | 2 559 (+175) |
+| close | 2 976 | 2 976 |
+| disagree | 2 602 | 2 427 (-175) |
+
+175 pairs (2.2 % of these true pairs, 6.7 % of the `disagree` ones, e.g. Pozsony / Bratislava, Kassa / Kosice) move from `disagree` to `exact`; nothing moves the other way. On 44 208 pairs of different entities two (also Bratislava / Pozsony: the same place by chance) move to `exact`. The gain is small because the shipped sample covers a dozen towns and the pack already handled the Budapest districts; the generator's other aliases (Brasso, Obuda, ...) are not in it. **Retrieval recall is unchanged (about 0):** blocking still uses the raw spelling, so a gazetteer only scores candidates that were found anyway. On the NC voters set (no historical names) expect no gain. The effect on a real register depends entirely on the data you load.
+
 ## Credits
 
 * North Carolina Voters 5M, MusicBrainz 200K and Affiliations: Database Group Prof. Rahm, Leipzig University,

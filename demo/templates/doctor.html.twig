@@ -5,7 +5,12 @@
 <div class="page stack">
     <div class="hero">
         <h1>Doctor</h1>
-        <p class="lede">The health checks of the <code>{{ report.index }}</code> index, each with its fix.</p>
+        <p class="lede">The health checks of the <code>{{ report.index }}</code> index, each with its fix.{% if index != 'catalog' %} An index with the <code>cjk</code> analyzer (experimental) adds a check for <code>ext-intl</code>, the PHP extension that folds the search words exactly as the stored text.{% endif %}</p>
+        {# which index: the catalogue, or one of the three with the experimental cjk analyzer (its checks include ext-intl) #}
+        <nav class="chips chips-center" aria-label="Index">
+            <a class="chip{{ index == 'catalog' ? ' is-current' }}" href="{{ path('doctor', {}) }}"{% if index == 'catalog' %} aria-current="page"{% endif %}>Catalogue</a>
+            {% for name, c in cjk %}<a class="chip{{ index == name ? ' is-current' }}" href="{{ path('doctor', {index: name}) }}"{% if index == name %} aria-current="page"{% endif %}><code>{{ name }}</code> <small>{{ c[0] }}, cjk</small></a>{% endfor %}
+        </nav>
         <p class="status-line s-{{ report.status.value }}"><svg class="icon" aria-hidden="true"><use href="#{{ icons[report.status.value] }}"/></svg>{{ report.status.value|capitalize }}</p>
     </div>
 

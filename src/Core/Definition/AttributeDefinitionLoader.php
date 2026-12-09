@@ -113,6 +113,8 @@ final readonly class AttributeDefinitionLoader
                     $field->column ?? $this->naming->column($class, $property->getName()),
                     $field->granted,
                     $field->code,
+                    null,
+                    $field->analyzer,
                 );
             }
             foreach ($property->getAttributes(SearchFilter::class) as $attribute) {
