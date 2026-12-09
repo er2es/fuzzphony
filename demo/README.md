@@ -403,6 +403,10 @@ On Linux set `DEMO_UID` / `DEMO_GID` to your own ids so files written into the m
 
 ## Measured
 
+### Measuring a page
+
+Measure against `127.0.0.1`, not `localhost` (Docker on Windows adds about 210 ms of IPv6 fallback to every request). Warm server time on 100 000 rows: `/` 6 ms, `/tune` 13 ms, `/linkage` 11 ms, a live search fragment 20-85 ms depending on the text, of which the library's search statement is 15-50 ms. The row estimate and the category names are kept for 60 seconds and the Speed view's bars for 30 seconds in the demo's `app.catalog_cache` pool (restart the php container to see changed values at once).
+
 ### Proven on 500 000 rows
 
 The reindex timings were measured with 0.4, which reindexed in place; since 0.5 a full
