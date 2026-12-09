@@ -28,7 +28,7 @@ final readonly class FieldDefinition
 
     public function isCjk(): bool
     {
-        return $this->analyzer === Analyzer::Cjk;
+        return $this->analyzer !== Analyzer::None;
     }
 
     public function column(): string

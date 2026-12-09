@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres;
 
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
@@ -164,7 +165,7 @@ final readonly class Highlighter
             foreach ($fields as $name) {
                 if ($index->field($name)?->isCjk() === true) {
                     $text = Coerce::str($row['cj_' . $name] ?? '');
-                    $marked[Coerce::str($row['id'])][$name] = CjkMarker::mark($text, CjkMarker::lexemes($tsquery), mb_strlen($text) <= self::WHOLE_TEXT_CHARS);
+                    $marked[Coerce::str($row['id'])][$name] = CjkMarker::mark($text, CjkMarker::lexemes($tsquery), mb_strlen($text) <= self::WHOLE_TEXT_CHARS, $index->field($name)->analyzer === Analyzer::CjkZh);
 
                     continue;
                 }

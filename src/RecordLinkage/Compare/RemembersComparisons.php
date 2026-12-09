@@ -18,21 +18,43 @@ trait RemembersComparisons
 
     private bool $cjkFold = false;
 
+    private bool $cjkZh = false;
+
     /** The `fold: cjk` option: both values are folded (width forms, hiragana to katakana, no space between Han / kana characters) before they are compared. */
-    public function foldCjk(): static
+    public function foldCjk(bool $zh = false): static
     {
         $this->cjkFold = true;
+        $this->cjkZh = $zh;
 
         return $this;
     }
 
     public function compare(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt = null): Comparison
     {
-        if ($this->cjkFold) {
-            $probe = is_string($probe) ? CjkTokenizer::linkageText($probe) : $probe;
-            $candidate = is_string($candidate) ? CjkTokenizer::linkageText($candidate) : $candidate;
-            $alt = $alt !== null ? CjkTokenizer::linkageText($alt) : null;
+        if (!$this->cjkFold) {
+            return $this->remember($probe, $candidate, $alt);
         }
+        // joined (`山田 太郎` is `山田太郎`) and spaced (the token order of `太郎 山田`): the better agreement counts
+        $joined = $this->remember($this->joined($probe), $this->joined($candidate), $alt === null ? null : CjkTokenizer::linkageText($alt, $this->cjkZh));
+        $spaced = $this->remember($this->folded($probe), $this->folded($candidate), $alt === null ? null : CjkTokenizer::fold($alt, $this->cjkZh));
+        $levels = $this->levels();
+        $rank = static fn(Comparison $c): int => (int) array_search($c->level, $levels, true);
+
+        return $rank($spaced) < $rank($joined) ? $spaced : $joined;
+    }
+
+    private function joined(string|\DateTimeInterface|null $value): string|\DateTimeInterface|null
+    {
+        return is_string($value) ? CjkTokenizer::linkageText($value, $this->cjkZh) : $value;
+    }
+
+    private function folded(string|\DateTimeInterface|null $value): string|\DateTimeInterface|null
+    {
+        return is_string($value) ? CjkTokenizer::fold($value, $this->cjkZh) : $value;
+    }
+
+    private function remember(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
+    {
         if ($probe instanceof \DateTimeInterface || $candidate instanceof \DateTimeInterface) {
             return $this->compute($probe, $candidate, $alt);
         }

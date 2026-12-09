@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Engine\Postgres\Schema;
 
 use Composer\InstalledVersions;
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\DefinitionValidator;
 use Fuzzphony\Core\Definition\FieldDefinition;
 use Fuzzphony\Core\Definition\FilterDefinition;
@@ -131,7 +132,7 @@ final readonly class PostgresSchemaGenerator
             ), 'Layout and definition each index was built from'),
         );
         if (array_any($indexes, static fn(IndexDefinition $i): bool => $i->hasCjk())) {
-            array_push($statements, ...CjkFunctions::statements($this->names));
+            array_push($statements, ...CjkFunctions::statements($this->names, array_any($indexes, static fn(IndexDefinition $i): bool => $i->analyzer() === Analyzer::CjkZh)));
         }
         foreach (['rebuild_failed_at' => 'timestamptz', 'rebuild_failures' => 'integer', 'rebuild_error' => 'text'] as $column => $type) {
             $statements[] = $this->addColumn($this->names->meta(), $column, $type, 'The last failure of the full rebuild a TRUNCATE queued (the doctor reports it)');
@@ -1546,7 +1547,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         return sprintf(
             "setweight(to_tsvector(%s, %s), '%s')",
             $this->names->regconfig($index->text),
-            $field->code ? $this->codeText($field) : ($field->isCjk() ? sprintf("%s(coalesce(doc.%s::text, ''))", $this->names->cjkTokensFunction(), Sql::ident('fld_' . $field->name)) : sprintf("coalesce(doc.%s::text, '')", Sql::ident('fld_' . $field->name))),
+            $field->code ? $this->codeText($field) : ($field->isCjk() ? sprintf("%s(coalesce(doc.%s::text, ''))", $this->names->cjkTokensFunction($field->analyzer === Analyzer::CjkZh), Sql::ident('fld_' . $field->name)) : sprintf("coalesce(doc.%s::text, '')", Sql::ident('fld_' . $field->name))),
             $field->weight->value,
         );
     }

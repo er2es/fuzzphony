@@ -1389,6 +1389,7 @@
             "constants": [],
             "cases": [
                 "Cjk",
+                "CjkZh",
                 "None"
             ],
             "properties": {
@@ -2414,6 +2415,11 @@
                     "static": false,
                     "params": [],
                     "return": "array"
+                },
+                "analyzer": {
+                    "static": false,
+                    "params": [],
+                    "return": "Fuzzphony\\Core\\Definition\\Analyzer"
                 },
                 "assertFacetable": {
                     "static": false,
@@ -7281,6 +7287,9 @@
                 "cjkFold": {
                     "type": "bool"
                 },
+                "cjkZh": {
+                    "type": "bool"
+                },
                 "scheme": {
                     "type": "?string"
                 },
@@ -7319,7 +7328,15 @@
                 },
                 "foldCjk": {
                     "static": false,
-                    "params": [],
+                    "params": [
+                        {
+                            "name": "zh",
+                            "type": "bool",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
                     "return": "self"
                 },
                 "fromConfig": {

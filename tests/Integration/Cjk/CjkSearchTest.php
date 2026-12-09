@@ -107,6 +107,44 @@ final class CjkSearchTest extends TestCase
         self::assertEqualsCanonicalizing($expected, $this->ids($query));
     }
 
+    /**
+     * Relevance as a reader judges it (documents that have the word as a word), not as the bigram index returns it: `京都` is also inside 東京都.
+     *
+     * @return iterable<string, array{string, list<int>}>
+     */
+    public static function judged(): iterable
+    {
+        yield '京都' => ['京都', [3]];
+        yield '東京' => ['東京', [1, 2, 15, 22]];
+        yield '大阪' => ['大阪', [4]];
+        yield '電波塔' => ['電波塔', [1, 2]];
+        yield '猫' => ['猫', [8, 23, 24]];
+        yield 'りんご' => ['りんご', [5, 6, 7]];
+        yield '山田' => ['山田', [12, 13, 14]];
+        yield 'コーヒー' => ['コーヒー', [11]];
+        yield '日本語' => ['日本語', [20]];
+        yield '公園' => ['公園', [4]];
+        yield 'タワー' => ['タワー', [1, 15]];
+        yield '都庁' => ['都庁', [22]];
+        yield 'boundary: 都港 spans 東京都 and 港区' => ['都港', []];
+        yield 'boundary: 京タ spans 東京 and タワー' => ['京タ', []];
+    }
+
+    public function testJudgedRelevance(): void
+    {
+        $recall = $relevant = $found = $returned = 0;
+        foreach (self::judged() as [$query, $expected]) {
+            $got = $this->ids($query);
+            $relevant += count($expected);
+            $returned += count($got);
+            $found += count(array_intersect($expected, $got));
+        }
+        @mkdir(sys_get_temp_dir() . '/fz117', 0777, true);
+        file_put_contents(sys_get_temp_dir() . '/fz117/metrics-ja-judged.json', json_encode(['recall' => $found / $relevant, 'precision' => $found / $returned, 'relevant' => $relevant, 'returned' => $returned, 'found' => $found]));
+        self::assertGreaterThanOrEqual(0.95, $found / $relevant);
+        self::assertGreaterThanOrEqual(0.75, $found / $returned);
+    }
+
     public function testHighlightMarksTheOriginalText(): void
     {
         $hits = $this->fuzzphony->in('cjk_products')->query('タワー')->highlight('title', 'body')->thresholds(['typo' => ['mode' => 'never']])->get();

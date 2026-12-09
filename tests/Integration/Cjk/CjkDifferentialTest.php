@@ -25,8 +25,8 @@ final class CjkDifferentialTest extends TestCase
     {
         self::$connection = PostgresTestCase::connect();
         self::$connection->execute('DROP TABLE IF EXISTS fz_cjk_diff CASCADE');
-        self::$connection->execute('CREATE TABLE fz_cjk_diff (id bigint PRIMARY KEY, title text)');
-        $index = IndexDefinition::builder('cjk_diff')->fromTable('fz_cjk_diff')->field('title', 'A', analyzer: 'cjk')->language('simple')->sync('manual')->build();
+        self::$connection->execute('CREATE TABLE fz_cjk_diff (id bigint PRIMARY KEY, title text, zh text)');
+        $index = IndexDefinition::builder('cjk_diff')->fromTable('fz_cjk_diff')->field('title', 'A', analyzer: 'cjk')->field('zh', 'B', analyzer: 'cjk_zh')->language('simple')->sync('manual')->build();
         (new Fuzzphony(new PostgresEngine(self::$connection), new IndexRegistry([$index])))->schema()->apply(self::$connection);
         self::$names = new Names();
     }
@@ -58,6 +58,9 @@ final class CjkDifferentialTest extends TestCase
             'accents' => 'Café Müller 東京',
             'digits' => '2025年12月9日',
             'nbsp' => "東京\u{00A0}大阪",
+            'traditional' => '漢語國語 臺灣 髮 發 學習',
+            'simplified' => '汉语国语 台湾 发 学习',
+            'korean jamo' => '값 읽다 각 한글 ㅎㅏㄴ ㄱ',
         ] as $name => $text) {
             yield $name => [$text];
         }
@@ -67,6 +70,10 @@ final class CjkDifferentialTest extends TestCase
     public function testSamplesAgree(string $text): void
     {
         self::assertSame(CjkTokenizer::indexText($text), $this->sql($text), 'tokens of ' . json_encode($text, JSON_UNESCAPED_UNICODE));
+        self::assertSame(CjkTokenizer::indexText($text, true), Coerce::str(self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkTokensFunction(true)), ['t' => $text])), 'cjk_zh tokens');
+        self::assertSame(CjkTokenizer::fold($text, true), Coerce::str(self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkFoldFunction(true)), ['t' => $text])), 'cjk_zh fold');
+        self::assertSame(CjkTokenizer::decomposeHangul($text), Coerce::str(self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkJamoFunction()), ['t' => $text])), 'jamo');
+        self::assertSame($text, CjkTokenizer::composeHangul(CjkTokenizer::decomposeHangul($text)), 'jamo round trip');
         self::assertSame(CjkTokenizer::fold($text), Coerce::str(self::$connection->fetchValue(sprintf('SELECT %s(:t)', self::$names->cjkFoldFunction()), ["t" => $text])));
     }
 

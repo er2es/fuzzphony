@@ -65,20 +65,20 @@ final class CjkMarker
      *
      * @return string the text (or the part of it around the first mark) with Highlighter::START / STOP around the matches
      */
-    public static function mark(string $text, array $lexemes, bool $whole): string
+    public static function mark(string $text, array $lexemes, bool $whole, bool $zh = false): string
     {
         $chars = mb_str_split(mb_scrub($text, 'UTF-8'));
         $folded = [];
         $origin = [];
         foreach ($chars as $i => $char) {
-            foreach (mb_str_split(CjkTokenizer::fold($char)) as $f) {
+            foreach (mb_str_split(CjkTokenizer::fold($char, $zh)) as $f) {
                 $lower = mb_strtolower($f, 'UTF-8');
                 $folded[] = mb_strlen($lower, 'UTF-8') === 1 ? $lower : $f;
                 $origin[] = $i;
             }
         }
         $marks = array_fill(0, count($chars), false);
-        $mapped = implode('', array_map(CjkTokenizer::fold(...), $chars)) === CjkTokenizer::fold(implode('', $chars));
+        $mapped = implode('', array_map(static fn(string $c): string => CjkTokenizer::fold($c, $zh), $chars)) === CjkTokenizer::fold(implode('', $chars), $zh);
         if ($mapped) {
             $haystack = implode('', $folded);
             foreach ($lexemes as $lexeme) {

@@ -24,25 +24,40 @@ final class CjkFunctions
     /** Every run of CJK characters (m.g[1]) becomes its bigrams and its last character; the rest (m.g[2]) is left to the parser. */
     private const string TOKENS = 'SELECT coalesce(string_agg(CASE WHEN m.g[1] IS NOT NULL THEN \' \' || (SELECT string_agg(substr(m.g[1], i, CASE WHEN i < length(m.g[1]) THEN 2 ELSE 1 END), \' \' ORDER BY i) FROM generate_series(1, length(m.g[1])) AS i) || \' \' ELSE m.g[2] END, \'\' ORDER BY m.n), \'\') FROM regexp_matches(regexp_replace(@FOLD@($1), @JOIN@, \'\\1\', \'g\'), @RUNS@, \'g\') WITH ORDINALITY AS m(g, n)';
 
-    private const string NORM = 'SELECT btrim(regexp_replace(lower(@UNACCENT@::regdictionary, @FOLD@($1))), \'[^[:alnum:]]+\', \' \', \'g\'))';
+    /** A Hangul syllable as its conjoining jamo (CjkTokenizer::decomposeHangul()): typo tolerance compares jamo, not whole syllables. */
+    private const string JAMO = 'SELECT coalesce(string_agg(CASE WHEN ascii(c) BETWEEN 44032 AND 55203 THEN chr(4352 + (ascii(c) - 44032) / 588) || chr(4449 + ((ascii(c) - 44032) % 588) / 28) || CASE WHEN (ascii(c) - 44032) % 28 > 0 THEN chr(4519 + (ascii(c) - 44032) % 28) ELSE \'\' END ELSE c END, \'\' ORDER BY n), \'\') FROM regexp_split_to_table($1, \'\') WITH ORDINALITY AS s(c, n)';
 
-    /** @return list<Statement> */
-    public static function statements(Names $names): array
+    private const string NORM = 'SELECT btrim(regexp_replace(lower(@UNACCENT@::regdictionary, @JAMO@(@FOLD@($1)))), \'[^[:alnum:]]+\', \' \', \'g\'))';
+
+    /**
+     * @param bool $zh also the fold and the tokens of `cjk_zh` (traditional Han characters folded to simplified ones)
+     *
+     * @return list<Statement>
+     */
+    public static function statements(Names $names, bool $zh = false): array
     {
-        [$hiragana, $katakana] = CjkTokenizer::kanaPair();
+        $schema = Sql::ident($names->extensionSchema);
+        $statements = [...self::variant($names, false), self::create($names->cjkJamoFunction(), self::JAMO, 'CJK jamo: Hangul syllables as conjoining jamo, for the typo-tolerant comparison')];
+        $statements[] = self::create($names->normFunction(true), strtr(self::NORM, ['@UNACCENT@' => $schema . '.unaccent(' . Sql::string($schema . '.unaccent'), '@FOLD@' => $names->cjkFoldFunction(), '@JAMO@' => $names->cjkJamoFunction()]), 'Normaliser of an index with a cjk field: the CJK fold, Hangul as jamo, lowercase, no accents, alphanumerics only');
+
+        return $zh ? [...$statements, ...self::variant($names, true)] : $statements;
+    }
+
+    /** @return list<Statement> the fold and the tokens of the cjk analyzer, or (with $zh) of cjk_zh */
+    private static function variant(Names $names, bool $zh): array
+    {
+        [$from, $to] = CjkTokenizer::translatePair($zh);
         $han = CjkTokenizer::hanKanaClass();
         $run = CjkTokenizer::runClass();
-        $schema = Sql::ident($names->extensionSchema);
-        $fold = $names->cjkFoldFunction();
+        $fold = $names->cjkFoldFunction($zh);
 
         return [
-            self::create($fold, strtr(self::FOLD, ['@HIRAGANA@' => Sql::string($hiragana), '@KATAKANA@' => Sql::string($katakana)]), 'CJK fold: NFKC (full-width and half-width forms), hiragana to katakana'),
-            self::create($names->cjkTokensFunction(), strtr(self::TOKENS, [
+            self::create($fold, strtr(self::FOLD, ['@HIRAGANA@' => Sql::string($from), '@KATAKANA@' => Sql::string($to)]), 'CJK fold: NFKC (full-width and half-width forms), hiragana to katakana' . ($zh ? ', traditional to simplified Han' : '')),
+            self::create($names->cjkTokensFunction($zh), strtr(self::TOKENS, [
                 '@FOLD@' => $fold,
                 '@JOIN@' => Sql::string('([' . $han . '])[ \t\n\r\f\v]+(?=[' . $han . '])'),
                 '@RUNS@' => Sql::string('([' . $run . ']+)|([^' . $run . ']+)'),
             ]), 'CJK tokens: every run of CJK characters as overlapping two-character tokens, the last character on its own (cjk analyzer)'),
-            self::create($names->normFunction(true), strtr(self::NORM, ['@UNACCENT@' => $schema . '.unaccent(' . Sql::string($schema . '.unaccent'), '@FOLD@' => $fold]), 'Normaliser of an index with a cjk field: the CJK fold, lowercase, no accents, alphanumerics only'),
         ];
     }
 

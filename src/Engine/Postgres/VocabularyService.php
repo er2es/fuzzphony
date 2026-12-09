@@ -14,6 +14,7 @@ use Fuzzphony\Core\Query\QueryRenderer;
 use Fuzzphony\Core\Query\SynonymExpander;
 use Fuzzphony\Core\Ranking\Thresholds;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Core\Text\CjkTokenizer;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Sql\Transpositions;
 
@@ -140,6 +141,12 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         return sprintf("NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT w FROM %s AS s CROSS JOIN LATERAL unnest(string_to_array(s.fz, ' ')) AS w) AS x WHERE x.w = v.word)", $names->sidecar($index));
     }
 
+    /** A vocabulary word as it is shown: the typo path of a cjk index keeps Hangul as jamo, shown as syllables again. */
+    private static function shown(IndexDefinition $index, string $word): string
+    {
+        return $index->hasCjk() ? CjkTokenizer::composeHangul($word) : $word;
+    }
+
     /** @return list<string> */
     public function words(IndexDefinition $index, string $prefix, int $limit): array
     {
@@ -163,7 +170,7 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
                 ['pattern' => str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $norm) . '%'],
             );
 
-            return array_values(array_map(static fn(array $row): string => Coerce::str($row['word']), $rows));
+            return array_values(array_map(static fn(array $row): string => self::shown($index, Coerce::str($row['word'])), $rows));
         }, Hints::INDEX);
     }
 
@@ -279,9 +286,9 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         }
         $oneEdit = null;
         if ($ones !== [] && array_all($ones, static fn(array $candidates): bool => count($candidates) === 1)) {
-            $oneEdit = QueryRenderer::render($typed, array_map(static fn(array $candidates): string => (string) array_key_first($candidates), $ones));
+            $oneEdit = QueryRenderer::render($typed, array_map(static fn(array $candidates): string => self::shown($index, (string) array_key_first($candidates)), $ones));
         }
-        $replace = array_map(static fn(array $rank): string => $rank[2], $best);
+        $replace = array_map(static fn(array $rank): string => self::shown($index, $rank[2]), $best);
 
         return new Suggestion($replace === [] ? null : QueryRenderer::render($typed, $replace), $statement, $oneEdit, self::corrections($nearest, $fewest));
     }

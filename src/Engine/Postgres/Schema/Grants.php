@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Engine\Postgres\Schema;
 
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Definition\TriggerLevel;
@@ -229,6 +230,8 @@ final readonly class Grants
         $grants = [new Grant(Grant::FUNCTION, $this->names->normFunction() . '(text)', ['EXECUTE'], 'the query normaliser')];
         if (array_any($indexes, static fn(IndexDefinition $i): bool => $i->hasCjk())) {
             $grants[] = new Grant(Grant::FUNCTION, $this->names->normFunction(true) . '(text)', ['EXECUTE'], 'the query normaliser of an index with a cjk field');
+            $grants[] = new Grant(Grant::FUNCTION, $this->names->cjkFoldFunction() . '(text)', ['EXECUTE'], 'the CJK fold the normaliser calls');
+            $grants[] = new Grant(Grant::FUNCTION, $this->names->cjkJamoFunction() . '(text)', ['EXECUTE'], 'the Hangul jamo the normaliser calls');
         }
         foreach ($indexes as $index) {
             $grants[] = new Grant(Grant::TABLE, $this->names->sidecar($index), ['SELECT'], sprintf('search "%s"', $index->name));
@@ -306,7 +309,12 @@ final readonly class Grants
             ...(array_any($indexes, static fn(IndexDefinition $i): bool => $i->hasCjk()) ? [
                 new Grant(Grant::FUNCTION, $n->normFunction(true) . '(text)', ['EXECUTE'], 'the normaliser the refresh uses for an index with a cjk field'),
                 new Grant(Grant::FUNCTION, $n->cjkFoldFunction() . '(text)', ['EXECUTE'], 'the CJK fold'),
+                new Grant(Grant::FUNCTION, $n->cjkJamoFunction() . '(text)', ['EXECUTE'], 'the Hangul jamo of the CJK normaliser'),
                 new Grant(Grant::FUNCTION, $n->cjkTokensFunction() . '(text)', ['EXECUTE'], 'the CJK tokens of a cjk field the refresh stores'),
+                ...(array_any($indexes, static fn(IndexDefinition $i): bool => $i->analyzer() === Analyzer::CjkZh) ? [
+                    new Grant(Grant::FUNCTION, $n->cjkFoldFunction(true) . '(text)', ['EXECUTE'], 'the CJK fold of a cjk_zh field'),
+                    new Grant(Grant::FUNCTION, $n->cjkTokensFunction(true) . '(text)', ['EXECUTE'], 'the CJK tokens of a cjk_zh field the refresh stores'),
+                ] : []),
             ] : []),
             new Grant(Grant::TABLE, $n->queue(), ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'the queue: drained into, taken from, failures recorded'),
             new Grant(Grant::TABLE, $n->watchLog(), ['SELECT', 'UPDATE', 'DELETE'], 'the shared change log: read, then trimmed (DELETE ... FOR UPDATE needs UPDATE too)'),

@@ -34,7 +34,7 @@ final class ComparatorFactory
                 default => new IdentifierComparator($schemes->get($spec->scheme ?? 'generic')),
             };
             if ($spec->cjkFold) {
-                $comparator->foldCjk();
+                $comparator->foldCjk($spec->cjkZh);
             }
             $built[$field] = $comparator;
         }

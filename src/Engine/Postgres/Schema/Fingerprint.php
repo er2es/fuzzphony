@@ -101,7 +101,7 @@ final class Fingerprint
      */
     private static function fields(IndexDefinition $index, bool $forDocuments = false): array
     {
-        return array_map(static fn(FieldDefinition $f): array => [...($f->many !== null ? [$f->name, $f->column(), $f->weight->value, $f->fuzzy, $forDocuments ? $f->many->documentsFingerprint() : $f->many->fingerprint()] : ($f->code ? [$f->name, $f->column(), $f->weight->value, $f->fuzzy, true] : [$f->name, $f->column(), $f->weight->value, $f->fuzzy])), ...($f->isCjk() ? ['analyzer:cjk'] : [])], $index->fields);
+        return array_map(static fn(FieldDefinition $f): array => [...($f->many !== null ? [$f->name, $f->column(), $f->weight->value, $f->fuzzy, $forDocuments ? $f->many->documentsFingerprint() : $f->many->fingerprint()] : ($f->code ? [$f->name, $f->column(), $f->weight->value, $f->fuzzy, true] : [$f->name, $f->column(), $f->weight->value, $f->fuzzy])), ...($f->isCjk() ? ['analyzer:' . $f->analyzer->value] : [])], $index->fields);
     }
 
     /**

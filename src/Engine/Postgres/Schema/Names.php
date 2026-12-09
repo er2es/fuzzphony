@@ -199,14 +199,19 @@ final readonly class Names
         return $this->qualify(self::PREFIX . ($cjk ? 'norm_cjk' : 'norm'));
     }
 
-    public function cjkFoldFunction(): string
+    public function cjkFoldFunction(bool $zh = false): string
     {
-        return $this->qualify(self::PREFIX . 'cjk_fold');
+        return $this->qualify(self::PREFIX . ($zh ? 'cjk_fold_zh' : 'cjk_fold'));
     }
 
-    public function cjkTokensFunction(): string
+    public function cjkJamoFunction(): string
     {
-        return $this->qualify(self::PREFIX . 'cjk_tokens');
+        return $this->qualify(self::PREFIX . 'cjk_jamo');
+    }
+
+    public function cjkTokensFunction(bool $zh = false): string
+    {
+        return $this->qualify(self::PREFIX . ($zh ? 'cjk_tokens_zh' : 'cjk_tokens'));
     }
 
     public function refreshFunctionName(IndexDefinition $index): string

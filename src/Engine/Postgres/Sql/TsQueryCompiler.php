@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Engine\Postgres\Sql;
 
+use Fuzzphony\Core\Definition\Analyzer;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Query\Ast\AllOf;
 use Fuzzphony\Core\Query\Ast\AnyOf;
@@ -39,7 +40,7 @@ final class TsQueryCompiler
     private array $warnings = [];
 
     /** True while a word is compiled that is searched in a field with the cjk analyzer (or in every field of an index that has one). */
-    private bool $cjk;
+    private Analyzer $cjk;
 
     /**
      * @param bool $positiveOnly every excluded part is left out (as an excluded field-scoped one is): the candidates of a
@@ -58,13 +59,13 @@ final class TsQueryCompiler
         private readonly bool $positiveOnly = false,
         private readonly bool $lookupForm = false,
     ) {
-        $this->cjk = $index->hasCjk();
+        $this->cjk = $index->analyzer();
     }
 
     public function compile(Node $node): ?string
     {
         $this->warnings = [];
-        $this->cjk = $this->index->hasCjk();
+        $this->cjk = $this->index->analyzer();
         $tsquery = $this->node($node, '');
 
         return $tsquery === self::UNCONSTRAINED ? null : $tsquery;
@@ -97,14 +98,14 @@ final class TsQueryCompiler
      * True when the query has a phrase, or a word that splits into several ("usb-c"), anywhere (excluded ones too): it is a
      * sequence on `tsv`, whose positions are capped (see $lookupForm).
      */
-    public function hasSequence(Node $node, ?bool $cjk = null): bool
+    public function hasSequence(Node $node, ?Analyzer $cjk = null): bool
     {
-        $cjk ??= $this->index->hasCjk();
+        $cjk ??= $this->index->analyzer();
 
         return match (true) {
             $node instanceof Term => count($this->tokens($node->text, $cjk)) > 1,
             $node instanceof Phrase => count($this->tokens(implode(' ', $node->words), $cjk)) > 1,
-            $node instanceof FieldScoped => $this->hasSequence($node->node, ($field = $this->index->field($node->field)) !== null ? $field->isCjk() : $cjk),
+            $node instanceof FieldScoped => $this->hasSequence($node->node, ($field = $this->index->field($node->field)) !== null ? $field->analyzer : $cjk),
             $node instanceof Not => $this->hasSequence($node->node, $cjk),
             $node instanceof AllOf, $node instanceof AnyOf => array_any($node->nodes, fn(Node $n): bool => $this->hasSequence($n, $cjk)),
             default => false,
@@ -198,14 +199,14 @@ final class TsQueryCompiler
     }
 
     /**
-     * @param bool $cjk the text is read as an index with a cjk field reads it: folded first (a CJK run stays one word here; the
-     *                  bigrams are the tsquery's business, see tokens())
+     * @param Analyzer $cjk the text is read as an index with a cjk field reads it: folded first (a CJK run stays one word here; the
+     *                      bigrams are the tsquery's business, see tokens())
      *
      * @return list<string>
      */
-    public static function lexemes(string $text, bool $cjk = false): array
+    public static function lexemes(string $text, Analyzer $cjk = Analyzer::None): array
     {
-        $split = preg_split('/[^\p{L}\p{N}]+/u', $cjk ? CjkTokenizer::fold($text) : $text, -1, PREG_SPLIT_NO_EMPTY);
+        $split = preg_split('/[^\p{L}\p{N}]+/u', $cjk !== Analyzer::None ? CjkTokenizer::fold($text, $cjk === Analyzer::CjkZh) : $text, -1, PREG_SPLIT_NO_EMPTY);
 
         return array_map(mb_strtolower(...), $split !== false ? $split : []);
     }
@@ -215,9 +216,9 @@ final class TsQueryCompiler
      *
      * @return list<array{string, bool, int}> lexeme, forced prefix, distance to the next lexeme
      */
-    private function tokens(string $text, bool $cjk): array
+    private function tokens(string $text, Analyzer $cjk): array
     {
-        return $cjk ? CjkTokenizer::queryTokens($text) : array_map(static fn(string $l): array => [$l, false, 1], self::lexemes($text));
+        return $cjk !== Analyzer::None ? CjkTokenizer::queryTokens($text, $cjk === Analyzer::CjkZh) : array_map(static fn(string $l): array => [$l, false, 1], self::lexemes($text));
     }
 
     private function node(Node $node, string $weights): ?string
@@ -249,7 +250,7 @@ final class TsQueryCompiler
         }
 
         $outer = $this->cjk;
-        $this->cjk = $field->isCjk();
+        $this->cjk = $field->analyzer;
         try {
             return $this->node($node->node, $field->weight->value);
         } finally {

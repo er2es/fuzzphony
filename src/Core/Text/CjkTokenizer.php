@@ -23,11 +23,8 @@ final class CjkTokenizer
 
     private const string HANGUL = '\x{1100}-\x{11FF}\x{AC00}-\x{D7A3}';
 
-    /** @var array{string, string}|null */
-    private static ?array $kana = null;
-
-    /** @var array<string, string>|null */
-    private static ?array $map = null;
+    /** @var array<int, array<string, string>> the maps of the fold, [0] kana, [1] kana and traditional Han */
+    private static array $maps = [];
 
     /** The characters of a CJK run, as the ranges of a bracket expression (raw characters, for the SQL twin). */
     public static function runClass(): string
@@ -40,12 +37,13 @@ final class CjkTokenizer
         return self::rawClass(self::HAN_KANA);
     }
 
-    /** @return array{string, string} hiragana and the katakana they become, for translate() */
-    public static function kanaPair(): array
+    /**
+     * The characters the fold replaces and what they become, for translate(): hiragana to katakana, and with $zh traditional Han to simplified.
+     *
+     * @return array{string, string}
+     */
+    public static function translatePair(bool $zh = false): array
     {
-        if (self::$kana !== null) {
-            return self::$kana;
-        }
         $from = '';
         $to = '';
         foreach ([[0x3041, 0x3096, 0x30A1], [0x309D, 0x309E, 0x30FD]] as [$first, $last, $target]) {
@@ -55,20 +53,45 @@ final class CjkTokenizer
             }
         }
 
-        return self::$kana = [$from, $to];
+        return $zh ? [$from . TraditionalSimplified::TRADITIONAL, $to . TraditionalSimplified::SIMPLIFIED] : [$from, $to];
     }
 
     /** @return array<string, string> */
-    private static function kanaMap(): array
+    private static function map(bool $zh): array
     {
-        if (self::$map === null) {
-            self::$map = array_combine(mb_str_split(self::kanaPair()[0]), mb_str_split(self::kanaPair()[1]));
+        if (!isset(self::$maps[(int) $zh])) {
+            [$from, $to] = self::translatePair($zh);
+            self::$maps[(int) $zh] = array_combine(mb_str_split($from), mb_str_split($to));
         }
 
-        return self::$map;
+        return self::$maps[(int) $zh];
     }
 
-    public static function fold(string $text): string
+    /** A Hangul syllable as its conjoining jamo (the typo path compares these: one wrong jamo is a small difference, one wrong syllable a large one). */
+    public static function decomposeHangul(string $text): string
+    {
+        return (string) preg_replace_callback('/[\x{AC00}-\x{D7A3}]/u', static function (array $m): string {
+            $index = mb_ord($m[0], 'UTF-8') - 0xAC00;
+            $tail = $index % 28;
+
+            return mb_chr(0x1100 + intdiv($index, 588), 'UTF-8') . mb_chr(0x1161 + intdiv($index % 588, 28), 'UTF-8') . ($tail > 0 ? mb_chr(0x11A7 + $tail, 'UTF-8') : '');
+        }, $text);
+    }
+
+    /** The inverse of decomposeHangul(): lead, vowel and optional tail jamo become a syllable; other characters stay. */
+    public static function composeHangul(string $text): string
+    {
+        return (string) preg_replace_callback('/[\x{1100}-\x{1112}][\x{1161}-\x{1175}][\x{11A8}-\x{11C2}]?/u', static function (array $m): string {
+            $chars = mb_str_split($m[0]);
+            $lead = mb_ord($chars[0], 'UTF-8') - 0x1100;
+            $vowel = mb_ord($chars[1], 'UTF-8') - 0x1161;
+            $tail = isset($chars[2]) ? mb_ord($chars[2], 'UTF-8') - 0x11A7 : 0;
+
+            return mb_chr(0xAC00 + ($lead * 21 + $vowel) * 28 + $tail, 'UTF-8');
+        }, $text);
+    }
+
+    public static function fold(string $text, bool $zh = false): string
     {
         $text = mb_scrub($text, 'UTF-8');
         if (class_exists(\Normalizer::class)) {
@@ -78,26 +101,26 @@ final class CjkTokenizer
             $text = mb_convert_kana($text, 'KVa', 'UTF-8');
         }
 
-        return strtr($text, self::kanaMap());
+        return strtr($text, self::map($zh));
     }
 
     /**
      * A value for record linkage (the `fold: cjk` option of a comparator): folded, and a space between two Han / kana characters
      * dropped, so `山田 太郎` and `山田太郎` are the same text.
      */
-    public static function linkageText(string $text): string
+    public static function linkageText(string $text, bool $zh = false): string
     {
-        $han = self::HAN_KANA;
-        $folded = self::fold($text);
+        $run = self::HAN_KANA . self::HANGUL;
+        $folded = self::fold($text, $zh);
 
-        return preg_replace('/([' . $han . '])[ \t\n\r\f\v]+(?=[' . $han . '])/u', '$1', $folded) ?? $folded;
+        return preg_replace('/([' . $run . '])[ \t\n\r\f\v]+(?=[' . $run . '])/u', '$1', $folded) ?? $folded;
     }
 
     /** What the SQL function `fz_cjk_tokens` returns for the text: the stored form of a cjk field. */
-    public static function indexText(string $text): string
+    public static function indexText(string $text, bool $zh = false): string
     {
         $out = '';
-        foreach (self::pieces($text) as [$isRun, $piece]) {
+        foreach (self::pieces($text, $zh) as [$isRun, $piece]) {
             if (!$isRun) {
                 $out .= $piece;
 
@@ -122,10 +145,10 @@ final class CjkTokenizer
      * @return list<array{string, bool, int}> lexeme, whether it is a prefix, and the distance to the next lexeme in the stored positions
      *                                        (2 after the last bigram of a run: the run's last character is stored behind it)
      */
-    public static function queryTokens(string $text): array
+    public static function queryTokens(string $text, bool $zh = false): array
     {
         $tokens = [];
-        foreach (self::pieces($text) as [$isRun, $piece]) {
+        foreach (self::pieces($text, $zh) as [$isRun, $piece]) {
             if ($isRun) {
                 $chars = mb_str_split($piece);
                 $count = count($chars);
@@ -150,9 +173,9 @@ final class CjkTokenizer
     }
 
     /** @return list<array{bool, string}> the folded text as alternating runs of CJK characters and other text */
-    private static function pieces(string $text): array
+    private static function pieces(string $text, bool $zh): array
     {
-        $folded = self::fold($text);
+        $folded = self::fold($text, $zh);
         $han = self::HAN_KANA;
         $joined = preg_replace('/([' . $han . '])[ \t\n\r\f\v]+(?=[' . $han . '])/u', '$1', $folded) ?? $folded;
         $run = self::HAN_KANA . self::HANGUL;
