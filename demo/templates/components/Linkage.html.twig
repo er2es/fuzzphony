@@ -115,7 +115,7 @@
                     {% if this.analyzeAllowed %}
                         <label class="check"><input type="checkbox" data-model="analyze" {{ analyze ? 'checked' }}> EXPLAIN ANALYZE (runs the statement again to time each plan node)</label>
                     {% else %}
-                        <p class="muted">EXPLAIN ANALYZE is off in this demo (it runs the statement a second time). Start the stack with <code>DEMO_ALLOW_ANALYZE=1</code> to enable it.</p>
+                        {% include '_switch_off.html.twig' with {switch: 'ANALYZE', what: 'EXPLAIN ANALYZE (it runs the statement a second time)'} only %}
                     {% endif %}
                     {% if this.outcome.statement %}
                         <h3>Blocking statement ({{ this.outcome.statement.passes|join(', ') }})</h3>

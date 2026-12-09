@@ -24,7 +24,7 @@
     {% if not ready %}
         <p class="callout" role="status">The person clusters have no incremental ledger on this stack (the batch dedupe did not run: <code>DEMO_LINKAGE_DEDUPE=0</code>, or it has not finished). Nothing can be shown here until it has.</p>
     {% elseif not allowed %}
-        <p class="callout" role="status">Live changes are off in this demo: the form writes person rows, so it is on only for a loopback stack by default (<code>DEMO_ALLOW_LIVE=1</code> enables it, <code>docker compose down -v</code> resets the data). The panel below still shows the last change of the stack's database if you made one from a session that could.</p>
+        <div class="callout" role="status">{% include '_switch_off.html.twig' with {switch: 'LIVE', what: 'The Live changes form (it writes person rows)'} only %}<p class="muted">The panel below still shows the last change of the stack's database if one was made.</p></div>
     {% else %}
         <section class="stack" aria-labelledby="live-form">
             <h2 id="live-form" class="list-title">{{ row ? 'Edit person #' ~ row.id : 'Add a person' }}</h2>

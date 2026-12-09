@@ -70,7 +70,8 @@
                 {% endif %}
             </div>
             {% if not this.exactAllowed %}
-                <p class="muted caption">The total and the facets count the candidates (the candidate limit above). Exact counts read every match: start the stack with <code>DEMO_ALLOW_EXACT=1</code> to try them.</p>
+                <p class="muted caption">The total and the facets count the candidates (the candidate limit above).</p>
+                {% include '_switch_off.html.twig' with {switch: 'EXACT', what: 'Exact counts over every match'} only %}
             {% endif %}
         </section>
     </aside>
@@ -184,7 +185,7 @@
                     {% if this.analyzeAllowed %}
                         <label class="check"><input type="checkbox" data-model="analyze" {{ analyze ? 'checked' }}> EXPLAIN ANALYZE (runs the query again to time each plan node)</label>
                     {% else %}
-                        <p class="muted">EXPLAIN ANALYZE (timing each plan node) is off in this demo: it runs every query a second time. Start the stack with <code>DEMO_ALLOW_ANALYZE=1</code> to enable it.</p>
+                        {% include '_switch_off.html.twig' with {switch: 'ANALYZE', what: 'EXPLAIN ANALYZE (it runs every query a second time)'} only %}
                     {% endif %}
                     {% if this.explanation %}
                         {% for statement in this.explanation.statements %}

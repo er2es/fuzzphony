@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Linkage\Tables;
 use Doctrine\DBAL\Connection as Dbal;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Privacy\ErasureOptions;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 

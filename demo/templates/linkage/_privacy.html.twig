@@ -64,7 +64,7 @@
                     <button type="button" class="chip" data-testid="dry" data-action="history#push live#action" data-live-action-param="previewErasure">Dry run</button>
                     {% if this.forgetAllowed %}<button type="button" class="chip lk-danger" data-action="live#action" data-live-action-param="erase" data-testid="erase">Erase for real</button>{% endif %}
                 </div>
-                {% if not this.forgetAllowed %}<p class="muted">The real erasure is off in this public demo (<code>DEMO_ALLOW_FORGET=1</code> shows the button; <code>docker compose down -v</code> resets the data).</p>{% endif %}
+                {% if not this.forgetAllowed %}{% include '_switch_off.html.twig' with {switch: 'FORGET', what: 'The Erase for real button'} only %}{% endif %}
                 {% set dry = this.dryRun %}
                 {% if dry %}
                     <p class="muted" role="status" data-testid="dryrun"><strong>Dry run (nothing changed):</strong> <code>forget({{ key }}, dryRun: true)</code> would delete {{ dry.pairs }} pairs, {{ dry.review }} review pairs, {{ dry.decisions }} decisions and {{ dry.members }} cluster membership, redact {{ dry.audit_redacted }} audit rows, split the cluster into {{ dry.clusters_split }} new clusters{{ dry.cluster_dissolved ? ' (the cluster dissolves)' }}, and put the key on the block list.</p>
