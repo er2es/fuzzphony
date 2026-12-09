@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Service;
 
 use Doctrine\DBAL\Connection;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 use Fuzzphony\Core\Search\FacetValue;
 use Fuzzphony\Core\Search\SearchBuilder;
 
@@ -20,7 +23,11 @@ final class Facets
     /** @var array<int, string>|null */
     private ?array $names = null;
 
-    public function __construct(private readonly Connection $connection) {}
+    public function __construct(
+        private readonly Connection $connection,
+        #[Autowire(service: 'app.catalog_cache')]
+        private readonly CacheInterface $cache,
+    ) {}
 
     /**
      * The category facet of a result as names with counts, the most frequent first.
@@ -62,8 +69,13 @@ final class Facets
         }
         $this->ids = [];
         $this->names = [];
+        // the category rows never change while the demo runs: read once a minute, not on every request
         /** @var list<array{id: int, name: string}> $rows */
-        $rows = $this->connection->fetchAllAssociative('SELECT id, name FROM bench_category ORDER BY id');
+        $rows = $this->cache->get('categories', function (ItemInterface $item): array {
+            $item->expiresAfter(60);
+
+            return $this->connection->fetchAllAssociative('SELECT id, name FROM bench_category ORDER BY id');
+        });
         foreach ($rows as $row) {
             $this->names[(int) $row['id']] = $row['name'];
             $this->ids[$row['name']][] = (int) $row['id'];
