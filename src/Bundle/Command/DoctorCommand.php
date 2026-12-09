@@ -13,6 +13,7 @@ use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
+use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -41,6 +42,8 @@ final class DoctorCommand extends Command
         private readonly ?PrivilegeCheck $privileges = null,
         /** The record-linkage checks of the profiles on an index; null = linkage is not configured. */
         private readonly ?LinkageDoctor $linkage = null,
+        /** The musl-build hint (docs/benchmarks.md); null = not checked. */
+        private readonly ?ServerBuildCheck $serverBuild = null,
     ) {
         parent::__construct();
     }
@@ -91,6 +94,9 @@ final class DoctorCommand extends Command
             $linkage = $this->linkage?->checks($index) ?? [];
             if ($linkage !== []) {
                 $report = new InspectionReport($report->index, [...$report->checks, ...$linkage]);
+            }
+            if ($this->serverBuild !== null) {
+                $report = new InspectionReport($report->index, [...$report->checks, $this->serverBuild->check()]);
             }
             if ($format === 'prometheus') {
                 $queueCheckOk = true;

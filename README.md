@@ -212,7 +212,7 @@ The [documentation index](https://github.com/er2es/fuzzphony/blob/main/docs/READ
 - Query length, term count, nesting depth and candidate sets are capped. Also set a PostgreSQL `statement_timeout` for the application's role.
 - Opt-in guards: rate limit, index authorization, field-level `granted` ([Security](https://github.com/er2es/fuzzphony/blob/main/docs/security.md); row-level authorization is out of scope).
 
-Report vulnerabilities privately: see [SECURITY.md](https://github.com/er2es/fuzzphony/blob/main/SECURITY.md).
+Report vulnerabilities privately: see [SECURITY.md](https://github.com/er2es/fuzzphony/blob/main/SECURITY.md). Every release has a source tarball, `SHA256SUMS` and a signed build provenance attestation ([how to verify](https://github.com/er2es/fuzzphony/blob/main/SECURITY.md#verifying-a-release)).
 
 ## Known limitations and roadmap
 

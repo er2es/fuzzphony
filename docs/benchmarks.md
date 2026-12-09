@@ -133,7 +133,7 @@ included, cost the same on both. Measured on the benchmark catalogue (500 000 ro
 
 The cause is `ts_rank_cd` itself: dropping the weights or the normalization does not change it. On a glibc server, the full ranking is a small part of
 a common word's search, so a cheaper two-stage ranking (shortlist by `ts_rank`, then `ts_rank_cd`) could save at most about 20 ms of 110 ms. It
-was measured and not adopted, because it is not provably exact. Run PostgreSQL from a glibc image for any index with common words over tens of
+was measured and not adopted, because it is not provably exact. `fuzzphony:doctor` warns (check `Server build`) when `SELECT version()` names musl. Run PostgreSQL from a glibc image for any index with common words over tens of
 thousands of documents ([production checklist](production.md)).
 
 ### Typo words and facets of a capped search

@@ -8,6 +8,7 @@ use App\Service\Catalog;
 use App\Service\Examples;
 use App\Service\Facets;
 use App\Service\SampleConfig;
+use App\Service\TuneDefaults;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Ranking\FuzzyMode;
@@ -48,29 +49,29 @@ final class Playground
     #[LiveProp(writable: true, url: true)] public bool $analyze = false;
     /** The stock facet: '' = any, 'in' or 'out' (the same values as on the search page). */
     #[LiveProp(writable: true, url: true)] public string $stock = '';
-    #[LiveProp(writable: true, url: true)] public int $maxPrice = 0;
+    #[LiveProp(writable: true, url: true)] public int $maxPrice = TuneDefaults::VALUES['maxPrice'];
     /** The category chosen on the facet (a name, '' = any). */
     #[LiveProp(writable: true, url: true)] public string $category = '';
-    #[LiveProp(writable: true, url: true)] public bool $exactCounts = false;
+    #[LiveProp(writable: true, url: true)] public bool $exactCounts = TuneDefaults::VALUES['exactCounts'];
     /** Which panel is shown: 'results' or 'sql' (the radios switch it in the browser, see history_controller.js). */
     #[LiveProp(writable: true, url: true)] public string $view = 'results';
 
     // ranking profile
-    #[LiveProp(writable: true, url: true)] public float $text = 1.0;
-    #[LiveProp(writable: true, url: true)] public float $fuzzy = 0.5;
-    #[LiveProp(writable: true, url: true)] public float $exactBonus = 0.5;
-    #[LiveProp(writable: true, url: true)] public float $prefixBonus = 0.2;
-    #[LiveProp(writable: true, url: true)] public float $boost = 0.0;
-    #[LiveProp(writable: true, url: true)] public float $recency = 0.0;
-    #[LiveProp(writable: true, url: true)] public float $halfLife = 30.0;
+    #[LiveProp(writable: true, url: true)] public float $text = TuneDefaults::VALUES['text'];
+    #[LiveProp(writable: true, url: true)] public float $fuzzy = TuneDefaults::VALUES['fuzzy'];
+    #[LiveProp(writable: true, url: true)] public float $exactBonus = TuneDefaults::VALUES['exactBonus'];
+    #[LiveProp(writable: true, url: true)] public float $prefixBonus = TuneDefaults::VALUES['prefixBonus'];
+    #[LiveProp(writable: true, url: true)] public float $boost = TuneDefaults::VALUES['boost'];
+    #[LiveProp(writable: true, url: true)] public float $recency = TuneDefaults::VALUES['recency'];
+    #[LiveProp(writable: true, url: true)] public float $halfLife = TuneDefaults::VALUES['halfLife'];
 
     // thresholds
-    #[LiveProp(writable: true, url: true)] public float $minScore = 0.01;
-    #[LiveProp(writable: true, url: true)] public bool $similarityByLength = true;
-    #[LiveProp(writable: true, url: true)] public float $similarity = 0.3;
-    #[LiveProp(writable: true, url: true)] public string $fuzzyMode = 'fallback';
-    #[LiveProp(writable: true, url: true)] public int $fallbackBelow = 5;
-    #[LiveProp(writable: true, url: true)] public int $candidateLimit = 2000;
+    #[LiveProp(writable: true, url: true)] public float $minScore = TuneDefaults::VALUES['minScore'];
+    #[LiveProp(writable: true, url: true)] public bool $similarityByLength = TuneDefaults::VALUES['similarityByLength'];
+    #[LiveProp(writable: true, url: true)] public float $similarity = TuneDefaults::VALUES['similarity'];
+    #[LiveProp(writable: true, url: true)] public string $fuzzyMode = TuneDefaults::VALUES['fuzzyMode'];
+    #[LiveProp(writable: true, url: true)] public int $fallbackBelow = TuneDefaults::VALUES['fallbackBelow'];
+    #[LiveProp(writable: true, url: true)] public int $candidateLimit = TuneDefaults::VALUES['candidateLimit'];
 
     private ?SearchResult $result = null;
     private ?Explanation $explanation = null;
@@ -219,6 +220,15 @@ final class Playground
     public function exactWordsOnly(): void
     {
         $this->fuzzyMode = FuzzyMode::Never->value;
+    }
+
+    /** The reset button next to a control: only the controls of TuneDefaults are taken, so a name from outside writes nothing else. */
+    #[LiveAction]
+    public function resetControl(#[LiveArg] string $name): void
+    {
+        if (TuneDefaults::has($name)) {
+            $this->{$name} = TuneDefaults::VALUES[$name];
+        }
     }
 
     #[LiveAction]

@@ -49,7 +49,7 @@
             {% elseif viewerCalls is null %}
                 <p class="callout" role="status">No sample person for this viewer's company.</p>
             {% else %}
-                <p class="muted">{{ viewer.name }} works at {{ viewer.companyName }} (tenant {{ viewer.company }}); fields seen: {% for f in allowed %}<code>{{ f }}</code>{{ not loop.last ? ', ' }}{% else %}none (no <code>ROLE_USER</code>){% endfor %}{% for f, role in forbidden %}; hidden: <code>{{ f }}</code> (needs <code>{{ role }}</code>){% endfor %}. These are 5 gated calls, the limit is {{ limit }} in 10 seconds: <a href="{{ path('linkage_security', {as: viewerId, reset: 1}) }}">reset the count</a> to run them again.</p>
+                <p class="muted">{{ viewer.name }} works at {{ viewer.companyName }} (tenant {{ viewer.company }}); fields seen: {% for f in allowed %}<code>{{ f }}</code>{{ not loop.last ? ', ' }}{% else %}none (no <code>ROLE_USER</code>){% endfor %}{% for f, role in forbidden %}; hidden: <code>{{ f }}</code> (needs <code>{{ role }}</code>){% endfor %}. These are 5 gated calls. The limit ({{ limit }} in 10 seconds) is the one of the Security page, so this page starts from a fresh count and a reload does not run into it.</p>
 
                 {% for key, title in {full: 'Lookup of ' ~ own.name ~ ' (#' ~ own.key ~ ', own company), every field in the probe', partial: 'The same lookup also naming the granted field ' ~ hidden, foreign: 'Lookup of a person of the other company'} %}
                     {% set r = viewerCalls[key] %}

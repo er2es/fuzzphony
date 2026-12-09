@@ -90,6 +90,9 @@ final readonly class Languages
                 ['kind' => 'Latin and Japanese', 'q' => 'USB ハブ', 'caption' => '`USB ハブ` mixes a Latin word with katakana; the space between them is kept, the Latin word is an ordinary word.'],
                 ['kind' => 'synonym', 'q' => 'ヘッドフォン', 'caption' => '`ヘッドフォン` finds `ヘッドホン` through a synonym group: a spelling variant is not folded.'],
                 ['kind' => 'typo', 'q' => 'コーヒメーカー', 'caption' => '`コーヒメーカー` (a long vowel mark missing) still finds `コーヒーメーカー`.'],
+                ['kind' => 'other word: not matched', 'q' => Examples::CJK_LIMITS['ja']['a different word for the same thing'], 'caption' => '`無線マウス` (wireless mouse, with the kanji word) does not find `ワイヤレスマウス`: the catalogue spells it in katakana and no synonym joins them.'],
+                ['kind' => 'meaning: not matched', 'q' => Examples::CJK_LIMITS['ja']['a meaning, not the characters'], 'caption' => '`ポインティングデバイス` (pointing device) means a mouse, but shares no characters with any product: a search matches characters, not meaning.'],
+                ['kind' => 'no word boundary: not matched', 'q' => Examples::CJK_LIMITS['ja']['a known word glued to another'], 'caption' => '`光学マウス` (optical mouse) holds the known word `マウス`, but the run is not cut into words, so `光学` has to be there too.'],
             ],
         ],
         'zh' => [
@@ -101,6 +104,8 @@ final readonly class Languages
                 ['kind' => 'full-width', 'q' => 'ＬＥＤ台灯', 'caption' => '`ＬＥＤ台灯` with full-width letters finds `LED台灯`.'],
                 ['kind' => 'synonym', 'q' => '滑鼠', 'caption' => '`滑鼠` (the traditional-script word) finds `鼠标` through a synonym group: simplified and traditional are not folded.'],
                 ['kind' => 'typo', 'q' => '蓝牙音响', 'caption' => '`蓝牙音响` (one character differs) still finds `蓝牙音箱`.'],
+                ['kind' => 'meaning: not matched', 'q' => Examples::CJK_LIMITS['zh']['a meaning, not the characters'], 'caption' => '`点击设备` (a pointing device) means a mouse, but shares no characters with any product: a search matches characters, not meaning.'],
+                ['kind' => 'no word boundary: not matched', 'q' => Examples::CJK_LIMITS['zh']['a known word glued to another'], 'caption' => '`光电鼠标` (an optical mouse) holds the known word `鼠标`, but the run is not cut into words, so `光电` has to be there too.'],
             ],
         ],
         'ko' => [
@@ -114,6 +119,7 @@ final readonly class Languages
                 ['kind' => 'full-width', 'q' => 'ＬＥＤ 전구', 'caption' => '`ＬＥＤ 전구` with full-width letters finds `LED 전구`.'],
                 ['kind' => 'synonym', 'q' => '헤드셋', 'caption' => '`헤드셋` finds `헤드폰` through a synonym group.'],
                 ['kind' => 'typo', 'q' => '블루투즈 스피커', 'caption' => '`블루투즈` (a letter off) still finds `블루투스`.'],
+                ['kind' => 'meaning: not matched', 'q' => Examples::CJK_LIMITS['ko']['a meaning, not the characters'], 'caption' => '`포인팅 장치` (a pointing device) means a mouse, but shares no letters with any product: a search matches characters, not meaning.'],
             ],
         ],
     ];

@@ -45,6 +45,12 @@ final class LinkageSecurityController extends AbstractController
             return $this->redirectToRoute('linkage_security', ['as' => $viewer->getUserIdentifier()], Response::HTTP_SEE_OTHER);
         }
 
+        if ($viewer !== null) {
+            // the page's five gated calls start from a fresh count: the bucket is the one the Security page charges, so a reload or a visit
+            // there a moment ago would otherwise put this page over the limit
+            $limiter->create($viewer->getUserIdentifier())->reset();
+        }
+
         $available = $sample->available();
         $subjects = $available ? $sample->subjects() : [];
         $ready = count($subjects) === 2;

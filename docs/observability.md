@@ -116,7 +116,7 @@ APCu's cache is private to each process (with `mod_php`/FPM, shared only within 
 
 ## `fuzzphony:doctor --format=prometheus`
 
-`bin/console fuzzphony:doctor --format=prometheus` prints `fuzzphony_doctor_check{index=…, check=…}` (1 = ok, 0 = not ok) and `fuzzphony_queue_depth{index=…}` for queue-mode indexes instead of the usual table ([Console commands](commands.md)). A cron or systemd timer can write it to node_exporter's textfile collector directory:
+`bin/console fuzzphony:doctor --format=prometheus` prints `fuzzphony_doctor_check{index=…, check=…}` (1 = ok, 0 = not ok) and `fuzzphony_queue_depth{index=…}` for queue-mode indexes instead of the usual table ([Console commands](commands.md)). The checks are the doctor's own, `Server build` included (0 on a musl-built PostgreSQL, the `-alpine` images: [why it is slow](benchmarks.md#use-a-glibc-postgresql-image-not--alpine)). A cron or systemd timer can write it to node_exporter's textfile collector directory:
 
 ```
 */5 * * * * bin/console fuzzphony:doctor --format=prometheus --strict > /var/lib/node_exporter/textfile/fuzzphony.prom

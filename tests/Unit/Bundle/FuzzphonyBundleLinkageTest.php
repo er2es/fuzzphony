@@ -229,7 +229,8 @@ final class FuzzphonyBundleLinkageTest extends TestCase
         $with = $this->buildContainer(['linkage' => ['pepper' => 'test-pepper']]);
 
         self::assertCount(3, $without->getDefinition(SchemaCommand::class)->getArguments(), 'the same arguments as before linkage existed');
-        self::assertCount(5, $without->getDefinition(DoctorCommand::class)->getArguments());
+        self::assertCount(7, $without->getDefinition(DoctorCommand::class)->getArguments(), 'the linkage slot stays null, then the server build check');
+        self::assertNull($without->getDefinition(DoctorCommand::class)->getArgument(5));
         self::assertCount(2, self::inline($without->getDefinition(SchemaCommand::class)->getArgument(2))->getArguments(), 'grants without the weights table');
 
         self::assertCount(4, $with->getDefinition(SchemaCommand::class)->getArguments());

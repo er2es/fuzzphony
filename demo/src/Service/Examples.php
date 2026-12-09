@@ -57,6 +57,17 @@ final class Examples
         'lang_ko' => ['Korean', ['words' => '무선 마우스', 'part of a word' => '마우', 'mixed' => 'USB 허브']],
     ];
 
+    /**
+     * What the cjk analyzer does NOT do, as queries that find nothing (kind => query, per language): no word segmentation, no meaning
+     * match, no stripping of a Korean particle. The Languages page lists them as "not matched"; an integration test
+     * (tests/Integration/Cjk/CjkDemoLimitsTest.php) runs every one against the demo's rows.
+     */
+    public const array CJK_LIMITS = [
+        'ja' => ['a different word for the same thing' => '無線マウス', 'a meaning, not the characters' => 'ポインティングデバイス', 'a known word glued to another' => '光学マウス'],
+        'zh' => ['a meaning, not the characters' => '点击设备', 'a known word glued to another' => '光电鼠标'],
+        'ko' => ['a meaning, not the characters' => '포인팅 장치'],
+    ];
+
     /** The Benchmark's nine queries: the catalogue examples and two plain ones. */
     public const array BENCHMARK = self::CATALOGUE + ['plain word' => 'wireless', 'two words' => 'wireless mouse'];
 
