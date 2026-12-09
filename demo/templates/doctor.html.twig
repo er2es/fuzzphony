@@ -63,7 +63,7 @@
                     {% if deep_allowed %}
                         {{ deep ? 'The counts above are exact: every row was scanned.' : 'The counts above are estimates; exact counts scan the whole catalogue.' }}
                     {% else %}
-                        {{ deep_refused ? 'Exact counts were not run: ' : 'Exact counts (--deep) are off in this demo: ' }}they scan the whole catalogue. Start the stack with <code>DEMO_ALLOW_DEEP_DOCTOR=1</code> to enable them, or run <code>bin/console fuzzphony:doctor --deep</code>.
+                        {% include '_switch_off.html.twig' with {switch: 'DEEP_DOCTOR', what: 'Exact counts (they scan the whole catalogue; the console command fuzzphony:doctor --deep runs them)'} only %}
                     {% endif %}
                 </div>
             </div>

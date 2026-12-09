@@ -221,6 +221,11 @@ final class Linkage
         return $this->linkage->comparators($this->getActiveProfile());
     }
 
+    public function isExportAllowed(): bool
+    {
+        return $this->goldenDesk->exportAllowed();
+    }
+
     public function isDecideAllowed(): bool
     {
         return $this->reviewDesk->decideAllowed();

@@ -83,12 +83,12 @@
                                         </table></div>
                                         {% if g.hiddenFields > 0 %}<p class="muted">{{ g.hiddenFields }} field(s) left out: not visible to this viewer.</p>{% endif %}
                                     {% endif %}
-                                    <p class="lk-golden-export">Export:
+                                    {% if this.exportAllowed %}<p class="lk-golden-export">Export:
                                         <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv', cluster: c.id}) }}" download>this cluster, CSV</a>
                                         <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl', cluster: c.id}) }}" download>this cluster, JSONL</a>
                                         <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv'}) }}" download>all clusters, CSV</a>
                                         <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl'}) }}" download>all clusters, JSONL</a>
-                                    </p>
+                                    </p>{% else %}{% include '_switch_off.html.twig' with {switch: 'EXPORT', what: 'The golden-record download'} only %}{% endif %}
                                 </section>
                             {% endif %}
                         {% endif %}
@@ -183,7 +183,8 @@
         {% if rv.pairs is empty %}
             <p class="callout" role="status">The review queue of the {{ active }} profile is empty: either no dedupe run is stored (<code>DEMO_LINKAGE_DEDUPE=1</code> runs it at the start) or every uncertain pair is decided.</p>
         {% else %}
-            <p class="muted">{{ rv.total|number_format }} open pairs, the most uncertain first (<code>LinkQuery::reviewQueue()</code>); the first {{ rv.pairs|length }} are shown. {% if this.decideAllowed %}The buttons record a human decision as the demo's system actor and the pair leaves the queue.{% else %}This public demo is read-only: decisions are off (<code>DEMO_ALLOW_DECIDE=1</code> enables the buttons).{% endif %}</p>
+            <p class="muted">{{ rv.total|number_format }} open pairs, the most uncertain first (<code>LinkQuery::reviewQueue()</code>); the first {{ rv.pairs|length }} are shown. {% if this.decideAllowed %}The buttons record a human decision as the demo's system actor and the pair leaves the queue.{% endif %}</p>
+            {% if not this.decideAllowed %}{% include '_switch_off.html.twig' with {switch: 'DECIDE', what: 'The Same / Different buttons and the bulk decisions'} only %}{% endif %}
             <ol class="lk-list" aria-label="Pairs to review">
                 {% for pair in rv.pairs %}
                     {% set band = this.band(pair.probability ?? 0.0) %}
@@ -244,7 +245,7 @@
                         </li>
                     {% endfor %}
                 </ol>
-                {% if not this.decideAllowed %}<p class="muted">This public demo is read-only: the same / different buttons appear with <code>DEMO_ALLOW_DECIDE=1</code>.</p>{% endif %}
+                {% if not this.decideAllowed %}{% include '_switch_off.html.twig' with {switch: 'DECIDE', what: 'The Same / Different buttons'} only %}{% endif %}
             {% endif %}
             <h4>Threshold advice <small class="muted">(read-only, <code>fuzzphony:linkage:advise {{ active }}</code>)</small></h4>
             {% if al.advice is null %}
