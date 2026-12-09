@@ -104,7 +104,7 @@ once these "piece of two words" queries are counted (precision, details below). 
 
 ### What is not verified
 
-No native speaker has reviewed the results. Open questions: whether bigram hits feel acceptable for product and person search, how Korean endings
+No native speaker has reviewed the results (a [review kit](review-kits/cjk-review-kit.md) is ready for one). Open questions: whether bigram hits feel acceptable for product and person search, how Korean endings
 (`-에서`, `-이다`) and compounds behave on real text, Chinese vocabulary differences between regions, and how highlights look. The numbers above are
 from small corpora written for the tests, not from real text. Supplementary-plane ideographs (rare kanji above U+FFFF), Hangul compatibility and
 extended jamo are not tokenised as CJK.
