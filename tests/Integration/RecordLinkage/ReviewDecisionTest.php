@@ -770,7 +770,10 @@ final class ReviewDecisionTest extends TestCase
     public function testBulkFieldRelationsSelectOnTheSourceRowsOfTheTenant(): void
     {
         $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
-        $open = self::openPairs();
+        // other tests of the class edit source rows and leave decisions behind (any order): start from a fresh run, only undecided pairs are selectable
+        self::dedupe('rvp', 'a');
+        $before = self::decided();
+        $open = array_values(array_filter(self::openPairs(), static fn(array $p): bool => !in_array($p[0] . '-' . $p[1], $before, true)));
         $place = self::$connection->fetchAll("SELECT id, birth_place AS v FROM fz_lkrv_person WHERE tenant = 'a'");
         $place = array_column($place, 'v', 'id');
         $tax = array_column(self::$connection->fetchAll("SELECT id, tax_id AS v FROM fz_lkrv_person WHERE tenant = 'a'"), 'v', 'id');
@@ -786,13 +789,13 @@ final class ReviewDecisionTest extends TestCase
             self::assertSame(count($want), $a->decideWhere($criteria, Decision::Same)->selected, $field);
             try {
                 self::assertSame(count($want), $a->decideWhere($criteria, Decision::Different, null, 5000, true)->changed);
-                self::assertSame(array_values($want), self::decided(), $field . ': exactly these pairs');
+                self::assertSame(array_values($want), array_values(array_diff(self::decided(), $before)), $field . ': exactly these pairs');
             } finally {
                 $a->decideWhere($criteria, Decision::Different, null, 5000, true, true);
                 self::dedupe('rvp', 'a');
             }
         }
-        self::assertSame([], self::decided());
+        self::assertSame($before, self::decided());
         // the conditions are ANDed: a field relation and an impossible bound select nothing
         self::assertSame(0, $a->decideWhere(BulkCriteria::parse(['>=0', '<0'], ['birth_place:equal']), Decision::Same)->selected);
         self::assertSame(count($open), $a->decideWhere(BulkCriteria::parse(['between:0,1']), Decision::Same)->selected);

@@ -14,6 +14,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 ### Changed
 
 - **Demo, Linkage Review and Quality tabs:** the same / different buttons get room under the probability, and the Quality tab explains why the profile threshold (0.99) can sit above the best-F1 row of its balanced sample.
+- **Test suite**: a CI job `random-order` (not required) runs the tests in a random order and prints the seed; ReviewDecisionTest no longer depends on decisions left by other tests. No effect on users; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [1.1.5] - 2026-12-09
 
