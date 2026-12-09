@@ -272,6 +272,41 @@ final class LinkerTest extends TestCase
         self::assertSame('person', $result->profile);
     }
 
+    public function testAGazetteerMakesHistoricalAndDistrictPlacesAgreeAndIsOffByDefault(): void
+    {
+        $dir = sys_get_temp_dir() . '/fz-gaz-it-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/hu.sample.csv', $dir . '/hu.places.csv');
+        try {
+            $this->connection->execute("UPDATE fz_lk_person SET birth_place = 'Pozsony' WHERE id = 5");
+            $this->connection->execute("UPDATE fz_lk_person SET birth_place = 'Budapest XI. kerület' WHERE id = 1");
+            $this->fuzzphony()->reindex('lkt_people');
+            $profile = $this->profile();
+            $weights = (new InMemoryWeights())->set('person', 'a', self::weightsFor($profile));
+            $levels = function (array $gazetteerPaths, string $name, string $place, int $id) use ($profile, $weights, $dir): string {
+                $linker = Linker::postgres($this->fuzzphony($this->gate()), [$profile], $weights, gazetteerPaths: $gazetteerPaths === [] ? [] : [$dir]);
+                $result = $linker->profile('person')->asSystem()->forTenant('a')->includeNonMatches()->match(['name' => $name, 'birth_place' => $place]);
+
+                foreach ($result->candidates as $candidate) {
+                    if ($candidate->id === $id) {
+                        return $candidate->fields[2]->level;
+                    }
+                }
+
+                return 'none';
+            };
+
+            self::assertSame('disagree', $levels([], 'Szabó István', 'Bratislava', 5));
+            self::assertSame('exact', $levels(['on'], 'Szabó István', 'Bratislava', 5));
+            self::assertSame('close', $levels(['on'], 'Kovács János', 'Budapest', 1));
+        } finally {
+            foreach ((array) glob($dir . '/*') as $f) {
+                unlink((string) $f);
+            }
+            rmdir($dir);
+        }
+    }
+
     public function testTheMarriedNameTheNicknameAndTheSwappedDateAreFound(): void
     {
         $query = $this->linker()->profile('person')->asSystem()->forTenant('a');

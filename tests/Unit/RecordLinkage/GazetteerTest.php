@@ -28,7 +28,7 @@ final class GazetteerTest extends TestCase
     protected function tearDown(): void
     {
         foreach ((array) glob($this->dir . '/*') as $f) {
-            unlink($f);
+            unlink((string) $f);
         }
         rmdir($this->dir);
     }

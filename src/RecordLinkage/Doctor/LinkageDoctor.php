@@ -9,6 +9,7 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
+use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Definition\Comparator;
@@ -63,6 +64,11 @@ final readonly class LinkageDoctor
             }
             $checks[] = Check::ok($name . ' profile', 'fits the index');
             $exists ??= $store->exists();
+            $places = $exists ? $this->gazetteer($profile, $store) : null;
+            if ($places?->status === CheckStatus::Error) {
+                $checks[] = $places; // a broken file would fail every check that loads the locale pack
+                continue;
+            }
             $checks[] = $exists
                 ? $this->weights($profile, $index, $store)
                 : Check::error($name . ' weights', 'the weights table is missing', 'run bin/console fuzzphony:schema --apply');
@@ -72,7 +78,6 @@ final readonly class LinkageDoctor
                     $checks[] = $auto;
                 }
             }
-            $places = $exists ? $this->gazetteer($profile, $store) : null;
             if ($places !== null) {
                 $checks[] = $places;
             }
