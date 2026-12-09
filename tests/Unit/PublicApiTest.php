@@ -98,6 +98,7 @@ final class PublicApiTest extends TestCase
         \Fuzzphony\Core\Wizard\Suggestion::class,
         \Fuzzphony\Core\Wizard\Wizard::class,
         \Fuzzphony\RecordLinkage\Attribute\AsLinkProfile::class,
+        \Fuzzphony\RecordLinkage\Active\Advice::class,
         \Fuzzphony\RecordLinkage\Active\NextLabel::class,
         \Fuzzphony\RecordLinkage\Candidate::class,
         \Fuzzphony\RecordLinkage\Definition\Comparator::class,
@@ -152,8 +153,8 @@ final class PublicApiTest extends TestCase
         }
 
         self::assertSame([], $wrong);
-        self::assertCount(115, self::PUBLIC);
-        self::assertCount(434, self::classes());
+        self::assertCount(116, self::PUBLIC);
+        self::assertCount(437, self::classes());
     }
 
     public function testThePublicApiExposesNoInternalType(): void

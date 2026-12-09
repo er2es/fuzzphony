@@ -15,6 +15,8 @@ use Fuzzphony\Core\Observability\NullMetricsCollector;
 use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Search\SearchGate;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\RecordLinkage\Active\ActiveTuning;
+use Fuzzphony\RecordLinkage\Active\Advice;
 use Fuzzphony\RecordLinkage\Active\Label;
 use Fuzzphony\RecordLinkage\Active\NextLabel;
 use Fuzzphony\RecordLinkage\Compare\Comparator;
@@ -52,6 +54,7 @@ use Fuzzphony\RecordLinkage\Weights\ActiveWeightsReader;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 
 /**
  * @experimental Public, but without a BC promise until declared stable. The entry point of record linkage: `$linker->profile('person')->asActor($actor)->match([...])`.
@@ -184,6 +187,14 @@ final class Linker
         return $gate;
     }
 
+    /** @internal the read-only advise and the refit dry run of LinkQuery */
+    public function tuning(): ActiveTuning
+    {
+        $connection = $this->connection ?? throw new InvalidConfiguration('This Linker has no database connection for the weights: pass one (Linker::postgres(connection: ...)); the bundle wires it.');
+
+        return new ActiveTuning(new WeightsStore($connection, $this->engine->names()), $this->profiles);
+    }
+
     /** @internal the current definition of the profile's index */
     public function index(ProfileDefinition $profile): IndexDefinition
     {
@@ -235,7 +246,7 @@ final class Linker
      * @internal LinkQuery::clusterOf(), reviewQueue(), nextLabels(), labels(), decide(), undo(), forget(), subjectReport(): one gated call on the
      * profile's dedupe output
      *
-     * @template T of ClusterInfo|ReviewPage|list<NextLabel>|list<Label>|DecisionOutcome|BulkOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|GoldenStore|bool|null
+     * @template T of ClusterInfo|ReviewPage|list<NextLabel>|list<Label>|Advice|array<string, mixed>|DecisionOutcome|BulkOutcome|ErasureReport|SubjectReport|MembershipTrail|GoldenRecord|GoldenStore|bool|null
      *
      * @param 'cluster'|'golden'|'review'|'decide'|'forget'|'subject' $action
      * @param \Closure(DecisionStore, list<string>, string, list<string>|null): T $work the store, the visible compared fields, the actor's audit id, the index fields the viewer may see (null = all)

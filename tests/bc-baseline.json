@@ -7137,6 +7137,122 @@
                 }
             }
         },
+        "Fuzzphony\\RecordLinkage\\Active\\Advice": {
+            "kind": "final class",
+            "stability": "experimental",
+            "constants": [],
+            "cases": [],
+            "properties": {
+                "atCurrent": {
+                    "type": "array"
+                },
+                "current": {
+                    "type": "array"
+                },
+                "enough": {
+                    "type": "bool"
+                },
+                "labels": {
+                    "type": "array"
+                },
+                "notes": {
+                    "type": "array"
+                },
+                "recommended": {
+                    "type": "array"
+                },
+                "sweep": {
+                    "type": "array"
+                },
+                "targetPrecision": {
+                    "type": "float"
+                },
+                "targetRecall": {
+                    "type": "float"
+                }
+            },
+            "methods": {
+                "__construct": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "labels",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "enough",
+                            "type": "bool",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "current",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "atCurrent",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "recommended",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "sweep",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "notes",
+                            "type": "array",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "targetPrecision",
+                            "type": "float",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "targetRecall",
+                            "type": "float",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": ""
+                },
+                "jsonSerialize": {
+                    "static": false,
+                    "params": [],
+                    "return": "array"
+                },
+                "toArray": {
+                    "static": false,
+                    "params": [],
+                    "return": "array"
+                }
+            }
+        },
         "Fuzzphony\\RecordLinkage\\Active\\NextLabel": {
             "kind": "final class",
             "stability": "experimental",
@@ -7995,6 +8111,33 @@
             "cases": [],
             "properties": [],
             "methods": {
+                "advise": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "targetPrecision",
+                            "type": "float",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "targetRecall",
+                            "type": "float",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "minPerClass",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "Fuzzphony\\RecordLinkage\\Active\\Advice"
+                },
                 "asActor": {
                     "static": false,
                     "params": [
@@ -8312,6 +8455,33 @@
                         }
                     ],
                     "return": "bool"
+                },
+                "refitDryRun": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "priorWeight",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "minPerClass",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "holdout",
+                            "type": "float",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "array"
                 },
                 "reviewQueue": {
                     "static": false,

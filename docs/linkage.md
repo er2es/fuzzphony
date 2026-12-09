@@ -143,7 +143,7 @@ bin/console fuzzphony:linkage:advise person                   # a match and revi
 - **`advise`** recommends thresholds from the labels: the match threshold is the lowest probability whose point precision reaches `--target-precision`
   (default 0.99) on at least 20 labelled pairs, the review threshold keeps `--target-recall` (default 0.95) of the labelled `same` pairs. The Wilson 95 % interval
   of the precision is reported, with a note when the evidence is thin. It prints, it never applies.
-- **API:** `$linker->profile('person')->asActor($actor)->nextLabels(10)` returns `list<NextLabel>` (experimental); the gate is the same as for the review queue.
+- **API:** `$linker->profile('person')->asActor($actor)->nextLabels(10)` returns `list<NextLabel>` (experimental); the gate is the same as for the review queue. `->advise()` returns the read-only threshold advice (`Advice`, experimental; what `fuzzphony:linkage:advise` prints) and `->refitDryRun()` the held-out check of a refit candidate (an array report, nothing stored), both from the tenant's decisions and behind the same gate.
 ## Golden record (experimental, opt-in)
 
 A cluster of the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a cluster **when you ask**, from the members' current values, by a chain of survivorship rules per field, each field with where its value is from. Nothing is stored but the manual overrides, so nothing is stale and nothing extra needs erasing.

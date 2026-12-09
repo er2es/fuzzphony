@@ -12,8 +12,10 @@ use Fuzzphony\Core\Exception\RateLimited;
 use Fuzzphony\Core\Query\SearchQuery;
 use Fuzzphony\Core\Search\Actor;
 use Fuzzphony\Core\Search\SearchGate;
+use Fuzzphony\RecordLinkage\Active\Advice;
 use Fuzzphony\RecordLinkage\Active\Label;
 use Fuzzphony\RecordLinkage\Active\NextLabel;
+use Fuzzphony\RecordLinkage\Active\Refit;
 use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Evaluate\EvaluationReport;
 use Fuzzphony\RecordLinkage\Evaluate\Evaluator;
@@ -311,6 +313,38 @@ final class LinkQuery
     public function labels(): array
     {
         return $this->linker->dedupe($this->profile, $this->query, 'review', $this->label, static fn(DecisionStore $s): array => $s->labels());
+    }
+
+    /**
+     * Read-only threshold advice computed from the decisions of the tenant (the logic of fuzzphony:linkage:advise). Changes no weight and no
+     * threshold. Same gate as reviewQueue().
+     *
+     * @throws LinkageNotTrained no active weights
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function advise(float $targetPrecision = 0.99, float $targetRecall = 0.95, int $minPerClass = Refit::MIN_PER_CLASS): Advice
+    {
+        $name = $this->profile->name;
+        $tuning = $this->linker->tuning();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'review', $this->label, static fn(DecisionStore $s): Advice => $tuning->advise($name, $s->tenantKey(), $s->labels(), $targetPrecision, $targetRecall, $minPerClass));
+    }
+
+    /**
+     * The refit as a dry run only (fuzzphony:linkage:refit --dry-run): the held-out check of a candidate fitted from the decisions. It stores
+     * nothing and activates nothing. Same gate as reviewQueue().
+     *
+     * @return array<string, mixed> the report; `reason` says why no candidate would be stored
+     *
+     * @throws LinkageNotTrained no active weights
+     * @throws AccessDenied|ActorRequired|RateLimited
+     */
+    public function refitDryRun(int $priorWeight = Refit::PRIOR_WEIGHT, int $minPerClass = Refit::MIN_PER_CLASS, float $holdout = Refit::HOLDOUT): array
+    {
+        $name = $this->profile->name;
+        $tuning = $this->linker->tuning();
+
+        return $this->linker->dedupe($this->profile, $this->query, 'review', $this->label, static fn(DecisionStore $s): array => $tuning->refit($name, $s->tenantKey(), $s->labels(), $priorWeight, $minPerClass, $holdout, true));
     }
 
     /**

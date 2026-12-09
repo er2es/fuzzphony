@@ -6,10 +6,7 @@ namespace App\Service;
 
 use App\Linkage\Tables;
 use Doctrine\DBAL\Connection as Dbal;
-use Fuzzphony\RecordLinkage\Active\ActiveTuning;
-use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Linker;
-use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\RecordLinkage\Review\BulkCriteria;
 use Fuzzphony\RecordLinkage\Review\Decision;
 use Fuzzphony\Core\Exception\FuzzphonyException;
@@ -36,8 +33,6 @@ final readonly class ReviewDesk
         #[Autowire(service: 'app.linkage_cache')] private CacheItemPoolInterface $cache,
         private Tables $tables,
         private DemoRecords $records,
-        #[Autowire(service: 'fuzzphony.linkage.store')] private WeightsStore $store,
-        private ProfileRegistry $profiles,
         #[Autowire('%env(demoflag:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
     ) {}
 
@@ -124,7 +119,7 @@ final readonly class ReviewDesk
         $advice = null;
         $error = '';
         try {
-            $advice = (new ActiveTuning($this->store, $this->profiles))->advise($profile, '', $labels);
+            $advice = $query->advise();
         } catch (FuzzphonyException $e) {
             $error = $e->getMessage();
         }
@@ -140,9 +135,7 @@ final readonly class ReviewDesk
      */
     public function refitDry(string $profile): array
     {
-        $labels = $this->linker->profile($profile)->asSystem()->unlogged()->labels();
-
-        return (new ActiveTuning($this->store, $this->profiles))->refit($profile, '', $labels, dryRun: true);
+        return $this->linker->profile($profile)->asSystem()->unlogged()->refitDryRun();
     }
 
     /**
