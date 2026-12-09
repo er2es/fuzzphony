@@ -40,7 +40,9 @@ foreach ($sets as $label => $sql) {
     $table = [];
     $examples = [];
     $n = 0;
-    foreach ($stmt as $row) {
+    /** @var list<array{x: string, y: string}> $rows */
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as $row) {
         ++$n;
         $before = $off->compare($row['x'], $row['y'])->level;
         $after = $on->compare($row['x'], $row['y'])->level;
