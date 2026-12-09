@@ -608,11 +608,11 @@
         },
         {
             "name": "fuzzphony/fuzzphony",
-            "version": "dev-v116-release",
+            "version": "dev-v117-release",
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "6a9a982cd48641e56a4e0e8051162cf04f80010e"
+                "reference": "b7782c795f371ddc6abfb3ee81d195893e4967d4"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -654,6 +654,7 @@
                 "doctrine/dbal": "Use an existing Doctrine DBAL connection (Fuzzphony\\Bridge\\Doctrine\\DbalConnection)",
                 "doctrine/migrations": "Run the migration fuzzphony:schema --dump-migration writes (the bundle hides Fuzzphony's tables from migrations:diff)",
                 "doctrine/orm": "Load results as entities (EntityLoader) and sync in ORM mode (OrmSyncListener)",
+                "ext-intl": "Exact NFKC folding of search words for fields with the experimental cjk analyzer (Japanese / Chinese / Korean text); without it an approximation is used",
                 "promphp/prometheus_client_php": "Export metrics in Prometheus's data model (Fuzzphony\\Bundle\\Observability\\PrometheusMetricsCollector)",
                 "symfony/framework-bundle": "Symfony integration: configuration, autowiring and the fuzzphony:* console commands",
                 "symfony/messenger": "Asynchronous refresh in ORM sync mode (fuzzphony.orm_sync.async)",

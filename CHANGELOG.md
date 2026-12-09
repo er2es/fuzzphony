@@ -11,6 +11,8 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-09
+
 ### Fixed
 
 - Demo start page: the running step no longer shows 0s/1s while it has run for minutes. `status.json` is only rewritten on a log line or step change, so a quiet step was as old as the file; init now writes its own clock (`now`) and the page ages the step from it (server `Date` header, no browser clock comparison), never runs backwards, and the total elapsed uses the same age.
