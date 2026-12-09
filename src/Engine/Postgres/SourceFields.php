@@ -62,14 +62,9 @@ final readonly class SourceFields
             return true;
         }
         $keys = [$name, ...$index->returnableColumnsOf($name)];
-        foreach ($index->fields as $field) {
-            // a granted field the viewer lacks, and a many field he cannot search (restrictedToFields() included): its values are a data path of their own, so with() follows the search
-            if (($field->granted !== null || $field->many !== null) && (in_array($field->name, $keys, true) || in_array($field->column(), $keys, true)) && !in_array($field->name, $query->allowedFields, true)) {
-                return false;
-            }
-        }
 
-        return true;
+        // a granted field the viewer lacks, and a many field he cannot search (restrictedToFields() included): its values are a data path of their own, so with() follows the search
+        return !array_any($index->fields, static fn($field): bool => ($field->granted !== null || $field->many !== null) && (in_array($field->name, $keys, true) || in_array($field->column(), $keys, true)) && !in_array($field->name, $query->allowedFields, true));
     }
 
     /**
