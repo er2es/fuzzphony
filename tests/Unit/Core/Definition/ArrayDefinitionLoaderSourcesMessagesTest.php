@@ -16,7 +16,7 @@ final class ArrayDefinitionLoaderSourcesMessagesTest extends TestCase
     private static function problems(array $config): string
     {
         try {
-            (new ArrayDefinitionLoader())->load('site', $config);
+            new ArrayDefinitionLoader()->load('site', $config);
         } catch (InvalidDefinition $e) {
             return $e->getMessage();
         }
@@ -25,7 +25,7 @@ final class ArrayDefinitionLoaderSourcesMessagesTest extends TestCase
 
     public function testAStringWatchOfASourceIsItsIdsQuery(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('site', [
+        $definition = new ArrayDefinitionLoader()->load('site', [
             'sources' => ['a' => ['table' => 'a_table', 'watch' => ['t' => 'SELECT id FROM a_table WHERE t_id = :id']]],
             'fields' => ['title' => 'A'],
         ]);
@@ -35,7 +35,7 @@ final class ArrayDefinitionLoaderSourcesMessagesTest extends TestCase
 
     public function testASourceWithoutOptionsReadsTheTableOfItsName(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('site', ['sources' => ['a' => [], 'b' => ['table' => 'other']], 'fields' => ['title' => 'A'], 'sync' => 'manual']);
+        $definition = new ArrayDefinitionLoader()->load('site', ['sources' => ['a' => [], 'b' => ['table' => 'other']], 'fields' => ['title' => 'A'], 'sync' => 'manual']);
 
         self::assertSame(['a', 'other'], array_map(static fn($s): ?string => $s->source->table, $definition->sources));
     }
@@ -118,14 +118,14 @@ final class ArrayDefinitionLoaderSourcesMessagesTest extends TestCase
 
     public function testAManyIdThatIsAStringIsAccepted(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('site', ['source' => ['table' => 't'], 'fields' => ['title' => 'A', 'city' => ['weight' => 'C', 'many' => ['from' => 'a', 'key' => 'k', 'column' => 'c', 'id' => 'pk']]], 'sync' => 'manual']);
+        $definition = new ArrayDefinitionLoader()->load('site', ['source' => ['table' => 't'], 'fields' => ['title' => 'A', 'city' => ['weight' => 'C', 'many' => ['from' => 'a', 'key' => 'k', 'column' => 'c', 'id' => 'pk']]], 'sync' => 'manual']);
 
         self::assertSame('pk', $definition->fields[1]->many?->id);
     }
 
     public function testASourceEntityOfAnExistingClassIsKept(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('site', ['sources' => ['a' => ['table' => 'x', 'entity' => Product::class]], 'fields' => ['title' => 'A'], 'sync' => 'manual']);
+        $definition = new ArrayDefinitionLoader()->load('site', ['sources' => ['a' => ['table' => 'x', 'entity' => Product::class]], 'fields' => ['title' => 'A'], 'sync' => 'manual']);
 
         self::assertSame(Product::class, $definition->sources[0]->entityClass);
     }
@@ -136,7 +136,7 @@ final class ArrayDefinitionLoaderSourcesMessagesTest extends TestCase
         mkdir($dir);
         file_put_contents($dir . '/a.sql', 'SELECT id, title FROM a_table');
         try {
-            $definition = (new ArrayDefinitionLoader($dir))->load('site', ['sources' => ['a' => ['query_file' => 'a.sql', 'watch' => ['a_table' => 'SELECT :id']]], 'fields' => ['title' => 'A']]);
+            $definition = new ArrayDefinitionLoader($dir)->load('site', ['sources' => ['a' => ['query_file' => 'a.sql', 'watch' => ['a_table' => 'SELECT :id']]], 'fields' => ['title' => 'A']]);
         } finally {
             unlink($dir . '/a.sql');
             rmdir($dir);

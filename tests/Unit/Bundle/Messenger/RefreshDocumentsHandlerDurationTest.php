@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 /** The duration the handler reports: milliseconds, between the start and the end of the refresh, to three decimals. */
 final class RefreshDocumentsHandlerDurationTest extends TestCase
 {
+    #[\Override]
     protected function tearDown(): void
     {
         ScriptedHrtime::$readings = [];

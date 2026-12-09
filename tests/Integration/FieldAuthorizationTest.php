@@ -28,6 +28,7 @@ final class FieldAuthorizationTest extends TestCase
     private Connection $connection;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -266,6 +267,7 @@ final class FieldAuthorizationTest extends TestCase
     public function testAnUnrestrictedSearchIsUnchanged(): void
     {
         $everything = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return Access::all();
@@ -284,6 +286,7 @@ final class FieldAuthorizationTest extends TestCase
     public function testAGuardRestrictsTheFieldsOfAnActor(): void
     {
         $titleAndBody = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return Access::only(['title', 'body']);

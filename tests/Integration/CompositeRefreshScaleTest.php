@@ -26,6 +26,7 @@ final class CompositeRefreshScaleTest extends TestCase
     private Connection $connection;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -44,6 +45,7 @@ final class CompositeRefreshScaleTest extends TestCase
         $this->fuzzphony->reindex('crs_single');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('RESET plan_cache_mode');

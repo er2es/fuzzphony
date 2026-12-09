@@ -15,6 +15,7 @@ final readonly class Term implements Node
         public bool $synonym = false,
     ) {}
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->text . ($this->prefix ? '*' : '');

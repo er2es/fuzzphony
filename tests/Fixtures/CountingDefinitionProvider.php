@@ -11,10 +11,11 @@ final class CountingDefinitionProvider implements DefinitionProvider
 {
     public static int $calls = 0;
 
+    #[\Override]
     public function definitions(): iterable
     {
         ++self::$calls;
 
-        return (new RowsDefinitionProvider([['name' => 'provided_docs', 'query' => 'SELECT id, title FROM provided_doc', 'fields' => '{"title": "A"}']]))->definitions();
+        return new RowsDefinitionProvider([['name' => 'provided_docs', 'query' => 'SELECT id, title FROM provided_doc', 'fields' => '{"title": "A"}']])->definitions();
     }
 }

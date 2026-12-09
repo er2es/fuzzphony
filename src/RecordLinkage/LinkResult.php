@@ -46,6 +46,7 @@ final readonly class LinkResult implements \JsonSerializable
     }
 
     /** @return array<string, mixed> */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

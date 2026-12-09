@@ -241,7 +241,7 @@ final readonly class SearchRunner
             $thresholds = $thresholds->with(['rescue' => ['drop_unmatched' => false, 'did_you_mean' => false, 'correct_when_empty' => false]]);
         }
         $profile = $query->rankingOverrides === [] ? $index->profile($query->profile) : $index->profile($query->profile)->with($query->rankingOverrides);
-        (new FilterCompiler($index))->validate(...$conditions);
+        new FilterCompiler($index)->validate(...$conditions);
         // with(): checked against what THIS viewer may ask for, before anything runs (an unknown and a hidden name fail alike)
         $returning = $query->returning === null ? null : SourceFields::resolve($index, $query);
         // manyMatch(): validated against what THIS viewer may search (a hidden name fails like an unknown one)
@@ -252,7 +252,7 @@ final readonly class SearchRunner
         // every requested name, before a restricted viewer's hidden ones are dropped: the same request fails or passes for every viewer
         Highlighter::assertHighlightable($index, $query->highlight);
 
-        $parsed = (new QueryParser($thresholds->limits->maxQueryLength, $thresholds->limits->maxTerms))->parse($query->text);
+        $parsed = new QueryParser($thresholds->limits->maxQueryLength, $thresholds->limits->maxTerms)->parse($query->text);
         $warnings = $parsed->warnings;
         $root = $parsed->root;
         if ($root === null && trim($query->text) !== '') {
@@ -304,7 +304,7 @@ final readonly class SearchRunner
 
         if ($query->explainMatches && $hits !== []) {
             // opt-in: one statement over the ids of the page, never run (and never in the statement list) otherwise
-            $matches = $this->guard->run('matches', fn(): array => (new MatchExplainer($this->connection, $this->names))->explain(
+            $matches = $this->guard->run('matches', fn(): array => new MatchExplainer($this->connection, $this->names)->explain(
                 $index,
                 $query->allowedFields ?? $index->fieldNames(),
                 $root,
@@ -318,7 +318,7 @@ final readonly class SearchRunner
         $fieldStatements = [];
         if ($returning !== null && $hits !== []) {
             // opt-in: one statement per source on the page, never run (and never in the statement list) otherwise
-            ['hits' => $hits, 'statements' => $fieldStatements] = (new SourceFields($this->session))->attach($index, $query, $hits, $returning);
+            ['hits' => $hits, 'statements' => $fieldStatements] = new SourceFields($this->session)->attach($index, $query, $hits, $returning);
         }
 
         $result = new SearchResult(
@@ -495,7 +495,7 @@ final readonly class SearchRunner
         // gets the stop words alone (as for "the who": nothing matches) and the typo-tolerant branch searches them, rock excluded
         if ($fuzzyRoot instanceof AllOf && $tsquery !== null && array_any($fuzzyRoot->nodes, static fn(Node $n): bool => $n instanceof Not)
             && ($stopWords = $fuzzy->exclusionStopWords($fuzzyRoot, $this->caches->emptyQueries($index, $fuzzy->leafQueries($fuzzyRoot)))) !== null) {
-            $tsquery = (new TsQueryCompiler($index))->compile($stopWords);
+            $tsquery = new TsQueryCompiler($index)->compile($stopWords);
         }
 
         $builder = $c->builder();
@@ -649,11 +649,11 @@ final readonly class SearchRunner
                     $typoIds[] = $index->idType->cast(Coerce::str($r['id']));
                 }
             }
-            $terms = $typoIds === [] ? [] : (new FuzzyQueryCompiler($index, $c->thresholds, $this->names, [], $query->allowedFields, true))->typoTerms($done->root, $run->emptyQueries ?? []);
+            $terms = $typoIds === [] ? [] : new FuzzyQueryCompiler($index, $c->thresholds, $this->names, [], $query->allowedFields, true)->typoTerms($done->root, $run->emptyQueries ?? []);
             $typo = $terms === [] ? null : new TypoPlan($terms, $typoIds, $c->thresholds->typo->similarity, $query->allowedFields);
         }
 
-        return $this->guard->run('highlighting', fn(): array => (new Highlighter($this->connection, $this->names))->highlight(
+        return $this->guard->run('highlighting', fn(): array => new Highlighter($this->connection, $this->names)->highlight(
             $index,
             $highlighted,
             $done->tsquery,

@@ -23,21 +23,25 @@ final class RateLimitGuardMutationsTest extends TestCase
         $limiter = new class (new RateLimit(0, $retryAt, false, 1)) implements LimiterInterface {
             public function __construct(private readonly RateLimit $limit) {}
 
+            #[\Override]
             public function reserve(int $tokens = 1, ?float $maxTime = null): Reservation
             {
                 throw new \LogicException('not used');
             }
 
+            #[\Override]
             public function consume(int $tokens = 1): RateLimit
             {
                 return $this->limit;
             }
 
+            #[\Override]
             public function reset(): void {}
         };
         $factory = new class ($limiter) implements RateLimiterFactoryInterface {
             public function __construct(private readonly LimiterInterface $limiter) {}
 
+            #[\Override]
             public function create(?string $key = null): LimiterInterface
             {
                 return $this->limiter;
@@ -45,7 +49,7 @@ final class RateLimitGuardMutationsTest extends TestCase
         };
 
         try {
-            (new RateLimitGuard($factory, 'tenant'))->check(Indexes::products(), new Actor(tenant: 1));
+            new RateLimitGuard($factory, 'tenant')->check(Indexes::products(), new Actor(tenant: 1));
             self::fail('RateLimited expected');
         } catch (RateLimited $e) {
             self::assertSame(1, $e->retryAfter);

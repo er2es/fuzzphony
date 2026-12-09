@@ -9,9 +9,9 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Definition\Dedupe;
 
 /** @internal The P phase of a dedupe run: the candidate pairs from the block keys, one set-based statement. */
-final class PairPhase
+final readonly class PairPhase
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     public function run(): void
     {

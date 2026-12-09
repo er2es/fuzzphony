@@ -50,7 +50,7 @@ final class ReviewFixesV0127Test extends TestCase
     public function testEverySharedTableAndIndexTheGeneratorCreatesIsReserved(): void
     {
         $found = [];
-        foreach ((new PostgresSchemaGenerator(new Names('public'), searchLog: true))->global()->statements as $statement) {
+        foreach (new PostgresSchemaGenerator(new Names('public'), searchLog: true)->global()->statements as $statement) {
             if (preg_match('/CREATE (?:TABLE|INDEX) IF NOT EXISTS (?:"?\w+"?\.)?"?(fuzzphony_\w+)"?/', $statement->sql, $m) === 1) {
                 $found[] = substr($m[1], strlen('fuzzphony_'));
             }

@@ -25,6 +25,7 @@ final class ServerSidePrepareTest extends TestCase
 
     private \PDO $pdo;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->pdo = new \PDO(PostgresTestCase::dsn(), null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);

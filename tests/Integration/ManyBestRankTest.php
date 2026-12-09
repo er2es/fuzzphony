@@ -22,6 +22,7 @@ final class ManyBestRankTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -35,6 +36,7 @@ final class ManyBestRankTest extends TestCase
             (3, 'Budapest, Fő utca 7'), (3, 'Budapest, Fő utca 9'), (4, 'Pécs, Fő tér 1'), (5, 'Budapest, Fő utca 7')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

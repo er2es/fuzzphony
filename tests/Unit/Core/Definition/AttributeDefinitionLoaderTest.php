@@ -24,7 +24,7 @@ final class AttributeDefinitionLoaderTest extends TestCase
             #[\Fuzzphony\Core\Attribute\SearchField]
             public string $title = '';
         };
-        $definition = (new AttributeDefinitionLoader())->load($class::class);
+        $definition = new AttributeDefinitionLoader()->load($class::class);
 
         self::assertSame([['tv', 'television'], 'laptop => notebook'], $definition->synonyms->toEntries());
     }
@@ -66,7 +66,7 @@ final class AttributeDefinitionLoaderTest extends TestCase
 
     public function testConventionsFillInEverything(): void
     {
-        $definition = (new AttributeDefinitionLoader())->load(Product::class);
+        $definition = new AttributeDefinitionLoader()->load(Product::class);
 
         self::assertSame('products', $definition->name);
         self::assertSame('product', $definition->source->table);
@@ -89,14 +89,14 @@ final class AttributeDefinitionLoaderTest extends TestCase
 
     public function testRegistryResolvesByClassAndName(): void
     {
-        $registry = new IndexRegistry([(new AttributeDefinitionLoader())->load(Product::class)]);
+        $registry = new IndexRegistry([new AttributeDefinitionLoader()->load(Product::class)]);
 
         self::assertSame($registry->get('products'), $registry->get(Product::class));
     }
 
     public function testUnknownFilterSuggestsTheClosestName(): void
     {
-        $definition = (new AttributeDefinitionLoader())->load(Product::class);
+        $definition = new AttributeDefinitionLoader()->load(Product::class);
 
         $this->expectExceptionMessage('Index "products" has no filter "prise". Did you mean "price"?');
         $definition->filter('prise');
@@ -104,7 +104,7 @@ final class AttributeDefinitionLoaderTest extends TestCase
 
     public function testTenantAttributeSetsTheTenantScope(): void
     {
-        $definition = (new AttributeDefinitionLoader())->load(TenantScopedProduct::class);
+        $definition = new AttributeDefinitionLoader()->load(TenantScopedProduct::class);
 
         self::assertSame('account_id', $definition->tenant);
     }
@@ -113,14 +113,14 @@ final class AttributeDefinitionLoaderTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('Class stdClass has no #[Searchable] attribute.');
-        (new AttributeDefinitionLoader())->load(\stdClass::class);
+        new AttributeDefinitionLoader()->load(\stdClass::class);
     }
 
     public function testAnUntypedFilterPropertyWithNoExplicitTypeIsRejected(): void
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('Cannot infer the filter type of UninferableFilterProduct::$tags; pass it explicitly: #[SearchFilter(type: "int")].');
-        (new AttributeDefinitionLoader())->load(UninferableFilterProduct::class);
+        new AttributeDefinitionLoader()->load(UninferableFilterProduct::class);
     }
 }
 

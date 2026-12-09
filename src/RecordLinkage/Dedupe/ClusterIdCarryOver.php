@@ -9,9 +9,9 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /** @internal Each new cluster takes the id of the old cluster it shares the most members with; writes __cluster_ids and the stats ids_kept, ids_changed, ids_new, ids_retired. */
-final class ClusterIdCarryOver
+final readonly class ClusterIdCarryOver
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     /**
      * Each new cluster takes the id of the old cluster it shares the most members with (ties: the older id, then the new cluster's order),

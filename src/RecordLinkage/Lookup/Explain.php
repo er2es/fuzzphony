@@ -20,7 +20,7 @@ final class Explain
      */
     public static function of(PostgresEngine $engine, ProfileDefinition $definition, IndexDefinition $index, LocalePack $pack, array $probe, bool $analyze): ?LinkExplanation
     {
-        $statement = (new Blocking($index, $engine->names(), $definition, $pack))
+        $statement = new Blocking($index, $engine->names(), $definition, $pack)
             ->statement(Probe::of($definition, $definition->fields(), $pack, $probe), $definition->fields(), null, null, $definition->candidates);
         if ($statement === null) {
             return null;

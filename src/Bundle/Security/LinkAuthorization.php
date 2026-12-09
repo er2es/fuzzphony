@@ -28,6 +28,7 @@ final readonly class LinkAuthorization implements LinkAuthorizer
         private TokenStorageInterface $tokens,
     ) {}
 
+    #[\Override]
     public function check(ProfileDefinition $profile, Actor $actor, string $attribute = LinkAuthorizer::LINK): void
     {
         $denied = new AccessDenied(sprintf('%s profile "%s" is not granted to this actor.', match ($attribute) {

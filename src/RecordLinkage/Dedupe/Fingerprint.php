@@ -17,7 +17,7 @@ final class Fingerprint
     public const int VERSION = 1;
 
     /** @param list<?string> $values */
-    public static function of(string $salt, string $tenantKey, string $key, array $values): string
+    public static function of(#[\SensitiveParameter] string $salt, string $tenantKey, string $key, array $values): string
     {
         return hash('sha256', $salt . $tenantKey . "\x1f" . $key . implode('', array_map(static fn(?string $v): string => "\x1f" . ($v === null ? "\x00" : strlen($v) . ':' . $v), $values)), true);
     }
@@ -30,7 +30,7 @@ final class Fingerprint
      * @param string       $key    an expression of text
      * @param list<string> $values expressions of text (NULL allowed)
      */
-    public static function sql(string $salt, string $tenant, string $key, array $values): string
+    public static function sql(#[\SensitiveParameter] string $salt, string $tenant, string $key, array $values): string
     {
         $parts = [$salt, sprintf("convert_to(%s, 'UTF8')", $tenant), "'\\x1f'::bytea", sprintf("convert_to(%s, 'UTF8')", $key)];
         foreach ($values as $value) {
@@ -42,12 +42,12 @@ final class Fingerprint
     }
 
     /** The erasure digest of a key (GDPR spec 3.2): sha256(salt || tenant || 0x1f || key); the block list holds it. */
-    public static function digestSql(string $salt, string $tenant, string $key): string
+    public static function digestSql(#[\SensitiveParameter] string $salt, string $tenant, string $key): string
     {
         return sprintf("sha256(%s || convert_to(%s, 'UTF8') || '\\x1f'::bytea || convert_to(%s, 'UTF8'))", $salt, $tenant, $key);
     }
 
-    public static function digest(string $salt, string $tenantKey, string $key): string
+    public static function digest(#[\SensitiveParameter] string $salt, string $tenantKey, string $key): string
     {
         return hash('sha256', $salt . $tenantKey . "\x1f" . $key, true);
     }

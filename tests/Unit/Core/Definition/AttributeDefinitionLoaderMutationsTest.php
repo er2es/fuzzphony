@@ -22,7 +22,7 @@ final class AttributeDefinitionLoaderMutationsTest extends TestCase
             public int $price = 0;
         };
 
-        $definition = (new AttributeDefinitionLoader())->load($class::class);
+        $definition = new AttributeDefinitionLoader()->load($class::class);
 
         self::assertSame('price_cents', $definition->filter('price')->column());
     }
@@ -34,7 +34,7 @@ final class AttributeDefinitionLoaderMutationsTest extends TestCase
             public string $title = '';
         };
 
-        $definition = (new AttributeDefinitionLoader())->load($class::class);
+        $definition = new AttributeDefinitionLoader()->load($class::class);
 
         self::assertSame([['tv', 'television']], $definition->synonyms->toEntries());
     }

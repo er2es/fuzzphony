@@ -21,6 +21,7 @@ final readonly class FacetValue implements \JsonSerializable
     }
 
     /** @return array{value: bool|int|string|null, count: int} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

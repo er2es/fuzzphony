@@ -35,6 +35,7 @@ final class ConcurrentApplyTest extends TestCase
         return Indexes::products($sync);
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
@@ -43,6 +44,7 @@ final class ConcurrentApplyTest extends TestCase
         @unlink($this->go);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();
@@ -91,7 +93,7 @@ final class ConcurrentApplyTest extends TestCase
     /** The sidecar holds exactly the source's ids. */
     private function assertInSync(string $schema): void
     {
-        $sidecar = (new Names('public', $schema))->sidecar(self::index('queue'));
+        $sidecar = new Names('public', $schema)->sidecar(self::index('queue'));
         $diff = Coerce::int($this->c->fetchValue(sprintf('SELECT count(*) FROM ((SELECT id FROM fz_product EXCEPT SELECT id FROM %1$s) UNION ALL (SELECT id FROM %1$s EXCEPT SELECT id FROM fz_product)) AS d', $sidecar)));
         self::assertSame(0, $diff, 'the sidecar holds exactly the source rows');
     }
@@ -173,7 +175,7 @@ final class ConcurrentApplyTest extends TestCase
             self::assertSame(0, $r['errors'], 'no write or drain failed because of an apply: ' . $r['error']);
             self::assertGreaterThan(0, $r['count']);
         }
-        (new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true)))->runOnce([self::index($sync)]);
+        new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true))->runOnce([self::index($sync)]);
         $this->assertInSync($schema);
         self::assertSame([], Harness::invalidIndexes($this->c));
         self::assertSame([], Harness::problems($f, 'products'));
@@ -202,7 +204,7 @@ final class ConcurrentApplyTest extends TestCase
         self::assertTrue($reindex['ok'] || $applied === '', 'the reindex or the apply finishes: ' . $reindex['error'] . ' / ' . $applied);
 
         $f->schema()->apply($this->c);
-        (new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true)))->runOnce([self::index($sync)]);
+        new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true))->runOnce([self::index($sync)]);
         $f->reindex('products');
         $this->assertInSync($schema);
         self::assertSame([], Harness::invalidIndexes($this->c));

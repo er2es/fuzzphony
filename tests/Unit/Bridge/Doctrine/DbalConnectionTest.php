@@ -27,7 +27,7 @@ final class DbalConnectionTest extends TestCase
             ],
         )->willReturn([]);
 
-        (new DbalConnection($doctrine))->fetchAll('SELECT 1', [':flag' => true, 'count' => 5, ':nothing' => null, 'text' => 'x', 'ratio' => 0.5]);
+        new DbalConnection($doctrine)->fetchAll('SELECT 1', [':flag' => true, 'count' => 5, ':nothing' => null, 'text' => 'x', 'ratio' => 0.5]);
     }
 
     public function testRowsAreReturnedAsAList(): void
@@ -35,7 +35,7 @@ final class DbalConnectionTest extends TestCase
         $doctrine = self::createStub(DoctrineConnection::class);
         $doctrine->method('fetchAllAssociative')->willReturn([3 => ['id' => 1], 7 => ['id' => 2]]);
 
-        self::assertSame([['id' => 1], ['id' => 2]], (new DbalConnection($doctrine))->fetchAll('SELECT id'));
+        self::assertSame([['id' => 1], ['id' => 2]], new DbalConnection($doctrine)->fetchAll('SELECT id'));
     }
 
     public function testAMissingValueIsNullAndTheTransactionStateIsTheApplications(): void

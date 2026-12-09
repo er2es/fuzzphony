@@ -126,7 +126,7 @@ foreach ($sets as $profile => [$table, $columns]) {
     $truth = [];
     $truePairs = array_sum(array_map(static fn(array $r): int => Coerce::int($r['others']), $rows));
     foreach ($models as $label => $model) {
-        $weights = (new InMemoryWeights())->set($profile, null, new Weights(1, $model));
+        $weights = new InMemoryWeights()->set($profile, null, new Weights(1, $model));
         $linker = Linker::postgres($fuzzphony, [$profile => $profiles[$profile]], $weights);
         $query = $linker->profile($profile)->unlogged()->includeNonMatches()->limit(100);
         $predicted = array_fill_keys(array_map('strval', $thresholds), 0);

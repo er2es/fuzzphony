@@ -101,7 +101,7 @@ final class ProfileLoader
     public static function fromInstance(object $instance): ProfileDefinition
     {
         $class = $instance::class;
-        $attributes = (new \ReflectionClass($class))->getAttributes(AsLinkProfile::class);
+        $attributes = new \ReflectionClass($class)->getAttributes(AsLinkProfile::class);
         if ($attributes === []) {
             throw new InvalidDefinition($class, [sprintf('"%s" has no #[AsLinkProfile] attribute.', $class)]);
         }

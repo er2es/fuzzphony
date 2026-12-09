@@ -21,16 +21,18 @@ final class SearchLogPurgeCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print how many rows would be deleted; delete nothing');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $dry = $input->getOption('dry-run') === true;
         $deleted = $this->fuzzphony->analytics()->purge(new \DateTimeImmutable(sprintf('-%d days', $this->retentionDays)), $dry);
-        (new SymfonyStyle($input, $output))->success($dry
+        new SymfonyStyle($input, $output)->success($dry
             ? sprintf('Dry run: %d search log rows older than %d days would be deleted; nothing was changed.', $deleted, $this->retentionDays)
             : sprintf('Deleted %d search log rows older than %d days.', $deleted, $this->retentionDays));
 

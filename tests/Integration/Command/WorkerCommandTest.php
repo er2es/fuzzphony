@@ -23,6 +23,7 @@ final class WorkerCommandTest extends TestCase
 {
     private CommandTestCase $context;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();
@@ -82,7 +83,7 @@ final class WorkerCommandTest extends TestCase
 
         // PostgreSQL 15+ grants no CREATE on public: a shadow build would fail, the job falls back to in place
         $this->asRole(true, static function () use ($fuzzphony): void {
-            self::assertSame(1, (new Worker($fuzzphony->engine()))->runOnce([$fuzzphony->registry()->get('products')]));
+            self::assertSame(1, new Worker($fuzzphony->engine())->runOnce([$fuzzphony->registry()->get('products')]));
         });
 
         self::assertSame([], $this->queued());
@@ -112,7 +113,7 @@ final class WorkerCommandTest extends TestCase
         self::assertMatchesRegularExpression('/^1 item waiting, one of them a full rebuild \(queued by a TRUNCATE\); a full rebuild keeps failing: PDOException \(SQLSTATE 42501\) \(1 times, last at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\)$/s', $check->message);
         self::assertSame('fix the cause; the worker retries with a back-off, or run: bin/console fuzzphony:reindex products', $check->fix);
 
-        self::assertSame(1, (new Worker($fuzzphony->engine()))->runOnce([$fuzzphony->registry()->get('products')]), 'with the rights back');
+        self::assertSame(1, new Worker($fuzzphony->engine())->runOnce([$fuzzphony->registry()->get('products')]), 'with the rights back');
         self::assertSame([], $this->queued());
         self::assertNull($this->context->connection->fetchValue("SELECT rebuild_failures FROM fuzzphony_meta WHERE index_name = 'products'"), 'a success clears the failure');
     }

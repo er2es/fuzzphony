@@ -43,6 +43,7 @@ final class LinkageRefitCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -63,6 +64,7 @@ final class LinkageRefitCommand extends Command
             ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -85,7 +87,7 @@ final class LinkageRefitCommand extends Command
             $query = $this->linker->profile($profile)->asSystem()->unlogged()->viaCommand('fuzzphony:linkage:refit');
             $labels = (is_string($tenant) ? $query->forTenant($tenant) : $query)->labels();
             $key = $this->trainer->tenantKey($profile, is_string($tenant) ? $tenant : null);
-            $report = (new ActiveTuning($this->store, $this->profiles))->refit($profile, $key, $labels, (int) $prior, (int) $min, (float) $holdout, $input->getOption('dry-run') === true);
+            $report = new ActiveTuning($this->store, $this->profiles)->refit($profile, $key, $labels, (int) $prior, (int) $min, (float) $holdout, $input->getOption('dry-run') === true);
         } catch (FuzzphonyException $e) {
             $io->error($e->getMessage());
 
@@ -126,6 +128,7 @@ final class LinkageRefitCommand extends Command
         return is_float($v) ? sprintf('%.4f', $v) : 'n/a';
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {

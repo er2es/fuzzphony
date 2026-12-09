@@ -24,8 +24,8 @@ final class CompositeExportersTest extends TestCase
 
     public function testTheArrayShapeReadsBackAsTheSameKeyAndWatches(): void
     {
-        $array = (new ArrayExporter())->export(self::index());
-        $back = (new ArrayDefinitionLoader())->load('lines', $array);
+        $array = new ArrayExporter()->export(self::index());
+        $back = new ArrayDefinitionLoader()->load('lines', $array);
 
         self::assertIsArray($array['watch']);
         self::assertIsArray($array['watch']['order_line_tag']);
@@ -36,7 +36,7 @@ final class CompositeExportersTest extends TestCase
 
     public function testTheBuilderCodeNamesTheKeyAndTheWatchKey(): void
     {
-        $code = (new BuilderExporter())->export(self::index());
+        $code = new BuilderExporter()->export(self::index());
 
         self::assertStringContainsString("->fromTable('order_line', ['order_id', 'line_no'])", $code);
         self::assertStringContainsString("->watch('order_line_tag', 'SELECT :order_id, :line_no', ['order_id', 'line_no'])", $code);
@@ -45,6 +45,6 @@ final class CompositeExportersTest extends TestCase
 
     public function testAttributesCannotExpressACompositeIdSoYamlIsShown(): void
     {
-        self::assertFalse((new AttributeExporter())->supports(IndexDefinition::builder('l')->fromTable('order_line', ['order_id', 'line_no'])->field('description', 'A')->build()));
+        self::assertFalse(new AttributeExporter()->supports(IndexDefinition::builder('l')->fromTable('order_line', ['order_id', 'line_no'])->field('description', 'A')->build()));
     }
 }

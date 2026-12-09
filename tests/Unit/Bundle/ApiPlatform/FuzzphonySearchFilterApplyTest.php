@@ -189,6 +189,6 @@ final class FuzzphonySearchFilterApplyTest extends TestCase
         $entityManager = self::createStub(EntityManagerInterface::class);
         $entityManager->method('getClassMetadata')->willReturn($metadata);
 
-        return (new QueryBuilder($entityManager))->select('a')->from(\stdClass::class, 'a');
+        return new QueryBuilder($entityManager)->select('a')->from(\stdClass::class, 'a');
     }
 }

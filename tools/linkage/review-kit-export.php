@@ -24,7 +24,7 @@ if (is_file($root . '/vendor/autoload.php')) {
 require_once __DIR__ . '/ReviewKit.php';
 
 $stale = [];
-foreach ((new Fuzzphony\Tools\Linkage\ReviewKit($root))->files() as $file => $content) {
+foreach (new Fuzzphony\Tools\Linkage\ReviewKit($root)->files() as $file => $content) {
     $path = $root . '/' . $file;
     $current = is_file($path) ? str_replace("\r\n", "\n", (string) file_get_contents($path)) : '';
     if ($current === $content) {

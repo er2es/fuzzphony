@@ -39,7 +39,7 @@ final class SynonymsParsingTest extends TestCase
         $synonyms = Synonyms::fromEntries([['tv', 'television'], ['ssd', 'solid state drive'], 'laptop => notebook | portable']);
 
         self::assertSame("tv, television\nssd, solid state drive\nlaptop => notebook, portable\n", $synonyms->toText());
-        self::assertSame('', (new Synonyms())->toText());
+        self::assertSame('', new Synonyms()->toText());
     }
 
     public function testADirectoryIsNotAReadableSynonymFile(): void

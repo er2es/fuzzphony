@@ -136,7 +136,7 @@ final readonly class EntityLoader
     private function loadComposite(string $class, array $hits): array
     {
         $metadata = $this->entityManager->getClassMetadata($class);
-        $columns = (new DoctrineNamingStrategy($this->entityManager))->idColumns($class);
+        $columns = new DoctrineNamingStrategy($this->entityManager)->idColumns($class);
         $fields = array_combine(array_keys($columns), $metadata->getIdentifierFieldNames());
         $wanted = [];
         foreach ($hits as $hit) {

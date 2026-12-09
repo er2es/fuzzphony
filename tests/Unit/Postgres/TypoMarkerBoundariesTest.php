@@ -69,11 +69,11 @@ final class TypoMarkerBoundariesTest extends TestCase
     {
         $text = self::words(40);
         // the first fragment is w1..w15 (words 0..14): a match on its last word belongs to it, a match on the next word starts the second one
-        $one = (new TypoMarker([new TypoTerm('w1'), new TypoTerm('w15')]))->snippet($text, 'name', ['w1' => [0 => 0.9], 'w15' => [1 => 0.9]]);
+        $one = new TypoMarker([new TypoTerm('w1'), new TypoTerm('w15')])->snippet($text, 'name', ['w1' => [0 => 0.9], 'w15' => [1 => 0.9]]);
         self::assertSame(1, substr_count((string) $one, self::S . 'w15' . self::E), 'once: w15 is inside the first fragment');
         self::assertStringNotContainsString(' … ', (string) $one);
 
-        $two = (new TypoMarker([new TypoTerm('w1'), new TypoTerm('w16')]))->snippet($text, 'name', ['w1' => [0 => 0.9], 'w16' => [1 => 0.9]]);
+        $two = new TypoMarker([new TypoTerm('w1'), new TypoTerm('w16')])->snippet($text, 'name', ['w1' => [0 => 0.9], 'w16' => [1 => 0.9]]);
         self::assertStringContainsString(' … ' . self::S . 'w16' . self::E, (string) $two, 'the next word starts the second fragment');
     }
 

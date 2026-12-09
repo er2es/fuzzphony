@@ -117,11 +117,11 @@ final readonly class Probe
     private static function unusable(ProfileDefinition $profile, string $field, string $type, LocalePack $pack, string|\DateTimeInterface $value): ?string
     {
         if ($type === Comparator::DATE) {
-            return (new DateParser($pack))->parse($value) === null ? 'unparsable' : null;
+            return new DateParser($pack)->parse($value) === null ? 'unparsable' : null;
         }
         $value = self::text($value);
         $normal = $type === Comparator::IDENTIFIER
-            ? (new IdSchemes($pack))->get($profile->compare[$field]->scheme ?? 'generic')->normalize($value)
+            ? new IdSchemes($pack)->get($profile->compare[$field]->scheme ?? 'generic')->normalize($value)
             : Normalizer::normalize($value);
 
         return $normal === '' ? 'empty' : null;

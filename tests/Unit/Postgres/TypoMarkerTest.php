@@ -269,9 +269,9 @@ final class TypoMarkerTest extends TestCase
         $long = new TypoTerm(implode(' ', array_fill(0, 9, 'aax')));
         $ok = new TypoTerm(implode(' ', array_fill(0, 8, 'aax')));
 
-        self::assertSame(0, (new TypoMarker([$long]))->cost('aax aax aax aax aax aax aax aax aax aax', 'name'));
-        self::assertSame([], (new TypoMarker([$long]))->candidates('aax aax aax aax aax aax aax aax aax aax', 'name'));
-        self::assertSame(3, (new TypoMarker([$ok]))->cost('aax aax aax aax aax aax aax aax aax aax', 'name'), 'ten words: three runs of eight');
+        self::assertSame(0, new TypoMarker([$long])->cost('aax aax aax aax aax aax aax aax aax aax', 'name'));
+        self::assertSame([], new TypoMarker([$long])->candidates('aax aax aax aax aax aax aax aax aax aax', 'name'));
+        self::assertSame(3, new TypoMarker([$ok])->cost('aax aax aax aax aax aax aax aax aax aax', 'name'), 'ten words: three runs of eight');
     }
 
     public function testTheCostIsTheRunsOfEveryApplicableTerm(): void

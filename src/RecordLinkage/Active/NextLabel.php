@@ -40,6 +40,7 @@ final readonly class NextLabel implements \JsonSerializable
     }
 
     /** @return array<string, mixed> */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

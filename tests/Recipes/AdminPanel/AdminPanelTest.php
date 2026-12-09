@@ -33,11 +33,13 @@ final class AdminPanelTest extends KernelTestCase
 
     private EntityManagerInterface $em;
 
+    #[\Override]
     protected static function getKernelClass(): string
     {
         return AdminPanelKernel::class;
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();
@@ -55,6 +57,7 @@ final class AdminPanelTest extends KernelTestCase
         $this->em = $em;
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         // the tables of this recipe must not outlive it: a trigger on recipe_customer would be counted by other suites

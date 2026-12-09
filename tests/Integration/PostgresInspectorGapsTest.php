@@ -19,6 +19,7 @@ final class PostgresInspectorGapsTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -27,6 +28,7 @@ final class PostgresInspectorGapsTest extends TestCase
         $this->connection->execute("INSERT INTO fz_gap SELECT g, 'title ' || g FROM generate_series(1, 3) AS g");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fz_gap, fz_gap_b, fz_gap_child, fuzzphony_gap, fuzzphony_gap__vocab, fuzzphony_gap__next, fuzzphony_gap__changes, fuzzphony_queue, fuzzphony_watches, fuzzphony_watch_log, fuzzphony_meta CASCADE');

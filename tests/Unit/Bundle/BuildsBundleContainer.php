@@ -29,7 +29,7 @@ trait BuildsBundleContainer
     private function buildContainer(array $config = []): ContainerBuilder
     {
         $container = $this->kernelContainer();
-        $extension = (new FuzzphonyBundle())->getContainerExtension();
+        $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertNotNull($extension);
         $container->registerExtension($extension);
         $extension->load([$config], $container);

@@ -22,6 +22,7 @@ final class MultiSourceIdOnlyPathsTest extends TestCase
     private Connection $connection;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -47,6 +48,7 @@ final class MultiSourceIdOnlyPathsTest extends TestCase
         $this->fuzzphony->reindex('plain');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fz_free, fuzzphony_site, fuzzphony_plain CASCADE');
@@ -57,7 +59,7 @@ final class MultiSourceIdOnlyPathsTest extends TestCase
         $result = $this->fuzzphony->in('site')->forTenant(1)->query('ada')->get();
         self::assertSame(['article:1', 'free:2'], array_map(static fn($h): string => $h->kind . ':' . $h->id, $result->hits));
 
-        $loaded = (new EntityLoader(DoctrineTestCase::entityManager(), $this->fuzzphony))->load($result, Article::class);
+        $loaded = new EntityLoader(DoctrineTestCase::entityManager(), $this->fuzzphony)->load($result, Article::class);
 
         self::assertSame([1], array_map(static fn(array $row): int => $row['entity']->getId(), $loaded), 'the free:2 hit must not load article 2 (tenant 2)');
         self::assertSame(['article'], array_map(static fn(array $row): string => $row['hit']->kind, $loaded));

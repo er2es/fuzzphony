@@ -17,6 +17,7 @@ final class MatchExplainerKeysTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -28,6 +29,7 @@ final class MatchExplainerKeysTest extends TestCase
         $this->connection->execute("INSERT INTO mk_child (doc_id, label) VALUES (1, 'alpha'), (1, 'beta')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS mk_doc, mk_child, fuzzphony_mk_two, fuzzphony_mk_two__vocab, fuzzphony_mk_two__next, fuzzphony_mk_two__changes, fuzzphony_mk_only, fuzzphony_mk_only__vocab, fuzzphony_mk_only__next, fuzzphony_mk_only__changes, fuzzphony_mk_only__values, fuzzphony_queue, fuzzphony_watches, fuzzphony_watch_log, fuzzphony_meta CASCADE');

@@ -13,6 +13,7 @@ final readonly class AnyOf implements Node
      */
     public function __construct(public array $nodes, public bool $expansion = false) {}
 
+    #[\Override]
     public function __toString(): string
     {
         return '(' . implode(' OR ', array_map(strval(...), $this->nodes)) . ')';

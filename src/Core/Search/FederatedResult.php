@@ -34,11 +34,13 @@ final readonly class FederatedResult implements \IteratorAggregate, \Countable
     ) {}
 
     /** @return \ArrayIterator<int, Hit> */
+    #[\Override]
     public function getIterator(): \ArrayIterator
     {
         return new \ArrayIterator($this->hits);
     }
 
+    #[\Override]
     public function count(): int
     {
         return count($this->hits);

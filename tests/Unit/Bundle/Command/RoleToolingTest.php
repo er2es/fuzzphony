@@ -29,26 +29,31 @@ final class RoleToolingTest extends TestCase
         return new class ($exists) implements Connection {
             public function __construct(private bool $exists) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $sql === 'SELECT current_database()' ? 'appdb' : $this->exists;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;

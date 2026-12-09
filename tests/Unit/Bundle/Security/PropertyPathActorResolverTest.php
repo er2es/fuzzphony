@@ -89,6 +89,7 @@ final class Uid implements \Stringable
 {
     public function __construct(private readonly string $value) {}
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->value;
@@ -104,6 +105,7 @@ final class TenantUser implements UserInterface
     /** @param non-empty-string $name */
     public function __construct(private readonly string $name, public readonly Account $account) {}
 
+    #[\Override]
     public function getRoles(): array
     {
         return [];
@@ -111,6 +113,7 @@ final class TenantUser implements UserInterface
 
     public function eraseCredentials(): void {}
 
+    #[\Override]
     public function getUserIdentifier(): string
     {
         return $this->name;

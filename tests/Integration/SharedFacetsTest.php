@@ -26,6 +26,7 @@ final class SharedFacetsTest extends TestCase
     private Fuzzphony $fuzzphony;
     private int $compared = 0;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

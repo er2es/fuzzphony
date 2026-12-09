@@ -21,6 +21,7 @@ final class OperationalStatsTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -89,7 +90,7 @@ final class OperationalStatsTest extends TestCase
     {
         $metrics = new RecordingMetricsCollector();
 
-        (new Worker($this->engine, metrics: $metrics))->runOnce([Indexes::products('queue')]);
+        new Worker($this->engine, metrics: $metrics)->runOnce([Indexes::products('queue')]);
 
         $names = [];
         foreach ($metrics->calls as [$kind, $name, , $labels]) {

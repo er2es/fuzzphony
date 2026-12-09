@@ -36,17 +36,20 @@ final class PersonNameComparator implements Comparator, TermFrequency
         $this->parser = new PersonNameParser($pack);
     }
 
+    #[\Override]
     public function levels(): array
     {
         return self::LEVELS;
     }
 
+    #[\Override]
     public function priors(): array
     {
         return self::PRIORS;
     }
 
     /** The whole name (as its nickname-canonical bag) and each family name. */
+    #[\Override]
     public function terms(string $value): array
     {
         $name = $this->variants($value)[0] ?? null;
@@ -74,6 +77,7 @@ final class PersonNameComparator implements Comparator, TermFrequency
         return array_search($byBirth->level, self::LEVELS, true) < array_search($byName->level, self::LEVELS, true) ? $byBirth : $byName;
     }
 
+    #[\Override]
     private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         $a = $this->variants($probe);

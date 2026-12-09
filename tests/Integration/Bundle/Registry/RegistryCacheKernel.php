@@ -40,6 +40,7 @@ final class RegistryCacheKernel extends Kernel
         parent::__construct('prod', $debug);
     }
 
+    #[\Override]
     public function registerBundles(): iterable
     {
         yield new FrameworkBundle();
@@ -47,21 +48,25 @@ final class RegistryCacheKernel extends Kernel
         yield new FuzzphonyBundle();
     }
 
+    #[\Override]
     public function getProjectDir(): string
     {
         return __DIR__;
     }
 
+    #[\Override]
     public function getCacheDir(): string
     {
         return $this->cacheDir . '/cache';
     }
 
+    #[\Override]
     public function getBuildDir(): string
     {
         return $this->getCacheDir();
     }
 
+    #[\Override]
     public function getLogDir(): string
     {
         return $this->cacheDir . '/log';

@@ -430,12 +430,12 @@ final readonly class LinkagePrivacy
         if (count($lines) < 2) {
             throw $invalid('a header and a MAC line are needed');
         }
-        $macLine = json_decode((string) array_pop($lines), true);
+        $macLine = Coerce::json((string) array_pop($lines));
         $mac = is_array($macLine) && is_string($macLine['mac'] ?? null) ? $macLine['mac'] : throw $invalid('the last line is not the MAC');
         if (!hash_equals($this->mac(hash('sha256', implode("\n", $lines) . "\n", true)), $mac)) {
             throw $invalid('the MAC does not verify (the file was edited, or it comes from another database)');
         }
-        $header = json_decode($lines[0], true);
+        $header = Coerce::json($lines[0]);
         if (!is_array($header) || ($header['format'] ?? null) !== self::FORMAT || ($header['version'] ?? null) !== self::VERSION) {
             throw $invalid(sprintf('the header is not %s version %d', self::FORMAT, self::VERSION));
         }
@@ -444,7 +444,7 @@ final readonly class LinkagePrivacy
         }
         $entries = [];
         foreach (array_slice($lines, 1) as $n => $line) {
-            $e = json_decode($line, true);
+            $e = Coerce::json($line);
             if (!is_array($e) || !is_string($e['tenant'] ?? null) || strlen($e['tenant']) > self::MAX_TENANT || !is_string($e['digest'] ?? null) || preg_match('/^[0-9a-f]{64}\z/', $e['digest']) !== 1
                 || !is_string($e['at'] ?? null) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\z/', $e['at']) !== 1 || !in_array($e['reason'] ?? null, Erasure::REASONS, true)) {
                 throw $invalid(sprintf('entry %d is malformed', $n + 1));

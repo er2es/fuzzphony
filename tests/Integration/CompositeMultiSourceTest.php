@@ -32,6 +32,7 @@ final class CompositeMultiSourceTest extends TestCase
     private Fuzzphony $fuzzphony;
     private string $sync = 'manual';
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -44,6 +45,7 @@ final class CompositeMultiSourceTest extends TestCase
         $this->connection->execute("INSERT INTO fz_cms_line VALUES (10, 1, 'blue widget'), (10, 2, 'red widget'), (11, 1, 'green gadget')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -89,7 +91,7 @@ final class CompositeMultiSourceTest extends TestCase
     private function settle(): void
     {
         if ($this->sync === 'queue') {
-            (new Worker($this->engine))->runOnce([$this->fuzzphony->definition('cms_site')]);
+            new Worker($this->engine)->runOnce([$this->fuzzphony->definition('cms_site')]);
         }
     }
 

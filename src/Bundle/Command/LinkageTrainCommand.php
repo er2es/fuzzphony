@@ -41,6 +41,7 @@ final class LinkageTrainCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $defaults = new TrainOptions();
@@ -65,6 +66,7 @@ final class LinkageTrainCommand extends Command
                 HELP);
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -197,6 +199,7 @@ final class LinkageTrainCommand extends Command
         return (int) $value;
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {

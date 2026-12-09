@@ -25,6 +25,7 @@ final class FacetRunnerStatementsTest extends TestCase
     private Fuzzphony $fuzzphony;
 
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

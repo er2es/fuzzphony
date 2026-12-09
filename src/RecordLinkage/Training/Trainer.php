@@ -44,17 +44,17 @@ use Random\Randomizer;
  *    found it blocked on (selected agreement is no evidence; with them lambda took look-alikes for matches);
  * 6. frequent values of the name comparators (TermFrequency) from a seeded sample, floor and top N (Model::$freq).
  */
-final class Trainer
+final readonly class Trainer
 {
     /** Sample rows whose blocking statements go to the database in one round trip (BEGIN, the pg_trgm setting and COMMIT once per batch). */
     private const int BATCH = 50;
 
-    private readonly PostgresEngine $engine;
+    private PostgresEngine $engine;
 
     public function __construct(
-        private readonly Fuzzphony $fuzzphony,
-        private readonly Connection $connection,
-        private readonly ProfileRegistry $profiles,
+        private Fuzzphony $fuzzphony,
+        private Connection $connection,
+        private ProfileRegistry $profiles,
     ) {
         $engine = $fuzzphony->engine();
         if (!$engine instanceof PostgresEngine) {

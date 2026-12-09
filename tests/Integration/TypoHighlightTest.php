@@ -28,6 +28,7 @@ final class TypoHighlightTest extends TestCase
     private InterceptingConnection $log;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

@@ -19,6 +19,7 @@ final class MultiSourceCoverageCheckTest extends TestCase
     private Connection $connection;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -27,6 +28,7 @@ final class MultiSourceCoverageCheckTest extends TestCase
         $this->connection->execute('CREATE TABLE cv_b (id bigint PRIMARY KEY, title text NOT NULL)');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS cv_a, cv_b, fuzzphony_cv, fuzzphony_cv__vocab, fuzzphony_cv__next, fuzzphony_cv__changes, fuzzphony_queue, fuzzphony_watches, fuzzphony_watch_log, fuzzphony_meta CASCADE');

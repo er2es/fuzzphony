@@ -33,7 +33,7 @@ final class WorkerTest extends TestCase
             return $processed;
         });
 
-        $total = (new Worker($engine))->runOnce([$products, $other], 100);
+        $total = new Worker($engine)->runOnce([$products, $other], 100);
 
         self::assertSame(5, $total);
     }
@@ -64,7 +64,7 @@ final class WorkerTest extends TestCase
             return 0;
         });
 
-        self::assertSame(1, (new Worker($engine))->runOnce([$index]));
+        self::assertSame(1, new Worker($engine)->runOnce([$index]));
         self::assertSame(['requested', 'rebuild', 'queue'], $calls);
     }
 
@@ -82,7 +82,7 @@ final class WorkerTest extends TestCase
         $engine->method('beginRebuild')->willThrowException(new \RuntimeException('boom'));
         $metrics = new RecordingMetricsCollector();
 
-        self::assertSame(0, (new Worker($engine, static fn(): float => 0.0, $metrics))->runOnce([$site]));
+        self::assertSame(0, new Worker($engine, static fn(): float => 0.0, $metrics)->runOnce([$site]));
 
         $failures = array_values(array_filter($metrics->calls, static fn(array $c): bool => $c[1] === 'fuzzphony.worker.source_rebuild_failures'));
         self::assertSame([['increment', 'fuzzphony.worker.source_rebuild_failures', 1.0, ['index' => 'site', 'source' => 'note']]], $failures);
@@ -301,7 +301,7 @@ final class WorkerTest extends TestCase
         $engine->method('processQueue')->willReturnOnConsecutiveCalls(3, 0);
 
         $cycles = [];
-        $total = (new Worker($engine))->run(
+        $total = new Worker($engine)->run(
             [$index],
             100,
             idleSleepSeconds: 0.01,
@@ -349,7 +349,7 @@ final class WorkerTest extends TestCase
         $engine->method('queueSize')->willReturn(5);
         $engine->method('processQueue')->willReturnOnConsecutiveCalls(5, 0);
 
-        (new Worker($engine, metrics: $metrics))->runOnce([$products]);
+        new Worker($engine, metrics: $metrics)->runOnce([$products]);
 
         $gauges = array_values(array_filter($metrics->calls, static fn(array $c): bool => $c[1] === 'fuzzphony.queue.depth'));
         self::assertSame([['gauge', 'fuzzphony.queue.depth', 5.0, ['index' => 'products']]], $gauges);
@@ -364,7 +364,7 @@ final class WorkerTest extends TestCase
         $engine->method('queueSize')->willReturn(0);
         $engine->method('processQueue')->willReturnOnConsecutiveCalls(3, 2, 0);
 
-        (new Worker($engine, metrics: $metrics))->runOnce([$products]);
+        new Worker($engine, metrics: $metrics)->runOnce([$products]);
 
         $processed = array_values(array_filter($metrics->calls, static fn(array $c): bool => $c[1] === 'fuzzphony.queue.processed'));
         self::assertSame([['increment', 'fuzzphony.queue.processed', 5.0, ['index' => 'products']]], $processed);
@@ -379,7 +379,7 @@ final class WorkerTest extends TestCase
         $engine->method('queueSize')->willReturn(0);
         $engine->method('processQueue')->willReturn(0);
 
-        (new Worker($engine, metrics: $metrics))->runOnce([$products]);
+        new Worker($engine, metrics: $metrics)->runOnce([$products]);
 
         self::assertSame([], array_filter($metrics->calls, static fn(array $c): bool => $c[1] === 'fuzzphony.queue.processed'));
     }
@@ -394,7 +394,7 @@ final class WorkerTest extends TestCase
         $engine->method('queueSize')->willReturn(0);
         $engine->method('processQueue')->willReturn(0);
 
-        (new Worker($engine, metrics: $metrics))->runOnce([$products]);
+        new Worker($engine, metrics: $metrics)->runOnce([$products]);
 
         self::assertContains(['increment', 'fuzzphony.worker.rebuild_failures', 1.0, ['index' => 'products']], $metrics->calls);
     }
@@ -510,7 +510,7 @@ final class WorkerTest extends TestCase
         $engine->method('processQueue')->willThrowException(new EngineFailure('no'));
         $metrics = new RecordingMetricsCollector();
 
-        (new Worker($engine, metrics: $metrics))->runOnce([Indexes::products()]);
+        new Worker($engine, metrics: $metrics)->runOnce([Indexes::products()]);
 
         self::assertContains(['increment', 'fuzzphony.worker.queue_failures', 1.0, ['index' => 'products']], $metrics->calls);
     }

@@ -18,6 +18,7 @@ final class DocsLinkCheckerTest extends TestCase
 {
     private string $root = '';
 
+    #[\Override]
     protected function tearDown(): void
     {
         if ($this->root !== '') {
@@ -130,7 +131,7 @@ final class DocsLinkCheckerTest extends TestCase
             'README.md:8: https://github.com/er2es/fuzzphony/blob/main/docs/missing.md: no such file or directory',
             'README.md:9: https://github.com/er2es/fuzzphony/blob/main/docs/guide.md#nope: docs/guide.md has no heading or anchor "nope"',
             'README.md:11: https://raw.githubusercontent.com/er2es/fuzzphony/main/docs/img/none.png: no such file or directory',
-        ], (new DocsLinkChecker($this->root))->check());
+        ], new DocsLinkChecker($this->root)->check());
     }
 
     public function testRelativeLinksAndAnchorsAreResolvedFromTheFilesDirectory(): void
@@ -166,7 +167,7 @@ final class DocsLinkCheckerTest extends TestCase
             'docs/guide.md:9: img/missing.png: no such file or directory',
             'docs/guide.md:10: #Search--Filter: docs/guide.md has no heading or anchor "Search--Filter"',
             'docs/guide.md:12: other.md#nothing: docs/other.md has no heading or anchor "nothing"',
-        ], (new DocsLinkChecker($this->root))->check());
+        ], new DocsLinkChecker($this->root)->check());
     }
 
     public function testReferenceLinksNeedADefinition(): void
@@ -179,7 +180,7 @@ final class DocsLinkCheckerTest extends TestCase
         self::assertSame([
             'README.md:3: the reference link [nowhere] has no definition',
             'README.md:6: docs/none.md: no such file or directory',
-        ], (new DocsLinkChecker($this->root))->check());
+        ], new DocsLinkChecker($this->root)->check());
     }
 
     public function testTheFilesCheckedSkipVendorBuildAndHistory(): void

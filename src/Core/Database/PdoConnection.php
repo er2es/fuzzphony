@@ -27,6 +27,7 @@ final readonly class PdoConnection implements Connection
         return new self(new \PDO($dsn, $user, $password));
     }
 
+    #[\Override]
     public function fetchAll(string $sql, array $params = []): array
     {
         /** @var list<array<string, mixed>> $rows */
@@ -35,6 +36,7 @@ final readonly class PdoConnection implements Connection
         return $rows;
     }
 
+    #[\Override]
     public function fetchValue(string $sql, array $params = []): mixed
     {
         $value = $this->run($sql, $params)->fetchColumn();
@@ -42,16 +44,19 @@ final readonly class PdoConnection implements Connection
         return $value === false ? null : $value;
     }
 
+    #[\Override]
     public function execute(string $sql, array $params = []): int
     {
         return $this->run($sql, $params)->rowCount();
     }
 
+    #[\Override]
     public function inTransaction(): bool
     {
         return $this->pdo->inTransaction();
     }
 
+    #[\Override]
     public function transactional(callable $callback): mixed
     {
         if ($this->pdo->inTransaction()) {

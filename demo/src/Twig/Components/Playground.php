@@ -268,13 +268,7 @@ final class Playground
      */
     private static function same(array $a, array $b): bool
     {
-        foreach ($a as $i => $v) {
-            if (is_string($v) || is_string($b[$i]) ? $v !== $b[$i] : abs($v - $b[$i]) > 1e-9) {
-                return false;
-            }
-        }
-
-        return true;
+        return !array_any($a, static fn($v, $i): bool => is_string($v) || is_string($b[$i]) ? $v !== $b[$i] : abs($v - $b[$i]) > 1e-9);
     }
 
     /** @return list<array{name: string, count: int}> the category facet of the result, by name */
@@ -321,13 +315,7 @@ final class Playground
         if ($this->getFilterCount() === 0 || $result === null || $result->hits === []) {
             return false;
         }
-        foreach ($result->hits as $hit) {
-            if ($hit->breakdown->textRank > 0.0) {
-                return false;
-            }
-        }
-
-        return true;
+        return !array_any($result->hits, static fn($hit): bool => $hit->breakdown->textRank > 0.0);
     }
 
     /** The Min relevance just above the best look-alike hit of the page: the value that drops exactly these hits (0.0 when there is none). */

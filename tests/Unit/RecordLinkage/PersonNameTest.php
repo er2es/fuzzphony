@@ -44,7 +44,7 @@ final class PersonNameTest extends TestCase
     #[DataProvider('huParses')]
     public function testHungarianParsing(string $raw, array $family, array $given, array $husband, array $birth, bool $married): void
     {
-        $name = (new PersonNameParser(PackLoader::load(['hu'])))->parse($raw);
+        $name = new PersonNameParser(PackLoader::load(['hu']))->parse($raw);
 
         self::assertSame($family, $name->family, 'family');
         self::assertSame($given, $name->given, 'given');
@@ -63,7 +63,7 @@ final class PersonNameTest extends TestCase
         self::assertSame(['kovacs', 'janos'], $junior->tokens);
         self::assertSame('id', $parser->parse('Kovács János id.')->generation);
         self::assertSame(['jancsi'], $parser->parse('Kovács "Jancsi" János')->nicknames);
-        self::assertSame(['bob'], (new PersonNameParser(PackLoader::load(['en'])))->parse('Robert (Bob) Smith')->nicknames);
+        self::assertSame(['bob'], new PersonNameParser(PackLoader::load(['en']))->parse('Robert (Bob) Smith')->nicknames);
         self::assertTrue($parser->parse('')->isEmpty());
     }
 
@@ -91,7 +91,7 @@ final class PersonNameTest extends TestCase
     #[DataProvider('enParses')]
     public function testEnglishParsing(string $raw, array $family, array $given, ?string $generation): void
     {
-        $name = (new PersonNameParser(PackLoader::load(['en'])))->parse($raw);
+        $name = new PersonNameParser(PackLoader::load(['en']))->parse($raw);
 
         self::assertSame($family, $name->family);
         self::assertSame($given, $name->given);
@@ -108,7 +108,7 @@ final class PersonNameTest extends TestCase
         $swapped = $parser->variants('Kovács János')[1];
         self::assertSame(['janos'], $swapped->family);
         self::assertSame(['kovacs'], $swapped->given);
-        self::assertCount(2, (new PersonNameParser(PackLoader::load(['en'])))->variants('John Smith'));
+        self::assertCount(2, new PersonNameParser(PackLoader::load(['en']))->variants('John Smith'));
     }
 
     /** @return iterable<string, array{list<string>, ?string, ?string, ?string, string, ?string}> locales, probe, candidate, alt, level, note */
@@ -151,7 +151,7 @@ final class PersonNameTest extends TestCase
     #[DataProvider('comparisons')]
     public function testComparatorLevels(array $locales, ?string $probe, ?string $candidate, ?string $alt, string $level, ?string $note): void
     {
-        $result = (new PersonNameComparator(PackLoader::load($locales)))->compare($probe, $candidate, $alt);
+        $result = new PersonNameComparator(PackLoader::load($locales))->compare($probe, $candidate, $alt);
 
         self::assertSame($level, $result->level);
         self::assertSame($note, $result->note);

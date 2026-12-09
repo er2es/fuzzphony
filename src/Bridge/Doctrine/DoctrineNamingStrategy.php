@@ -15,6 +15,7 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
 {
     public function __construct(private EntityManagerInterface $entityManager) {}
 
+    #[\Override]
     public function table(string $class): string
     {
         $metadata = $this->entityManager->getClassMetadata($class);
@@ -23,6 +24,7 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
         return ($schema !== null && $schema !== '' ? $schema . '.' : '') . $metadata->getTableName();
     }
 
+    #[\Override]
     public function column(string $class, string $property): string
     {
         $metadata = $this->entityManager->getClassMetadata($class);
@@ -36,6 +38,7 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
         return $property;
     }
 
+    #[\Override]
     public function idColumn(string $class): string
     {
         $metadata = $this->entityManager->getClassMetadata($class);
@@ -51,6 +54,7 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
      * The identifier columns in the mapping's order. A part is a field or a to-one association (`#[Id] #[ManyToOne] Order $order` is
      * its join column `order_id`, typed like the target's id); Doctrine allows only one join column there.
      */
+    #[\Override]
     public function idColumns(string $class): array
     {
         $metadata = $this->entityManager->getClassMetadata($class);
@@ -79,6 +83,7 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
         };
     }
 
+    #[\Override]
     public function idType(string $class): IdType
     {
         $metadata = $this->entityManager->getClassMetadata($class);

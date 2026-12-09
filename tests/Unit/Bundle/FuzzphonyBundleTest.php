@@ -289,7 +289,7 @@ final class FuzzphonyBundleTest extends TestCase
      */
     public function testTemplatesAreWhereTwigBundleLooksForThem(): void
     {
-        $template = (new FuzzphonyBundle())->getPath() . '/templates/components/Search.html.twig';
+        $template = new FuzzphonyBundle()->getPath() . '/templates/components/Search.html.twig';
 
         self::assertFileExists($template);
     }
@@ -562,15 +562,17 @@ final class FuzzphonyBundleTest extends TestCase
         }
         if ($withDoctrine) {
             $container->registerExtension(new class extends Extension {
+                #[\Override]
                 public function load(array $configs, ContainerBuilder $container): void {}
 
+                #[\Override]
                 public function getAlias(): string
                 {
                     return 'doctrine';
                 }
             });
         }
-        $extension = (new FuzzphonyBundle())->getContainerExtension();
+        $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertInstanceOf(PrependExtensionInterface::class, $extension);
         $container->registerExtension($extension);
         $container->loadFromExtension('fuzzphony', $fuzzphony);
@@ -597,8 +599,10 @@ final class FuzzphonyBundleTest extends TestCase
         $container->setParameter('kernel.build_dir', sys_get_temp_dir());
         if ($withOrm) {
             $container->registerExtension(new class extends Extension {
+                #[\Override]
                 public function load(array $configs, ContainerBuilder $container): void {}
 
+                #[\Override]
                 public function getAlias(): string
                 {
                     return 'doctrine';

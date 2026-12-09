@@ -50,11 +50,13 @@ final readonly class DemoUser implements UserInterface
         return $this->company;
     }
 
+    #[\Override]
     public function getRoles(): array
     {
         return $this->roles;
     }
 
+    #[\Override]
     public function getUserIdentifier(): string
     {
         return $this->id;

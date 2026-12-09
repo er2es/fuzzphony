@@ -76,7 +76,7 @@ final class IncrementalTest extends TestCase
         self::assertSame(1000, $inc->backlogLimit(10_000), 'at least 1 000');
         self::assertSame(4000, $inc->backlogLimit(200_000), '2 % of the rows');
         self::assertSame(100_000, $inc->backlogLimit(50_000_000), 'at most 100 000');
-        self::assertSame(0, (new Incremental(maxBacklog: 0))->backlogLimit(5), '0 = no limit');
+        self::assertSame(0, new Incremental(maxBacklog: 0)->backlogLimit(5), '0 = no limit');
         self::assertNull(Incremental::parse(false));
     }
 

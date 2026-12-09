@@ -24,7 +24,7 @@ final class SearchGateMutationsTest extends TestCase
     {
         $guard = new ChargeNotingGuard();
         $gate = new SearchGate(guards: [$guard]);
-        $query = (new SearchQuery('mouse'))->withActor(new Actor(user: 'ada'));
+        $query = new SearchQuery('mouse')->withActor(new Actor(user: 'ada'));
 
         $gate->search($this->engine(), Indexes::products(), $query);
 
@@ -88,6 +88,7 @@ final class ChargeNotingGuard implements SearchGuard
     /** @var list<bool> */
     public array $charges = [];
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         $this->charges[] = $charge;
@@ -101,6 +102,7 @@ final readonly class RefusingGuard implements SearchGuard
 {
     public function __construct(private \Throwable $refusal) {}
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         throw $this->refusal;

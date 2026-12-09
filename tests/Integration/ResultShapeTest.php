@@ -28,6 +28,7 @@ final class ResultShapeTest extends TestCase
     private Connection $connection;
     private RecordingSearchLog $log;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -58,6 +59,7 @@ final class ResultShapeTest extends TestCase
             ->build()
             ->withSynonyms(Synonyms::fromEntries([['desk', 'table'], ['tv', 'telly']]));
         $guard = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'boss' ? Access::all() : Access::only(['title', 'body']);

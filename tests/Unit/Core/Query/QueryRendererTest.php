@@ -65,7 +65,7 @@ final class QueryRendererTest extends TestCase
 
     public function testReplacementFoldsTheCaseOfAccentedWordsToo(): void
     {
-        $root = (new QueryParser())->parse('ÉCLAIR "CRÈME BRÛLÉE"')->root;
+        $root = new QueryParser()->parse('ÉCLAIR "CRÈME BRÛLÉE"')->root;
         self::assertNotNull($root);
 
         self::assertSame('eclair "creme brulee"', QueryRenderer::render($root, ['éclair' => 'eclair', 'crème' => 'creme', 'brûlée' => 'brulee']));

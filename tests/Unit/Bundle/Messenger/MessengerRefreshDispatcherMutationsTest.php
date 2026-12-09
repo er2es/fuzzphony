@@ -23,7 +23,7 @@ final class MessengerRefreshDispatcherMutationsTest extends TestCase
             return new Envelope($message);
         });
 
-        (new MessengerRefreshDispatcher($bus))->dispatch(Indexes::products(), range(1, 1001));
+        new MessengerRefreshDispatcher($bus)->dispatch(Indexes::products(), range(1, 1001));
 
         self::assertSame([500, 500, 1], array_map(count(...), $chunks));
         self::assertSame(501, $chunks[1][0]);

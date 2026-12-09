@@ -15,7 +15,7 @@ final class RefreshComputesOnceTest extends TestCase
     public function testEachFieldVectorAndEachNormalisedTextIsComputedOnce(): void
     {
         $index = Indexes::products();
-        $statements = array_values(array_filter((new PostgresSchemaGenerator())->index($index)->statements, static fn(Statement $s): bool => $s->description === 'Builds / removes documents by id'));
+        $statements = array_values(array_filter(new PostgresSchemaGenerator()->index($index)->statements, static fn(Statement $s): bool => $s->description === 'Builds / removes documents by id'));
 
         self::assertCount(1, $statements);
         $sql = $statements[0]->sql;

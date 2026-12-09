@@ -27,16 +27,19 @@ final class DateComparator implements Comparator
         $this->parser = new DateParser($pack);
     }
 
+    #[\Override]
     public function levels(): array
     {
         return self::LEVELS;
     }
 
+    #[\Override]
     public function priors(): array
     {
         return self::PRIORS;
     }
 
+    #[\Override]
     private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if ($probe === null || $candidate === null || $probe === '' || $candidate === '') {

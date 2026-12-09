@@ -21,15 +21,17 @@ final class PinnedSearchPathTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
         PostgresTestCase::createFixtures($this->connection, EngineConformanceTestCase::fixtureRows());
         $this->connection->execute('DROP SCHEMA IF EXISTS ' . $this->role() . ' CASCADE');
         $this->connection->execute("DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '" . $this->role() . "') THEN EXECUTE 'DROP OWNED BY " . $this->role() . "'; DROP ROLE " . $this->role() . "; END IF; END \$\$");
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products()])))->schema()->apply($this->connection);
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products()]))->schema()->apply($this->connection);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('RESET ROLE');

@@ -16,6 +16,6 @@ final class ImmediateRefreshDispatcherTest extends TestCase
         $engine = $this->createMock(Engine::class);
         $engine->expects(self::exactly(3))->method('refresh')->willReturn(1);
 
-        (new ImmediateRefreshDispatcher($engine))->dispatch(Indexes::products(), range(1, 2500));
+        new ImmediateRefreshDispatcher($engine)->dispatch(Indexes::products(), range(1, 2500));
     }
 }

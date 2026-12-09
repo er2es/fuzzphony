@@ -18,7 +18,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
 {
     public function testLoadsAYamlShapedIndex(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('articles', [
+        $definition = new ArrayDefinitionLoader()->load('articles', [
             'source' => ['query' => 'SELECT a.id, a.title, a.body, a.published_at FROM article a WHERE a.deleted_at IS NULL;'],
             'fields' => ['title' => ['weight' => 'A', 'fuzzy' => true], 'body' => 'C'],
             'filters' => ['published_at' => 'datetime'],
@@ -41,8 +41,8 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testYamlOverridesAttributeIndexes(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
-        $merged = (new ArrayDefinitionLoader())->override($base, [
+        $base = new AttributeDefinitionLoader()->load(Product::class);
+        $merged = new ArrayDefinitionLoader()->override($base, [
             'sync' => 'queue',
             'thresholds' => ['relevance' => ['min_score' => 0.1]],
             'profiles' => ['popular' => ['boost' => 0.2]],
@@ -58,15 +58,15 @@ final class ArrayDefinitionLoaderTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/Unknown option\(s\): feilds/');
-        (new ArrayDefinitionLoader())->load('x', ['feilds' => []]);
+        new ArrayDefinitionLoader()->load('x', ['feilds' => []]);
     }
 
     public function testUnknownOverrideKeysAreRejected(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
+        $base = new AttributeDefinitionLoader()->load(Product::class);
 
         try {
-            (new ArrayDefinitionLoader())->override($base, ['sync' => 'queue', 'feilds' => []]);
+            new ArrayDefinitionLoader()->override($base, ['sync' => 'queue', 'feilds' => []]);
             self::fail('InvalidDefinition expected');
         } catch (InvalidDefinition $e) {
             self::assertSame($base->name, $e->index);
@@ -77,7 +77,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testTenantKeySetsTheTenantScope(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('articles', [
+        $definition = new ArrayDefinitionLoader()->load('articles', [
             'source' => ['query' => 'SELECT a.id, a.title, a.account_id FROM article a'],
             'fields' => ['title' => 'A'],
             'filters' => ['account_id' => 'int'],
@@ -91,31 +91,31 @@ final class ArrayDefinitionLoaderTest extends TestCase
     public function testSynonymsComeFromYamlAndCanBeOverridden(): void
     {
         $entries = [['tv', 'television'], 'laptop => notebook'];
-        $definition = (new ArrayDefinitionLoader())->load('articles', [
+        $definition = new ArrayDefinitionLoader()->load('articles', [
             'source' => ['table' => 'article'],
             'fields' => ['title' => 'A'],
             'synonyms' => $entries,
         ]);
         self::assertSame($entries, $definition->synonyms->toEntries());
 
-        $merged = (new ArrayDefinitionLoader())->override($definition, ['synonyms' => [['ssd', 'solid state drive']]]);
+        $merged = new ArrayDefinitionLoader()->override($definition, ['synonyms' => [['ssd', 'solid state drive']]]);
         self::assertSame([['ssd', 'solid state drive']], $merged->synonyms->toEntries());
 
-        self::assertTrue((new ArrayDefinitionLoader())->override($definition, ['synonyms' => []])->synonyms->isEmpty(), 'an empty list clears them');
-        self::assertSame($entries, (new ArrayDefinitionLoader())->override($definition, ['boost' => 'popularity'])->synonyms->toEntries(), 'untouched when the key is absent');
+        self::assertTrue(new ArrayDefinitionLoader()->override($definition, ['synonyms' => []])->synonyms->isEmpty(), 'an empty list clears them');
+        self::assertSame($entries, new ArrayDefinitionLoader()->override($definition, ['boost' => 'popularity'])->synonyms->toEntries(), 'untouched when the key is absent');
     }
 
     public function testYamlCanOverrideTheTenantScope(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class); // no #[Searchable(tenant: ...)]
-        $merged = (new ArrayDefinitionLoader())->override($base, ['tenant' => 'price']);
+        $base = new AttributeDefinitionLoader()->load(Product::class); // no #[Searchable(tenant: ...)]
+        $merged = new ArrayDefinitionLoader()->override($base, ['tenant' => 'price']);
 
         self::assertSame('price', $merged->tenant);
     }
 
     public function testWatchColumnsCanBeDeclaredInYaml(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('products', [
+        $definition = new ArrayDefinitionLoader()->load('products', [
             'source' => ['query' => 'SELECT p.id, p.name FROM product p'],
             'fields' => ['name' => 'A'],
             'watch' => ['product' => ['ids' => 'SELECT :id', 'columns' => ['name']]],
@@ -126,7 +126,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testWatchColumnsAsAnEmptyListMeansNoFiltering(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('products', [
+        $definition = new ArrayDefinitionLoader()->load('products', [
             'source' => ['query' => 'SELECT p.id, p.name FROM product p'],
             'fields' => ['name' => 'A'],
             'watch' => ['product' => ['ids' => 'SELECT :id', 'columns' => []]],
@@ -137,7 +137,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testAbsentWatchColumnsMeansNoFiltering(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('products', [
+        $definition = new ArrayDefinitionLoader()->load('products', [
             'source' => ['query' => 'SELECT p.id, p.name FROM product p'],
             'fields' => ['name' => 'A'],
             'watch' => ['product' => ['ids' => 'SELECT :id']],
@@ -150,7 +150,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"columns" must be a list of strings/');
-        (new ArrayDefinitionLoader())->load('products', [
+        new ArrayDefinitionLoader()->load('products', [
             'source' => ['query' => 'SELECT p.id, p.name FROM product p'],
             'fields' => ['name' => 'A'],
             'watch' => ['product' => ['ids' => 'SELECT :id', 'columns' => 'name']], // typo for columns: [name]
@@ -161,7 +161,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"columns" must be a list of strings/');
-        (new ArrayDefinitionLoader())->load('products', [
+        new ArrayDefinitionLoader()->load('products', [
             'source' => ['query' => 'SELECT p.id, p.name FROM product p'],
             'fields' => ['name' => 'A'],
             'watch' => ['product' => ['ids' => 'SELECT :id', 'columns' => ['name', 42]]],
@@ -170,7 +170,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testClassKeySetsTheEntityClass(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('products', [
+        $definition = new ArrayDefinitionLoader()->load('products', [
             'source' => ['table' => 'product'],
             'fields' => ['name' => 'A'],
             'class' => Product::class,
@@ -181,7 +181,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testIdTypeAndTriggerLevelKeysAreAppliedOnLoad(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('products', [
+        $definition = new ArrayDefinitionLoader()->load('products', [
             'source' => ['table' => 'product', 'id' => 'uuid'],
             'fields' => ['name' => 'A'],
             'id_type' => 'uuid',
@@ -197,7 +197,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/"filters" must be a map of filter name/');
 
-        (new ArrayDefinitionLoader())->load('products', [
+        new ArrayDefinitionLoader()->load('products', [
             'source' => ['table' => 'product'],
             'fields' => ['name' => 'A'],
             'filters' => 'not-a-map',
@@ -206,8 +206,8 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testYamlOverrideCanChangeTriggerLevelLanguageBoostRecencyAndWatches(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
-        $merged = (new ArrayDefinitionLoader())->override($base, [
+        $base = new AttributeDefinitionLoader()->load(Product::class);
+        $merged = new ArrayDefinitionLoader()->override($base, [
             'trigger_level' => 'row',
             'language' => 'german',
             'unaccent' => false,
@@ -227,7 +227,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
     public function testAnOverrideTypoInSyncOrTriggerLevelIsAnInvalidDefinition(): void
     {
         $loader = new ArrayDefinitionLoader();
-        $attributes = (new AttributeDefinitionLoader())->load(Product::class);
+        $attributes = new AttributeDefinitionLoader()->load(Product::class);
 
         try {
             $loader->override($attributes, ['sync' => 'realtime']);
@@ -246,16 +246,16 @@ final class ArrayDefinitionLoaderTest extends TestCase
     {
         $config = ['source' => ['table' => 'article'], 'fields' => ['title' => 'A']];
         try {
-            (new ArrayDefinitionLoader())->load('articles', $config + ['synonyms' => 'tv => television']);
+            new ArrayDefinitionLoader()->load('articles', $config + ['synonyms' => 'tv => television']);
             self::fail('Expected InvalidDefinition.');
         } catch (InvalidDefinition $e) {
             self::assertSame('articles', $e->index);
             self::assertStringContainsString('"synonyms" must be a list of groups and rules, e.g. [[tv, television], "laptop => notebook"]; got string.', $e->violations[0]);
         }
 
-        $base = (new ArrayDefinitionLoader())->load('articles', $config + ['synonyms' => [['tv', 'television']]]);
+        $base = new ArrayDefinitionLoader()->load('articles', $config + ['synonyms' => [['tv', 'television']]]);
         $this->expectException(InvalidDefinition::class);
-        (new ArrayDefinitionLoader())->override($base, ['synonyms' => 'oops']);
+        new ArrayDefinitionLoader()->override($base, ['synonyms' => 'oops']);
     }
 
     public function testSynonymsCanComeFromAFileNextToInlineEntries(): void
@@ -267,10 +267,10 @@ final class ArrayDefinitionLoaderTest extends TestCase
         $config = ['source' => ['table' => 'article'], 'fields' => ['title' => 'A']];
 
         try {
-            $both = (new ArrayDefinitionLoader())->load('articles', $config + ['synonyms' => ['file' => $path, 'entries' => ['laptop => notebook']]]);
+            $both = new ArrayDefinitionLoader()->load('articles', $config + ['synonyms' => ['file' => $path, 'entries' => ['laptop => notebook']]]);
             self::assertSame([['tv', 'television'], 'laptop => notebook'], $both->synonyms->toEntries());
-            self::assertSame([['tv', 'television']], (new ArrayDefinitionLoader())->load('articles', $config + ['synonyms' => ['file' => $path]])->synonyms->toEntries());
-            self::assertSame(['laptop => notebook'], (new ArrayDefinitionLoader())->load('articles', $config + ['synonyms' => ['entries' => ['laptop => notebook']]])->synonyms->toEntries());
+            self::assertSame([['tv', 'television']], new ArrayDefinitionLoader()->load('articles', $config + ['synonyms' => ['file' => $path]])->synonyms->toEntries());
+            self::assertSame(['laptop => notebook'], new ArrayDefinitionLoader()->load('articles', $config + ['synonyms' => ['entries' => ['laptop => notebook']]])->synonyms->toEntries());
         } finally {
             unlink($path);
         }
@@ -281,7 +281,7 @@ final class ArrayDefinitionLoaderTest extends TestCase
         $config = ['source' => ['table' => 'article'], 'fields' => ['title' => 'A']];
         foreach ([['file' => 5], ['entries' => 'x'], ['path' => 'x']] as $map) {
             try {
-                (new ArrayDefinitionLoader())->load('articles', $config + ['synonyms' => $map]);
+                new ArrayDefinitionLoader()->load('articles', $config + ['synonyms' => $map]);
                 self::fail('Expected InvalidDefinition.');
             } catch (InvalidDefinition $e) {
                 self::assertSame('articles', $e->index);
@@ -291,8 +291,8 @@ final class ArrayDefinitionLoaderTest extends TestCase
 
     public function testANullSynonymsValueClearsThemInAnOverride(): void
     {
-        $base = (new ArrayDefinitionLoader())->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'synonyms' => [['tv', 'television']]]);
+        $base = new ArrayDefinitionLoader()->load('articles', ['source' => ['table' => 'article'], 'fields' => ['title' => 'A'], 'synonyms' => [['tv', 'television']]]);
 
-        self::assertTrue((new ArrayDefinitionLoader())->override($base, ['synonyms' => null])->synonyms->isEmpty());
+        self::assertTrue(new ArrayDefinitionLoader()->override($base, ['synonyms' => null])->synonyms->isEmpty());
     }
 }

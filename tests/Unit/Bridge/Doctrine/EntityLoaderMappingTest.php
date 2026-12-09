@@ -69,6 +69,7 @@ final class EntityLoaderMappingTest extends TestCase
     {
         $entity = new Article(1, 'One');
         $uuid = new class implements \Stringable {
+            #[\Override]
             public function __toString(): string
             {
                 return 'uuid-1';
@@ -95,6 +96,6 @@ final class EntityLoaderMappingTest extends TestCase
         $em->expects(self::never())->method('getClassMetadata');
         $em->expects(self::never())->method('getRepository');
 
-        self::assertSame([], (new EntityLoader($em))->load(self::resultOf(), Article::class));
+        self::assertSame([], new EntityLoader($em)->load(self::resultOf(), Article::class));
     }
 }

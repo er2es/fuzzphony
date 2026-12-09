@@ -313,6 +313,7 @@ final class LikeGuideTest extends TestCase
         ];
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if (isset($this->connection)) {
@@ -382,7 +383,7 @@ final class LikeGuideTest extends TestCase
         self::drop($this->connection);
         self::declare('entity');
         $this->em = self::entityManager();
-        (new SchemaTool($this->em))->createSchema([$this->em->getClassMetadata(self::productClass())]);
+        new SchemaTool($this->em)->createSchema([$this->em->getClassMetadata(self::productClass())]);
 
         // name, description, category, price, in stock, popularity
         $rows = [
@@ -415,9 +416,9 @@ final class LikeGuideTest extends TestCase
         $this->em->flush();
 
         // the entity's attributes, plus the profile the guide puts in YAML
-        $definition = (new AttributeDefinitionLoader(new DoctrineNamingStrategy($this->em)))->load(self::productClass());
+        $definition = new AttributeDefinitionLoader(new DoctrineNamingStrategy($this->em))->load(self::productClass());
         $yaml = Yaml::parse(self::snippet('profiles-yaml'));
-        $definition = (new ArrayDefinitionLoader())->override($definition, self::indexConfig($yaml));
+        $definition = new ArrayDefinitionLoader()->override($definition, self::indexConfig($yaml));
         $definition = $definition->withSync($sync);
         $this->definition = $thresholds === null ? $definition : $definition->withThresholds($thresholds);
         $this->fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$this->definition]));
@@ -641,7 +642,7 @@ final class LikeGuideTest extends TestCase
         self::assertSame($ids, array_map(self::idOf(...), self::entities($out['products'])));
 
         // and EntityLoader does the same
-        $loaded = (new EntityLoader($this->em))->load($result, self::productClass());
+        $loaded = new EntityLoader($this->em)->load($result, self::productClass());
         self::assertSame($ids, array_map(static fn(array $row): int|string => self::idOf($row['entity']), $loaded));
 
         // a row deleted since the last sync (queue mode) is skipped by both
@@ -650,7 +651,7 @@ final class LikeGuideTest extends TestCase
         $this->connection->execute('DELETE FROM product WHERE id = :id', ['id' => $ids[1]]);
         $out = self::runSnippet('by-ids', ['em' => $this->em, 'result' => $result]);
         self::assertCount(4, self::entities($out['products']));
-        self::assertCount(4, (new EntityLoader($this->em))->load($result, self::productClass()));
+        self::assertCount(4, new EntityLoader($this->em)->load($result, self::productClass()));
     }
 
     /** @return list<object> */
@@ -675,7 +676,7 @@ final class LikeGuideTest extends TestCase
 
     private static function idOf(object $entity): int|string
     {
-        $id = (new \ReflectionProperty($entity, 'id'))->getValue($entity);
+        $id = new \ReflectionProperty($entity, 'id')->getValue($entity);
         self::assertTrue(is_int($id) || is_string($id));
 
         return $id;
@@ -725,7 +726,7 @@ final class LikeGuideTest extends TestCase
 
     private static function stringProperty(object $object, string $property): string
     {
-        $value = (new \ReflectionProperty($object, $property))->getValue($object);
+        $value = new \ReflectionProperty($object, $property)->getValue($object);
         self::assertIsString($value);
 
         return $value;
@@ -834,11 +835,11 @@ final class LikeGuideTest extends TestCase
         $this->connection->execute("INSERT INTO product (name, description, category, price, in_stock, popularity, published_at) VALUES ('Gadget', '', 'office', 1, true, 0, now())");
         self::assertSame(0, $count($this->fuzzphony), 'queue: not searchable until the worker has run');
         self::assertSame(1, $this->fuzzphony->engine()->queueSize($this->definition));
-        (new Worker($this->fuzzphony->engine()))->runOnce([$this->definition]);
+        new Worker($this->fuzzphony->engine())->runOnce([$this->definition]);
         self::assertSame(1, $count($this->fuzzphony), 'queue: searchable after the worker (fuzzphony:worker)');
 
         $this->connection->execute("DELETE FROM product WHERE name = 'Gadget'");
-        (new Worker($this->fuzzphony->engine()))->runOnce([$this->definition]);
+        new Worker($this->fuzzphony->engine())->runOnce([$this->definition]);
         self::assertSame(0, $count($this->fuzzphony), 'a delete removes the document');
     }
 
@@ -851,7 +852,7 @@ final class LikeGuideTest extends TestCase
         $this->connection->execute('UPDATE product SET supplier_id = 1 WHERE id IN (1, 10)');
 
         // the YAML the guide shows, loaded as the bundle loads it
-        $definition = (new ArrayDefinitionLoader())->load('products', self::indexConfig(Yaml::parse(self::snippet('joined-yaml'))));
+        $definition = new ArrayDefinitionLoader()->load('products', self::indexConfig(Yaml::parse(self::snippet('joined-yaml'))));
         $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$definition]));
         $this->connection->execute('DROP TABLE fuzzphony_products, fuzzphony_products__vocab CASCADE');
         $fuzzphony->schema()->apply($this->connection);
@@ -877,6 +878,7 @@ final class LikeGuideTest extends TestCase
             /** @var list<array{string, array<array-key, mixed>}> */
             public array $records = [];
 
+            #[\Override]
             public function log(mixed $level, string|\Stringable $message, array $context = []): void
             {
                 $this->records[] = [(string) $message, $context];
@@ -946,7 +948,7 @@ final class LikeGuideTest extends TestCase
     {
         $this->boot();
         $this->connection->execute('ANALYZE product');
-        $suggestion = (new DefinitionSuggester())->suggest((new PostgresIntrospector($this->connection))->describe('product'), null, 'english');
+        $suggestion = new DefinitionSuggester()->suggest(new PostgresIntrospector($this->connection)->describe('product'), null, 'english');
 
         $roles = [];
         foreach ($suggestion->decisions as $decision) {

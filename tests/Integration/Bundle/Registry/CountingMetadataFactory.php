@@ -11,6 +11,7 @@ use Doctrine\ORM\Mapping\ClassMetadataFactory;
 final class CountingMetadataFactory extends ClassMetadataFactory
 {
     /** @return list<ClassMetadata<object>> */
+    #[\Override]
     public function getAllMetadata(): array
     {
         ++RegistryCacheKernel::$metadataEnumerations;

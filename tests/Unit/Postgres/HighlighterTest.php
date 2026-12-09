@@ -37,14 +37,14 @@ final class HighlighterTest extends TestCase
         $this->expectException(InvalidQuery::class);
         $this->expectExceptionMessage('Cannot highlight "nosuch": it is not a highlightable field of index "products".');
 
-        (new Highlighter($this->neverCalledConnection()))->highlight(Indexes::products(), ['nosuch'], "'mouse'", [1]);
+        new Highlighter($this->neverCalledConnection())->highlight(Indexes::products(), ['nosuch'], "'mouse'", [1]);
     }
 
     public function testATypoPlanWithoutATypoTolerantFieldKeepsTheStrictStatement(): void
     {
         $connection = $this->scripted([[['id' => '1', 'h_description' => 'A mouse']]]);
         // description is not typo-tolerant in Indexes::products(): nothing to mark there
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['description'], "'mouse'", [1], new TypoPlan([new TypoTerm('mose')], [1]));
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['description'], "'mouse'", [1], new TypoPlan([new TypoTerm('mose')], [1]));
 
         self::assertSame(['1' => ['description' => 'A mouse']], $out);
         self::assertCount(1, $connection->log);
@@ -54,18 +54,18 @@ final class HighlighterTest extends TestCase
     public function testATypoPlanWithoutIdsOrWithAScopedTermOfAnotherFieldKeepsTheStrictStatement(): void
     {
         $none = $this->scripted([[['id' => '1', 'h_name' => 'Mouse']]]);
-        (new Highlighter($none))->highlight(Indexes::products(), ['name'], "'mouse'", [1], new TypoPlan([new TypoTerm('mose')], []));
+        new Highlighter($none)->highlight(Indexes::products(), ['name'], "'mouse'", [1], new TypoPlan([new TypoTerm('mose')], []));
         self::assertStringNotContainsString('AS "fz_typo"', $none->log[0][0]);
 
         $other = $this->scripted([[['id' => '1', 'h_name' => 'Mouse']]]);
-        (new Highlighter($other))->highlight(Indexes::products(), ['name'], "'mouse'", [1], new TypoPlan([new TypoTerm('rzer', field: 'brand')], [1]));
+        new Highlighter($other)->highlight(Indexes::products(), ['name'], "'mouse'", [1], new TypoPlan([new TypoTerm('rzer', field: 'brand')], [1]));
         self::assertStringNotContainsString('AS "fz_typo"', $other->log[0][0], 'a word scoped to brand marks nothing in name');
     }
 
     public function testAHitTheStrictQueryMatchesIsNotTouchedAndAsksNothingMore(): void
     {
         $connection = $this->scripted([[['id' => '1', 'h_name' => "\u{E000}Mouse\u{E001} <b>", 'fz_typo' => false, 'x_name' => 'Mouse <b>']]]);
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'mouse'", [1], new TypoPlan([new TypoTerm('mose')], [1]));
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'mouse'", [1], new TypoPlan([new TypoTerm('mose')], [1]));
 
         self::assertSame(['1' => ['name' => '<mark>Mouse</mark> &lt;b&gt;']], $out);
         self::assertCount(1, $connection->log, 'the one statement: ts_headline, the typo flag and the text');
@@ -80,7 +80,7 @@ final class HighlighterTest extends TestCase
             [['id' => '1', 'h_name' => 'Wireless Headphones', 'fz_typo' => 't', 'x_name' => 'Wireless Headphones']],
             [['word' => 'headphones', 'term' => 0, 'sim' => '0.8']],
         ]);
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
 
         self::assertSame(['1' => ['name' => 'Wireless <mark>Headphones</mark>']], $out);
         self::assertCount(2, $connection->log);
@@ -98,7 +98,7 @@ final class HighlighterTest extends TestCase
             [['id' => '1', 'h_name' => 'Mouse', 'fz_typo' => true, 'x_name' => 'Mouse']],
             [],
         ]);
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose'), new TypoTerm('hedph', prefix: true)], [1], 0.35));
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose'), new TypoTerm('hedph', prefix: true)], [1], 0.35));
 
         $sql = $connection->log[1][0];
         self::assertSame(2, substr_count($sql, 'x.s >= 0.35'));
@@ -114,7 +114,7 @@ final class HighlighterTest extends TestCase
             [['id' => '1', 'h_name' => 'Mouse', 'fz_typo' => true, 'x_name' => 'Mouse']],
             [],
         ]);
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose'), new TypoTerm('hedph', prefix: true)], [1]));
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose'), new TypoTerm('hedph', prefix: true)], [1]));
 
         $sql = $connection->log[1][0];
         $length = "char_length(replace(q.nn, ' ', ''))";
@@ -130,7 +130,7 @@ final class HighlighterTest extends TestCase
             [['id' => '1', 'h_name' => 'word word', 'fz_typo' => true, 'x_name' => $text]],
             [],
         ]);
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
 
         self::assertSame(['{"word"}'], array_values(array_filter($connection->log[1][1], static fn(mixed $p): bool => is_string($p) && str_starts_with($p, '{'))), 'the last, possibly cut, word is not asked about');
     }
@@ -138,7 +138,7 @@ final class HighlighterTest extends TestCase
     public function testNothingIsAskedWhenNoWordOfAnyTypoHitIsACandidate(): void
     {
         $connection = $this->scripted([[['id' => '1', 'h_name' => 'x', 'fz_typo' => true, 'x_name' => ' -- ']]]);
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
 
         self::assertSame(['1' => ['name' => 'x']], $out);
         self::assertCount(1, $connection->log);
@@ -150,7 +150,7 @@ final class HighlighterTest extends TestCase
             [['id' => '1', 'h_name' => 'Plain note', 'fz_typo' => true, 'x_name' => 'Plain note']],
             [['word' => 'other', 'term' => 0, 'sim' => 1.0]],
         ]);
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], new TypoPlan([new TypoTerm('hedphones')], [1]));
 
         self::assertSame(['1' => ['name' => 'Plain note']], $out);
     }
@@ -176,7 +176,7 @@ final class HighlighterTest extends TestCase
         gc_collect_cycles();
         $before = memory_get_usage();
         memory_reset_peak_usage();
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name', 'brand'], "'wireles'", $ids, new TypoPlan($hostile, $ids));
+        new Highlighter($connection)->highlight(Indexes::products(), ['name', 'brand'], "'wireles'", $ids, new TypoPlan($hostile, $ids));
         $peak = memory_get_peak_usage() - $before;
 
         self::assertLessThan(40 * 1024 * 1024, $peak, 'the words and runs of a thousand long hits are not all held');
@@ -192,7 +192,7 @@ final class HighlighterTest extends TestCase
     {
         $ids = range(1, 500);
         $connection = $this->scripted([[['id' => '1', 'h_name' => 'x', 'fz_typo' => false, 'x_name' => null]]]);
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'mose'", $ids, new TypoPlan([new TypoTerm('mose')], $ids));
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'mose'", $ids, new TypoPlan([new TypoTerm('mose')], $ids));
 
         $arrays = array_filter($connection->log[0][1], static fn(mixed $p): bool => is_string($p) && str_starts_with($p, '{'));
         $counts = array_map(static fn(string $p): int => substr_count($p, ',') + 1, $arrays);
@@ -203,30 +203,30 @@ final class HighlighterTest extends TestCase
     public function testARestrictedViewerJudgesTheStrictQueryOnItsOwnFieldsOnly(): void
     {
         $connection = $this->scripted([[['id' => '1', 'h_name' => 'Mouse', 'fz_typo' => false, 'x_name' => 'Mouse']]]);
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1], null, ['name']));
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1], null, ['name']));
         $sql = $connection->log[0][0];
 
         self::assertStringContainsString('s."t_name" @@ to_tsquery', $sql);
         self::assertStringNotContainsString('s.tsv @@', $sql, 'a hidden field must not decide whether a hit is a strict one');
 
         $two = $this->scripted([[['id' => '1', 'h_name' => 'Mouse', 'fz_typo' => false, 'x_name' => 'Mouse']]]);
-        (new Highlighter($two))->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1], null, ['name', 'brand']));
+        new Highlighter($two)->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1], null, ['name', 'brand']));
         self::assertStringContainsString('(s."t_name" || s."t_brand") @@ to_tsquery', $two->log[0][0]);
 
         $none = $this->scripted([[['id' => '1', 'h_name' => 'Mouse', 'fz_typo' => false, 'x_name' => 'Mouse']]]);
-        (new Highlighter($none))->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1], null, ['description']));
+        new Highlighter($none)->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1], null, ['description']));
         self::assertStringContainsString('s."t_description" @@ to_tsquery', $none->log[0][0], 'only an allowed field, whatever the index has');
         self::assertStringNotContainsString('s.tsv @@', $none->log[0][0]);
 
         $open = $this->scripted([[['id' => '1', 'h_name' => 'Mouse', 'fz_typo' => false, 'x_name' => 'Mouse']]]);
-        (new Highlighter($open))->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1]));
+        new Highlighter($open)->highlight(Indexes::products(), ['name'], "'mose'", [1], new TypoPlan([new TypoTerm('mose')], [1]));
         self::assertStringContainsString('s.tsv @@ to_tsquery', $open->log[0][0], 'an unrestricted viewer: the whole document');
     }
 
     public function testTheMarkersAreRemovedFromTheTextBeforeTsHeadline(): void
     {
         $connection = $this->scripted([[['id' => '1', 'h_name' => 'x']]]);
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'mouse'", [1]);
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'mouse'", [1]);
 
         self::assertStringContainsString("translate(coalesce(d.\"fld_name\"::text, ''), :p0, '')", $connection->log[0][0]);
         self::assertSame("\u{E000}\u{E001}", $connection->log[0][1]['p0']);
@@ -241,26 +241,31 @@ final class HighlighterTest extends TestCase
     private function neverCalledConnection(): Connection
     {
         return new class implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 throw new \LogicException('must not be called');
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 throw new \LogicException('must not be called');
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 throw new \LogicException('must not be called');
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 throw new \LogicException('must not be called');

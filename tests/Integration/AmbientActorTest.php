@@ -35,6 +35,7 @@ final class AmbientActorTest extends TestCase
     private bool $thereIsAnApplication = true;
     private RecordingSearchLog $log;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -75,6 +76,7 @@ final class AmbientActorTest extends TestCase
             ->build();
 
         $guard = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'boss' ? Access::all() : Access::only(array_values(array_diff($index->fieldNames(), ['secret'])));
@@ -83,6 +85,7 @@ final class AmbientActorTest extends TestCase
         $resolver = new class ($this) implements ActorResolver {
             public function __construct(private AmbientActorTest $test) {}
 
+            #[\Override]
             public function resolve(): Actor
             {
                 return $this->test->currentActor();
@@ -245,6 +248,7 @@ final class AmbientActorTest extends TestCase
     public function testGuardsWithoutAResolverMakeAnUnnamedSearchAnonymous(): void
     {
         $guard = new class implements \Fuzzphony\Core\Search\FieldRestrictingGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return Access::only(['title']);
@@ -267,6 +271,7 @@ final class AmbientActorTest extends TestCase
     public function testAGrantedFieldWithOnlyAGuardThatCannotRestrictFieldsDoesNotBuild(): void
     {
         $rateLimitOnly = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return Access::all();

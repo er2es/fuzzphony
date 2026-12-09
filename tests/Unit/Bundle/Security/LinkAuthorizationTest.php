@@ -30,7 +30,7 @@ final class LinkAuthorizationTest extends TestCase
         if ($token) {
             $storage->setToken(new UsernamePasswordToken(new InMemoryUser('ada', null), 'main'));
         }
-        (new LinkAuthorization($checker, $storage))->check(self::profile($granted), new Actor());
+        new LinkAuthorization($checker, $storage)->check(self::profile($granted), new Actor());
     }
 
     public function testFuzzphonyLinkAndTheProfilesAttributeAreAskedOnTheProfileName(): void
@@ -51,7 +51,7 @@ final class LinkAuthorizationTest extends TestCase
         self::assertSame([['FUZZPHONY_LINK_REVIEW', 'person'], ['FUZZPHONY_LINK_DECIDE', 'person']], $checker->asked);
         foreach ([[LinkAuthorization::REVIEW, 'Reviewing the pairs of linkage profile'], [LinkAuthorization::DECIDE, 'Deciding pairs of linkage profile']] as [$attribute, $message]) {
             try {
-                (new LinkAuthorization(new FakeAuthorizationChecker(['FUZZPHONY_LINK' => ['person' => true]]), $storage))->check(self::profile(), new Actor(), $attribute);
+                new LinkAuthorization(new FakeAuthorizationChecker(['FUZZPHONY_LINK' => ['person' => true]]), $storage)->check(self::profile(), new Actor(), $attribute);
                 self::fail('a voter that knows only FUZZPHONY_LINK denies it');
             } catch (AccessDenied $e) {
                 self::assertStringStartsWith($message, $e->getMessage());

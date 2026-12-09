@@ -9,9 +9,9 @@ use Fuzzphony\RecordLinkage\Locale\LocalePack;
 use Fuzzphony\RecordLinkage\Text\Normalizer;
 
 /** @internal Place name: normalised, alias map applied ("Bp." -> budapest), a Roman-numeral district suffix ("XI. ker.") dropped. */
-final class PlaceParser
+final readonly class PlaceParser
 {
-    public function __construct(private readonly LocalePack $pack) {}
+    public function __construct(private LocalePack $pack) {}
 
     /** The canonical place, '' when nothing is left. */
     public function parse(string $raw, bool $withGazetteer = true): string

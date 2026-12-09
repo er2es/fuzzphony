@@ -44,16 +44,16 @@ final class TsQueryCompilerTest extends TestCase
     #[DataProvider('cases')]
     public function testCompile(string $input, ?string $expected): void
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
-        self::assertSame($expected, (new TsQueryCompiler(Indexes::products()))->compile($root));
+        self::assertSame($expected, new TsQueryCompiler(Indexes::products())->compile($root));
     }
 
     public function testUnknownFieldFallsBackToAllFieldsWithAWarning(): void
     {
         $compiler = new TsQueryCompiler(Indexes::products());
-        $root = (new QueryParser())->parse('colour:red')->root;
+        $root = new QueryParser()->parse('colour:red')->root;
         self::assertNotNull($root);
 
         self::assertSame("'red'", $compiler->compile($root));
@@ -67,21 +67,21 @@ final class TsQueryCompilerTest extends TestCase
 
     public function testAGroupWithOneSurvivingChildReturnsItDirectly(): void
     {
-        $compiled = (new TsQueryCompiler(Indexes::products()))->compile(new AllOf([new Term('mouse'), new Term('+++')]));
+        $compiled = new TsQueryCompiler(Indexes::products())->compile(new AllOf([new Term('mouse'), new Term('+++')]));
 
         self::assertSame("'mouse'", $compiled);
     }
 
     public function testAnOrBranchThatIsEmptyIsStillJustDropped(): void
     {
-        $compiled = (new TsQueryCompiler(Indexes::products()))->compile(new AllOf([new Term('wireless'), new AnyOf([new Term('+++'), new Term('mouse')])]));
+        $compiled = new TsQueryCompiler(Indexes::products())->compile(new AllOf([new Term('wireless'), new AnyOf([new Term('+++'), new Term('mouse')])]));
 
         self::assertSame("('wireless' & 'mouse')", $compiled, 'unlike a branch left to the field check');
     }
 
     public function testAGroupWhereEveryChildDropsToNothingCompilesToNull(): void
     {
-        $compiled = (new TsQueryCompiler(Indexes::products()))->compile(new AllOf([new Term('+++'), new Term('$$$')]));
+        $compiled = new TsQueryCompiler(Indexes::products())->compile(new AllOf([new Term('+++'), new Term('$$$')]));
 
         self::assertNull($compiled);
     }
@@ -89,13 +89,14 @@ final class TsQueryCompilerTest extends TestCase
     public function testANodeTypeTheCompilerDoesNotKnowCompilesToNothing(): void
     {
         $unknown = new class implements Node {
+            #[\Override]
             public function __toString(): string
             {
                 return 'unknown';
             }
         };
 
-        self::assertNull((new TsQueryCompiler(Indexes::products()))->compile($unknown));
+        self::assertNull(new TsQueryCompiler(Indexes::products())->compile($unknown));
     }
 
     public function testFieldScopeDetection(): void
@@ -111,7 +112,7 @@ final class TsQueryCompilerTest extends TestCase
             'mouse -(brand:sony | cable)' => true,
         ];
         foreach ($cases as $query => $expected) {
-            $root = (new QueryParser())->parse($query)->root;
+            $root = new QueryParser()->parse($query)->root;
             self::assertNotNull($root);
             self::assertSame($expected, $compiler->hasFieldScope($root), $query);
         }
@@ -119,14 +120,14 @@ final class TsQueryCompilerTest extends TestCase
 
     public function testTheLookupFormKeepsTheWordsAndDropsTheOrderAndTheWeights(): void
     {
-        $root = (new \Fuzzphony\Core\Query\QueryParser())->parse('"usb receiver" wi-fi mouse*')->root;
+        $root = new \Fuzzphony\Core\Query\QueryParser()->parse('"usb receiver" wi-fi mouse*')->root;
         self::assertNotNull($root);
 
-        self::assertSame("(('usb' & 'receiver') & ('wi' & 'fi') & 'mouse':*)", (new TsQueryCompiler(Indexes::products(), false, true))->compile($root));
-        self::assertSame("(('usb' <-> 'receiver') & ('wi' <-> 'fi') & 'mouse':*)", (new TsQueryCompiler(Indexes::products()))->compile($root));
-        $scoped = (new QueryParser())->parse('name:"usb receiver" brand:sony name:mou*')->root;
+        self::assertSame("(('usb' & 'receiver') & ('wi' & 'fi') & 'mouse':*)", new TsQueryCompiler(Indexes::products(), false, true)->compile($root));
+        self::assertSame("(('usb' <-> 'receiver') & ('wi' <-> 'fi') & 'mouse':*)", new TsQueryCompiler(Indexes::products())->compile($root));
+        $scoped = new QueryParser()->parse('name:"usb receiver" brand:sony name:mou*')->root;
         self::assertNotNull($scoped);
-        self::assertSame("(('usb':A <-> 'receiver':A) & 'sony':B & 'mou':*A)", (new TsQueryCompiler(Indexes::products()))->compile($scoped));
-        self::assertSame("(('usb' & 'receiver') & 'sony' & 'mou':*)", (new TsQueryCompiler(Indexes::products(), false, true))->compile($scoped), 'the weight labels are left out, a prefix stays');
+        self::assertSame("(('usb':A <-> 'receiver':A) & 'sony':B & 'mou':*A)", new TsQueryCompiler(Indexes::products())->compile($scoped));
+        self::assertSame("(('usb' & 'receiver') & 'sony' & 'mou':*)", new TsQueryCompiler(Indexes::products(), false, true)->compile($scoped), 'the weight labels are left out, a prefix stays');
     }
 }

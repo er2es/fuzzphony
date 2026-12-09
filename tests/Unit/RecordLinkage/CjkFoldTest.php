@@ -32,7 +32,7 @@ final class CjkFoldTest extends TestCase
     #[DataProvider('names')]
     public function testPersonNames(string $probe, string $candidate, string $level): void
     {
-        $comparator = (new PersonNameComparator(PackLoader::load(['en'])))->foldCjk(true);
+        $comparator = new PersonNameComparator(PackLoader::load(['en']))->foldCjk(true);
         self::assertSame($level, $comparator->compare($probe, $candidate)->level);
     }
 
@@ -45,18 +45,18 @@ final class CjkFoldTest extends TestCase
 
     public function testStringAndPlaceComparators(): void
     {
-        self::assertSame('exact', (new StringComparator())->foldCjk()->compare('東京 タワー', '東京タワー')->level);
-        self::assertSame('exact', (new StringComparator())->foldCjk()->compare('서울 시', '서울시')->level);
-        self::assertSame('exact', (new PlaceComparator(PackLoader::load(['en'])))->foldCjk(true)->compare('台北市', '臺北市')->level);
+        self::assertSame('exact', new StringComparator()->foldCjk()->compare('東京 タワー', '東京タワー')->level);
+        self::assertSame('exact', new StringComparator()->foldCjk()->compare('서울 시', '서울시')->level);
+        self::assertSame('exact', new PlaceComparator(PackLoader::load(['en']))->foldCjk(true)->compare('台北市', '臺北市')->level);
     }
 
     public function testTraditionalHanIsOnlyFoldedByCjkZh(): void
     {
-        self::assertNotSame('exact', (new StringComparator())->foldCjk()->compare('台北市', '臺北市')->level, 'fold: cjk keeps Japanese kanji as written');
+        self::assertNotSame('exact', new StringComparator()->foldCjk()->compare('台北市', '臺北市')->level, 'fold: cjk keeps Japanese kanji as written');
     }
 
     public function testAKanjiAndItsReadingAreNotTheSamePerson(): void
     {
-        self::assertNotSame('exact', (new StringComparator())->foldCjk()->compare('山田太郎', 'ヤマダタロウ')->level, 'readings need a dictionary, which is not part of the fold');
+        self::assertNotSame('exact', new StringComparator()->foldCjk()->compare('山田太郎', 'ヤマダタロウ')->level, 'readings need a dictionary, which is not part of the fold');
     }
 }

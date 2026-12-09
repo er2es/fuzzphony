@@ -20,6 +20,7 @@ final readonly class DedupeProfiles implements \IteratorAggregate
      */
     public function __construct(private ProfileRegistry $profiles, private bool $incremental = false, private bool $golden = false) {}
 
+    #[\Override]
     public function getIterator(): \Generator
     {
         foreach ($this->profiles->all() as $profile) {

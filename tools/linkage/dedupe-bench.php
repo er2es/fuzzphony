@@ -113,22 +113,22 @@ foreach ($tables as $profile => $table) {
         $model = WeightsStore::decode(1, (string) file_get_contents($file))->model;
     } else {
         $started = microtime(true);
-        $result = (new Trainer($fuzzphony, $connection, $registry))->train($profile, null, new TrainOptions(sample: (int) $opt('sample', '20000'), randomPairs: (int) $opt('random-pairs', '200000')));
+        $result = new Trainer($fuzzphony, $connection, $registry)->train($profile, null, new TrainOptions(sample: (int) $opt('sample', '20000'), randomPairs: (int) $opt('random-pairs', '200000')));
         $trainSeconds = round(microtime(true) - $started, 1);
         $model = $result->model;
         if ($file !== null) {
             file_put_contents($file, json_encode(WeightsStore::encode($model, $result->hashes), \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
         }
     }
-    $weights = (new InMemoryWeights())->set($profile, null, new Weights(1, $model));
+    $weights = new InMemoryWeights()->set($profile, null, new Weights(1, $model));
     $memory = memory_get_peak_usage(true);
     $started = microtime(true);
     if (isset($options['score-part'])) { // a child of --workers
-        (new DedupeRun($fuzzphony, $connection, $registry, $weights))->scorePart($profile, null, ScorePartition::parse($opt('score-part', '')), new DedupeOptions(batch: (int) $opt('batch', '20000')));
+        new DedupeRun($fuzzphony, $connection, $registry, $weights)->scorePart($profile, null, ScorePartition::parse($opt('score-part', '')), new DedupeOptions(batch: (int) $opt('batch', '20000')));
         exit(0);
     }
     $worker = $workers > 1 ? static fn(int $p, int $of): array => [\PHP_BINARY, __FILE__, ...$forward, '--score-part=' . ($p + 1) . '/' . $of] : null;
-    $run = (new DedupeRun($fuzzphony, $connection, $registry, $weights))->run($profile, null, new DedupeOptions(batch: (int) $opt('batch', '20000'), resume: isset($options['resume']), restart: !isset($options['resume']), workers: $workers, workerCommand: $worker));
+    $run = new DedupeRun($fuzzphony, $connection, $registry, $weights)->run($profile, null, new DedupeOptions(batch: (int) $opt('batch', '20000'), resume: isset($options['resume']), restart: !isset($options['resume']), workers: $workers, workerCommand: $worker));
     $seconds = round(microtime(true) - $started, 1);
     $s = $run->stats;
 
@@ -158,7 +158,7 @@ foreach ($tables as $profile => $table) {
     $b3r = Coerce::float($m['b3r']) / $total;
 
     // pair completeness of the keys (the cap and the split by year as in the pair phase): overall, and among the lookup's true pairs
-    [$select, $columns, $alt] = (new Blocking($fuzzphony->definition($definition->index), $names, $definition, PackLoader::load($definition->locales)))->select($definition->fields());
+    [$select, $columns, $alt] = new Blocking($fuzzphony->definition($definition->index), $names, $definition, PackLoader::load($definition->locales))->select($definition->fields());
     $keys = new BlockKeys($definition, PackLoader::load($definition->locales));
     $blocks = [];
     $entity = [];

@@ -26,7 +26,7 @@ final class GrantedFieldTest extends TestCase
 
     public function testAFieldIsOpenByDefault(): void
     {
-        self::assertNull((new FieldDefinition('name'))->granted);
+        self::assertNull(new FieldDefinition('name')->granted);
         foreach (Indexes::products()->fields as $field) {
             self::assertNull($field->granted);
         }
@@ -42,7 +42,7 @@ final class GrantedFieldTest extends TestCase
             public string $salary = '';
         };
 
-        $definition = (new AttributeDefinitionLoader())->load($entity::class);
+        $definition = new AttributeDefinitionLoader()->load($entity::class);
 
         self::assertNull($definition->field('name')?->granted);
         self::assertSame('ROLE_HR', $definition->field('salary')?->granted);
@@ -50,7 +50,7 @@ final class GrantedFieldTest extends TestCase
 
     public function testTheYamlFieldKeyReachesTheDefinition(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('people', ['fields' => [
+        $definition = new ArrayDefinitionLoader()->load('people', ['fields' => [
             'name' => 'A',
             'salary' => ['weight' => 'B', 'granted' => 'ROLE_HR'],
         ]]);

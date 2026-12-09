@@ -41,6 +41,7 @@ final readonly class ReviewPair implements \JsonSerializable
     }
 
     /** @return array<string, mixed> */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

@@ -28,7 +28,7 @@ final class MessengerRefreshDispatcherTest extends TestCase
             },
         );
 
-        (new MessengerRefreshDispatcher($bus, chunkSize: 2))->dispatch($index, [1, 2, 3]);
+        new MessengerRefreshDispatcher($bus, chunkSize: 2)->dispatch($index, [1, 2, 3]);
 
         self::assertSame([[1, 2], [3]], $dispatched);
     }
@@ -41,6 +41,6 @@ final class MessengerRefreshDispatcherTest extends TestCase
             static fn(RefreshDocuments $message): Envelope => new Envelope($message),
         );
 
-        (new MessengerRefreshDispatcher($bus, chunkSize: 0))->dispatch($index, [1, 2]);
+        new MessengerRefreshDispatcher($bus, chunkSize: 0)->dispatch($index, [1, 2]);
     }
 }

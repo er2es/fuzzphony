@@ -34,36 +34,43 @@ final class IpLimitKernel extends Kernel
         parent::__construct('prod', false);
     }
 
+    #[\Override]
     public function registerBundles(): iterable
     {
         yield new FrameworkBundle();
         yield new FuzzphonyBundle();
     }
 
+    #[\Override]
     public function getProjectDir(): string
     {
         return $this->scratch;
     }
 
+    #[\Override]
     public function getCacheDir(): string
     {
         return $this->scratch . '/cache';
     }
 
+    #[\Override]
     public function getBuildDir(): string
     {
         return $this->getCacheDir();
     }
 
+    #[\Override]
     public function getLogDir(): string
     {
         return $this->scratch . '/log';
     }
 
+    #[\Override]
     protected function build(ContainerBuilder $container): void
     {
         // the bundle's default limiter entry is private: the test reads the limit it was compiled with
         $container->addCompilerPass(new class implements CompilerPassInterface {
+            #[\Override]
             public function process(ContainerBuilder $container): void
             {
                 if ($container->hasDefinition('limiter.fuzzphony_ip')) {

@@ -13,16 +13,19 @@ final readonly class LoggingMetricsCollector implements MetricsCollector
         private LoggerInterface $logger,
     ) {}
 
+    #[\Override]
     public function increment(string $event, array $labels = [], int $by = 1): void
     {
         $this->logger->debug('fuzzphony.metric', ['event' => $event, 'by' => $by, ...$labels]);
     }
 
+    #[\Override]
     public function observe(string $event, float $value, array $labels = []): void
     {
         $this->logger->debug('fuzzphony.metric', ['event' => $event, 'value' => $value, ...$labels]);
     }
 
+    #[\Override]
     public function gauge(string $event, float $value, array $labels = []): void
     {
         $this->logger->debug('fuzzphony.metric', ['event' => $event, 'value' => $value, ...$labels]);

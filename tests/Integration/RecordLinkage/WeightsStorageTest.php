@@ -58,6 +58,7 @@ final class WeightsStorageTest extends TestCase
     private Names $names;
     private WeightsStore $store;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -582,7 +583,7 @@ x,Aa,canonical
         $plain = new CommandTester(new DoctorCommand($this->fuzzphony));
         $plain->execute(['index' => 'lkw_people']);
         self::assertStringNotContainsString('Linkage', $plain->getDisplay());
-        self::assertSame([], (new LinkageDoctor($this->fuzzphony, new ProfileRegistry($this->fuzzphony->registry()), $this->connection, $this->names))->checks($this->fuzzphony->definition('lkw_people')));
+        self::assertSame([], new LinkageDoctor($this->fuzzphony, new ProfileRegistry($this->fuzzphony->registry()), $this->connection, $this->names)->checks($this->fuzzphony->definition('lkw_people')));
         self::assertInstanceOf(Check::class, Check::ok('x', 'y'));
     }
 

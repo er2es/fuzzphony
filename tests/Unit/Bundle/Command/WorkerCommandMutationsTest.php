@@ -21,8 +21,8 @@ final class WorkerCommandMutationsTest extends TestCase
     {
         $command = new WorkerCommand(new Fuzzphony(self::createStub(Engine::class), new IndexRegistry([Indexes::products('queue')])));
 
-        self::assertSame(1.0, (new \ReflectionProperty(WorkerCommand::class, 'idleSleep'))->getValue($command));
-        self::assertSame(500, (new \ReflectionProperty(WorkerCommand::class, 'batchSize'))->getValue($command));
+        self::assertSame(1.0, new \ReflectionProperty(WorkerCommand::class, 'idleSleep')->getValue($command));
+        self::assertSame(500, new \ReflectionProperty(WorkerCommand::class, 'batchSize')->getValue($command));
     }
 
     public function testOnlyTheQueueModeIndexesAreWorkedOffEvenWhenAManualOneComesFirst(): void

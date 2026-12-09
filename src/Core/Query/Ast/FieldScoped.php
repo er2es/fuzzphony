@@ -12,6 +12,7 @@ final readonly class FieldScoped implements Node
         public Term|Phrase $node,
     ) {}
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->field . ':' . $this->node;

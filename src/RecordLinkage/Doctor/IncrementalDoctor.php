@@ -49,7 +49,7 @@ final readonly class IncrementalDoctor
         foreach ($found as $row) {
             $tenant = Coerce::str($row['tenant']);
             $label = $name . ($tenant === '' ? '' : ' (' . $tenant . ')');
-            $decoded = json_decode(Coerce::str($row['stats'] ?? '{}'), true);
+            $decoded = Coerce::json(Coerce::str($row['stats'] ?? '{}'));
             $stats = is_array($decoded) ? $decoded : [];
             $failures = Coerce::int($stats['failures'] ?? 0);
             $summary = sprintf('%d rows in the ledger, %d waiting%s', Coerce::int($row['rows']), Coerce::int($row['dirty']), $row['lag'] === null ? '' : sprintf(', watermark %ds behind', (int) Coerce::float($row['lag'])));

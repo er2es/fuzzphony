@@ -10,9 +10,9 @@ use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /** @internal The K phase of a dedupe run: the block keys of every row, written in keyset batches with the cursor. */
-final class KeyPhase
+final readonly class KeyPhase
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     public function run(): void
     {

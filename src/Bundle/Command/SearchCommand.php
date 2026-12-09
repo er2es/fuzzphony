@@ -29,6 +29,7 @@ final class SearchCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -54,6 +55,7 @@ final class SearchCommand extends Command
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Search as this user (carried for the search log)');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -196,6 +198,7 @@ final class SearchCommand extends Command
         return Command::SUCCESS;
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('index')) {

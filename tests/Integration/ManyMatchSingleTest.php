@@ -32,6 +32,7 @@ final class ManyMatchSingleTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -49,6 +50,7 @@ final class ManyMatchSingleTest extends TestCase
         $this->connection->execute("INSERT INTO ms_label (customer_id, label) VALUES (1, 'red szeged'), (1, 'utca blue'), (2, 'fo label'), (3, 'blue utca'), (3, 'kossuth red')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

@@ -23,7 +23,7 @@ final class FuzzyQueryCompilerTranspositionsTest extends TestCase
 {
     private static function parse(string $text): Node
     {
-        return (new QueryParser(256, 16))->parse($text)->root ?? throw new \LogicException('no query');
+        return new QueryParser(256, 16)->parse($text)->root ?? throw new \LogicException('no query');
     }
 
     /**

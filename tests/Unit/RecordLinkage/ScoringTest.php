@@ -29,7 +29,7 @@ final class ScoringTest extends TestCase
 
     public function testWeightsAreLog2OfTheBayesFactor(): void
     {
-        $score = (new Scorer($this->model()))->score(['name' => new Comparison('exact', 1.0), 'born' => new Comparison('exact')]);
+        $score = new Scorer($this->model())->score(['name' => new Comparison('exact', 1.0), 'born' => new Comparison('exact')]);
 
         self::assertEqualsWithDelta(log(80, 2), $score->fields[0]->weight, 1e-12);
         self::assertEqualsWithDelta(3.0, $score->fields[1]->weight, 1e-12, '0.5 / 0.0625 = 8 = 2^3 bits');
@@ -68,8 +68,8 @@ final class ScoringTest extends TestCase
 
     public function testThePriorIsLog2OfTheOdds(): void
     {
-        self::assertEqualsWithDelta(-2.0, (new Model(0.2, ['a' => ['x' => [0.5, 0.5]]]))->priorWeight(), 1e-12);
-        $score = (new Scorer($this->model(0.2)))->score([]);
+        self::assertEqualsWithDelta(-2.0, new Model(0.2, ['a' => ['x' => [0.5, 0.5]]])->priorWeight(), 1e-12);
+        $score = new Scorer($this->model(0.2))->score([]);
 
         self::assertEqualsWithDelta(-2.0, $score->weight, 1e-12);
         self::assertEqualsWithDelta(0.2, $score->probability, 1e-12, 'no evidence at all gives the prior');
@@ -88,7 +88,7 @@ final class ScoringTest extends TestCase
 
     public function testDisagreementIsNegativeEvidence(): void
     {
-        $score = (new Scorer($this->model()))->score(['name' => new Comparison('disagree'), 'born' => new Comparison('disagree')]);
+        $score = new Scorer($this->model())->score(['name' => new Comparison('disagree'), 'born' => new Comparison('disagree')]);
 
         self::assertLessThan(0.0, $score->fields[0]->weight);
         self::assertLessThan(0.5, $score->probability);
@@ -118,7 +118,7 @@ final class ScoringTest extends TestCase
 
     public function testExplanationCarriesEverythingTheUiNeeds(): void
     {
-        $field = (new Model(0.5, ['name' => ['exact' => [0.8, 0.01]]]))->explain('name', new Comparison('exact', 0.93, 'married_name'));
+        $field = new Model(0.5, ['name' => ['exact' => [0.8, 0.01]]])->explain('name', new Comparison('exact', 0.93, 'married_name'));
 
         self::assertSame(['name', 'exact', 0.8, 0.01, 0.93, 'married_name'], [$field->name, $field->level, $field->m, $field->u, $field->similarity, $field->note]);
         self::assertSame(['name' => 'name', 'level' => 'exact', 'weight' => log(80, 2), 'm' => 0.8, 'u' => 0.01, 'similarity' => 0.93, 'note' => 'married_name'], $field->toArray());
@@ -127,7 +127,7 @@ final class ScoringTest extends TestCase
 
     public function testScoreSerialises(): void
     {
-        $score = (new Scorer($this->model()))->score(['name' => new Comparison('exact')]);
+        $score = new Scorer($this->model())->score(['name' => new Comparison('exact')]);
         $array = $score->toArray();
 
         self::assertSame(['weight', 'probability', 'fields'], array_keys($array));
@@ -138,7 +138,7 @@ final class ScoringTest extends TestCase
 
     public function testFieldsComeInModelOrderWhateverTheInputOrder(): void
     {
-        $score = (new Scorer($this->model()))->score(['born' => new Comparison('exact'), 'name' => new Comparison('exact')]);
+        $score = new Scorer($this->model())->score(['born' => new Comparison('exact'), 'name' => new Comparison('exact')]);
 
         self::assertSame(['name', 'born'], array_map(static fn($f): string => $f->name, $score->fields));
     }
@@ -185,7 +185,7 @@ final class ScoringTest extends TestCase
         self::assertSame(Verdict::Review, $t->verdict(0.5));
         self::assertSame(Verdict::NonMatch, $t->verdict(0.4999));
         self::assertSame('non_match', Verdict::NonMatch->value);
-        self::assertSame(Verdict::Match, (new MatchThresholds(0.5, 0.5))->verdict(0.5));
+        self::assertSame(Verdict::Match, new MatchThresholds(0.5, 0.5)->verdict(0.5));
         foreach ([[0.5, 0.0], [0.5, 0.6], [1.0, 0.5], [0.9, -0.1]] as [$match, $review]) {
             try {
                 new MatchThresholds($match, $review);
@@ -202,7 +202,7 @@ final class ScoringTest extends TestCase
         $comparators = [
             'name' => new PersonNameComparator($pack),
             'born' => new DateComparator($pack),
-            'tax_id' => new IdentifierComparator((new IdSchemes($pack))->get('hu.tax_id')),
+            'tax_id' => new IdentifierComparator(new IdSchemes($pack)->get('hu.tax_id')),
         ];
         $scorer = new Scorer(Model::fromPriors($comparators, 0.05));
         $compare = static fn(string $name, string $born, string $tax, string $cName, string $cBorn, string $cTax): \Fuzzphony\RecordLinkage\Scoring\Score => $scorer->score([
@@ -228,6 +228,6 @@ final class ScoringTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessageMatches('/did you mean "hu\.tax_id"/');
-        (new IdSchemes(PackLoader::load(['hu'])))->get('hu.tax_idd');
+        new IdSchemes(PackLoader::load(['hu']))->get('hu.tax_idd');
     }
 }

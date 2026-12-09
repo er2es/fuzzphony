@@ -55,6 +55,7 @@ final class EvaluateTest extends TestCase
     /** @var list<string> */
     private static array $files = [];
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -76,6 +77,7 @@ final class EvaluateTest extends TestCase
             ->field('name', 'A', fuzzy: true)->filter('birth_date', 'date')->language('simple')->sync('manual')->build();
         $indexes = [$people('lkev_people'), $people('lkev_tenants', true), $composite];
         $guard = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return EvaluateTest::$access === null ? Access::all() : Access::only(EvaluateTest::$access);
@@ -106,6 +108,7 @@ final class EvaluateTest extends TestCase
         self::$weights->set('evp_tenant', 'hu', $model)->set('evp_tenant', 'en', $model);
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::$connection->execute('DROP TABLE IF EXISTS lk_person, lk_company, lk_corruption_rates, lk_h, fz_lkev_comp CASCADE');
@@ -120,6 +123,7 @@ final class EvaluateTest extends TestCase
         }
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         self::$access = null;

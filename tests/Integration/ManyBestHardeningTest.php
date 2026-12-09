@@ -21,6 +21,7 @@ final class ManyBestHardeningTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class ManyBestHardeningTest extends TestCase
         $this->connection->execute("INSERT INTO hd_address (customer_id, city) VALUES (1, 'Budapest'), (1, 'Szeged'), (2, 'Szeged')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -111,7 +113,7 @@ final class ManyBestHardeningTest extends TestCase
         $this->install('best', true);
         $this->install('whole');
         $this->connection->execute("INSERT INTO hd_address (customer_id, city) VALUES (2, 'Debrecen')");
-        (new Worker($this->engine))->runOnce([$this->definition('whole')]);
+        new Worker($this->engine)->runOnce([$this->definition('whole')]);
         $this->install('best');
 
         self::assertSame([null, null], array_column($this->connection->fetchAll('SELECT n_city FROM fuzzphony_hcust ORDER BY id'), 'n_city'));

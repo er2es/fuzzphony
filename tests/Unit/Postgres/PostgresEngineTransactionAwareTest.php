@@ -55,6 +55,7 @@ final class PostgresEngineTransactionAwareTest extends TestCase
 
             public function __construct(private readonly bool $inTransaction) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 $this->sql[] = $sql;
@@ -65,6 +66,7 @@ final class PostgresEngineTransactionAwareTest extends TestCase
                 ]] : [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 $this->sql[] = $sql;
@@ -72,6 +74,7 @@ final class PostgresEngineTransactionAwareTest extends TestCase
                 return null;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->sql[] = $sql;
@@ -79,11 +82,13 @@ final class PostgresEngineTransactionAwareTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return $this->inTransaction;

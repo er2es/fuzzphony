@@ -18,6 +18,7 @@ final readonly class RequestIpActorResolver implements ActorResolver
 {
     public function __construct(private ActorResolver $inner, private RequestStack $requests) {}
 
+    #[\Override]
     public function resolve(): Actor
     {
         $actor = $this->inner->resolve();

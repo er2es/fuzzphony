@@ -33,7 +33,7 @@ final class LinkageSuggesterTest extends TestCase
 
     public function testProposesComparatorsByFieldNameAndType(): void
     {
-        $candidates = (new LinkageSuggester())->candidates($this->people());
+        $candidates = new LinkageSuggester()->candidates($this->people());
 
         self::assertSame(
             ['name:person_name:birth_name', 'mother_name:person_name:', 'birth_date:date:', 'birth_place:place:'],
@@ -45,7 +45,7 @@ final class LinkageSuggesterTest extends TestCase
     {
         $index = IndexDefinition::builder('people')->fromTable('p')->field('name', 'A', fuzzy: true)->field('tax_id', 'B', fuzzy: true)->build();
 
-        $candidates = (new LinkageSuggester())->candidates($index);
+        $candidates = new LinkageSuggester()->candidates($index);
 
         self::assertSame(['tax_id:identifier', 'name:person_name'], array_map(static fn(LinkageCandidate $c): string => $c->field . ':' . $c->comparator, $candidates));
     }
@@ -57,7 +57,7 @@ final class LinkageSuggesterTest extends TestCase
             ->build();
         $notes = [];
 
-        $candidates = (new LinkageSuggester())->candidates($index, $notes);
+        $candidates = new LinkageSuggester()->candidates($index, $notes);
 
         self::assertSame([], $candidates);
         self::assertCount(3, $notes);
@@ -70,7 +70,7 @@ final class LinkageSuggesterTest extends TestCase
     {
         $index = IndexDefinition::builder('docs')->fromTable('d')->field('title', 'A', fuzzy: true)->field('body', 'D')->build();
 
-        self::assertSame([], (new LinkageSuggester())->candidates($index));
+        self::assertSame([], new LinkageSuggester()->candidates($index));
     }
 
     public function testThePrintedProfileLoadsAndReadsBack(): void
@@ -160,7 +160,7 @@ final class LinkageSuggesterTest extends TestCase
     {
         $index = $this->people();
 
-        $suggestion = (new LinkageSuggester())->suggest($index, [new LinkageCandidate('name', 'person_name'), new LinkageCandidate('tax_id', 'identifier', 'no.such_scheme')]);
+        $suggestion = new LinkageSuggester()->suggest($index, [new LinkageCandidate('name', 'person_name'), new LinkageCandidate('tax_id', 'identifier', 'no.such_scheme')]);
 
         self::assertNull($suggestion->yaml);
         self::assertStringContainsString('no.such_scheme', implode(' ', $suggestion->problems));
@@ -168,7 +168,7 @@ final class LinkageSuggesterTest extends TestCase
 
     public function testAFieldTheIndexDoesNotHaveIsRefused(): void
     {
-        $suggestion = (new LinkageSuggester())->suggest($this->people(), [new LinkageCandidate('nope', 'person_name')]);
+        $suggestion = new LinkageSuggester()->suggest($this->people(), [new LinkageCandidate('nope', 'person_name')]);
 
         self::assertNull($suggestion->yaml);
         self::assertNotSame([], $suggestion->problems);

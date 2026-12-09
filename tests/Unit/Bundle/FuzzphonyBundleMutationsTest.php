@@ -44,13 +44,13 @@ final class FuzzphonyBundleMutationsTest extends TestCase
 
     public function testTheWorkerSleepsOneSecondByDefault(): void
     {
-        $extension = (new FuzzphonyBundle())->getContainerExtension();
+        $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertNotNull($extension);
         self::assertInstanceOf(ConfigurationExtensionInterface::class, $extension);
         $configuration = $extension->getConfiguration([], new ContainerBuilder());
         self::assertNotNull($configuration);
 
-        $config = (new Processor())->processConfiguration($configuration, [[]]);
+        $config = new Processor()->processConfiguration($configuration, [[]]);
 
         self::assertIsArray($config['worker']);
         self::assertSame(1.0, $config['worker']['idle_sleep']);
@@ -150,7 +150,7 @@ final class FuzzphonyBundleMutationsTest extends TestCase
         $instanceof = [];
         $configurator = new ContainerConfigurator($container, new PhpFileLoader($container, new FileLocator()), $instanceof, __FILE__, __FILE__);
 
-        (new FuzzphonyBundle())->loadExtension($config, $configurator, $container);
+        new FuzzphonyBundle()->loadExtension($config, $configurator, $container);
 
         return $container;
     }

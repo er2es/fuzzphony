@@ -49,22 +49,22 @@ use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
  * uninterrupted run (UNLOGGED tables emptied by a crash are detected by their row count and that phase is redone). One run per profile
  * and tenant at a time (a session advisory lock). Nothing here reads a column the profile does not compare.
  */
-final class DedupeRun
+final readonly class DedupeRun
 {
     /** How long before the run's start the watermark lies (transactions that began earlier commit later; incremental spec 2.1). */
     public const int WATERMARK_OVERLAP = 300;
     /** Runs kept per tenant (their rows; only the last done run keeps its pairs). */
     public const int KEEP_RUNS = 10;
 
-    private readonly Names $names;
+    private Names $names;
 
     public function __construct(
-        private readonly Fuzzphony $fuzzphony,
-        private readonly Connection $connection,
-        private readonly ProfileRegistry $profiles,
-        private readonly WeightsProvider $weights,
+        private Fuzzphony $fuzzphony,
+        private Connection $connection,
+        private ProfileRegistry $profiles,
+        private WeightsProvider $weights,
         /** the application secret of the erasure digest (GDPR review M3) */
-        private readonly Pepper $pepper = new Pepper(),
+        private Pepper $pepper = new Pepper(),
     ) {
         $engine = $fuzzphony->engine();
         if (!$engine instanceof PostgresEngine) {
@@ -139,7 +139,7 @@ final class DedupeRun
             $comparators = ComparatorFactory::build($profile, $pack);
             $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
 
-            return (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $this->pepper))->execute();
+            return new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, $tenantKey, $pack, $comparators, $weights, $options, $progress, $this->pepper)->execute();
         } finally {
             $this->connection->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:key, 0))', ['key' => $lock]);
         }
@@ -160,7 +160,7 @@ final class DedupeRun
         $pack = PackLoader::load($profile->locales, $this->profiles->localePaths(), $this->profiles->gazetteerPaths());
         $comparators = ComparatorFactory::build($profile, $pack);
         $weights = fn(): Weights => $this->activeWeights($profile, $index, $tenant, $comparators);
-        (new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, Weights::tenantKey($tenant), $pack, $comparators, $weights, $options, null, $this->pepper))->scorePart($part);
+        new DedupeTask($this->connection, $this->names, $profile, $dedupe, $index, $tenant, Weights::tenantKey($tenant), $pack, $comparators, $weights, $options, null, $this->pepper)->scorePart($part);
     }
 
     /**

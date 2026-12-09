@@ -20,6 +20,7 @@ final class ReindexCompositeCommandTest extends TestCase
     private \Fuzzphony\Core\Database\Connection $connection;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -31,6 +32,7 @@ final class ReindexCompositeCommandTest extends TestCase
         $this->fuzzphony->schema()->apply($this->connection);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fz_cli_line, fuzzphony_cli_lines, fuzzphony_cli_lines__next, fuzzphony_cli_lines__changes, fuzzphony_cli_lines__vocab CASCADE');

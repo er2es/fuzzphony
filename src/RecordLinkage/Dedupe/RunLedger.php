@@ -9,9 +9,9 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\RecordLinkage\Exception\DedupeRefused;
 
 /** @internal The run ledger of one dedupe run: opening, resuming, restarting and verifying a run in the `__runs` table, marking it failed. */
-final class RunLedger
+final readonly class RunLedger
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     /** Opens a new run or resumes the unfinished one (refused without --resume / --restart, or after the weights or the rules changed). */
     public function open(): void

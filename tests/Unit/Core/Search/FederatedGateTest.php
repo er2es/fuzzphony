@@ -95,7 +95,7 @@ final class FederatedGateTest extends TestCase
     public function testUnloggedIsImmutable(): void
     {
         $log = new RecordingSearchLog();
-        $base = (new FederatedSearch($this->searchingEngine(), new IndexRegistry([Indexes::products()]), gate: new SearchGate(log: $log)))->index('products')->query('x');
+        $base = new FederatedSearch($this->searchingEngine(), new IndexRegistry([Indexes::products()]), gate: new SearchGate(log: $log))->index('products')->query('x');
 
         $base->unlogged();
         $base->get();

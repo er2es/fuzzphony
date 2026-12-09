@@ -61,7 +61,7 @@ final class HighlighterTypoBudgetTest extends TestCase
     {
         $connection = new AnswerScriptedConnection([[['id' => '1', 'h_sku' => 'x', 'c_sku' => 'x']]]);
 
-        (new Highlighter($connection))->highlight(self::codeIndex(), ['sku'], "'inv'", [1]);
+        new Highlighter($connection)->highlight(self::codeIndex(), ['sku'], "'inv'", [1]);
 
         [$sql, $params] = $connection->log[0];
         self::assertSame(1, preg_match('/translate\(coalesce\(d\."fld_sku"::text, \'\'\), :(p\d+), \'\'\) END AS "c_sku"/', $sql, $m), 'the plain text of a short code is a column of its own');
@@ -72,7 +72,7 @@ final class HighlighterTypoBudgetTest extends TestCase
     {
         $connection = new AnswerScriptedConnection([[['id' => '1', 'h_name' => 'x']]]);
 
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'mouse'", [1]);
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'mouse'", [1]);
 
         $options = array_values(array_filter($connection->log[0][1], static fn(mixed $p): bool => is_string($p) && str_contains($p, 'MaxFragments')));
         self::assertCount(2, $options);
@@ -84,7 +84,7 @@ final class HighlighterTypoBudgetTest extends TestCase
     {
         $connection = new AnswerScriptedConnection([[['id' => '1', 'h_name' => 'x', 'h_city' => 'y']]]);
 
-        (new Highlighter($connection))->highlight(self::codeIndex(), ['name', 'city'], "'x'", [1]);
+        new Highlighter($connection)->highlight(self::codeIndex(), ['name', 'city'], "'x'", [1]);
 
         self::assertStringContainsString('SELECT mv.v FROM', $connection->log[0][0], 'the many field after a plain one still shows its best value');
     }
@@ -103,7 +103,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         ];
         $connection = new AnswerScriptedConnection([$rows, [['word' => 'headphones', 'term' => 0, 'sim' => 0.8]]]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 8), self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 8), self::plan());
 
         $marked = 'Wireless <mark>Headphones</mark>';
         self::assertSame(['1' => 'Plain', '2' => 'Plain', '3' => 'Plain', '4' => $marked, '5' => $marked, '6' => $marked, '7' => 'Plain', '8' => $marked], array_map(static fn(array $f): string => $f['name'], $out));
@@ -114,7 +114,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         $rows = [['id' => '1', 'h_name' => 'Plain', 'h_brand' => 'Plain', 'fz_typo' => true, 'x_name' => ' -- ', 'x_brand' => 'Wireless Headphones']];
         $connection = new AnswerScriptedConnection([$rows, [['word' => 'headphones', 'term' => 0, 'sim' => 0.8]]]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name', 'brand'], "'hedphon'", [1], self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name', 'brand'], "'hedphon'", [1], self::plan());
 
         self::assertSame(["name" => "Plain", "brand" => "Wireless <mark>Headphones</mark>"], self::nameRow($out, 1));
     }
@@ -127,7 +127,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         ];
         $connection = new AnswerScriptedConnection([$rows, [['word' => 'headphones', 'term' => 0, 'sim' => 0.8]]]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1, 2], self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1, 2], self::plan());
 
         self::assertSame(['1' => ['name' => 'Plain'], '2' => ['name' => 'Wireless <mark>Headphones</mark>']], $out);
     }
@@ -137,7 +137,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         $rows = [['id' => '1', 'h_name' => 'Plain', 'fz_typo' => true, 'x_name' => 'Wireless Headphones']];
         $connection = new AnswerScriptedConnection([$rows, []]);
 
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
 
         self::assertSame(['{"wireless","headphones"}'], self::asked($connection));
     }
@@ -151,7 +151,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         ];
         $connection = new AnswerScriptedConnection([$rows]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1, 2, 3], self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1, 2, 3], self::plan());
 
         self::assertSame(['1' => ['name' => 'One'], '2' => ['name' => 'Two'], '3' => ['name' => 'Three']], $out);
     }
@@ -161,7 +161,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         $rows = [['id' => '1', 'h_name' => 'Plain', 'fz_typo' => true, 'x_name' => 'model 2024']];
         $connection = new AnswerScriptedConnection([$rows, []]);
 
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
 
         self::assertSame(['{"model","2024"}'], self::asked($connection));
     }
@@ -171,7 +171,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         $text = str_repeat('żółć ', 1_500) . 'koniec'; // 7 506 characters, far more than 10 000 bytes
         $connection = new AnswerScriptedConnection([[['id' => '1', 'h_name' => 'Plain', 'fz_typo' => true, 'x_name' => $text]], []]);
 
-        (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
+        new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
 
         self::assertSame(['{"żółć","koniec"}'], self::asked($connection), 'a text under the limit is not cut, its last word is looked at');
     }
@@ -181,7 +181,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         $rows = [['id' => '1', 'h_name' => 'Plain', 'fz_typo' => true, 'x_name' => str_repeat("\xFF", 10_000)]];
         $connection = new AnswerScriptedConnection([$rows]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", [1], self::plan());
 
         self::assertSame(['1' => ['name' => 'Plain']], $out);
     }
@@ -203,7 +203,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         // 101 hits of 1 000 words: the 100th spends the budget exactly, the 101st does not fit
         $connection = new AnswerScriptedConnection([self::hits(101, 1_000, true), [['word' => 'ab1', 'term' => 0, 'sim' => 0.9]]]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 101), self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 101), self::plan());
 
         self::assertStringContainsString('<mark>ab1</mark>', self::nameOf($out, 1));
         self::assertStringContainsString('<mark>ab1</mark>', self::nameOf($out, 100), 'a hit that costs exactly what is left is still worked on');
@@ -215,7 +215,7 @@ final class HighlighterTypoBudgetTest extends TestCase
         // 120 hits with a long text: only 100 fit; their snippets are short, so a cost taken from the snippet would let all of them in
         $connection = new AnswerScriptedConnection([self::hits(120, 1_000, true), [['word' => 'ab1', 'term' => 0, 'sim' => 0.9]]]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 120), self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 120), self::plan());
 
         $marked = array_filter($out, static fn(array $f): bool => str_contains($f['name'], '<mark>'));
         self::assertCount(100, $marked);
@@ -233,7 +233,7 @@ final class HighlighterTypoBudgetTest extends TestCase
             ['word' => 'w5x1', 'term' => 0, 'sim' => 0.9],
         ]]);
 
-        $out = (new Highlighter($connection))->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 5), self::plan());
+        $out = new Highlighter($connection)->highlight(Indexes::products(), ['name'], "'hedphon'", range(1, 5), self::plan());
 
         self::assertStringContainsString('<mark>w1x1</mark>', self::nameOf($out, 1));
         self::assertStringContainsString('<mark>w2x1</mark>', self::nameOf($out, 2));

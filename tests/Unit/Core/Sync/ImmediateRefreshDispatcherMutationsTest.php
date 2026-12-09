@@ -22,7 +22,7 @@ final class ImmediateRefreshDispatcherMutationsTest extends TestCase
             return count($ids);
         });
 
-        (new ImmediateRefreshDispatcher($engine))->dispatch(Indexes::products(), range(1, 2001));
+        new ImmediateRefreshDispatcher($engine)->dispatch(Indexes::products(), range(1, 2001));
 
         self::assertSame([1000, 1000, 1], array_map(count(...), $chunks));
         self::assertSame(range(1, 1000), $chunks[0]);

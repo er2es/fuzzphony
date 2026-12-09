@@ -15,6 +15,7 @@ final class FakeSearchLogStore extends UnusedEngine
 
     public function __construct(public bool $fail = false) {}
 
+    #[\Override]
     public function writeSearchLog(array $records): int
     {
         if ($this->fail) {
@@ -25,21 +26,25 @@ final class FakeSearchLogStore extends UnusedEngine
         return count($records);
     }
 
+    #[\Override]
     public function forgetSearchLog(?string $user, ?string $ip, ?string $query, bool $dryRun): int
     {
         return 0;
     }
 
+    #[\Override]
     public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
         return 0;
     }
 
+    #[\Override]
     public function topQueries(IndexDefinition $index, \DateTimeInterface $from, ?\DateTimeInterface $to, int $limit, int|string|null $tenant, bool $allTenants): array
     {
         return [];
     }
 
+    #[\Override]
     public function zeroResultQueries(IndexDefinition $index, \DateTimeInterface $from, ?\DateTimeInterface $to, int $limit, int|string|null $tenant, bool $allTenants): array
     {
         return [];

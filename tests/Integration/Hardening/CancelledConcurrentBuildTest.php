@@ -21,12 +21,14 @@ final class CancelledConcurrentBuildTest extends TestCase
 {
     private Connection $c;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
         Harness::fixtures($this->c);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();

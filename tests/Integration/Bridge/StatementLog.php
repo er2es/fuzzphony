@@ -15,6 +15,7 @@ final class StatementLog extends AbstractLogger
     /** @var list<string> */
     public array $events = [];
 
+    #[\Override]
     public function log($level, string|\Stringable $message, array $context = []): void
     {
         $message = (string) $message;

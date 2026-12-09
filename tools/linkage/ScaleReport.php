@@ -11,7 +11,7 @@ namespace Fuzzphony\Tools\Linkage;
  */
 final class ScaleReport
 {
-    public const SCHEMA = 1;
+    public const int SCHEMA = 1;
 
     /** @param list<float|int> $sorted ascending */
     public static function percentile(array $sorted, float $p): float

@@ -28,6 +28,7 @@ final class LinkageIndexes implements IndexRequirements
     /** @param \Closure(): (ProfileRegistry|iterable<ProfileDefinition>) $source called once, when the first index is asked for (the registry needs the index registry) */
     public function __construct(private readonly \Closure $source) {}
 
+    #[\Override]
     public function indexes(IndexDefinition $index, Names $names): array
     {
         $indexes = [];

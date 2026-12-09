@@ -37,6 +37,7 @@ final class LinkageMatchCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -55,6 +56,7 @@ final class LinkageMatchCommand extends Command
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Look up as this user (carried for the search log)');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -174,6 +176,7 @@ final class LinkageMatchCommand extends Command
         }
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {

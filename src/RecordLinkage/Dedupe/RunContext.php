@@ -64,7 +64,7 @@ final class RunContext
         Pepper $pepper,
     ) {
         $this->type = Types::id($index->idType);
-        [$this->select, $this->columns, $this->alt] = (new Blocking($index, $names, $profile, $pack))->select($profile->fields());
+        [$this->select, $this->columns, $this->alt] = new Blocking($index, $names, $profile, $pack)->select($profile->fields());
         $this->erasureSalt = $pepper->salt($names);
         $this->erasureParams = $pepper->params();
         $this->fingerprints = new RowFingerprints($names, $profile, $index, $pack, $tenant);

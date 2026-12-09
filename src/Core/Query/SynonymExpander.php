@@ -263,6 +263,6 @@ final readonly class SynonymExpander
             }
         }
 
-        return array_map(mb_strtolower(...), NodeInspector::positiveWords((new QueryParser())->parse($text)->root));
+        return array_map(mb_strtolower(...), NodeInspector::positiveWords(new QueryParser()->parse($text)->root));
     }
 }

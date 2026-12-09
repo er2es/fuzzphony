@@ -23,22 +23,22 @@ final class WizardCompositeKeyTest extends TestCase
         $connection->execute('DROP TABLE IF EXISTS fz_wiz_line CASCADE');
         $connection->execute('CREATE TABLE fz_wiz_line (order_id int NOT NULL, line_no int NOT NULL, description text NOT NULL, PRIMARY KEY (order_id, line_no))');
         $connection->execute("INSERT INTO fz_wiz_line VALUES (10, 1, 'red wireless keyboard'), (10, 2, 'usb cable'), (11, 1, 'wireless mouse')");
-        $profile = (new PostgresIntrospector($connection))->describe('fz_wiz_line');
+        $profile = new PostgresIntrospector($connection)->describe('fz_wiz_line');
         self::assertSame(['order_id', 'line_no'], $profile->idColumns);
         self::assertNull($profile->primaryKey);
 
-        $index = (new DefinitionSuggester())->suggest($profile, 'wiz_lines')->definition;
+        $index = new DefinitionSuggester()->suggest($profile, 'wiz_lines')->definition;
         self::assertNotNull($index);
         self::assertSame(['order_id', 'line_no'], $index->source->idColumns());
 
-        $array = (new ArrayExporter())->export($index);
+        $array = new ArrayExporter()->export($index);
         self::assertIsArray($array['source']);
         self::assertSame(['order_id', 'line_no'], $array['source']['id']);
         self::assertSame(['order_id' => 'int', 'line_no' => 'int'], $array['id_type']);
-        $back = (new ArrayDefinitionLoader())->load('wiz_lines', $array);
+        $back = new ArrayDefinitionLoader()->load('wiz_lines', $array);
         self::assertSame(['order_id', 'line_no'], $back->source->idColumns());
-        self::assertStringContainsString("->fromTable('fz_wiz_line', ['order_id', 'line_no'])", (new BuilderExporter())->export($index));
-        self::assertStringContainsString("->idType(['order_id' => 'int', 'line_no' => 'int'])", (new BuilderExporter())->export($index));
+        self::assertStringContainsString("->fromTable('fz_wiz_line', ['order_id', 'line_no'])", new BuilderExporter()->export($index));
+        self::assertStringContainsString("->idType(['order_id' => 'int', 'line_no' => 'int'])", new BuilderExporter()->export($index));
 
         $fuzzphony = new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([$index]));
         $fuzzphony->schema()->apply($connection);
@@ -65,7 +65,7 @@ final class WizardCompositeKeyTest extends TestCase
 
         self::assertNotSame([], array_filter($messages, static fn(string $m): bool => str_contains($m, 'not in the id\'s column order')));
 
-        (new PostgresEngine($connection))->dropSchema($swapped)->apply($connection);
+        new PostgresEngine($connection)->dropSchema($swapped)->apply($connection);
         $connection->execute('DROP TABLE fz_wiz_line3 CASCADE');
     }
 
@@ -74,7 +74,7 @@ final class WizardCompositeKeyTest extends TestCase
         $connection = PostgresTestCase::connect();
         $connection->execute('DROP TABLE IF EXISTS fz_wiz_line2 CASCADE');
         $connection->execute('CREATE TABLE fz_wiz_line2 (tenant text NOT NULL, sku text NOT NULL, name text NOT NULL, added date, UNIQUE (tenant, sku))');
-        $profile = (new PostgresIntrospector($connection))->describe('fz_wiz_line2');
+        $profile = new PostgresIntrospector($connection)->describe('fz_wiz_line2');
         $suggester = new DefinitionSuggester();
 
         $ok = $suggester->suggest($profile, 'skus', 'english', ['tenant', 'sku'])->definition;

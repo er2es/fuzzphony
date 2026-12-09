@@ -30,6 +30,7 @@ final class SidecarShrinkTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -38,6 +39,7 @@ final class SidecarShrinkTest extends TestCase
         $this->connection->execute("INSERT INTO sh_doc VALUES (1, 'kettle', 'zanzibar walrus'), (2, 'teapot', 'plain words')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -138,7 +140,7 @@ final class SidecarShrinkTest extends TestCase
         $a->reindex('sh');
         $b = $this->fuzzphony([['name', 'B', true], ['secret', 'A', true, 'ROLE_X']]);
         // 0.12.3 with the primary moved to secret: its refresh function has no field_map, and it rewrote row 1 (every column filled)
-        $this->connection->execute(sprintf('CREATE OR REPLACE FUNCTION %s(p_ids %s[]) RETURNS integer LANGUAGE plpgsql AS $f$ BEGIN RETURN 0; END $f$', (new Names())->refreshFunction($b->definition('sh')), Types::id($b->definition('sh')->idType)));
+        $this->connection->execute(sprintf('CREATE OR REPLACE FUNCTION %s(p_ids %s[]) RETURNS integer LANGUAGE plpgsql AS $f$ BEGIN RETURN 0; END $f$', new Names()->refreshFunction($b->definition('sh')), Types::id($b->definition('sh')->idType)));
         $this->connection->execute("UPDATE fuzzphony_sh SET exact = 'zanzibar walrus', z_name = 'kettle', z_secret = 'zanzibar walrus' WHERE id = 1");
 
         $b->schema()->apply($this->connection);

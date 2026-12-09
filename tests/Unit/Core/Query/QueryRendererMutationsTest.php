@@ -13,6 +13,7 @@ final class QueryRendererMutationsTest extends TestCase
     public function testANodeOfAnUnknownKindRendersAsNothing(): void
     {
         $custom = new class implements Node {
+            #[\Override]
             public function __toString(): string
             {
                 return 'custom';

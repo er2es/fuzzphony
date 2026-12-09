@@ -45,7 +45,7 @@ final class ComparatorsTest extends TestCase
     #[DataProvider('companies')]
     public function testCompanyName(string $locale, ?string $probe, ?string $candidate, string $level, ?string $note): void
     {
-        $result = (new CompanyNameComparator(PackLoader::load([$locale])))->compare($probe, $candidate);
+        $result = new CompanyNameComparator(PackLoader::load([$locale]))->compare($probe, $candidate);
 
         self::assertSame($level, $result->level);
         self::assertSame($note, $result->note);
@@ -73,7 +73,7 @@ final class ComparatorsTest extends TestCase
     #[DataProvider('places')]
     public function testPlace(string $locale, ?string $probe, ?string $candidate, string $level): void
     {
-        self::assertSame($level, (new PlaceComparator(PackLoader::load([$locale])))->compare($probe, $candidate)->level);
+        self::assertSame($level, new PlaceComparator(PackLoader::load([$locale]))->compare($probe, $candidate)->level);
     }
 
     public function testPlaceParserAndRegion(): void
@@ -106,7 +106,7 @@ final class ComparatorsTest extends TestCase
     #[DataProvider('dates')]
     public function testDateParser(string $raw, string $locale, string $expected): void
     {
-        $date = (new DateParser(PackLoader::load([$locale])))->parse($raw);
+        $date = new DateParser(PackLoader::load([$locale]))->parse($raw);
 
         self::assertSame($expected, $date === null ? '' : sprintf('%d-%s-%s', $date->year, $date->month ?? '?', $date->day ?? '?'));
     }
@@ -114,13 +114,13 @@ final class ComparatorsTest extends TestCase
     public function testDateParserOrderHintAndDateTime(): void
     {
         $us = PackLoader::load(['en_US'], [__DIR__ . '/fixtures/us']);
-        $date = (new DateParser($us))->parse('03/12/1975');
+        $date = new DateParser($us)->parse('03/12/1975');
         self::assertNotNull($date);
         self::assertSame([3, 12], [$date->month, $date->day]);
-        $gb = (new DateParser(PackLoader::load(['en'])))->parse('03/12/1975');
+        $gb = new DateParser(PackLoader::load(['en']))->parse('03/12/1975');
         self::assertSame([12, 3], [$gb?->month, $gb?->day]);
 
-        $fromObject = (new DateParser(PackLoader::load(['hu'])))->parse(new \DateTimeImmutable('1975-03-12'));
+        $fromObject = new DateParser(PackLoader::load(['hu']))->parse(new \DateTimeImmutable('1975-03-12'));
         self::assertTrue($fromObject?->isFull());
         self::assertSame(12, $fromObject->day);
     }
@@ -158,7 +158,7 @@ final class ComparatorsTest extends TestCase
     #[DataProvider('dateComparisons')]
     public function testDate(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, string $level, ?string $note): void
     {
-        $result = (new DateComparator(PackLoader::load(['hu'])))->compare($probe, $candidate);
+        $result = new DateComparator(PackLoader::load(['hu']))->compare($probe, $candidate);
 
         self::assertSame($level, $result->level);
         self::assertSame($note, $result->note);
@@ -179,8 +179,8 @@ final class ComparatorsTest extends TestCase
     #[DataProvider('strings')]
     public function testStringAndExact(string $probe, ?string $candidate, string $level): void
     {
-        self::assertSame($level, (new StringComparator())->compare($probe, $candidate)->level);
-        $exact = (new ExactComparator())->compare($probe, $candidate)->level;
+        self::assertSame($level, new StringComparator()->compare($probe, $candidate)->level);
+        $exact = new ExactComparator()->compare($probe, $candidate)->level;
         self::assertSame(match ($level) {
             'exact' => 'exact',
             'missing' => 'missing',
@@ -194,8 +194,8 @@ final class ComparatorsTest extends TestCase
 
         self::assertTrue($exact->compare(null, 'a')->isMissing());
         self::assertTrue($exact->compare('a', new \DateTimeImmutable())->isMissing());
-        self::assertTrue((new StringComparator())->compare(new \DateTimeImmutable(), 'a')->isMissing());
-        self::assertTrue((new DateComparator(PackLoader::load(['hu'])))->compare(new \DateTimeImmutable('2000-01-01'), new \DateTimeImmutable('2000-01-01'))->level === 'exact');
+        self::assertTrue(new StringComparator()->compare(new \DateTimeImmutable(), 'a')->isMissing());
+        self::assertTrue(new DateComparator(PackLoader::load(['hu']))->compare(new \DateTimeImmutable('2000-01-01'), new \DateTimeImmutable('2000-01-01'))->level === 'exact');
     }
 
     /** @return iterable<string, array{string, ?string, ?string, string, ?string}> scheme, probe, candidate, level, note */
@@ -220,7 +220,7 @@ final class ComparatorsTest extends TestCase
     #[DataProvider('identifiers')]
     public function testIdentifier(string $scheme, ?string $probe, ?string $candidate, string $level, ?string $note): void
     {
-        $comparator = new IdentifierComparator((new IdSchemes(PackLoader::load(['hu', 'en'])))->get($scheme));
+        $comparator = new IdentifierComparator(new IdSchemes(PackLoader::load(['hu', 'en']))->get($scheme));
         $result = $comparator->compare($probe, $candidate);
 
         self::assertSame($level, $result->level);
@@ -235,7 +235,7 @@ final class ComparatorsTest extends TestCase
         yield 'company' => [new CompanyNameComparator($pack)];
         yield 'date' => [new DateComparator($pack)];
         yield 'place' => [new PlaceComparator($pack)];
-        yield 'identifier' => [new IdentifierComparator((new IdSchemes($pack))->get('hu.tax_id'))];
+        yield 'identifier' => [new IdentifierComparator(new IdSchemes($pack)->get('hu.tax_id'))];
         yield 'string' => [new StringComparator()];
         yield 'exact' => [new ExactComparator()];
     }

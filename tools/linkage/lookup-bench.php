@@ -53,6 +53,7 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
 
     public function __construct(private readonly Connection $inner) {}
 
+    #[\Override]
     public function fetchAll(string $sql, array $params = []): array
     {
         $started = hrtime(true);
@@ -63,16 +64,19 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
         }
     }
 
+    #[\Override]
     public function fetchValue(string $sql, array $params = []): mixed
     {
         return $this->inner->fetchValue($sql, $params);
     }
 
+    #[\Override]
     public function execute(string $sql, array $params = []): int
     {
         return $this->inner->execute($sql, $params);
     }
 
+    #[\Override]
     public function transactional(callable $callback): mixed
     {
         // the whole transaction counts as SQL (BEGIN, the pg_trgm setting, the statement, COMMIT: round trips); what ran inside is in it
@@ -85,6 +89,7 @@ $connection = new class (new PdoConnection($pdo)) implements Connection {
         }
     }
 
+    #[\Override]
     public function inTransaction(): bool
     {
         return $this->inner->inTransaction();
@@ -284,7 +289,7 @@ foreach ($sets as $profile => [$table, $columns]) {
         foreach (array_intersect($columns, $definition->fields()) as $c) {
             $input[$c] = is_string($sample[$c]) ? $sample[$c] : null;
         }
-        $statement = (new Blocking($index, $engine->names(), $definition, $pack))->statement(Probe::of($definition, $definition->fields(), $pack, $input), $definition->fields(), null, null, $definition->candidates);
+        $statement = new Blocking($index, $engine->names(), $definition, $pack)->statement(Probe::of($definition, $definition->fields(), $pack, $input), $definition->fields(), null, null, $definition->candidates);
         assert($statement !== null);
         $pdo->beginTransaction();
         $pdo->query("SELECT set_config('pg_trgm.word_similarity_threshold', '0.5', true)");

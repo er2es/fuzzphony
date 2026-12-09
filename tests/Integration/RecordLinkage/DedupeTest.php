@@ -64,6 +64,7 @@ final class DedupeTest extends TestCase
     private static InMemoryWeights $weights;
     private static Names $names;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -124,6 +125,7 @@ final class DedupeTest extends TestCase
     }
 
     /** Every test starts from no run, no decision and no erasure of any profile (the index and the generated people stay: they are what the tests read): none depends on what another one left. */
+    #[\Override]
     protected function setUp(): void
     {
         foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename ~ '^fuzzphony_lk_ddp.*__(keys|cand|veto|parts)_'") as $row) {
@@ -135,6 +137,7 @@ final class DedupeTest extends TestCase
         }
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         $tables = ['lk_person', 'lk_company', 'lk_corruption_rates', 'lk_h'];
@@ -274,7 +277,7 @@ final class DedupeTest extends TestCase
         $changed = new ProfileRegistry(self::$fuzzphony->registry());
         $changed->register(ProfileLoader::fromArray('ddp_rules', ['rules' => ['x' => ['all' => ['name' => 'present'], 'cap' => 'review']]] + self::PERSON), 'test');
         try {
-            (new DedupeRun(self::$fuzzphony, self::$connection, $changed, self::$weights))->run('ddp_rules', null, new DedupeOptions(resume: true));
+            new DedupeRun(self::$fuzzphony, self::$connection, $changed, self::$weights)->run('ddp_rules', null, new DedupeOptions(resume: true));
             self::fail('a changed rule set must not resume');
         } catch (DedupeRefused $e) {
             self::assertStringContainsString('rules or thresholds', $e->getMessage());
@@ -590,7 +593,7 @@ final class DedupeTest extends TestCase
         // fingerprints of the rows as they are now: the decision applies; then one stored fingerprint is stale: suspended
         $salt = Coerce::str(self::$connection->fetchValue(sprintf("SELECT encode(value, 'hex') FROM %s WHERE name = 'salt'", self::$names->linkageMeta())));
         $definition = self::$profiles->get('ddp_suspend');
-        [$select, $columns, $alt] = (new Blocking(self::$fuzzphony->definition('lkdd_people'), self::$names, $definition, PackLoader::load($definition->locales)))->select($definition->fields());
+        [$select, $columns, $alt] = new Blocking(self::$fuzzphony->definition('lkdd_people'), self::$names, $definition, PackLoader::load($definition->locales))->select($definition->fields());
         $values = static function (int $id) use ($salt, $select, $columns, $alt, $definition): string {
             $r = self::$connection->fetchAll(sprintf('SELECT %s FROM fuzzphony_lkdd_people s WHERE s.id = :id', $select), ['id' => $id])[0];
             $list = [];
@@ -689,9 +692,9 @@ final class DedupeTest extends TestCase
             $this->addToAssertionCount(1);
         }
         // stale weights (another comparator set) are refused like a lookup's
-        $stale = (new InMemoryWeights())->set('ddp_secret', null, new Weights(3, new Model(0.1, ['name' => ['exact' => [0.9, 0.1]]])));
+        $stale = new InMemoryWeights()->set('ddp_secret', null, new Weights(3, new Model(0.1, ['name' => ['exact' => [0.9, 0.1]]])));
         try {
-            (new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, $stale))->run('ddp_secret', null);
+            new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, $stale)->run('ddp_secret', null);
             self::fail('stale');
         } catch (LinkageNotTrained $e) {
             self::assertStringContainsString('ddp_secret', $e->getMessage());

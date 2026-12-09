@@ -40,6 +40,7 @@ final class LinkageEvaluateCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -54,6 +55,7 @@ final class LinkageEvaluateCommand extends Command
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Read as this user');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -167,6 +169,7 @@ final class LinkageEvaluateCommand extends Command
         return [$label, Coerce::str($c['tp']), Coerce::str($c['fp']), Coerce::str($c['fn']), Coerce::str($c['tn']), $number($c['precision']), $number($c['recall']), $number($c['f1'])];
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {

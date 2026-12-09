@@ -181,7 +181,7 @@ final class Linker
             throw new \LogicException(sprintf('%s has no "%s" property any more: the Linker cannot read its search gate, a lookup would run without guards, rate limit and search log.', $fuzzphony::class, $property));
         }
 
-        $gate = (new \ReflectionProperty($fuzzphony, $property))->getValue($fuzzphony);
+        $gate = new \ReflectionProperty($fuzzphony, $property)->getValue($fuzzphony);
         \assert($gate === null || $gate instanceof SearchGate);
 
         return $gate;

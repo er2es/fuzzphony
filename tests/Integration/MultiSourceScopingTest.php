@@ -18,6 +18,7 @@ final class MultiSourceScopingTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -26,6 +27,7 @@ final class MultiSourceScopingTest extends TestCase
         $this->connection->execute('CREATE TABLE ms_s_two (id uuid PRIMARY KEY, headline text NOT NULL, text_body text NOT NULL, hush text NOT NULL, owner_id integer NOT NULL)');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_scoped, fuzzphony_scoped__vocab, fuzzphony_scoped__next, fuzzphony_scoped__changes, ms_s_one, ms_s_two CASCADE');

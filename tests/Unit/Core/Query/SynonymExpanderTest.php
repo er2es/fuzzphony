@@ -25,10 +25,10 @@ final class SynonymExpanderTest extends TestCase
      */
     private static function expand(string $query, array $entries, array $stems = []): Node
     {
-        $root = (new QueryParser())->parse($query)->root;
+        $root = new QueryParser()->parse($query)->root;
         self::assertNotNull($root);
 
-        return (new SynonymExpander(Synonyms::fromEntries($entries), $stems))->expand($root, $stems);
+        return new SynonymExpander(Synonyms::fromEntries($entries), $stems)->expand($root, $stems);
     }
 
     public function testAGroupMemberFindsTheOthers(): void
@@ -114,17 +114,17 @@ final class SynonymExpanderTest extends TestCase
 
     public function testAQueryWithoutASynonymWordIsReturnedAsItIs(): void
     {
-        $root = (new QueryParser())->parse('mouse -cable')->root;
+        $root = new QueryParser()->parse('mouse -cable')->root;
         self::assertNotNull($root);
 
-        self::assertEquals($root, (new SynonymExpander(Synonyms::fromEntries([['tv', 'television']]), []))->expand($root));
+        self::assertEquals($root, new SynonymExpander(Synonyms::fromEntries([['tv', 'television']]), [])->expand($root));
     }
 
     public function testTheWordsTheEngineHasToStem(): void
     {
         self::assertEqualsCanonicalizing(['tv', 'television', 'solid', 'state', 'drive', 'ssd', 'laptop', 'notebook'], SynonymExpander::wordsOf(Synonyms::fromEntries([['TV', 'Television'], ['ssd', 'solid state drive'], 'laptop => notebook'])));
 
-        $root = (new QueryParser())->parse('TVs name:Mouse -cable "Solid State" tv* keyb*')->root;
+        $root = new QueryParser()->parse('TVs name:Mouse -cable "Solid State" tv* keyb*')->root;
         self::assertNotNull($root);
         self::assertEqualsCanonicalizing(['tvs', 'mouse', 'cable', 'solid', 'state'], SynonymExpander::queryWords($root), 'a prefix is never expanded');
         self::assertSame([], SynonymExpander::queryWords(new Term('tv', false, true)), 'an implied word is not asked about');
@@ -144,7 +144,7 @@ final class SynonymExpanderTest extends TestCase
         self::assertSame('("CRÈME BRÛLÉE" OR custard)', (string) self::expand('"CRÈME BRÛLÉE"', $entries));
         self::assertEqualsCanonicalizing(['éclair', 'pastry', 'crème', 'brûlée', 'custard'], SynonymExpander::wordsOf(Synonyms::fromEntries([['ÉCLAIR', 'Pastry'], ['CRÈME BRÛLÉE', 'Custard']])));
 
-        $root = (new QueryParser())->parse('ÉCLAIR "CRÈME BRÛLÉE"')->root;
+        $root = new QueryParser()->parse('ÉCLAIR "CRÈME BRÛLÉE"')->root;
         self::assertNotNull($root);
         self::assertEqualsCanonicalizing(['éclair', 'crème', 'brûlée'], SynonymExpander::queryWords($root));
     }
@@ -153,7 +153,7 @@ final class SynonymExpanderTest extends TestCase
     {
         self::assertSame(['tv', 'television', 'telly'], SynonymExpander::wordsOf(Synonyms::fromEntries([['tv', 'television'], 'tv => telly'])));
 
-        $root = (new QueryParser())->parse('tv tv | mouse')->root;
+        $root = new QueryParser()->parse('tv tv | mouse')->root;
         self::assertNotNull($root);
         self::assertSame(['tv', 'mouse'], SynonymExpander::queryWords($root));
     }
@@ -167,7 +167,7 @@ final class SynonymExpanderTest extends TestCase
         self::assertTrue($expanded->nodes[1]->synonym);
 
         // a member without a letter or digit has no words: it adds nothing (the validator rejects it earlier)
-        self::assertSame('tv', (string) (new SynonymExpander(new Synonyms([['tv', '+++']]), []))->expand(new Term('tv')));
+        self::assertSame('tv', (string) new SynonymExpander(new Synonyms([['tv', '+++']]), [])->expand(new Term('tv')));
     }
 
     public function testAnImpliedWordOrPhraseIsNotExpandedAgain(): void
@@ -187,7 +187,7 @@ final class SynonymExpanderTest extends TestCase
 
         self::assertInstanceOf(AnyOf::class, $expanded);
         self::assertTrue($expanded->expansion);
-        $typed = (new QueryParser())->parse('tv | mouse')->root;
+        $typed = new QueryParser()->parse('tv | mouse')->root;
         self::assertInstanceOf(AnyOf::class, $typed);
         self::assertFalse($typed->expansion, 'an OR the user typed is not an expansion');
     }
@@ -196,7 +196,7 @@ final class SynonymExpanderTest extends TestCase
     {
         $synonyms = Synonyms::fromEntries([['a', 'b', 'c', 'd'], ['x', 'y', 'z']]);
         $expander = new SynonymExpander($synonyms, []);
-        $root = (new QueryParser())->parse('a x')->root;
+        $root = new QueryParser()->parse('a x')->root;
         self::assertNotNull($root);
 
         $truncated = false;
@@ -221,7 +221,7 @@ final class SynonymExpanderTest extends TestCase
     public function testTheStemsOfTheQueryAndOfTheMembersAreBothUsed(): void
     {
         $expander = new SynonymExpander(Synonyms::fromEntries([['television', 'tv']]), ['television' => 'televis']);
-        $root = (new QueryParser())->parse('Televisions')->root;
+        $root = new QueryParser()->parse('Televisions')->root;
         self::assertNotNull($root);
 
         self::assertSame('Televisions', (string) $expander->expand($root), 'without the stem of the query word');
@@ -233,7 +233,7 @@ final class SynonymExpanderTest extends TestCase
         $synonyms = Synonyms::fromEntries([['tv', 'television'], ['ssd', 'solid state drive']]);
         $expander = new SynonymExpander($synonyms, []);
         $expand = static function (string $text) use ($expander): Node {
-            $root = (new QueryParser())->parse($text)->root;
+            $root = new QueryParser()->parse($text)->root;
             self::assertNotNull($root);
 
             return $expander->expand($root);

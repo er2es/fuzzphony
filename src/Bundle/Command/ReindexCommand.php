@@ -36,6 +36,7 @@ final class ReindexCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -57,10 +58,11 @@ final class ReindexCommand extends Command
         return $composite ? "'" . str_replace("'", "'\''", (string) $id) . "'" : (string) $id;
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         if ($this->fuzzphony->registry()->all() === []) {
-            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+            new SymfonyStyle($input, $output)->writeln(IndexArgument::NONE);
 
             return Command::SUCCESS;
         }
@@ -177,6 +179,7 @@ final class ReindexCommand extends Command
         return Command::SUCCESS;
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('index')) {

@@ -11,6 +11,7 @@ final readonly class EngineSearchLog implements SearchLog
 {
     public function __construct(private Engine $engine) {}
 
+    #[\Override]
     public function record(SearchRecord $record): void
     {
         $this->engine->writeSearchLog([$record]);

@@ -32,6 +32,7 @@ final class MultiSourceIndexTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -47,6 +48,7 @@ final class MultiSourceIndexTest extends TestCase
         $this->connection->execute("INSERT INTO ms_legacy (region, num, label, notes, account) VALUES ('EU', 7, 'Old mouse model', 'discontinued', 1), ('US', 7, 'Old keyboard model', NULL, 2)");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_site, fuzzphony_site__next, fuzzphony_site__changes, fuzzphony_site__vocab, ms_product, ms_article, ms_legacy, ms_tag CASCADE');
@@ -111,7 +113,7 @@ final class MultiSourceIndexTest extends TestCase
 
     private function converge(IndexDefinition $index): void
     {
-        (new Worker($this->engine))->runOnce([$index]);
+        new Worker($this->engine)->runOnce([$index]);
     }
 
     public function testEverySourceIsIndexedAndSearchedInOneRanking(): void
@@ -254,7 +256,7 @@ final class MultiSourceIndexTest extends TestCase
         PostgresTestCase::drain($this->connection, $index);
         $metrics = new RecordingMetricsCollector();
 
-        (new Worker($this->engine, metrics: $metrics))->runOnce([$index]);
+        new Worker($this->engine, metrics: $metrics)->runOnce([$index]);
 
         $counted = array_values(array_filter($metrics->calls, static fn(array $c): bool => $c[1] === 'fuzzphony.reindex.documents'));
         self::assertSame([['index' => 'site', 'source' => 'product'], ['index' => 'site', 'source' => 'article']], array_map(static fn(array $c): array => $c[3], $counted));
@@ -375,7 +377,7 @@ final class MultiSourceIndexTest extends TestCase
             ->build();
 
         try {
-            (new Fuzzphony($this->engine, new IndexRegistry([$index])))->schema()->apply($this->connection);
+            new Fuzzphony($this->engine, new IndexRegistry([$index]))->schema()->apply($this->connection);
             self::fail('expected InvalidDefinition');
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString('Source "article" does not return column "body"', $e->getMessage());

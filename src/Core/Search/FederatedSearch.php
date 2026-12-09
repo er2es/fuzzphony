@@ -135,7 +135,7 @@ final readonly class FederatedSearch
         // who asks is decided once: the named actor, else the application's current user (the same one for every index)
         $actor = $this->system ? null : ($this->actor ?? $this->gate?->ambientActor());
         foreach ($this->indexes as $name => $options) {
-            $builder = (new SearchBuilder($this->engine, $this->registry->get($name), gate: $this->gate))->query($this->text);
+            $builder = new SearchBuilder($this->engine, $this->registry->get($name), gate: $this->gate)->query($this->text);
             if ($this->unlogged) {
                 $builder = $builder->unlogged();
             }

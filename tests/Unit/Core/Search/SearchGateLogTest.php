@@ -63,6 +63,7 @@ final class SearchGateLogTest extends TestCase
         $log = new RecordingSearchLog();
         $builder = new SearchBuilder($this->engineReturning(1, 1.0, false), Indexes::products(tenant: true), gate: new SearchGate(log: $log));
         $uuid = new class implements \Stringable {
+            #[\Override]
             public function __toString(): string
             {
                 return 'a-b-c';
@@ -263,6 +264,7 @@ final class SearchGateLogTest extends TestCase
         $logger = $this->createMock(\Psr\Log\LoggerInterface::class);
         $logger->expects(self::once())->method('error')->with(self::stringContains('could not record'), self::callback(static fn(array $c): bool => $c['index'] === 'products' && $c['message'] === 'RuntimeException'));
         $log = new class implements SearchLog {
+            #[\Override]
             public function record(SearchRecord $record): void
             {
                 throw new \RuntimeException('disk full');
@@ -280,6 +282,7 @@ final class SearchGateLogTest extends TestCase
     {
         $metrics = new RecordingMetricsCollector();
         $redactor = new class implements QueryRedactor {
+            #[\Override]
             public function redact(string $query): string
             {
                 throw new \RuntimeException('bad pattern');
@@ -343,6 +346,7 @@ final class RecordingQueryRedactor implements QueryRedactor
     /** @var list<string> */
     public array $seen = [];
 
+    #[\Override]
     public function redact(string $query): string
     {
         $this->seen[] = $query;

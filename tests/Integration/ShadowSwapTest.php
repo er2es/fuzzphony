@@ -30,6 +30,7 @@ final class ShadowSwapTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -37,6 +38,7 @@ final class ShadowSwapTest extends TestCase
         PostgresTestCase::createFixtures($this->connection, EngineConformanceTestCase::fixtureRows());
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         // PHPUnit keeps finished test objects (and their connections) alive: never leave a rebuild lock behind
@@ -49,7 +51,7 @@ final class ShadowSwapTest extends TestCase
 
         $this->rebuild($index);
 
-        $expected = [...array_keys((new PostgresSchemaGenerator())->indexes($index)), 'fuzzphony_products__pkey'];
+        $expected = [...array_keys(new PostgresSchemaGenerator()->indexes($index)), 'fuzzphony_products__pkey'];
         sort($expected);
         self::assertSame($expected, array_map(Coerce::str(...), array_column($this->connection->fetchAll(
             "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'fuzzphony_products' ORDER BY indexname COLLATE \"C\"",
@@ -92,7 +94,7 @@ final class ShadowSwapTest extends TestCase
                 self::assertGreaterThan(0, $this->engine->processQueue($index, 100));
             }
         });
-        (new Worker($this->engine))->runOnce([$index]); // what is still queued goes into the new live table
+        new Worker($this->engine)->runOnce([$index]); // what is still queued goes into the new live table
         $swapped = $this->documents($index);
 
         $this->engine->refresh($index, [1, 2, 3, 4, 5, 6]); // a fresh refresh of every id, in place
@@ -532,7 +534,7 @@ final class ShadowSwapTest extends TestCase
     /** @param list<string> $ids */
     private function assertTheSwappedIndexEqualsAFreshRebuild(IndexDefinition $index, array $ids): void
     {
-        (new Worker($this->engine))->runOnce([$index]); // what is still queued goes into the new live table
+        new Worker($this->engine)->runOnce([$index]); // what is still queued goes into the new live table
         $swapped = $this->documents($index);
 
         $this->engine->refresh($index, [1, 2, 3, 4, 5, 6]); // a fresh refresh of every id, in place
@@ -566,7 +568,7 @@ final class ShadowSwapTest extends TestCase
     /** @return list<array<string, mixed>> every column but indexed_at, as text */
     private function documents(IndexDefinition $index): array
     {
-        $columns = array_diff(array_keys((new PostgresSchemaGenerator())->columns($index)), ['indexed_at']);
+        $columns = array_diff(array_keys(new PostgresSchemaGenerator()->columns($index)), ['indexed_at']);
 
         return $this->connection->fetchAll(sprintf(
             'SELECT %s FROM fuzzphony_products ORDER BY id',

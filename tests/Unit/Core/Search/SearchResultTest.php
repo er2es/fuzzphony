@@ -18,7 +18,7 @@ final class SearchResultTest extends TestCase
 
     public function testItIsNotCorrectedUnlessTold(): void
     {
-        self::assertNull((new SearchResult([], 0, false, 1.2, false, [], 20, 0))->correctedFrom);
+        self::assertNull(new SearchResult([], 0, false, 1.2, false, [], 20, 0)->correctedFrom);
     }
 
     public function testAnotherDidYouMeanKeepsEverythingElseOfTheResult(): void

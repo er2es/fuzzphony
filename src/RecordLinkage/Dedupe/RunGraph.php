@@ -52,7 +52,7 @@ final readonly class RunGraph
             $b = Coerce::str($row['b']);
             $pairs[$a . "\x1f" . $b] = [$a, $b, Coerce::float($row['p']), Coerce::str($row['v']), Coerce::str($row['l'])];
         }
-        [$applied, $suspended, $decisionStats] = (new DecisionReader($x))->read();
+        [$applied, $suspended, $decisionStats] = new DecisionReader($x)->read();
 
         return new self(
             $nodes,

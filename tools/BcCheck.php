@@ -363,7 +363,7 @@ final class BcCheck
         }
         $names = explode('|', (string) $attribute->newInstance()->name);
         $command = $r->newInstanceWithoutConstructor();
-        (new \ReflectionMethod(Command::class, '__construct'))->invoke($command, $names[0]);
+        new \ReflectionMethod(Command::class, '__construct')->invoke($command, $names[0]);
         $definition = $command->getDefinition();
         $arguments = [];
         foreach ($definition->getArguments() as $argument) {
@@ -394,7 +394,7 @@ final class BcCheck
     {
         $tree = new TreeBuilder('fuzzphony');
         $loader = new DefinitionFileLoader($tree, new FileLocator());
-        (new \ReflectionClass($bundleClass))->newInstance()->configure(new DefinitionConfigurator($tree, $loader, '', ''));
+        new \ReflectionClass($bundleClass)->newInstance()->configure(new DefinitionConfigurator($tree, $loader, '', ''));
         $out = [];
         self::walk($tree->buildTree(), '', $out);
 
@@ -412,7 +412,7 @@ final class BcCheck
     {
         $tree = new TreeBuilder('fuzzphony');
         $loader = new DefinitionFileLoader($tree, new FileLocator());
-        (new \ReflectionClass($bundleClass))->newInstance()->configure(new DefinitionConfigurator($tree, $loader, '', ''));
+        new \ReflectionClass($bundleClass)->newInstance()->configure(new DefinitionConfigurator($tree, $loader, '', ''));
         $out = [];
         self::walkDefaults($tree->buildTree(), '', $out);
 
@@ -439,7 +439,7 @@ final class BcCheck
     private static function walk(NodeInterface $node, string $path, array &$out): void
     {
         if ($path !== '') {
-            $out[$path] = (new \ReflectionClass($node))->getShortName();
+            $out[$path] = new \ReflectionClass($node)->getShortName();
         }
         if ($node instanceof PrototypedArrayNode) {
             self::walk($node->getPrototype(), $path === '' ? '*' : $path . '.*', $out);

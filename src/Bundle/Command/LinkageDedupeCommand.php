@@ -36,6 +36,7 @@ final class LinkageDedupeCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -61,6 +62,7 @@ final class LinkageDedupeCommand extends Command
                 HELP);
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {
@@ -68,6 +70,7 @@ final class LinkageDedupeCommand extends Command
         }
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

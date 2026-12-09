@@ -176,7 +176,7 @@ final class FuzzyQueryCompiler
                 $where = sprintf('(%s OR %s)', $where, $this->variantMatch($leaf, fn(): string => $this->variantQuery($params->add($variants))));
             }
             if ($conditions !== []) {
-                $where .= ' AND ' . (new FilterCompiler($this->index))->compile($conditions, $params);
+                $where .= ' AND ' . new FilterCompiler($this->index)->compile($conditions, $params);
             }
             $probes[$key] = [
                 'sql' => sprintf("SELECT s.id\nFROM %s AS s\nWHERE %s\nLIMIT %d", $this->names->sidecar($this->index), $where, $cap + 1),
@@ -931,7 +931,7 @@ final class FuzzyQueryCompiler
             // tsv: its positions are capped (16 383) after the fields joined before it, so a long hidden field in front of an
             // allowed one would decide whether the phrase is found there, or keep only the highest weight of a lexeme at a clamped
             // position. Every allowed match has the words; the allowed fields' own columns decide.
-            $loose = (new TsQueryCompiler($this->index, false, true))->compile($node) ?? $tsquery;
+            $loose = new TsQueryCompiler($this->index, false, true)->compile($node) ?? $tsquery;
             if ($loose !== $tsquery) {
                 $lookup = $this->column('fl', sprintf('to_tsquery(%s, %s)', $config, $params->add($loose)));
             }
@@ -946,7 +946,7 @@ final class FuzzyQueryCompiler
             // fields and a phrase does not match. The candidates come from the words alone (phrases ANDed, no weight labels),
             // which GIN(tsv) serves as it serves the phrase; the field's own column decides a scoped word (positions inside
             // the field), a phrase is read from tsv or from the fields' vectors that start after the first (Names::laterVectors()).
-            $loose = (new TsQueryCompiler($this->index, false, true))->compile($node) ?? $tsquery;
+            $loose = new TsQueryCompiler($this->index, false, true)->compile($node) ?? $tsquery;
             $lookup = $loose !== $tsquery ? $this->column('fl', sprintf('to_tsquery(%s, %s)', $config, $params->add($loose))) : $query;
             if ($field !== null) {
                 return sprintf('(s.tsv @@ %s AND %s @@ %s)', $lookup, $this->names->fieldVector($this->index, $field->name), $query);

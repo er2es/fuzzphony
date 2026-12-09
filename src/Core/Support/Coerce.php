@@ -15,6 +15,16 @@ final class Coerce
         return is_scalar($value) ? (string) $value : '';
     }
 
+    /** Decodes JSON text; null for text that is not valid JSON (the caller treats that as "no document"). */
+    public static function json(string $text): mixed
+    {
+        try {
+            return json_decode($text, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+    }
+
     public static function int(mixed $value): int
     {
         return is_numeric($value) ? (int) $value : 0;

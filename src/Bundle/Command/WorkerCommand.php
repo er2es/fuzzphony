@@ -37,6 +37,7 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -47,6 +48,7 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
             ->addOption('batch', 'b', InputOption::VALUE_REQUIRED, 'Queue items per batch');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -106,11 +108,13 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
     }
 
     /** @return list<int> */
+    #[\Override]
     public function getSubscribedSignals(): array
     {
         return \defined('SIGTERM') ? [\SIGTERM, \SIGINT, \SIGQUIT] : [];
     }
 
+    #[\Override]
     public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
     {
         $this->worker?->stop();

@@ -10,9 +10,9 @@ use Fuzzphony\RecordLinkage\Locale\LocalePack;
  * @internal Dates: ISO `yyyy-mm-dd`, `yyyy.mm.dd.`, `yyyy/mm/dd`, `dd/mm/yyyy` (also `dd.mm.yyyy`, `dd-mm-yyyy`), `mm/dd/yyyy` only
  * when the pack's date order is `mdy` (the en_US hint), partial `yyyy` and `yyyy-mm`. Anything else, or an impossible date, is null.
  */
-final class DateParser
+final readonly class DateParser
 {
-    public function __construct(private readonly LocalePack $pack) {}
+    public function __construct(private LocalePack $pack) {}
 
     public function parse(string|\DateTimeInterface $value): ?PartialDate
     {

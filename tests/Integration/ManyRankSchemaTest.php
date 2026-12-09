@@ -21,6 +21,7 @@ final class ManyRankSchemaTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class ManyRankSchemaTest extends TestCase
         $this->connection->execute("INSERT INTO mr_address (customer_id, city, street) VALUES (1, 'Budapest', 'Fo utca'), (1, 'Szeged', 'Kossuth ter'), (2, 'Szeged', 'Fo utca')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -91,7 +93,7 @@ final class ManyRankSchemaTest extends TestCase
         $index = $this->definition(['city' => 'best']);
         $this->install($index);
 
-        $name = (new Names())->valuesBestIndexName($index, 'city');
+        $name = new Names()->valuesBestIndexName($index, 'city');
         self::assertSame([$name], $this->valuesIndexes());
         $definition = Coerce::str($this->connection->fetchValue('SELECT indexdef FROM pg_indexes WHERE indexname = :n', ['n' => $name]));
         self::assertStringContainsString('USING gin (t)', $definition);
@@ -129,7 +131,7 @@ final class ManyRankSchemaTest extends TestCase
         self::assertSame([], array_values(array_filter($f->inspect('rcust')->checks, static fn($c): bool => str_contains($c->message, 'value count'))), 'a reindex writes the counts');
 
         $this->install($this->definition(['street' => 'best']), reindex: false);
-        self::assertSame([(new Names())->valuesBestIndexName($best, 'street')], $this->valuesIndexes(), 'the index of the field switched off is dropped');
+        self::assertSame([new Names()->valuesBestIndexName($best, 'street')], $this->valuesIndexes(), 'the index of the field switched off is dropped');
 
         $this->install($whole, reindex: false);
         self::assertSame([], $this->valuesIndexes());
@@ -152,7 +154,7 @@ final class ManyRankSchemaTest extends TestCase
         self::assertStringContainsString('fuzzphony_rcust__values_best_street', $stale[0][1] ?? '');
         $this->connection->execute('DROP INDEX fuzzphony_rcust__values_best_street');
 
-        $this->connection->execute('DROP INDEX ' . (new Names())->valuesBestIndexName($best, 'city'));
+        $this->connection->execute('DROP INDEX ' . new Names()->valuesBestIndexName($best, 'city'));
         $missing = self::rankingChecks($f->inspect('rcust'));
         self::assertSame('error', $missing['Values ranking "city"'][0][0]);
         self::assertStringContainsString('missing', $missing['Values ranking "city"'][0][1]);

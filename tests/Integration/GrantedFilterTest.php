@@ -18,6 +18,7 @@ final class GrantedFilterTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class GrantedFilterTest extends TestCase
             ->filter('secret', 'string')->filter('sec_alias', 'string', column: 'secret')->filter('kind', 'string')
             ->language('english')->sync('manual')->build();
         $guard = new class implements FieldRestrictingGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'boss' ? Access::all() : Access::only(['title']);

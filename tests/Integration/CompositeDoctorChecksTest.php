@@ -20,12 +20,14 @@ final class CompositeDoctorChecksTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
         $this->drop();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

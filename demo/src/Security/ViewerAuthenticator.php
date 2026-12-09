@@ -24,21 +24,25 @@ final class ViewerAuthenticator extends AbstractAuthenticator
     private const string SESSION_KEY = 'demo_viewer';
     private const string DEFAULT = 'ada';
 
+    #[\Override]
     public function supports(Request $request): bool
     {
         return $this->viewer($request) !== null;
     }
 
+    #[\Override]
     public function authenticate(Request $request): Passport
     {
         return new SelfValidatingPassport(new UserBadge((string) $this->viewer($request)));
     }
 
+    #[\Override]
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
     {
         return null; // go on to the page
     }
 
+    #[\Override]
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
     {
         return null; // not reachable with a fixed list; the page is served without a viewer

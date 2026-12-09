@@ -21,11 +21,13 @@ final class SearchComponentTest extends KernelTestCase
 
     use InteractsWithLiveComponents;
 
+    #[\Override]
     protected static function getKernelClass(): string
     {
         return LiveComponentTestKernel::class;
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();

@@ -17,8 +17,8 @@ final class NamesTest extends TestCase
 {
     public function testLinkageLockKeysCarryTheSchemaSoTwoInstallsDoNotShareALock(): void
     {
-        self::assertSame("fuzzphony:public:linkage-dedupe:pt", (new Names())->linkageLockKey('linkage-dedupe', 'p', 't'));
-        self::assertNotSame((new Names())->linkageLockKey('lk-inc', 'p', 't'), (new Names('public', 'other'))->linkageLockKey('lk-inc', 'p', 't'));
+        self::assertSame("fuzzphony:public:linkage-dedupe:pt", new Names()->linkageLockKey('linkage-dedupe', 'p', 't'));
+        self::assertNotSame(new Names()->linkageLockKey('lk-inc', 'p', 't'), new Names('public', 'other')->linkageLockKey('lk-inc', 'p', 't'));
     }
 
     public function testObjectNames(): void
@@ -103,7 +103,7 @@ final class NamesTest extends TestCase
         self::assertSame('fuzzphony_products__tsv__next', $names->shadowIndexName('fuzzphony_products__tsv'));
         self::assertSame('"public"."fuzzphony_products__tsv"', $names->index('fuzzphony_products__tsv'));
         self::assertSame('fuzzphony:public.products', $names->rebuildLockKey($index));
-        self::assertSame('fuzzphony:fz.products', (new Names(schema: 'fz'))->rebuildLockKey($index));
+        self::assertSame('fuzzphony:fz.products', new Names(schema: 'fz')->rebuildLockKey($index));
     }
 
     public function testTextSearchNames(): void
@@ -136,8 +136,8 @@ final class NamesTest extends TestCase
     {
         $index = IndexDefinition::builder('shop')->fromTable('t')->field('title')->build();
 
-        self::assertSame('fuzzphony_sync_shop__item__public_orders_695644b1', (new Names())->syncFunctionName($index, new Watch('public.orders', source: 'item')));
-        self::assertSame('fuzzphony_sync_shop__public_orders_f4c8fde4', (new Names())->syncFunctionName($index, new Watch('public.orders')));
+        self::assertSame('fuzzphony_sync_shop__item__public_orders_695644b1', new Names()->syncFunctionName($index, new Watch('public.orders', source: 'item')));
+        self::assertSame('fuzzphony_sync_shop__public_orders_f4c8fde4', new Names()->syncFunctionName($index, new Watch('public.orders')));
     }
 
     public function testLongNamesAreCutToThePostgresLimitAndStayUnique(): void
@@ -153,7 +153,7 @@ final class NamesTest extends TestCase
         self::assertSame('abcdefghijklmnopqrstuvwxyz0123456789012345678901234567_' . hash('crc32b', $mixed), Names::limit($mixed), 'the kept part is the start of the name');
 
         $index = IndexDefinition::builder(str_repeat('long_index_name_', 3))->fromTable('t')->field('name')->build();
-        self::assertLessThanOrEqual(63, strlen((new Names())->triggerName($index, new Watch(str_repeat('watched_table_', 4)), '_trn')));
+        self::assertLessThanOrEqual(63, strlen(new Names()->triggerName($index, new Watch(str_repeat('watched_table_', 4)), '_trn')));
 
         $names = new Names();
         $long = str_repeat('f', 62);
