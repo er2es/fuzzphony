@@ -23,6 +23,7 @@
         <env name="FUZZPHONY_TEST_DSN" value="" force="false"/>
         <!-- A fixed, wide console: the output of a command is wrapped at the terminal width, which differs between a developer machine and CI. -->
         <env name="COLUMNS" value="240" force="true"/>
+        <env name="FUZZPHONY_LINKAGE_PEPPER" value="recipe-test-pepper" force="true"/>
     </php>
     <source>
         <include>
