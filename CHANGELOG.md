@@ -9,6 +9,12 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [Unreleased]
+
+### Changed
+
+- **Incremental candidate-cap study (dev tool, no library change):** `tools/linkage/incremental-bench.php` can prepare a batch state once and measure latency or drift per setting; the measured result (cap is not the lever for the new-row p95) is in [docs/benchmarks.md](docs/benchmarks.md#incremental-linkage-the-candidate-cap-and-the-per-event-p95).
+
 ## [1.1.5] - 2026-12-09
 
 A hardening release: erasure and retention gaps closed, a hidden-field filter leak, locks, error handling, parallel-safe tests and a BC check of the public API. See [UPGRADE.md](UPGRADE.md#115) for the two behaviour notes.

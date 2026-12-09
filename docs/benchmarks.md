@@ -342,3 +342,22 @@ The 267 name blocks above `block_cap` 500 are NOT the cost: after the year sub-s
 cannot cut the candidates by more than that. 98.8 % come from blocks of at most 500 keys (blocks of 100..500 keys: 95M of the 144M); the lever is the `block_cap` option (it changes results),
 not the sub-key. The 99 % of pairs that end as vetoes are decided by the trained score (the PHP comparators' levels plus the weights), stored with their levels and probability
 (the chaining guard reads them), so no SQL pre-filter can reproduce them exactly; none was built.
+
+### Incremental linkage: the candidate cap and the per-event p95
+
+Measured on 200k generated rows (150k persons, `postgres:17` in Docker over host TCP, 400 events of each kind per run, weights trained on the same data, batch state from `tools/linkage/incremental-bench.php --prepare-latency`). The study asked whether lowering the per-pass candidate cap of the incremental lookup (`candidates`, default 200) brings the new-row p95 from about 95 ms to 60 ms without moving the drift against the batch.
+
+| cap | new row p50 / p95 / p99 ms | update p50 / p95 ms | drift k=5000: F1 gap vs batch (pt) | events/s |
+|---|---|---|---|---|
+| 200 (default) | 30.9 / 93.9 / 131 | 30.5 / 92.4 | 0.54 | 22.8 |
+| 120 | 28.5 / 85.9 / 134 | 29.2 / 84.4 | 0.44 | 23.6 |
+| 80 | 31.3 / 81.6 / 116 | 33.4 / 85.0 | 0.43 | 24.1 |
+| 50 | 28.0 / 77.7 / 120 | 28.3 / 73.8 | 0.41 | 25.5 |
+
+Result: the target (p95 60 ms) is **not reachable through the cap**. A cap of 50 cuts p95 by 17 % at the same drift (the gap even shrinks: fewer weak edges), but the floor stays at 75 ms because the tail is not the number of candidates returned:
+
+* The candidate query's p50 is 12 ms and its p95 57 ms of the 94 ms event p95 (1291 sampled lookups; candidates returned p50 24, p95 207). The slow ones are lookups whose name pass has a typo word, e.g. `jonex` next to `jenny`/`jennifer`: the planner uses only the `fz %> 'jonex'` trigram index condition (estimated 15 rows, actually 3,508), then rechecks every row at the heap (2,761 pages, about 15 microseconds per row for `<%`): 55 ms. The `LIMIT` is applied after the sort by score, so a lower cap cannot make this cheaper.
+* Forcing an intersect of the three trigram conditions (`INTERSECT` of the index scans) was slower (72 ms): the scan of the common given name is itself expensive. A different plan would need a planner hint or extended statistics, which the library cannot set for an install; no code change was made.
+* The remaining ~35 ms of the tail is the PHP scoring of the returned candidates plus about 15 statements of the event (one Docker round trip each, ~1 ms).
+
+A lower cap is therefore a modest, result-neutral trade (batch results are unchanged: the cap is the lookup's `candidates`, the batch dedupe uses `BlockKeys`), but it is also the cap of `lookup()`, so it was not changed by default. Tooling: `incremental-bench.php` got `--prepare-latency`, `--prepare-drift`, `--latency-only` and `--drift-only --ref-f1=<f1>` so a cap can be measured against a template-database snapshot in minutes instead of re-running the 13-minute batch each time.
