@@ -97,8 +97,8 @@ final class Playground
         private readonly Catalog $catalog,
         private readonly Facets $facets,
         private readonly SampleConfig $sample,
-        #[Autowire('%env(bool:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
-        #[Autowire('%env(bool:DEMO_ALLOW_EXACT)%')] private readonly bool $exactAllowed = false,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_ANALYZE)%')] private readonly bool $analyzeAllowed = false,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_EXACT)%')] private readonly bool $exactAllowed = false,
     ) {}
 
     /** @return array<string, string> label => query, for the chips under the search field */

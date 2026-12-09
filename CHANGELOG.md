@@ -9,6 +9,25 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [Unreleased]
+
+## [1.1.6] - 2026-12-09
+
+### Added
+
+- **Demo, Review tab, bulk decisions** (only with `DEMO_ALLOW_DECIDE=1`): answer, field relations, probability bounds, max pairs and a note; a dry run first (count, ten pairs), then apply, then undo of the last run, through `LinkQuery::decideWhere()`. See [docs/linkage.md](docs/linkage.md#bulk-decisions).
+
+### Changed
+
+- **Demo, the five `DEMO_ALLOW_*` switches default to on for a loopback stack:** `DEMO_ALLOW_ANALYZE`, `_DEEP_DOCTOR`, `_EXACT`, `_DECIDE` and `_FORGET` are now on when unset, empty or `auto` and `DEMO_BIND` is a loopback address (127.x, `localhost`, `::1`), and off on any other bind (`0.0.0.0` included); an explicit `0` or `1` always wins. One resolver (`App\Service\DemoFlags`, the `demoflag` env processor) serves every reader. A public stack must set `DEMO_BIND` and keeps the writes (Review decisions, erasure) off by default. README, `.env.example` and the compose files updated.
+- **Demo, Linkage Review and Quality tabs:** the same / different buttons get room under the probability, and the Quality tab explains why the profile threshold (0.99) can sit above the best-F1 row of its balanced sample.
+- **Test suite**: a CI job `random-order` (not required) runs the tests in a random order and prints the seed; ReviewDecisionTest no longer depends on decisions left by other tests. No effect on users; see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Golden record: export, lookup by cluster, clear override, `recent_filters` (experimental, opt-in):** `goldenOfCluster()`, `goldenExport()` (streaming), `clearGoldenOverride()`, `fuzzphony:linkage:golden --cluster/--clear-override`, `fuzzphony:linkage:golden:export`, and `dedupe.golden.recent_filters` to narrow `most_recent`. Additive; no config change needed. See [docs/linkage.md](docs/linkage.md#golden-record-experimental-opt-in).
+- **Active learning for record linkage (experimental, opt-in):** `fuzzphony:linkage:next-labels` lists the pairs most worth labelling (uncertain, diverse), `fuzzphony:linkage:refit` stores a candidate model fitted from the decisions (inactive, held-out check, `--dry-run`), `fuzzphony:linkage:advise` recommends match and review thresholds with a Wilson interval; `LinkQuery::nextLabels()`. Nothing is activated automatically. See [linkage](docs/linkage.md#active-learning-experimental-opt-in).
+### Changed
+
+- **Incremental candidate-cap study (dev tool, no library change):** `tools/linkage/incremental-bench.php` can prepare a batch state once and measure latency or drift per setting; the measured result (cap is not the lever for the new-row p95) is in [docs/benchmarks.md](docs/benchmarks.md#incremental-linkage-the-candidate-cap-and-the-per-event-p95).
+
 ## [1.1.5] - 2026-12-09
 
 A hardening release: erasure and retention gaps closed, a hidden-field filter leak, locks, error handling, parallel-safe tests and a BC check of the public API. See [UPGRADE.md](UPGRADE.md#115) for the two behaviour notes.

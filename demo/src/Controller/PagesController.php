@@ -148,7 +148,7 @@ final class PagesController extends AbstractController
         Fuzzphony $fuzzphony,
         ?PrivacyDesk $linkage,
         #[Autowire('%app.linkage%')] bool $enabled,
-        #[Autowire('%env(bool:DEMO_ALLOW_DEEP_DOCTOR)%')] bool $deepAllowed,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_DEEP_DOCTOR)%')] bool $deepAllowed,
     ): Response {
         $deep = $deepAllowed && $request->query->getBoolean('deep');
 

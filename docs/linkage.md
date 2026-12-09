@@ -87,7 +87,30 @@ bin/console fuzzphony:linkage:decide-where person --decision=same --p=">=0.97" -
 - **Rate limit:** the whole call is one gated call and takes one rate-limit token (a dry run too), however many pairs it covers; `--max` bounds the work instead. A call without a probability bound, with `--max` out of range or with a note that is too long is refused before the gate and costs no token.
 - **API:** `$linker->profile('person')->asActor($actor)->decideWhere(BulkCriteria::parse(['>=0.97'], ['tax_id:equal']), Decision::Same, apply: true)`; it needs
   `FUZZPHONY_LINK_DECIDE` and an identified actor, and returns a `BulkOutcome`.
+- **Demo:** with `DEMO_ALLOW_DECIDE=1` the Review tab has a "Bulk decisions" panel: the answer, a relation (equal, different, both-present) per compared field, probability bounds, max pairs (at most 1000) and a note. A dry run shows the count and ten pairs and unlocks the apply button for exactly those criteria; after an apply, an undo button (with its own dry run) reverts the last run, hand-made decisions of the same pairs included, as `--undo` does.
 
+## Active learning (experimental, opt-in)
+
+Decisions are also training data. Three commands turn them into better weights and better thresholds; none of them changes anything that is live:
+
+```bash
+bin/console fuzzphony:linkage:next-labels person --limit=10   # the pairs most worth a human label
+bin/console fuzzphony:linkage:refit person --dry-run          # check a candidate model fitted from the decisions
+bin/console fuzzphony:linkage:refit person                    # store it as an inactive candidate
+bin/console fuzzphony:linkage:advise person                   # a match and review threshold for a target precision
+```
+
+- **`next-labels`** lists open pairs near the match or review threshold, at most two per pattern of comparator levels (so ten labels are ten different
+  situations, not ten copies of one), with the probability, why it was picked and the explained levels (keys and levels, never a value). Decide them with
+  `fuzzphony:linkage:decide`. `--limit` is 1 to 50; `--tenant` for a tenant-scoped index; `--json`.
+- **`refit`** re-estimates the weights from the decisions on top of the active model (`--prior-weight`, default 50 pseudo-counts, keeps it stable), holds back a
+  share of the labels (`--holdout`, default 0.3) and stores a candidate only with enough `same` and `different` labels (`--min-per-class`, default 30) and when its
+  log loss on the held-out labels is not worse than the active model's. The candidate is **never activated** here: compare it and switch with
+  `fuzzphony:linkage:weights --activate=N`. Labels made under a model with other comparators are stale and skipped (counted). `--dry-run` checks and stores nothing.
+- **`advise`** recommends thresholds from the labels: the match threshold is the lowest probability whose point precision reaches `--target-precision`
+  (default 0.99) on at least 20 labelled pairs, the review threshold keeps `--target-recall` (default 0.95) of the labelled `same` pairs. The Wilson 95 % interval
+  of the precision is reported, with a note when the evidence is thin. It prints, it never applies.
+- **API:** `$linker->profile('person')->asActor($actor)->nextLabels(10)` returns `list<NextLabel>` (experimental); the gate is the same as for the review queue.
 ## Golden record (experimental, opt-in)
 
 A cluster of the same person still holds several spellings. `dedupe.golden: true` computes the best value of every index field of a cluster **when you ask**, from the members' current values, by a chain of survivorship rules per field, each field with where its value is from. Nothing is stored but the manual overrides, so nothing is stale and nothing extra needs erasing.
@@ -99,6 +122,9 @@ dedupe:
       name: [manual, most_frequent, most_recent]
       birth_date: [manual, most_frequent]
       # a field that is not listed uses [manual, most_frequent, most_complete, most_recent]
+    recent_filters:
+      # most_recent of `address` only looks at members whose `type` is one of these (the field needs a most_recent rule)
+      address: {field: type, in: [home, billing]}
 ```
 
 The rules narrow the candidates left to right, the next one breaks the ties: `manual` (an override), `source_priority` (the order of the sources of a
@@ -114,7 +140,16 @@ $golden->hiddenFields;               // fields left out because this viewer may 
 $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden($key, 'name');  // this member's value wins `name` from now on
 ```
 
-`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--json]` is the operator view (it runs as system and shows every field).
+```php
+$q = $linker->profile('person')->asActor($actor)->forTenant($tenant);
+$q->goldenOfCluster(7);                  // by cluster id; null when there is no such cluster
+foreach ($q->goldenExport(['name']) as $record) { /* every cluster, keyset-paged, constant memory */ }
+$q->clearGoldenOverride($key, 'name');   // back to the rules; needs FUZZPHONY_LINK_DECIDE, audit action golden_clear
+```
+
+`recent_filters` narrows the candidates of a `most_recent` rule to the members whose other field has one of the listed values; the filter field follows the same visibility rule (if the viewer may not see it, the target field is hidden too).
+
+`bin/console fuzzphony:linkage:golden person 42 --tenant=hu [--override=name] [--clear-override=name] [--cluster=7] [--json]` is the operator view (it runs as system and shows every field); `fuzzphony:linkage:golden:export person --format=csv|jsonl [--tenant=hu] [--cluster=7] [-f name]...` streams every golden record.
 
 - **Gate and cost.** `golden()` is gated like `clusterOf()` (`FUZZPHONY_LINK`, the tenant, one rate-limit token, `golden:<profile>` in the search log, never a
   value); `overrideGolden()` needs `FUZZPHONY_LINK_DECIDE` and an identified actor. A viewer from whom a compared field is hidden is refused, as for every
@@ -125,7 +160,7 @@ $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden(
 - **Overrides.** An override stores the member and the field, never a typed value (no new personal data); one per field and cluster, replaced by the next;
   it follows the member through merges and splits and is ignored (the doctor counts it) once the member is in no cluster. Every override is an audit
   row (`golden`, the actor, the member). A forget of a key and the offboarding of a tenant delete their overrides.
-- **Not included.** A bulk export, golden-value search and a demo panel are not there yet; `golden()` is one cluster at a time.
+- **Not included.** Golden-value search and a demo panel are not there yet.
 
 ## Operating it
 

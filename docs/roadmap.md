@@ -29,7 +29,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
   Public and documented, but without the backward-compatibility promise until a later release declares it stable
   ([what is covered](../CONTRIBUTING.md#backward-compatibility)); expect changes in minor releases.
 
-## 1.1.1 to 1.1.5 (done)
+## 1.1.1 to 1.1.6 (done)
 
 - **1.1.1:** a bug-fix release (scoring rules in dedupe and evaluate, the queue trigger grant note, `refresh()` id validation, `Linker::activeWeights()`, demo fixes).
 - **1.1.2:** a code-health release (record linkage, demo, wizard, tests): the linkage recipe ([ERP duplicates](recipes/record-linkage.md)) with tested code, the wizard's opt-in linkage question, a refactored lookup, dedupe and scoring pipeline, demo pages for the
@@ -38,7 +38,8 @@ What is done and what may come next; no dates are promised. Back to the [README]
   incremental clustering and the golden record (both opt-in), Deptrac layer rules in CI, and a demo with opt-in linkage (`DEMO_LINKAGE`), 200,000 linkage rows and a Processing page.
 - **1.1.4:** fixes for the block-field index and the stale-index drop, `dedupe.worker_timeout`, a friendly `proc_open` error, and a public-data accuracy benchmark runner (`tools/linkage/real`) with a threshold study and a 1-million-row NC Voters row ([accuracy](linkage-accuracy.md)).
 - **1.1.5:** an enterprise hardening release: parallel-safe tests, a BC check of the public API (required in CI), erasure and retention gaps closed, locks and error handling, a live demo start page ([CHANGELOG](../CHANGELOG.md)).
-  Next: **1.1.6**.
+- **1.1.6:** active learning and a tuning advisor, the golden record export, demo bulk decisions ([CHANGELOG](../CHANGELOG.md)).
+  Next: **1.1.7**.
 
 ## Release plan (planned, subject to change)
 

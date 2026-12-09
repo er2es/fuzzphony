@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
 use Fuzzphony\Bundle\Command\LinkageGoldenCommand;
+use Fuzzphony\Bundle\Command\LinkageGoldenExportCommand;
 use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
@@ -387,6 +388,176 @@ final class GoldenTest extends TestCase
         $counts = $privacy->erasure($profile, 'string:b')->offboard('system:test', 'command');
         self::assertSame(1, $counts['golden_override']);
         self::assertSame(1, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('golden_override'))), 'tenant a keeps its own');
+    }
+
+    public function testTheGoldenRecordIsFoundByClusterIdAndTheCommandTakesTheId(): void
+    {
+        $q = self::linker()->profile('gld')->asSystem()->forTenant('a');
+        $byKey = $q->golden(1);
+        self::assertNotNull($byKey);
+        self::assertEquals($byKey, $q->goldenOfCluster($byKey->clusterId));
+        self::assertSame(['city'], array_keys(($q->goldenOfCluster($byKey->clusterId, ['city']) ?? throw new \LogicException('none'))->fields));
+        self::assertNull($q->goldenOfCluster(987654), 'no such cluster');
+        // a cluster of another tenant is not found through this one
+        $other = self::linker()->profile('gld')->asSystem()->forTenant('b')->golden(1001);
+        self::assertNotNull($other);
+        self::assertNull($q->goldenOfCluster($other->clusterId));
+        $tester = new CommandTester(new LinkageGoldenCommand(self::linker()));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', '--cluster' => (string) $byKey->clusterId, '--tenant' => 'a', '--json' => true]));
+        self::assertSame($byKey->toArray(), json_decode($tester->getDisplay(), true));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', '--cluster' => '987654', '--tenant' => 'a']));
+        self::assertStringContainsString('in no cluster', $tester->getDisplay());
+        foreach ([['--cluster' => 'x'], ['--cluster' => '1', 'key' => '1'], []] as $bad) {
+            self::assertSame(1, $tester->execute(['profile' => 'gld', '--tenant' => 'a'] + $bad));
+        }
+    }
+
+    public function testClearingAnOverrideRestoresTheChainAndIsAudited(): void
+    {
+        $q = self::linker()->profile('gld')->asActor(new Actor('a', 'editor'))->forTenant('a');
+        self::assertFalse($q->clearGoldenOverride(1, 'name'), 'nothing to clear');
+        $q->overrideGolden(1, 'name');
+        self::assertSame('manual', $q->golden(2)?->fields['name']->rule);
+        self::assertTrue($q->clearGoldenOverride(2, 'name'), 'any member of the cluster clears it');
+        self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('golden_override'))));
+        $field = $q->golden(1)?->fields['name'];
+        self::assertSame(['Kovács János Károly', 'most_complete'], [$field?->value, $field?->rule]);
+        self::assertFalse($q->clearGoldenOverride(3, 'name'), 'idempotent');
+        $rows = self::$connection->fetchAll(sprintf("SELECT action, actor, CAST(a AS text) AS a FROM %s WHERE action LIKE 'golden%%' ORDER BY seq", self::t('decision_log')));
+        self::assertSame([['golden', 'user:editor', '1'], ['golden_clear', 'user:editor', '1']], array_map(static fn(array $r): array => [$r['action'], $r['actor'], $r['a']], $rows), 'the cleared member is named, never a value');
+        // another tenant's override is untouched
+        $b = self::linker()->profile('gld')->asSystem()->forTenant('b');
+        $b->overrideGolden(1001, 'name');
+        $q->overrideGolden(1, 'name');
+        self::assertTrue($q->clearGoldenOverride(1, 'name'));
+        self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:b'", self::t('golden_override'))));
+        // a row in no cluster, an unknown field
+        foreach ([[5, 'name'], [1, 'nope']] as [$key, $field]) {
+            try {
+                $q->clearGoldenOverride($key, $field);
+                self::fail('refused');
+            } catch (InvalidQuery) {
+                self::addToAssertionCount(1);
+            }
+        }
+        // it needs the decide attribute and an identified actor, like setting one
+        $this->expectException(\Fuzzphony\Core\Exception\AccessDenied::class);
+        self::linker()->profile('gld')->forTenant('a')->clearGoldenOverride(1, 'name');
+    }
+
+    public function testTheCommandClearsAnOverride(): void
+    {
+        $tester = new CommandTester(new LinkageGoldenCommand(self::linker()));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', 'key' => '1', '--tenant' => 'a', '--override' => 'name']));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', 'key' => '2', '--tenant' => 'a', '--clear-override' => 'name']));
+        self::assertStringContainsString('is cleared', $tester->getDisplay());
+        self::assertSame(0, self::scalar(sprintf('SELECT count(*) FROM %s', self::t('golden_override'))));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', 'key' => '2', '--tenant' => 'a', '--clear-override' => 'name']));
+        self::assertStringContainsString('had no override', $tester->getDisplay());
+        self::assertSame(1, $tester->execute(['profile' => 'gld', 'key' => '2', '--tenant' => 'a', '--clear-override' => 'nope']));
+    }
+
+    public function testTheExportStreamsEveryClusterOfTheTenantInPagesAndSkipsAnErasedKey(): void
+    {
+        $q = self::linker()->profile('gld')->asSystem()->forTenant('a');
+        $all = iterator_to_array($q->goldenExport(), false);
+        self::assertNotSame([], $all);
+        self::assertSame(array_map(static fn($r): int => $r->clusterId, $all), array_values(array_unique(array_map(static fn($r): int => $r->clusterId, $all))), 'one record per cluster');
+        self::assertSame(array_column(array_map(static fn($r): array => ['c' => $r->clusterId], $all), 'c'), self::sorted(array_map(static fn($r): int => $r->clusterId, $all)), 'in cluster id order');
+        // pages of one cluster give the same records
+        self::assertEquals($all, iterator_to_array($q->goldenExport(null, 1), false));
+        self::assertContainsEquals($q->golden(1), $all);
+        self::assertSame(['city'], array_keys(iterator_to_array($q->goldenExport(['city']), false)[0]->fields));
+        // another tenant's clusters are not in it
+        $b = iterator_to_array(self::linker()->profile('gld')->asSystem()->forTenant('b')->goldenExport(), false);
+        self::assertSame([], array_values(array_intersect(array_map(static fn($r): int => $r->clusterId, $all), array_map(static fn($r): int => $r->clusterId, $b))));
+        // an erased key is in no cluster any more: the record loses the member, never keeps its values
+        $q->forget(2);
+        $after = json_encode(iterator_to_array($q->goldenExport(), false), \JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString('Károly', $after);
+        // the gate: an actor without the attribute is refused when the iteration starts
+        $this->expectException(AccessDenied::class);
+        self::linker(new class implements LinkAuthorizer {
+            public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
+            {
+                throw new AccessDenied('no');
+            }
+        })->profile('gld')->asActor(new Actor('a', 'x'))->forTenant('a')->goldenExport()->current();
+    }
+
+    /** @return list<string> the non-empty lines */
+    private static function lines(string $text): array
+    {
+        return array_values(array_filter(explode("\n", $text), static fn(string $l): bool => $l !== ''));
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return list<int>
+     */
+    private static function sorted(array $ids): array
+    {
+        sort($ids);
+
+        return $ids;
+    }
+
+    public function testTheExportCommandWritesCsvAndJsonLines(): void
+    {
+        $tester = new CommandTester(new LinkageGoldenExportCommand(self::linker()));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', '--tenant' => 'a']));
+        $lines = array_map(static fn(string $l): array => str_getcsv($l, ',', '"', ''), self::lines($tester->getDisplay()));
+        self::assertSame(['cluster_id', 'size', 'field', 'value', 'source_key', 'rule', 'candidates', 'at'], $lines[0]);
+        self::assertContains('name', array_column($lines, 2));
+        self::assertContains('Kovács János Károly', array_column($lines, 3));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', '--tenant' => 'a', '--format' => 'jsonl', '--field' => ['city']]));
+        $rows = array_map(static fn(string $l): array => (array) json_decode($l, true, 512, \JSON_THROW_ON_ERROR), self::lines($tester->getDisplay()));
+        self::assertNotSame([], $rows);
+        foreach ($rows as $row) {
+            self::assertSame(['city'], array_keys((array) $row['fields']));
+        }
+        $id = Coerce::int($rows[0]['cluster_id']);
+        self::assertSame(0, $tester->execute(['profile' => 'gld', '--tenant' => 'a', '--format' => 'jsonl', '--cluster' => (string) $id]));
+        self::assertCount(1, self::lines($tester->getDisplay()));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', '--tenant' => 'a', '--format' => 'jsonl', '--cluster' => '987654']));
+        self::assertSame('', $tester->getDisplay());
+        self::assertSame(1, $tester->execute(['profile' => 'gld', '--format' => 'xml']));
+        self::assertSame(1, $tester->execute(['profile' => 'gld', '--tenant' => 'a', '--cluster' => 'x']));
+        self::assertSame(1, $tester->execute(['profile' => 'gld', '--tenant' => 'a', '--field' => ['nope']]));
+        self::assertSame(1, $tester->execute(['profile' => 'nope', '--tenant' => 'a']));
+    }
+
+    public function testACsvCellThatLooksLikeAFormulaIsDefused(): void
+    {
+        self::$connection->execute("UPDATE fz_lkgo_person SET name = '=HYPERLINK(1)' WHERE id = 5");
+        $profile = ['dedupe' => ['golden' => true]] + self::PROFILE;
+        $tester = new CommandTester(new LinkageGoldenExportCommand(self::linker(null, $profile)));
+        $q = self::linker(null, $profile)->profile('gld')->asSystem()->forTenant('a');
+        self::assertNotNull($q->golden(1));
+        self::assertSame(0, $tester->execute(['profile' => 'gld', '--tenant' => 'a']));
+        self::assertStringNotContainsString(',=HYPERLINK', $tester->getDisplay());
+    }
+
+    public function testMostRecentCanBeFilteredByAnotherFieldAndAHiddenFilterFieldHidesTheField(): void
+    {
+        $profile = ['dedupe' => ['golden' => ['fields' => ['name' => ['most_recent']], 'recent_filters' => ['name' => ['field' => 'city', 'in' => ['budapest', 'Szeged']]]]]] + self::PROFILE;
+        $q = self::linker(null, $profile)->profile('gld')->asSystem()->forTenant('a');
+        $name = $q->golden(1)?->fields['name'];
+        // member 2 is the newest of all but its city is not in the list: the newest of members 1 and 3 wins
+        self::assertSame(['Kovács J.', 1, 'most_recent', '2024-01-01T00:00:00Z'], [$name?->value, $name?->sourceKey, $name?->rule, $name?->at]);
+        // a filter nobody matches does not narrow: the key decides
+        $none = ['dedupe' => ['golden' => ['fields' => ['name' => ['most_recent']], 'recent_filters' => ['name' => ['field' => 'city', 'in' => ['Wien']]]]]] + self::PROFILE;
+        self::assertSame('key', self::linker(null, $none)->profile('gld')->asSystem()->forTenant('a')->golden(1)?->fields['name']->rule);
+        // the filter field is a hidden one for this viewer: the field is left out and counted, never decided from hidden data
+        $hidden = ['dedupe' => ['golden' => ['fields' => ['name' => ['most_recent']], 'recent_filters' => ['name' => ['field' => 'secret', 'in' => ['alpha']]]]]] + self::PROFILE;
+        self::$access = ['name', 'city', 'birth_date', 'tax_id', 'tenant'];
+        $viewer = self::linker(null, $hidden)->profile('gld')->asActor(new Actor('a', 'viewer'))->golden(1);
+        self::assertArrayNotHasKey('name', $viewer->fields ?? []);
+        self::assertSame(2, $viewer?->hiddenFields);
+        self::$access = null;
+        $full = self::linker(null, $hidden)->profile('gld')->asActor(new Actor('a', 'hr'))->golden(1);
+        self::assertSame(['Kovács J.', 1], [$full?->fields['name']->value, $full?->fields['name']->sourceKey]);
     }
 
     public function testTheDoctorAndTheGrants(): void

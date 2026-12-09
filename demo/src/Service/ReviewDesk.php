@@ -7,7 +7,9 @@ namespace App\Service;
 use App\Linkage\Tables;
 use Doctrine\DBAL\Connection as Dbal;
 use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Review\BulkCriteria;
 use Fuzzphony\RecordLinkage\Review\Decision;
+use Fuzzphony\Core\Exception\InvalidQuery;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -19,6 +21,10 @@ final readonly class ReviewDesk
 {
     public const int REVIEW = 20;
     public const int PAIRS = 2000;
+    /** The most pairs one bulk decision of the demo covers (the library's own ceiling is higher), and the default. */
+    public const int BULK_CAP = 1000;
+    public const int BULK_DEFAULT = 100;
+    public const int BULK_SHOWN = 10;
 
     public function __construct(
         private Linker $linker,
@@ -26,7 +32,7 @@ final readonly class ReviewDesk
         #[Autowire(service: 'app.linkage_cache')] private CacheItemPoolInterface $cache,
         private Tables $tables,
         private DemoRecords $records,
-        #[Autowire('%env(bool:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
+        #[Autowire('%env(demoflag:DEMO_ALLOW_DECIDE)%')] private bool $decideAllowed = false,
     ) {}
 
     public function decideAllowed(): bool
@@ -78,6 +84,76 @@ final readonly class ReviewDesk
             return;
         }
         $this->linker->profile($profile)->asSystem()->unlogged()->decide($a, $b, $same ? Decision::Same : Decision::Different, 'demo review');
+    }
+
+    /**
+     * The fields the bulk form offers and the relations of the closed set (BulkCriteria::FIELD_RELATIONS), nothing else.
+     *
+     * @return array{fields: list<string>, relations: list<string>}
+     */
+    public function bulkChoices(string $profile): array
+    {
+        return ['fields' => array_keys($this->linker->profiles()[$profile]->compare), 'relations' => BulkCriteria::FIELD_RELATIONS];
+    }
+
+    /** A stable text of one bulk form (what a dry run must have seen for the apply button to unlock). @param array<string, mixed> $form */
+    public function bulkSignature(string $profile, array $form, bool $undo): string
+    {
+        return hash('sha256', json_encode([$profile, $form, $undo], \JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * One bulk decision through `LinkQuery::decideWhere()` as the demo's system actor: a dry run ($apply false) counts, an applied call decides
+     * (or, with $undo, reverts the decisions of the pairs the criteria select, hand-made ones included).
+     *
+     * @param array{answer: string, min: string, max: string, rel: array<string, string>, note: string, pairs: int} $form
+     *
+     * @return array{applied: bool, undo: bool, answer: string, selected: int, changed: int, skipped: int, conflicts: int, min: float|null, max: float|null, shown: list<array{a: array<string, mixed>, b: array<string, mixed>}>}
+     *
+     * @throws InvalidQuery a missing bound, a bad number, a bad field, too many pairs
+     */
+    public function bulk(string $profile, array $form, bool $apply, bool $undo): array
+    {
+        if (!$this->decideAllowed) {
+            throw new InvalidQuery('Decisions are off in this demo (DEMO_ALLOW_DECIDE=1 enables them).');
+        }
+        $decision = Decision::fromLabel($form['answer']);
+        if ($decision === null) {
+            throw new InvalidQuery('Choose the answer: same or different.');
+        }
+        $min = str_replace(',', '.', trim($form['min']));
+        $max = str_replace(',', '.', trim($form['max']));
+        if ($min === '' && $max === '') {
+            throw new InvalidQuery('Give a probability bound: a lowest and/or a highest probability (for example from 0.97). A bulk decision never runs on all the review pairs at once.');
+        }
+        if ($form['pairs'] < 1 || $form['pairs'] > self::BULK_CAP) {
+            throw new InvalidQuery(sprintf('Max pairs is a number from 1 to %d.', self::BULK_CAP));
+        }
+        $choices = $this->bulkChoices($profile);
+        $fields = [];
+        foreach ($form['rel'] as $field => $relation) {
+            if ($relation === '' || $relation === 'any') {
+                continue;
+            }
+            if (!in_array($field, $choices['fields'], true) || !in_array($relation, $choices['relations'], true)) {
+                throw new InvalidQuery('Unknown field or relation.');
+            }
+            $fields[] = $field . ':' . $relation;
+        }
+        $criteria = BulkCriteria::parse(array_values(array_filter([$min === '' ? '' : '>=' . $min, $max === '' ? '' : '<=' . $max])), $fields);
+        $outcome = $this->linker->profile($profile)->asSystem()->unlogged()->decideWhere($criteria, $decision, $form['note'] === '' ? 'demo' : $form['note'], $form['pairs'], $apply, $undo);
+        $ids = [];
+        foreach (array_slice($outcome->sample, 0, self::BULK_SHOWN) as $p) {
+            $ids[] = (int) $p[0];
+            $ids[] = (int) $p[1];
+        }
+        $rows = $this->records->records($profile, array_values(array_unique($ids)));
+        $shown = [];
+        foreach (array_slice($outcome->sample, 0, self::BULK_SHOWN) as $p) {
+            $shown[] = ['a' => $rows[(int) $p[0]] ?? ['id' => $p[0]], 'b' => $rows[(int) $p[1]] ?? ['id' => $p[1]]];
+        }
+
+        return ['applied' => $outcome->applied, 'undo' => $outcome->undo, 'answer' => $decision->label(), 'selected' => $outcome->selected, 'changed' => $outcome->changed, 'skipped' => $outcome->skipped, 'conflicts' => $outcome->conflicts, 'min' => $outcome->minProbability, 'max' => $outcome->maxProbability, 'shown' => $shown];
     }
 
     /**

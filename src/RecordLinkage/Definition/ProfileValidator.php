@@ -167,6 +167,18 @@ final class ProfileValidator
                 $problems[] = sprintf('%s: most_recent needs a recency column on index "%s"', $where, $index->name);
             }
         }
+        foreach ($golden->recentFilters as $name => $filter) {
+            $where = sprintf('dedupe.golden.recent_filters.%s', $name);
+            if ($index->field($name) === null) {
+                $problems[] = sprintf('%s: "%s" is not a field of index "%s"', $where, $name, $index->name);
+            }
+            if ($index->field($filter['field']) === null) {
+                $problems[] = sprintf('%s: the filter field "%s" is not a field of index "%s"%s', $where, $filter['field'], $index->name, ProfileDefinition::hint($filter['field'], array_map(static fn(FieldDefinition $f): string => $f->name, $index->fields)));
+            }
+            if ($index->recencyColumn === null) {
+                $problems[] = sprintf('%s: most_recent needs a recency column on index "%s"', $where, $index->name);
+            }
+        }
         // the recency column decides for every viewer: it must not be a column a field restricts
         if ($index->recencyColumn !== null && array_any($index->fields, static fn(FieldDefinition $f): bool => $f->granted !== null && $f->column() === $index->recencyColumn)) {
             $problems[] = sprintf('dedupe.golden: the recency column "%s" of index "%s" is also a granted field: the golden record would reveal it', $index->recencyColumn, $index->name);

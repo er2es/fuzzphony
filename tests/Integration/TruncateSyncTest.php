@@ -26,6 +26,17 @@ final class TruncateSyncTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    protected function tearDown(): void
+    {
+        // PHPUnit keeps every test object, so its connection would live on: a transaction left open there holds the cluster's xmin horizon
+        // and the next test's drain finds the change log not yet drainable (an empty queue right after a TRUNCATE).
+        if ($this->connection->inTransaction()) {
+            $this->connection->execute('ROLLBACK');
+        }
+        unset($this->engine, $this->connection);
+        gc_collect_cycles();
+    }
+
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

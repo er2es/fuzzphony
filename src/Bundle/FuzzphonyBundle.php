@@ -14,6 +14,7 @@ use Fuzzphony\Bundle\Analytics\BufferedSearchLog;
 use Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter;
 use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\LinkageAdviseCommand;
 use Fuzzphony\Bundle\Command\LinkageAuditCommand;
 use Fuzzphony\Bundle\Command\LinkageDecideCommand;
 use Fuzzphony\Bundle\Command\LinkageDecideWhereCommand;
@@ -22,9 +23,12 @@ use Fuzzphony\Bundle\Command\LinkageErasedCommand;
 use Fuzzphony\Bundle\Command\LinkageEvaluateCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
 use Fuzzphony\Bundle\Command\LinkageGoldenCommand;
+use Fuzzphony\Bundle\Command\LinkageGoldenExportCommand;
 use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Bundle\Command\LinkageNextLabelsCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
+use Fuzzphony\Bundle\Command\LinkageRefitCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
 use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
@@ -599,6 +603,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set(LinkageDecideWhereCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageWhyCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkageGoldenExportCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set('fuzzphony.linkage.trainer', Trainer::class)->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles')]);
         $services->set('fuzzphony.linkage.store', WeightsStore::class)->args([service($adminConnection), $names()]);
         $services->set('fuzzphony.linkage.freshness', Freshness::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names()]);
@@ -606,6 +611,10 @@ final class FuzzphonyBundle extends AbstractBundle
         $trainOptions = static fn() => inline_service(TrainOptions::class)->args(['$frequencyFloor' => Coerce::int($frequent['floor'] ?? 50), '$frequentValues' => ($frequent['enabled'] ?? true) !== false]);
         $services->set(LinkageTrainCommand::class)->args([service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.profiles'), service('fuzzphony.linkage.freshness'), $trainOptions()])->tag('console.command');
         $services->set(LinkageWeightsCommand::class)->args([service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        // active learning and the tuning advisor: read the decisions, store at most an inactive candidate version, change nothing else
+        $services->set(LinkageNextLabelsCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
+        $services->set(LinkageAdviseCommand::class)->args([service('fuzzphony.linkage.linker.admin'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
+        $services->set(LinkageRefitCommand::class)->args([service('fuzzphony.linkage.linker.admin'), service('fuzzphony.linkage.store'), service('fuzzphony.linkage.trainer'), service('fuzzphony.linkage.profiles')])->tag('console.command');
         // batch dedupe (profiles with dedupe:), as system with the admin connection; it reads the active weights there too
         $services->set('fuzzphony.linkage.dedupe', DedupeRun::class)
             ->args([service($admin), service($adminConnection), service('fuzzphony.linkage.profiles'), inline_service(PostgresWeights::class)->args([service($adminConnection), $names()]), service('fuzzphony.linkage.pepper')]);

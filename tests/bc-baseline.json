@@ -7017,6 +7017,48 @@
                 }
             }
         },
+        "Fuzzphony\\RecordLinkage\\Active\\NextLabel": {
+            "kind": "final class",
+            "stability": "experimental",
+            "constants": {
+                "INSIDE_BAND": "inside_band",
+                "NEAR_MATCH": "near_match",
+                "NEAR_REVIEW": "near_review"
+            },
+            "cases": [],
+            "properties": {
+                "a": {
+                    "type": "string|int"
+                },
+                "b": {
+                    "type": "string|int"
+                },
+                "fields": {
+                    "type": "array"
+                },
+                "probability": {
+                    "type": "float"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "weightsVersion": {
+                    "type": "?int"
+                }
+            },
+            "methods": {
+                "jsonSerialize": {
+                    "static": false,
+                    "params": [],
+                    "return": "array"
+                },
+                "toArray": {
+                    "static": false,
+                    "params": [],
+                    "return": "array"
+                }
+            }
+        },
         "Fuzzphony\\RecordLinkage\\Attribute\\AsLinkProfile": {
             "kind": "final class",
             "stability": "experimental",
@@ -7845,6 +7887,26 @@
                     ],
                     "return": "self"
                 },
+                "clearGoldenOverride": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "key",
+                            "type": "array|string|int",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "field",
+                            "type": "string",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "bool"
+                },
                 "clusterOf": {
                     "static": false,
                     "params": [
@@ -8000,6 +8062,46 @@
                     ],
                     "return": "?Fuzzphony\\RecordLinkage\\Golden\\GoldenRecord"
                 },
+                "goldenExport": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "fields",
+                            "type": "?array",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "pageSize",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "Generator"
+                },
+                "goldenOfCluster": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "clusterId",
+                            "type": "int",
+                            "optional": false,
+                            "variadic": false,
+                            "byRef": false
+                        },
+                        {
+                            "name": "fields",
+                            "type": "?array",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "?Fuzzphony\\RecordLinkage\\Golden\\GoldenRecord"
+                },
                 "includeNonMatches": {
                     "static": false,
                     "params": [
@@ -8038,6 +8140,19 @@
                         }
                     ],
                     "return": "Fuzzphony\\RecordLinkage\\LinkResult"
+                },
+                "nextLabels": {
+                    "static": false,
+                    "params": [
+                        {
+                            "name": "limit",
+                            "type": "int",
+                            "optional": true,
+                            "variadic": false,
+                            "byRef": false
+                        }
+                    ],
+                    "return": "array"
                 },
                 "overrideGolden": {
                     "static": false,
@@ -9236,6 +9351,46 @@
                 }
             }
         },
+        "fuzzphony:linkage:advise": {
+            "arguments": {
+                "profile": {
+                    "required": true,
+                    "array": false
+                }
+            },
+            "options": {
+                "json": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "min-per-class": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "target-precision": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "target-recall": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "tenant": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                }
+            }
+        },
         "fuzzphony:linkage:audit": {
             "arguments": {
                 "profile": {
@@ -9569,7 +9724,7 @@
         "fuzzphony:linkage:golden": {
             "arguments": {
                 "key": {
-                    "required": true,
+                    "required": false,
                     "array": false
                 },
                 "profile": {
@@ -9578,6 +9733,18 @@
                 }
             },
             "options": {
+                "clear-override": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "cluster": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
                 "field": {
                     "shortcut": "f",
                     "acceptValue": true,
@@ -9591,6 +9758,40 @@
                     "array": false
                 },
                 "override": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "tenant": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                }
+            }
+        },
+        "fuzzphony:linkage:golden:export": {
+            "arguments": {
+                "profile": {
+                    "required": true,
+                    "array": false
+                }
+            },
+            "options": {
+                "cluster": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "field": {
+                    "shortcut": "f",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": true
+                },
+                "format": {
                     "shortcut": "",
                     "acceptValue": true,
                     "valueRequired": true,
@@ -9708,6 +9909,34 @@
                 }
             }
         },
+        "fuzzphony:linkage:next-labels": {
+            "arguments": {
+                "profile": {
+                    "required": true,
+                    "array": false
+                }
+            },
+            "options": {
+                "json": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "limit": {
+                    "shortcut": "l",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "tenant": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                }
+            }
+        },
         "fuzzphony:linkage:purge": {
             "arguments": {
                 "profile": {
@@ -9720,6 +9949,52 @@
                     "shortcut": "",
                     "acceptValue": false,
                     "valueRequired": false,
+                    "array": false
+                }
+            }
+        },
+        "fuzzphony:linkage:refit": {
+            "arguments": {
+                "profile": {
+                    "required": true,
+                    "array": false
+                }
+            },
+            "options": {
+                "dry-run": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "holdout": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "json": {
+                    "shortcut": "",
+                    "acceptValue": false,
+                    "valueRequired": false,
+                    "array": false
+                },
+                "min-per-class": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "prior-weight": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
+                    "array": false
+                },
+                "tenant": {
+                    "shortcut": "",
+                    "acceptValue": true,
+                    "valueRequired": true,
                     "array": false
                 }
             }

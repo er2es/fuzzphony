@@ -115,6 +115,75 @@
             </ol>
             <ul class="legend muted" aria-label="Bar colours"><li><i class="lk-pos"></i>evidence for (bits)</li><li><i class="lk-neg"></i>evidence against</li><li><i class="lk-none"></i>missing: no evidence</li><li><i class="lk-rule"></i>rule: a bonus, penalty, floor or cap of the profile, in bits</li></ul>
         {% endif %}
+        {% if this.decideAllowed %}
+            {% set ch = this.bulkChoices %}
+            {% set res = this.bulkResult %}
+            <section class="lk-bulk" aria-labelledby="lk-bulk-h">
+                <h3 id="lk-bulk-h">Bulk decisions <small class="muted">(<code>LinkQuery::decideWhere()</code>, the console command <code>fuzzphony:linkage:decide-where</code>)</small></h3>
+                <p class="muted">Decide many review pairs by a rule instead of one by one. Always a dry run first: it counts the pairs and shows ten of them, changes nothing, and only then unlocks the apply button, for exactly those criteria. A probability bound is required; the conditions are ANDed.</p>
+                <form class="lk-bulk-form" onsubmit="return false">
+                    <fieldset class="lk-bulk-set">
+                        <legend>Answer</legend>
+                        <label><input type="radio" name="bulk-answer" value="same" data-model="bulkAnswer"{{ this.bulkAnswer == 'same' ? ' checked' }}> same entity</label>
+                        <label><input type="radio" name="bulk-answer" value="different" data-model="bulkAnswer"{{ this.bulkAnswer == 'different' ? ' checked' }}> different entities</label>
+                    </fieldset>
+                    <fieldset class="lk-bulk-set">
+                        <legend>Probability of the pair (0 to 1; at least one bound)</legend>
+                        <label>from <input type="text" inputmode="decimal" size="6" data-model="bulkMin" value="{{ this.bulkMin }}" placeholder="0.90" autocomplete="off"></label>
+                        <label>up to <input type="text" inputmode="decimal" size="6" data-model="bulkMax" value="{{ this.bulkMax }}" placeholder="0.99" autocomplete="off"></label>
+                    </fieldset>
+                    <fieldset class="lk-bulk-set">
+                        <legend>Relation of a field between the two rows (any = no condition)</legend>
+                        {% for field in ch.fields %}
+                            <label>{{ field }}
+                                <select data-model="bulkRel[{{ field }}]">
+                                    <option value="any">any</option>
+                                    {% for rel in ch.relations %}<option value="{{ rel }}"{{ this.bulkRel[field] is defined and this.bulkRel[field] == rel ? ' selected' }}>{{ rel }}</option>{% endfor %}
+                                </select>
+                            </label>
+                        {% endfor %}
+                    </fieldset>
+                    <fieldset class="lk-bulk-set">
+                        <legend>Limits and note</legend>
+                        <label>max pairs <input type="number" min="1" max="{{ constant('App\\Service\\ReviewDesk::BULK_CAP') }}" data-model="bulkPairs" value="{{ this.bulkPairs }}"></label>
+                        <label>note <input type="text" maxlength="200" size="30" data-model="bulkNote" value="{{ this.bulkNote }}" placeholder="why (no personal data)" autocomplete="off"></label>
+                    </fieldset>
+                    <div class="chips">
+                        <button type="button" class="chip" data-action="live#action" data-live-action-param="bulkDry">Dry run</button>
+                        <button type="button" class="chip" data-action="live#action" data-live-action-param="bulkApply"{{ this.bulkReady and not res.undo ? '' : ' disabled' }}>Apply to {{ this.bulkReady and not res.undo ? res.selected|number_format : '0' }} pairs</button>
+                    </div>
+                </form>
+                {% if this.bulkError %}<p class="s-error" role="alert">{{ this.bulkError }}</p>{% endif %}
+                {% if res is not null %}
+                    <div class="callout" role="status">
+                        {% set what = res.undo ? 'have the "' ~ res.answer ~ '" decision reverted (decisions made by hand included)' : 'be decided "' ~ res.answer ~ '"' %}
+                        {% if not res.applied %}
+                            <p><strong>Dry run:</strong> {{ res.selected|number_format }} review pair(s) would {{ what }}{% if res.min is not null %}, probability {{ (res.min * 100)|number_format(2) }} % to {{ (res.max * 100)|number_format(2) }} %{% endif %}. Nothing was changed.</p>
+                            {% if res.selected > this.bulkPairs %}<p class="s-error" role="alert">{{ res.selected|number_format }} pairs are more than max pairs ({{ this.bulkPairs|number_format }}): a bulk decision is refused above it. Narrow the criteria or raise max pairs (at most {{ constant('App\\Service\\ReviewDesk::BULK_CAP') }}).</p>{% endif %}
+                            {% if res.selected == 0 %}<p class="muted">No pair matches these criteria: widen the probability range or drop a field condition.</p>{% endif %}
+                        {% else %}
+                            <p><strong>Done:</strong> {{ res.selected|number_format }} pair(s) selected ({{ res.undo ? 'reverted' : 'decided "' ~ res.answer ~ '"' }}), <strong>{{ res.changed|number_format }}</strong> changed, {{ res.skipped|number_format }} skipped{% if res.conflicts > 0 %}, {{ res.conflicts|number_format }} in conflict with other decisions ("different" wins){% endif %}. The pairs leave the queue at the next dedupe run.</p>
+                        {% endif %}
+                        {% if res.shown is not empty %}
+                            <p class="muted">{{ res.applied ? 'Some of them' : 'The first ' ~ res.shown|length }} (a seeded sample):</p>
+                            <ul class="lk-bulk-sample" aria-label="Sample of the selected pairs">
+                                {% for p in res.shown %}<li>{{ p.a.name ?? p.a.id }} <span class="muted">#{{ p.a.id }}</span> ~ {{ p.b.name ?? p.b.id }} <span class="muted">#{{ p.b.id }}</span></li>{% endfor %}
+                            </ul>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                {% if this.bulkLast is not null %}
+                    {% set last = this.bulkLastText %}
+                    <div class="lk-bulk-undo">
+                        <p class="muted">Last bulk decision of this page: <strong>{{ last.answer }}</strong>, probability {{ last.range }}. Undo reverts every <strong>{{ last.answer }}</strong> decision of the pairs those criteria select, <strong>also the ones made by hand</strong> (<code>--undo</code>).</p>
+                        <div class="chips">
+                            <button type="button" class="chip" data-action="live#action" data-live-action-param="bulkUndoDry">Dry run of the undo</button>
+                            <button type="button" class="chip" data-action="live#action" data-live-action-param="bulkUndoApply"{{ res is not null and res.undo and not res.applied and this.bulkChecked != '' ? '' : ' disabled' }}>Undo{{ res is not null and res.undo and not res.applied ? ' ' ~ res.selected|number_format ~ ' pairs' : '' }}</button>
+                        </div>
+                    </div>
+                {% endif %}
+            </section>
+        {% endif %}
         {% if this.error %}<p class="s-error" role="alert">{{ this.error }}</p>{% endif %}
     {% endif %}
 </div>
@@ -137,6 +206,7 @@
             </table>
             </div>
             <p class="muted">Best F1 at <strong>{{ q.best is null ? '–' : 'P ≥ ' ~ q.best }}</strong>. The profile decides at its own match and review thresholds; the sweep shows what a stricter or looser one would trade.</p>
+            <p class="muted">Why the profile's match threshold (0.99) can sit above the best-F1 row: this sample is balanced (half the pairs are the same entity). A full dedupe run compares far more different pairs than equal ones, so a wrong merge costs more there than a missed one, and the stricter threshold wins. Measured on the same generator data, a full 100 000-person run scores F1 94.24 at 0.99 and 92.22 at 0.95.</p>
         {% endif %}
     {% endif %}
 </div>
