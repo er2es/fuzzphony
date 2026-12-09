@@ -146,6 +146,10 @@ final class DefinitionValidator
             }
         }
 
+        if (array_any($index->fields, static fn(FieldDefinition $f): bool => $f->analyzer === Analyzer::Cjk) && array_any($index->fields, static fn(FieldDefinition $f): bool => $f->analyzer === Analyzer::CjkZh)) {
+            $v[] = 'The analyzers "cjk" and "cjk_zh" cannot be mixed in one index: the index folds its query words one way, so use "cjk_zh" on every Chinese-capable field or "cjk" on all of them.';
+        }
+
         if (!isset($index->profiles['default'])) {
             $v[] = 'A ranking profile named "default" is required.';
         }

@@ -46,7 +46,7 @@ final class CjkTokenizerTest extends TestCase
 
     public function testTheTsqueryOfACjkIndex(): void
     {
-        $index = IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->field('plain', 'B')->language('simple')->build();
+        $index = IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->language('simple')->build();
         $compiler = new TsQueryCompiler($index);
         $parse = static fn(string $q): Node => (new QueryParser())->parse($q)->root ?? throw new \LogicException('empty query');
         self::assertSame("('東京' <-> '京タ' <-> 'タワ' <-> 'ワー')", $compiler->compile($parse('"東京 タワー"')), 'a space between Han / kana characters is no gap');
@@ -54,9 +54,19 @@ final class CjkTokenizerTest extends TestCase
         self::assertSame("('東京' <2> 'tower')", $compiler->compile($parse('東京tower')), 'the last character of a run is stored behind its last bigram');
         self::assertSame("'猫':*", $compiler->compile($parse('猫')));
         self::assertSame("('東京' <-> '京都')", $compiler->compile($parse('東京都')));
-        self::assertSame("'plain':B", $compiler->compile($parse('plain:plain')) ?? '');
         self::assertTrue($compiler->hasSequence($parse('東京都')));
         self::assertFalse($compiler->hasSequence($parse('猫')));
+    }
+
+    public function testAnUnscopedWordAlsoLooksInThePlainFields(): void
+    {
+        $index = IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->field('plain', 'B')->language('simple')->build();
+        $compiler = new TsQueryCompiler($index);
+        $parse = static fn(string $q): Node => (new QueryParser())->parse($q)->root ?? throw new \LogicException('empty query');
+        self::assertSame("(('東京' <-> '京タ' <-> 'タワ' <-> 'ワー') | '東京タワー')", $compiler->compile($parse('東京タワー')));
+        self::assertSame("'tokyo'", $compiler->compile($parse('Tokyo')), 'a Latin word is the same in both forms');
+        self::assertSame("'plain':B", $compiler->compile($parse('plain:plain')) ?? '');
+        self::assertSame("'東京タワー':B", $compiler->compile($parse('plain:東京タワー')), 'a scoped word keeps its field analyzer');
     }
 
     public function testTheAnalyzerNeedsTheSimpleLanguage(): void
@@ -64,6 +74,13 @@ final class CjkTokenizerTest extends TestCase
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('needs the text language "simple"');
         IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->language('english')->build();
+    }
+
+    public function testCjkAndCjkZhCannotBeMixed(): void
+    {
+        $this->expectException(InvalidDefinition::class);
+        $this->expectExceptionMessage('cannot be mixed');
+        IndexDefinition::builder('x')->fromTable('t')->field('title', 'A', analyzer: 'cjk')->field('zh', 'B', analyzer: 'cjk_zh')->language('simple')->build();
     }
 
     public function testAnUnknownAnalyzerNamesTheAllowedOnes(): void
