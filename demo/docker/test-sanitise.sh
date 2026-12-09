@@ -26,5 +26,14 @@ check 'Follow the progress at http://localhost:8000' 'zzzz' 'http://localhost:80
 tab=$(printf 'a\tb')
 check "$tab" "$(printf '\t')" 'a'
 check 'say "hi" \ back' 'zzzz' '\"hi\"'
+# status.json carries the writer's own clock ("now") so the page can age a quiet running step
+d=$(mktemp -d); ST=$d/st; mkdir -p "$ST"; : > "$ST/log"; STATUS_DIR=$d; START=$(( $(date +%s) - 5 )); WATCH_URL=x
+printf 'a|A
+b|B
+' > "$ST/steps"; echo running > "$ST/a.state"; date +%s > "$ST/a.t0"
+eval "$(sed -n '/^write_status()/,/^}/p' "$here/init.sh")"
+write_status running
+case $(cat "$d/status.json") in *'"now":'[0-9]*',"elapsed":5,'*'"seconds":0'*) ;; *) echo "FAIL status.json: $(cat "$d/status.json")"; fail=1 ;; esac
+rm -rf "$d"
 [ "$fail" = 0 ] && echo "sanitise: all cases ok"
 exit $fail

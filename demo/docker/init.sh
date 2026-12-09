@@ -52,8 +52,8 @@ write_status() { # <running|done|failed>
         steps="$steps${steps:+,}{\"id\":\"$id\",\"name\":\"$name\",\"state\":\"$st\",\"seconds\":$sec}"
     done < "$ST/steps"
     lines=$(tail -n 15 "$ST/log" | sed 's/.*/"&"/' | paste -sd, -)
-    printf '{"status":"%s","phase":%s,"total":%s,"current":"%s","started_at":%s,"elapsed":%s,"watch":"%s","steps":[%s],"log":[%s]}\n' \
-        "$1" "$phase" "$n" "$cur" "$START" "$((t - START))" "$WATCH_URL" "$steps" "$lines" > "$STATUS_DIR/.status.tmp" \
+    printf '{"status":"%s","phase":%s,"total":%s,"current":"%s","started_at":%s,"now":%s,"elapsed":%s,"watch":"%s","steps":[%s],"log":[%s]}\n' \
+        "$1" "$phase" "$n" "$cur" "$START" "$t" "$((t - START))" "$WATCH_URL" "$steps" "$lines" > "$STATUS_DIR/.status.tmp" \
         && chmod 644 "$STATUS_DIR/.status.tmp" && mv -f "$STATUS_DIR/.status.tmp" "$STATUS_DIR/status.json"
 }
 finish_step() { # <final state: done|failed>
