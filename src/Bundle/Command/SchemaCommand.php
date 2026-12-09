@@ -55,6 +55,7 @@ final class SchemaCommand extends Command
             ->addOption('apply', null, InputOption::VALUE_NONE, 'Execute the SQL (idempotent, safe to re-run)')
             ->addOption('drop', null, InputOption::VALUE_NONE, 'Remove the index objects instead (source tables are never touched)')
             ->addOption('force', null, InputOption::VALUE_NONE, 'Skip the confirmation prompts of "--drop --apply" (required in non-interactive runs)')
+            ->addOption('yes', null, InputOption::VALUE_NONE, 'Same as --force (confirm the prompt)')
             ->addOption('dump-migration', null, InputOption::VALUE_REQUIRED, 'Write a Doctrine migration into this directory instead of applying')
             ->addOption('namespace', null, InputOption::VALUE_REQUIRED, 'Namespace of the generated migration', 'DoctrineMigrations')
             ->addOption('dump-grants', null, InputOption::VALUE_NONE, 'Print the GRANT statements of the least-privilege database roles (docs/roles.md) instead of the schema')
@@ -249,7 +250,7 @@ final class SchemaCommand extends Command
     /** @param list<IndexDefinition> $indexes */
     private function confirmDrop(InputInterface $input, SymfonyStyle $io, array $indexes): bool
     {
-        if ($input->getOption('force') === true) {
+        if ($input->getOption('force') === true || $input->getOption('yes') === true) {
             return true;
         }
 
@@ -259,7 +260,7 @@ final class SchemaCommand extends Command
         ));
 
         if (!$input->isInteractive()) {
-            $io->writeln('<error>Refusing to drop without confirmation: pass --force in non-interactive runs.</error>');
+            $io->writeln('<error>Refusing to drop without confirmation: pass --yes (or --force) in non-interactive runs.</error>');
 
             return false;
         }

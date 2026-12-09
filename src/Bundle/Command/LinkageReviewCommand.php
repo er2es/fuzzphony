@@ -29,6 +29,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:review', description: '(experimental) List the open review pairs of the last dedupe run of a linkage profile, with explanations')]
 final class LinkageReviewCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(private readonly Linker $linker)
     {
         parent::__construct();
@@ -41,7 +43,8 @@ final class LinkageReviewCommand extends Command
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Pairs to show (1 to 100)', '20')
             ->addOption('after', null, InputOption::VALUE_REQUIRED, 'The cursor of the next page (printed under the previous one)')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the page as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the page)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -63,7 +66,7 @@ final class LinkageReviewCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($page, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

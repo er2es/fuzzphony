@@ -21,6 +21,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:search-log:forget', description: 'Erase the search log records of one person: by --user (actor id), --ip and/or --query text')]
 final class SearchLogForgetCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(private readonly Fuzzphony $fuzzphony)
     {
         parent::__construct();
@@ -34,7 +36,8 @@ final class SearchLogForgetCommand extends Command
             ->addOption('ip', null, InputOption::VALUE_REQUIRED, 'The client ip (only logged with search_log.ip)')
             ->addOption('query', null, InputOption::VALUE_REQUIRED, 'The query text (matches the typed text or its normalised form)')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Only count the records that would be deleted')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the count as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the count)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -53,7 +56,7 @@ final class SearchLogForgetCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output, true)) {
             $output->writeln(json_encode(['dry_run' => $dry, 'records' => $count], \JSON_THROW_ON_ERROR));
 
             return Command::SUCCESS;

@@ -36,6 +36,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:advise', description: '(experimental) Advise match/review thresholds from your decisions, with the measured trade-off (changes nothing)')]
 final class LinkageAdviseCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(
         private readonly Linker $linker,
         private readonly WeightsStore $store,
@@ -53,7 +55,8 @@ final class LinkageAdviseCommand extends Command
             ->addOption('target-recall', null, InputOption::VALUE_REQUIRED, 'The share of labelled same pairs the review threshold must keep', '0.95')
             ->addOption('min-per-class', null, InputOption::VALUE_REQUIRED, 'Same and different labels needed before any advice', (string) Refit::MIN_PER_CLASS)
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the advice as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the advice)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -78,7 +81,7 @@ final class LinkageAdviseCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($advice, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 
             return Command::SUCCESS;

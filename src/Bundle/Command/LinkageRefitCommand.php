@@ -32,6 +32,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:refit', description: '(experimental) Refit the weights from your decisions into an inactive candidate version, checked on held-out labels')]
 final class LinkageRefitCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(
         private readonly Linker $linker,
         private readonly WeightsStore $store,
@@ -57,7 +59,8 @@ final class LinkageRefitCommand extends Command
             ->addOption('holdout', null, InputOption::VALUE_REQUIRED, 'Share of the labels held back for the check (0.05 to 0.5)', (string) Refit::HOLDOUT)
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Do the check, store nothing')
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant (a tenant-scoped index needs it)')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the report as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the report)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -88,7 +91,7 @@ final class LinkageRefitCommand extends Command
 
             return Command::FAILURE;
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output)) {
             $output->writeln(json_encode($report, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
         } else {
             $l = self::arr($report['labels']);

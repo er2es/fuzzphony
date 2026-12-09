@@ -22,6 +22,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:vocabulary:prune', description: 'Remove the words no indexed document contains from the vocabulary ("did you mean", completion)')]
 final class VocabularyPruneCommand extends Command
 {
+    use ConsoleVocabulary;
+
     public function __construct(private readonly Fuzzphony $fuzzphony)
     {
         parent::__construct();
@@ -32,7 +34,8 @@ final class VocabularyPruneCommand extends Command
         $this
             ->addArgument('index', InputArgument::OPTIONAL, 'Index name (default: every index with a typo-tolerant field)')
             ->addOption('word', 'w', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Only check this word (repeatable; about 1 ms each); default: every word')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the counts as JSON');
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output: text (default) or json (the counts)', 'text')
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -57,7 +60,7 @@ final class VocabularyPruneCommand extends Command
                 return Command::FAILURE;
             }
         }
-        if ($input->getOption('json') === true) {
+        if (self::wantsJson($input, $output, true)) {
             $output->writeln(json_encode(['removed' => $results], \JSON_THROW_ON_ERROR));
 
             return Command::SUCCESS;
