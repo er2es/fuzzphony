@@ -219,9 +219,8 @@ final class ActiveLearningTest extends TestCase
         self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--limit' => '3']));
         self::assertStringContainsString('fuzzphony:linkage:decide alp', $tester->getDisplay());
         self::assertSame(0, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
-        $json = json_decode($tester->getDisplay(), true);
-        self::assertIsArray($json);
-        self::assertArrayHasKey('probability', $json[0]);
+        $json = self::a(json_decode($tester->getDisplay(), true));
+        self::assertArrayHasKey('probability', self::a($json[0]));
         self::assertSame(2, $tester->execute(['profile' => 'alp', '--limit' => 'x']));
         self::assertSame(1, $tester->execute(['profile' => 'alp']), 'a tenant-scoped index needs --tenant');
         self::assertSame(1, $tester->execute(['profile' => 'alp', '--tenant' => 'a', '--limit' => '99']), 'over the limit is refused by the query');
@@ -254,12 +253,11 @@ final class ActiveLearningTest extends TestCase
         try {
             $advise = new CommandTester(new LinkageAdviseCommand(self::linker(), $store, $trainer, $profiles));
             self::assertSame(0, $advise->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
-            $json = json_decode($advise->getDisplay(), true);
-            self::assertIsArray($json);
+            $json = self::a(json_decode($advise->getDisplay(), true));
             self::assertTrue($json['enough_labels']);
-            self::assertSame(60, $json['labels']['same']);
-            self::assertSame(60, $json['labels']['different']);
-            self::assertNotNull($json['recommended']['review']);
+            self::assertSame(60, self::a($json['labels'])['same']);
+            self::assertSame(60, self::a($json['labels'])['different']);
+            self::assertNotNull(self::a($json['recommended'])['review']);
             self::assertSame(['match' => 0.9, 'review' => 0.3], $json['current']);
             self::assertSame(0, $advise->execute(['profile' => 'alp', '--tenant' => 'a']));
             self::assertStringContainsString('Advice (target precision 0.99', $advise->getDisplay());
@@ -284,14 +282,13 @@ final class ActiveLearningTest extends TestCase
             self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--dry-run' => true]));
             self::assertSame(0, self::n(sprintf("SELECT count(*) FROM %s WHERE version = 4", $weights)), 'a dry run stores nothing');
             self::assertSame(0, $refit->execute(['profile' => 'alp', '--tenant' => 'a', '--json' => true]));
-            $report = json_decode($refit->getDisplay(), true);
-            self::assertIsArray($report);
+            $report = self::a(json_decode($refit->getDisplay(), true));
             self::assertSame(4, $report['stored']);
             self::assertSame(3, $report['base_version']);
-            self::assertSame(60, $report['labels']['same']);
-            self::assertSame(3, $report['labels']['stale']);
-            self::assertNotNull($report['holdout']['candidate']['log_loss']);
-            self::assertLessThanOrEqual($report['holdout']['active']['log_loss'], $report['holdout']['candidate']['log_loss']);
+            self::assertSame(60, self::a($report['labels'])['same']);
+            self::assertSame(3, self::a($report['labels'])['stale']);
+            self::assertNotNull(self::a(self::a($report['holdout'])['candidate'])['log_loss']);
+            self::assertLessThanOrEqual(self::a(self::a($report['holdout'])['active'])['log_loss'], self::a(self::a($report['holdout'])['candidate'])['log_loss']);
             $row = self::$connection->fetchAll(sprintf("SELECT active, CAST(stats AS text) AS stats FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND version = 4", $weights))[0];
             self::assertFalse($row['active'] === true || $row['active'] === 't', 'the candidate is never activated');
             self::assertSame(3, self::n(sprintf("SELECT version FROM %s WHERE profile = 'alp' AND tenant = 'string:a' AND active", $weights)), 'the active version is unchanged');
