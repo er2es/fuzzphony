@@ -43,7 +43,7 @@
             <a class="button" href="{{ path('wizard', {sample: 'erp'}) }}" data-loading-message="Loading the ERP sample…">Load the ERP sample</a>
         {% endif %}
         {% if sampleKind != 'cjk' %}
-            <a class="button" href="{{ path('wizard', {sample: 'cjk'}) }}" data-loading-message="Loading the Japanese sample…">Load the Japanese (cjk) sample</a>
+            <a class="button" href="{{ path('wizard', {sample: 'cjk'}) }}" data-loading-message="Loading the Japanese sample…">Load the Japanese (cjk) sample</a> <span class="badge experimental">Experimental</span>
         {% endif %}
     </div>
 

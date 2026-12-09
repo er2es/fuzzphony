@@ -150,6 +150,7 @@ sprite ([`templates/_sprite.html.twig`](templates/_sprite.html.twig)); nothing i
   remembered in the session, so the address says who is searching.
 - **Why a row was found.** On the Relevance page every row has a "Why" line: which field matched and how (the word or its stem, a synonym, or typo
   tolerance with the word pair and its trigram similarity, from `Catalog::closestWords()`).
+- **Config wizard picker.** It offers the sample sources only: `demo_*`, `fuzzphony_*` and the linkage lookup tables (`lk_corruption_rates`, `lk_place_alias`) are left out (a `?table=` link to one still works). The Linkage menu is tagged experimental; every control behind a `DEMO_ALLOW_*` switch says on the page why it is missing when the switch is off.
 - **Config wizard sample.** `/under-the-hood/wizard?sample=1` shows one complete definition of the catalogue as YAML, builder and attributes; Tune starts
   from it with `/tune?start=sample`. The data lives in `src/Service/SampleConfig.php`.
 - **Info tooltips on Tune** come from [`SettingHelp`](src/Service/SettingHelp.php); **loading** looks the same everywhere (a top bar, a dimmed page, a

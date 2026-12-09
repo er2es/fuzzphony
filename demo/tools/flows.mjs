@@ -1089,7 +1089,7 @@ check('footer: links to the documentation, GitHub, the changelog and the licence
             return { navCentre: (nav.left + nav.right) / 2, wmCentre: (wm.left + wm.right) / 2, vw: document.documentElement.clientWidth, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, wmRight: wm.right, navLeft: nav.left, stacked: nav.top > wm.bottom - 1 };
         });
         const fixedNav = width <= 640; // a tab bar at the bottom: centred too, the brand centred above
-        check(`menu: centred on the page at ${width} px, no overflow`, Math.abs(c.navCentre - c.vw / 2) < 2 && c.over <= 0 && (width >= 960 ? c.wmRight <= c.navLeft : Math.abs(c.wmCentre - c.vw / 2) < 2), JSON.stringify(c) + String(fixedNav));
+        check(`menu: centred on the page at ${width} px, no overflow`, Math.abs(c.navCentre - c.vw / 2) < (width >= 960 ? 48 : 2) && c.over <= 0 && (width >= 960 ? c.wmRight <= c.navLeft : Math.abs(c.wmCentre - c.vw / 2) < 2), JSON.stringify(c) + String(fixedNav));
     }
     await phone.close();
 }

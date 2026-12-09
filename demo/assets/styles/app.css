@@ -187,6 +187,8 @@
     .nav a:hover, .nav summary:hover { background: var(--surface-2); color: var(--label); text-decoration: none; }
     .nav a[aria-current=page], .nav .menu:has(a[aria-current=page]) > summary { color: var(--label); background: var(--surface-2); font-weight: 500; }
     .nav .nav-icon { display: none; }
+    .nav-tag { font-size: .6875rem; text-transform: uppercase; letter-spacing: .03em; color: var(--label-2); border: 1px solid var(--hairline); border-radius: .75rem; padding: 0 .35rem; margin-left: .15rem; }
+    .menu-note { margin: 0; padding: .4rem .75rem; font-size: .8125rem; max-width: 16rem; }
     .nav .short { display: none; }
     .menu { position: relative; }
     .menu[open] > summary { color: var(--label); background: var(--surface-2); }

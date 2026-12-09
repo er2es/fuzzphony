@@ -62,10 +62,11 @@
             <details class="menu menu-linkage" data-controller="menu" title="Experimental and opt-in">
                 <summary>
                     <svg class="icon nav-icon" aria-hidden="true"><use href="#i-link"/></svg>
-                    <span class="long">Linkage</span><span class="short">Linkage</span>
+                    <span class="long">Linkage <small class="nav-tag">experimental</small></span><span class="short">Linkage</span>
                     <svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg>
                 </summary>
                 <div class="menu-panel">
+                    <p class="menu-note muted">Experimental and opt-in: public and documented, but it may change in a minor release.</p>
                     {% set lkview = route == 'linkage' ? app.request.query.get('view', 'lookup') : '' %}
                     {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', processing: 'Processing', security: 'Security'} %}
                         <a href="{{ key == 'security' ? path('linkage_security') : (key == 'processing' ? path('linkage_processing') : path('linkage', key == 'lookup' ? {} : {view: key})) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if key == 'security' ? route == 'linkage_security' : (key == 'processing' ? route == 'linkage_processing' : route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy']))) %} aria-current="page"{% endif %}>{{ label }}</a>
@@ -87,7 +88,8 @@
         {# The version comes from Composer, or the CHANGELOG where Composer only knows "dev-main" (src/Service/Version.php). #}
         <p><strong>Fuzzphony</strong> {{ fuzzphony_version() }}</p>
         <nav class="footer-links" aria-label="Project links">
-            <a href="https://github.com/er2es/fuzzphony/tree/main/docs">Documentation</a>
+            {% set docpage = route starts with 'linkage' ? 'linkage.md' : {security: 'security.md', analytics: 'analytics.md', observability: 'observability.md', languages: 'languages.md', relevance: 'ranking.md', tune: 'tuning-candidate-limit.md', wizard: 'configuration.md'}[route] ?? '' %}
+            <a href="https://github.com/er2es/fuzzphony/{{ docpage != '' ? 'blob/main/docs/' ~ docpage : 'tree/main/docs' }}">Documentation</a>
             <a href="https://github.com/er2es/fuzzphony">GitHub</a>
             <a href="https://github.com/er2es/fuzzphony/blob/main/CHANGELOG.md">Changelog</a>
             <a href="https://github.com/er2es/fuzzphony/blob/main/LICENSE">MIT licence</a>

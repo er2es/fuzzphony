@@ -50,7 +50,10 @@ final class PagesController extends AbstractController
     {
         $wizard = $fuzzphony->wizard();
         $tables = $wizard->tables();
-        $table = (string) $request->query->get('table', $tables[0]['table'] ?? '');
+        // The picker offers the meaningful sample sources only: the demo's own bookkeeping, the linkage lookup tables (rates, place aliases) and the library's schema objects stay out
+        // (they are still valid when named in the address, so a link keeps working).
+        $offered = array_values(array_filter($tables, static fn(array $t): bool => preg_match('/^(demo_|fuzzphony_|messenger_|doctrine_|lk_corruption_|lk_place_alias)/', $t['table']) !== 1));
+        $table = (string) $request->query->get('table', ($offered[0] ?? $tables[0] ?? [])['table'] ?? '');
         $language = (string) $request->query->get('language', 'english');
         // Only the introspector's own list (user tables, never pg_catalog or other system relations) is described.
         if ($table !== '' && !in_array($table, array_column($tables, 'table'), true)) {
@@ -89,7 +92,7 @@ final class PagesController extends AbstractController
         }
 
         return $this->render('wizard.html.twig', [
-            'tables' => $tables,
+            'tables' => $offered === [] ? $tables : $offered,
             'table' => $table,
             'language' => $language,
             'languages' => self::LANGUAGES,
