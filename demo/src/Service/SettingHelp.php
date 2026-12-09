@@ -85,15 +85,42 @@ final class SettingHelp
         ],
     ];
 
-    /** @return array{what: Markup, example: Markup}|null null for a key without a text */
+    public const string DOCS = 'https://github.com/er2es/fuzzphony/blob/main/docs/ranking.md';
+
+    /** key => [the configuration key as written in fuzzphony.yaml / ->ranking() / ->thresholds(), the anchor of docs/ranking.md]; none for a control that is not a configuration value */
+    private const array CONFIG = [
+        'text' => ['ranking.text', '#ranking'],
+        'fuzzy' => ['ranking.fuzzy', '#ranking'],
+        'exactBonus' => ['ranking.exact_bonus', '#ranking'],
+        'prefixBonus' => ['ranking.prefix_bonus', '#ranking'],
+        'boost' => ['ranking.boost', '#ranking'],
+        'recency' => ['ranking.recency', '#ranking'],
+        'halfLife' => ['ranking.recency_half_life_days', '#ranking'],
+        'startFrom' => ['ranking.profiles', '#profiles'],
+        'minScore' => ['thresholds.relevance.min_score', '#thresholds'],
+        'similarityByLength' => ['thresholds.typo.similarity: null', '#thresholds'],
+        'similarity' => ['thresholds.typo.similarity', '#thresholds'],
+        'fuzzyMode' => ['thresholds.typo.mode', '#thresholds'],
+        'fallbackBelow' => ['thresholds.typo.fallback_below', '#thresholds'],
+        'candidateLimit' => ['thresholds.limits.candidates', '#thresholds'],
+    ];
+
+    /** @return array{what: Markup, example: Markup, config: ?string, url: ?string}|null null for a key without a text */
     public function get(string $key): ?array
     {
         if (!isset(self::HELP[$key])) {
             return null;
         }
         [$what, $example] = self::HELP[$key];
+        [$config, $anchor] = self::CONFIG[$key] ?? [null, null];
 
-        return ['what' => self::html($what), 'example' => self::html($example)];
+        return ['what' => self::html($what), 'example' => self::html($example), 'config' => $config, 'url' => $anchor === null ? null : self::DOCS . $anchor];
+    }
+
+    /** @return list<string> the controls that name a configuration key (the test keeps them in step with docs/ranking.md) */
+    public static function configKeys(): array
+    {
+        return array_keys(self::CONFIG);
     }
 
     private static function html(string $text): Markup
