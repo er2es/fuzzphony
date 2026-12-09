@@ -9,6 +9,12 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [Unreleased]
+
+### Changed
+
+- **Demo, Linkage Review and Quality tabs:** the same / different buttons get room under the probability, and the Quality tab explains why the profile threshold (0.99) can sit above the best-F1 row of its balanced sample.
+
 ## [1.1.5] - 2026-12-09
 
 A hardening release: erasure and retention gaps closed, a hidden-field filter leak, locks, error handling, parallel-safe tests and a BC check of the public API. See [UPGRADE.md](UPGRADE.md#115) for the two behaviour notes.
