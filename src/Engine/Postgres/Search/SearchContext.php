@@ -23,7 +23,7 @@ final readonly class SearchContext
 {
     /**
      * @param list<Condition>        $conditions
-     * @param \Closure(): bool       $openClass    whether the open-class indexes may serve a restricted viewer (TextConfigCache::openClass())
+     * @param \Closure(bool=): bool $openClass    whether the open-class indexes may serve a restricted viewer (TextConfigCache::openClass())
      * @param array<string, string>  $coupled      the coupled filters whose column is in the database (TextConfigCache::sameRow()), see coupled()
      */
     public function __construct(

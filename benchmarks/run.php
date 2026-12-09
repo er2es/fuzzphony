@@ -96,6 +96,12 @@ $granted = IndexDefinition::builder('bench_granted')
     ->build();
 $fuzzphony = Fuzzphony::postgres($connection, [$index, $long, $granted], guards: [new AllowAllGuard()]);
 
+if (in_array('--schema', $argv, true)) {
+    // only the schema (the indexes a newer version adds, built on the rows that exist), no reindex
+    $t = microtime(true);
+    $fuzzphony->schema()->apply($connection);
+    fprintf(STDERR, "Schema applied in %.1fs\n", microtime(true) - $t);
+}
 if (in_array('--setup', $argv, true) || in_array('--setup-only', $argv, true)) {
     $t = microtime(true);
     $fuzzphony->schema()->apply($connection);
@@ -184,6 +190,9 @@ $paths = [
     // viewers who hold a granted field keep fz and tsv: the one that holds the big granted field and hides a small one must not get slower
     'granted text held, brand hidden' => ['bench_granted', 'keyb*', static fn($s) => $s->restrictedToFields('name', 'category', 'description')],
     'brand held, description hidden' => ['bench_granted', 'battery ideal office', static fn($s) => $s->restrictedToFields('name', 'category', 'brand')],
+    'brand held, description hidden, 1 word' => ['bench_granted', 'battery', static fn($s) => $s->restrictedToFields('name', 'category', 'brand')],
+    'brand held, description hidden, typo' => ['bench_granted', 'batery ideal', static fn($s) => $s->restrictedToFields('name', 'category', 'brand')],
+    'brand held, description hidden, phrase' => ['bench_granted', '"battery life"', static fn($s) => $s->restrictedToFields('name', 'category', 'brand')],
 ];
 $pathRows = [];
 $longReady = $pdo->query("SELECT to_regclass('fuzzphony_bench_long') IS NOT NULL")->fetchColumn();

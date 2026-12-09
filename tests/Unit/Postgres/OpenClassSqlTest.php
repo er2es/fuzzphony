@@ -43,11 +43,15 @@ final class OpenClassSqlTest extends TestCase
         $indexes = (new PostgresSchemaGenerator())->indexes(self::index());
 
         $names = array_keys($indexes);
-        self::assertCount(5, $names);
+        // tsv, fz, the two open-class ones, one `t_` and one `z_` index per field (the viewer who holds some granted fields), the filter
+        self::assertCount(12, $names);
+        self::assertContains('fuzzphony_items__f_price', $names);
+        foreach (array_slice($names, 4, -1) as $name) {
+            self::assertMatchesRegularExpression('/^fuzzphony_items__open_(fz|tsv)_[0-9a-f]{8}$/', $name);
+        }
         self::assertSame(['fuzzphony_items__tsv', 'fuzzphony_items__fz'], array_slice($names, 0, 2));
         self::assertMatchesRegularExpression('/^fuzzphony_items__open_fz_[0-9a-f]{8}$/', $names[2]);
         self::assertMatchesRegularExpression('/^fuzzphony_items__open_tsv_[0-9a-f]{8}$/', $names[3]);
-        self::assertSame('fuzzphony_items__f_price', $names[4]);
         self::assertSame('USING gin ((CASE WHEN field_map = \'z_name=exact\' THEN exact ELSE "z_name" END || \' \' || "z_category") "public".gin_trgm_ops)', $indexes[$names[2]]);
         self::assertSame('USING gin (("t_name" || "t_category"))', $indexes[$names[3]]);
     }
@@ -56,6 +60,7 @@ final class OpenClassSqlTest extends TestCase
     {
         self::assertSame(['fuzzphony_items__tsv', 'fuzzphony_items__fz', 'fuzzphony_items__f_price'], array_keys((new PostgresSchemaGenerator())->indexes(self::index(false))));
         self::assertSame([], OpenClass::indexes(self::index(false), new Names()));
+        self::assertSame([], OpenClass::fieldIndexes(self::index(false), new Names()));
     }
 
     public function testASingleOpenFieldIsIndexedOnItsOwnColumn(): void
@@ -189,13 +194,13 @@ final class OpenClassSqlTest extends TestCase
     /**
      * @param list<string>|null $allowed
      */
-    private static function assertToday(?array $allowed, string $text): void
+    private static function assertToday(?array $allowed, string $text, bool $gateOpen = true): void
     {
         $calls = 0;
-        $asked = static function () use (&$calls): bool {
+        $asked = static function () use (&$calls, $gateOpen): bool {
             ++$calls;
 
-            return true;
+            return $gateOpen;
         };
         $root = self::parse($text);
         $tsquery = (new TsQueryCompiler(self::index()))->compile($root);
@@ -203,18 +208,32 @@ final class OpenClassSqlTest extends TestCase
         $without = self::builder($allowed, null)->ranked($tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
 
         self::assertSame($without, $withGate, json_encode($allowed) . ' ' . $text);
-        self::assertSame(0, $calls, 'the gate is not even asked');
+        self::assertSame($gateOpen ? 0 : $calls, $calls, 'the gate is not even asked');
         self::assertStringNotContainsString('"z_category"', $withGate);
+    }
+
+    public function testAViewerWhoHoldsSomeGrantedFieldsLooksEachWordUpInItsAllowedFieldsOwnColumns(): void
+    {
+        foreach (['mouse', 'name:mouse', 'mouse -cable'] as $text) {
+            $root = self::parse($text);
+            $tsquery = (new TsQueryCompiler(self::index()))->compile($root);
+            $args = [$tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root];
+            $sql = self::builder(['name', 'brand'], static fn(bool $perField = false): bool => $perField)->ranked(...$args)['sql'];
+            self::assertStringContainsString('s."t_name" @@ q.', $sql, $text);
+            self::assertStringNotContainsString('s.tsv @@ q.', $sql, $text);
+            // the per-field indexes missing (the gate says no): today's statement
+            self::assertSame(self::builder(['name', 'brand'], null)->ranked(...$args)['sql'], self::builder(['name', 'brand'], static fn(bool $perField = false): bool => !$perField)->ranked(...$args)['sql'], $text);
+        }
     }
 
     public function testEveryoneElseKeepsTodaysStatementsByteForByte(): void
     {
         foreach (['mouse', '"red mouse"', 'name:mouse', 'mouse -cable', 'brand:makita'] as $text) {
             self::assertToday(null, $text);
-            self::assertToday(['name', 'brand'], $text);
-            self::assertToday(['brand'], $text);
-            self::assertToday(['name', 'category', 'brand', 'description'], $text);
-            self::assertToday(['description'], $text);
+            self::assertToday(['name', 'brand'], $text, false);
+            self::assertToday(['brand'], $text, false);
+            self::assertToday(['name', 'category', 'brand', 'description'], $text, false);
+            self::assertToday(['description'], $text, false);
         }
     }
 

@@ -88,6 +88,38 @@ final readonly class OpenClass
         return $indexes;
     }
 
+    /**
+     * @return array<string, string> the per-field indexes of an index with a granted field, for the viewer who holds some of the granted
+     *                               fields and not all (a plain GIN over each field's `t_` column, a trigram GIN over each typo-tolerant
+     *                               field's `z_` column, in the same expressions the lookups use, see FuzzyQueryCompiler::perField()):
+     *                               each word is then looked up in the allowed fields' own columns instead of in `fz` / `tsv`, where a
+     *                               common word of a hidden field would make it read every row. Same names and shape as indexes(): an
+     *                               index the open class already has (an index with one open field) is the same index. None without a granted field.
+     */
+    public static function fieldIndexes(IndexDefinition $index, Names $names): array
+    {
+        if (!array_any($index->fields, static fn(FieldDefinition $f): bool => $f->granted !== null)) {
+            return [];
+        }
+        $indexes = [];
+        foreach ($index->fields as $field) {
+            $definition = sprintf('USING gin ((%s))', $names->fieldVector($index, $field->name, ''));
+            $indexes[self::VECTOR . '_' . hash('crc32b', $definition)] = $definition;
+            if ($field->fuzzy) {
+                $definition = sprintf('USING gin ((%s) %s.gin_trgm_ops)', $names->fieldFuzzy($index, $field->name, ''), $names->extension());
+                $indexes[self::TRIGRAM . '_' . hash('crc32b', $definition)] = $definition;
+            }
+        }
+
+        return $indexes;
+    }
+
+    /** @return array<string, string> indexes() and fieldIndexes(): every index the granted fields add */
+    public static function allIndexes(IndexDefinition $index, Names $names): array
+    {
+        return self::indexes($index, $names) + self::fieldIndexes($index, $names);
+    }
+
     /** Whether an index name ends the way an open-class index's does (any length of name, see Names::indexName()); the same test everywhere. */
     public static function isOpenClassName(string $name): bool
     {
@@ -97,7 +129,7 @@ final readonly class OpenClass
     /** @return list<string> the names the open-class indexes of this definition have now (none without a granted field) */
     public static function expectedNames(IndexDefinition $index, Names $names): array
     {
-        return array_map(static fn(string $suffix): string => $names->indexName($index, $suffix), array_keys(self::indexes($index, $names)));
+        return array_map(static fn(string $suffix): string => $names->indexName($index, $suffix), array_keys(self::allIndexes($index, $names)));
     }
 
     /** @param list<string> $columns */

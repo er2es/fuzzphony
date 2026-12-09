@@ -135,12 +135,15 @@ final class TextConfigCache
      * fields hold little of the text the open indexes are no shorter to read. Asked once per table
      * and kept until reset(): an index applied later is used from the next process (or resetCaches()), never wrongly before.
      *
-     * @return \Closure(): bool
+     * @return \Closure(bool=): bool the argument true asks about the per-field indexes (perFieldClass())
      */
     public function openClass(IndexDefinition $index): \Closure
     {
-        return function () use ($index): bool {
+        return function (bool $perField = false) use ($index): bool {
             $table = $this->names->sidecar($index);
+            if ($perField) {
+                return $this->perFieldClass($index, $table);
+            }
             if (isset($this->openClasses[$table])) {
                 return $this->openClasses[$table];
             }
@@ -169,6 +172,30 @@ final class TextConfigCache
 
             return $this->openClasses[$table] = true;
         };
+    }
+
+    /**
+     * Whether a viewer who holds some of the granted fields may look its words up in the per-field indexes (OpenClass::fieldIndexes()):
+     * every one exists and is valid and ready. No size comparison: they replace nothing it could be measured against (a word is looked
+     * up in a field's own column or not at all). Asked once per table, as openClass().
+     */
+    private function perFieldClass(IndexDefinition $index, string $table): bool
+    {
+        $key = $table . '#fields';
+        if (isset($this->openClasses[$key])) {
+            return $this->openClasses[$key];
+        }
+        $names = array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys(OpenClass::fieldIndexes($index, $this->names)));
+        if ($names === []) {
+            return $this->openClasses[$key] = false;
+        }
+        $ready = $this->connection->fetchAll(
+            'SELECT c.relname AS name FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid
+              WHERE i.indrelid = to_regclass(:table) AND i.indisvalid AND i.indisready AND c.relname = ANY(CAST(:names AS text[]))',
+            ['names' => Sql::arrayLiteral($names), 'table' => $table],
+        );
+
+        return $this->openClasses[$key] = count($ready) === count(array_unique($names));
     }
 
     /**
