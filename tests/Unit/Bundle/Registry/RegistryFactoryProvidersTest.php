@@ -86,6 +86,7 @@ final class RegistryFactoryProvidersTest extends TestCase
     public function testAGrantedFieldFromAProviderNeedsTheAuthorizationGuard(): void
     {
         $granted = new class implements DefinitionProvider {
+            #[\Override]
             public function definitions(): iterable
             {
                 yield IndexDefinition::builder('secret_docs')->fromTable('doc')->field('title', 'A')->field('salary', 'C', granted: 'ROLE_HR')->build();
@@ -104,6 +105,7 @@ final class RegistryFactoryProvidersTest extends TestCase
         $provider = new class ($calls) implements DefinitionProvider {
             public function __construct(private int &$calls) {}
 
+            #[\Override]
             public function definitions(): iterable
             {
                 ++$this->calls;

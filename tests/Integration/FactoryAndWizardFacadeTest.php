@@ -37,6 +37,7 @@ final class FactoryAndWizardFacadeTest extends TestCase
         $connection = PostgresTestCase::connect();
         PostgresTestCase::createFixtures($connection, EngineConformanceTestCase::fixtureRows());
         $deny = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 throw new AccessDenied('no');

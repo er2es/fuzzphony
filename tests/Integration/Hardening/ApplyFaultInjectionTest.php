@@ -27,11 +27,13 @@ final class ApplyFaultInjectionTest extends TestCase
 {
     private Connection $c;
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();

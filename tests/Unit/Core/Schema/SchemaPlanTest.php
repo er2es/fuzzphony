@@ -24,6 +24,7 @@ final class SchemaPlanTest extends TestCase
     public function testADatabaseErrorNamesTheFailingStatement(bool $transactional): void
     {
         $connection = new class implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -32,16 +33,19 @@ final class SchemaPlanTest extends TestCase
             /** @var list<string> */
             public array $executed = [];
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return null;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 if ($sql === 'BROKEN') {
@@ -52,6 +56,7 @@ final class SchemaPlanTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
@@ -78,6 +83,7 @@ final class SchemaPlanTest extends TestCase
         /** @var \ArrayObject<int, string> $log */
         $log = new \ArrayObject();
         $connection = new class ($log) implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -86,16 +92,19 @@ final class SchemaPlanTest extends TestCase
             /** @param \ArrayObject<int, string> $log */
             public function __construct(private readonly \ArrayObject $log) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return null;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->log[] = 'execute ' . $sql;
@@ -103,6 +112,7 @@ final class SchemaPlanTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
@@ -129,16 +139,19 @@ final class SchemaPlanTest extends TestCase
             public array $log = [];
             public int $waits = 2;
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 $this->log[] = $sql;
@@ -150,6 +163,7 @@ final class SchemaPlanTest extends TestCase
                 };
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->log[] = $sql;
@@ -157,6 +171,7 @@ final class SchemaPlanTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
@@ -179,11 +194,13 @@ final class SchemaPlanTest extends TestCase
 
             public function __construct(public int $deadlocks, private readonly string $sqlState) {}
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 $this->log[] = $sql;
@@ -192,6 +209,7 @@ final class SchemaPlanTest extends TestCase
                 return $sql === 'LEFTOVERS' && str_contains(implode(',', $this->log), 'BUILD') ? [['name' => 'ix']] : [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 $this->log[] = $sql;
@@ -199,6 +217,7 @@ final class SchemaPlanTest extends TestCase
                 return false;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->log[] = $sql;
@@ -212,6 +231,7 @@ final class SchemaPlanTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
@@ -240,21 +260,25 @@ final class SchemaPlanTest extends TestCase
             /** @var list<string> */
             public array $log = [];
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [['name' => 'ix']];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return false;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->log[] = $sql;
@@ -265,6 +289,7 @@ final class SchemaPlanTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
@@ -314,21 +339,25 @@ final class SchemaPlanTest extends TestCase
             /** @var list<array{string, array<string, scalar|null>}> */
             public array $executed = [];
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return null;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->executed[] = [$sql, $params];
@@ -336,6 +365,7 @@ final class SchemaPlanTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);

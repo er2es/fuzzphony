@@ -33,6 +33,7 @@ final class LinkageGoldenCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -47,6 +48,7 @@ final class LinkageGoldenCommand extends Command
             ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

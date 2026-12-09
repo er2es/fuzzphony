@@ -13,6 +13,7 @@ final class RecordingSearchLog implements SearchLog
     /** @var list<SearchRecord> */
     public array $records = [];
 
+    #[\Override]
     public function record(SearchRecord $record): void
     {
         $this->records[] = $record;

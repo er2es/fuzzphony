@@ -30,6 +30,7 @@ final class EntityLoaderTest extends TestCase
     private Fuzzphony $fuzzphony;
     private EntityLoader $loader;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();
@@ -76,6 +77,7 @@ final class EntityLoaderTest extends TestCase
             /** @var list<string> */
             private array $queries = [];
 
+            #[\Override]
             public function log($level, string|\Stringable $message, array $context = []): void
             {
                 if (isset($context['sql']) && is_string($context['sql'])) {
@@ -129,6 +131,7 @@ final class EntityLoaderTest extends TestCase
         $logger = new class extends AbstractLogger {
             public int $selects = 0;
 
+            #[\Override]
             public function log($level, string|\Stringable $message, array $context = []): void
             {
                 if (isset($context['sql']) && is_string($context['sql']) && stripos($context['sql'], 'select') === 0) {

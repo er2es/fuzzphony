@@ -109,6 +109,7 @@ final class FilterTypeTest extends TestCase
         yield 'float' => [FilterType::Float, 2.5, 2.5];
         yield 'string' => [FilterType::String, 'abc', 'abc'];
         yield 'stringable' => [FilterType::String, new class implements \Stringable {
+            #[\Override]
             public function __toString(): string
             {
                 return 'from object';

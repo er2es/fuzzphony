@@ -69,6 +69,7 @@ final class EntityLoaderMappingTest extends TestCase
     {
         $entity = new Article(1, 'One');
         $uuid = new class implements \Stringable {
+            #[\Override]
             public function __toString(): string
             {
                 return 'uuid-1';

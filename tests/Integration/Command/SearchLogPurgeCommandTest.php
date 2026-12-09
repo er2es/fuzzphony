@@ -22,6 +22,7 @@ final class SearchLogPurgeCommandTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

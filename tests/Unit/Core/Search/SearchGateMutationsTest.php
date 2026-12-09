@@ -88,6 +88,7 @@ final class ChargeNotingGuard implements SearchGuard
     /** @var list<bool> */
     public array $charges = [];
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         $this->charges[] = $charge;
@@ -101,6 +102,7 @@ final readonly class RefusingGuard implements SearchGuard
 {
     public function __construct(private \Throwable $refusal) {}
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         throw $this->refusal;

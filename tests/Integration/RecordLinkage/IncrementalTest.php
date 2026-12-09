@@ -58,6 +58,7 @@ final class IncrementalTest extends TestCase
     private static Names $names;
     private static int $persons = 0;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -100,6 +101,7 @@ final class IncrementalTest extends TestCase
         self::$weights->set('inp_t', 'hu', $weights)->set('inp_t', 'en', $weights);
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         $tables = ['lk_person', 'lk_person_orig', 'lk_company', 'lk_corruption_rates', 'lk_h'];
@@ -118,6 +120,7 @@ final class IncrementalTest extends TestCase
     }
 
     /** Every test starts from the generated people, no linkage state and a current index. */
+    #[\Override]
     protected function setUp(): void
     {
         foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename ~ '^fuzzphony_lk_inp.*__(keys|cand|veto|parts)_'") as $row) {

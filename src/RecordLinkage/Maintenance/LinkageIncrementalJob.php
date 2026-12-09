@@ -39,6 +39,7 @@ final class LinkageIncrementalJob implements MaintenanceJob
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
 
+    #[\Override]
     public function run(): ?string
     {
         $lines = [];

@@ -30,6 +30,7 @@ final class ZeroDowntimeReindexTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -42,6 +43,7 @@ final class ZeroDowntimeReindexTest extends TestCase
         $this->connection->execute('INSERT INTO fz_hidden VALUES (5)');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->fetchValue('SELECT pg_advisory_unlock_all()');

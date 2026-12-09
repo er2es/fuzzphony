@@ -562,8 +562,10 @@ final class FuzzphonyBundleTest extends TestCase
         }
         if ($withDoctrine) {
             $container->registerExtension(new class extends Extension {
+                #[\Override]
                 public function load(array $configs, ContainerBuilder $container): void {}
 
+                #[\Override]
                 public function getAlias(): string
                 {
                     return 'doctrine';
@@ -597,8 +599,10 @@ final class FuzzphonyBundleTest extends TestCase
         $container->setParameter('kernel.build_dir', sys_get_temp_dir());
         if ($withOrm) {
             $container->registerExtension(new class extends Extension {
+                #[\Override]
                 public function load(array $configs, ContainerBuilder $container): void {}
 
+                #[\Override]
                 public function getAlias(): string
                 {
                     return 'doctrine';

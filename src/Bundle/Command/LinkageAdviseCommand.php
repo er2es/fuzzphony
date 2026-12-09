@@ -47,6 +47,7 @@ final class LinkageAdviseCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -59,6 +60,7 @@ final class LinkageAdviseCommand extends Command
             ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -147,6 +149,7 @@ final class LinkageAdviseCommand extends Command
         return (int) $value;
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {

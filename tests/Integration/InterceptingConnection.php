@@ -27,6 +27,7 @@ final class InterceptingConnection implements Connection
         private readonly ?\Closure $execute = null,
     ) {}
 
+    #[\Override]
     public function fetchAll(string $sql, array $params = []): array
     {
         $this->log[] = [$sql, $params];
@@ -35,6 +36,7 @@ final class InterceptingConnection implements Connection
         return $answer ?? $this->inner->fetchAll($sql, $params);
     }
 
+    #[\Override]
     public function fetchValue(string $sql, array $params = []): mixed
     {
         $this->log[] = [$sql, $params];
@@ -43,6 +45,7 @@ final class InterceptingConnection implements Connection
         return is_array($answer) ? $answer[0] : $this->inner->fetchValue($sql, $params);
     }
 
+    #[\Override]
     public function execute(string $sql, array $params = []): int
     {
         $this->log[] = [$sql, $params];
@@ -53,11 +56,13 @@ final class InterceptingConnection implements Connection
         return $this->inner->execute($sql, $params);
     }
 
+    #[\Override]
     public function transactional(callable $callback): mixed
     {
         return $this->inner->transactional(fn(): mixed => $callback($this));
     }
 
+    #[\Override]
     public function inTransaction(): bool
     {
         return $this->inner->inTransaction();

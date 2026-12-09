@@ -24,6 +24,7 @@ final class AccentedStopWordsTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

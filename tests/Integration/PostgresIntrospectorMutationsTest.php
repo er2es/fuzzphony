@@ -15,12 +15,14 @@ final class PostgresIntrospectorMutationsTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
         $this->connection->execute('DROP TABLE IF EXISTS fz_intro_mut CASCADE');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fz_intro_mut CASCADE');

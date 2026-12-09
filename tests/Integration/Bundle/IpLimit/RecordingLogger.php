@@ -12,6 +12,7 @@ final class RecordingLogger extends AbstractLogger
     /** @var list<string> */
     public static array $lines = [];
 
+    #[\Override]
     public function log($level, string|\Stringable $message, array $context = []): void
     {
         self::$lines[] = (string) json_encode([$level, (string) $message, $context], \JSON_PARTIAL_OUTPUT_ON_ERROR);

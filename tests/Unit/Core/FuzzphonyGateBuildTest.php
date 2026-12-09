@@ -31,12 +31,14 @@ final class FuzzphonyGateBuildTest extends TestCase
     public static function settings(): iterable
     {
         $guard = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return Access::all();
             }
         };
         $resolver = new class implements ActorResolver {
+            #[\Override]
             public function resolve(): Actor
             {
                 return Actor::anonymous();

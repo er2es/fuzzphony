@@ -21,6 +21,7 @@ final readonly class Score implements \JsonSerializable
     }
 
     /** @return array{weight: float, probability: float, fields: list<array{name: string, level: string, weight: float, m: float, u: float, similarity: ?float, note: ?string}>} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

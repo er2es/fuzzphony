@@ -32,6 +32,7 @@ final class MultiSourceIndexTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -47,6 +48,7 @@ final class MultiSourceIndexTest extends TestCase
         $this->connection->execute("INSERT INTO ms_legacy (region, num, label, notes, account) VALUES ('EU', 7, 'Old mouse model', 'discontinued', 1), ('US', 7, 'Old keyboard model', NULL, 2)");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_site, fuzzphony_site__next, fuzzphony_site__changes, fuzzphony_site__vocab, ms_product, ms_article, ms_legacy, ms_tag CASCADE');

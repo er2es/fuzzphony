@@ -24,6 +24,7 @@ final readonly class PropertyPathActorResolver implements ActorResolver
         private ?string $userPath,
     ) {}
 
+    #[\Override]
     public function resolve(): Actor
     {
         $user = $this->tokens->getToken()?->getUser();

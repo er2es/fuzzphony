@@ -48,6 +48,7 @@ final class RetrainJobTest extends TestCase
 
     private RecordingLogger $logger;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -79,6 +80,7 @@ final class RetrainJobTest extends TestCase
         $this->logger = new RecordingLogger();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->dropTables();
@@ -231,6 +233,7 @@ final class RetrainJobTest extends TestCase
     public function testTheWorkerRunsTheJobAndSurvivesAJobThatThrows(): void
     {
         $throwing = new class implements MaintenanceJob {
+            #[\Override]
             public function run(): never
             {
                 throw new \RuntimeException('row value Kovács');
@@ -258,6 +261,7 @@ final class RetrainJobTest extends TestCase
         self::assertSame([[1, true, true]], $this->versions());
 
         $timed = new CommandTester(new WorkerCommand($this->fuzzphony, idleSleep: 0.0, jobs: [new class implements MaintenanceJob {
+            #[\Override]
             public function run(): ?string
             {
                 return null;

@@ -25,10 +25,12 @@ final class SingleManagerRegistry extends AbstractManagerRegistry
         parent::__construct(...$arguments);
     }
 
+    #[\Override]
     protected function getService(string $name): object
     {
         return $this->manager;
     }
 
+    #[\Override]
     protected function resetService(string $name): void {}
 }

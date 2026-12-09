@@ -20,26 +20,31 @@ final class IndexMaintenanceNoQueueTest extends TestCase
     public function testAnIndexWithoutTheSharedTriggerHasNothingToDrainOrPending(): void
     {
         $connection = new class implements Connection {
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 throw new \LogicException('the database must not be asked: ' . $sql);
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 throw new \LogicException('the database must not be asked: ' . $sql);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 throw new \LogicException('the database must not be asked: ' . $sql);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 throw new \LogicException('the database must not be asked');
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;

@@ -89,6 +89,7 @@ final readonly class Hit implements \JsonSerializable
     }
 
     /** @return array{index: string, kind: string, id: int|string, score: float, breakdown: array<string, float>, highlights: array<string, string>, mergedScore: float|null, matches: list<array{field: string, word: string, via: string, similarity: float|null}>|null, data?: array<string, scalar|list<string>|null>, idParts?: array<string, int|string>} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

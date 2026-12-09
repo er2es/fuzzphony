@@ -505,6 +505,7 @@ final readonly class FixedGuard implements SearchGuard
 {
     public function __construct(private Access $access) {}
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         return $this->access;
@@ -516,6 +517,7 @@ final readonly class ThrowingGuard implements SearchGuard
 {
     public function __construct(private \Throwable $e) {}
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         throw $this->e;
@@ -529,6 +531,7 @@ final class CountingGuard implements SearchGuard
 
     public int $charged = 0;
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         ++$this->calls;

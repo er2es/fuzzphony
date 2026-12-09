@@ -43,6 +43,7 @@ final class RoleGrantsTest extends TestCase
     /** @var array<string, string> role kind => PostgreSQL role */
     private array $roles = [];
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -63,6 +64,7 @@ final class RoleGrantsTest extends TestCase
         }
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if (!isset($this->connection)) {

@@ -12,18 +12,21 @@ final readonly class PrometheusMetricsCollector implements MetricsCollector
 {
     public function __construct(private CollectorRegistry $registry) {}
 
+    #[\Override]
     public function increment(string $event, array $labels = [], int $by = 1): void
     {
         $this->registry->getOrRegisterCounter('', self::name($event), $event, array_keys($labels))
             ->incBy($by, self::labelValues($labels));
     }
 
+    #[\Override]
     public function observe(string $event, float $value, array $labels = []): void
     {
         $this->registry->getOrRegisterHistogram('', self::name($event), $event, array_keys($labels))
             ->observe($value, self::labelValues($labels));
     }
 
+    #[\Override]
     public function gauge(string $event, float $value, array $labels = []): void
     {
         $this->registry->getOrRegisterGauge('', self::name($event), $event, array_keys($labels))

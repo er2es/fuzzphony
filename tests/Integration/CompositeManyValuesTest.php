@@ -33,6 +33,7 @@ final class CompositeManyValuesTest extends TestCase
     private Fuzzphony $fuzzphony;
     private string $sync = 'manual';
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -47,6 +48,7 @@ final class CompositeManyValuesTest extends TestCase
         $this->connection->execute("INSERT INTO fz_cmv_note (tenant_id, order_no, body) VALUES (1, 'A|1', 'deliver to the back door'), (2, 'A|1', 'call before delivery')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -170,6 +172,7 @@ final class CompositeManyValuesTest extends TestCase
     public function testAViewerWithoutTheManyFieldNeitherFindsNorReadsIt(): void
     {
         $gate = new SearchGate(guards: [new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'boss' ? Access::all() : Access::only(['title']);

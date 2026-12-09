@@ -29,6 +29,7 @@ final class ReturnedFieldsAliasesTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -41,6 +42,7 @@ final class ReturnedFieldsAliasesTest extends TestCase
         $this->connection->execute("INSERT INTO rfa_article VALUES ('0b1d6f0e-0000-4000-8000-000000000001', 'Wireless guide', '/guide')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -93,6 +95,7 @@ final class ReturnedFieldsAliasesTest extends TestCase
             ->build();
 
         $gate = new SearchGate(guards: [new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'hr' ? Access::all() : Access::only(array_values(array_diff($index->fieldNames(), ['pay', 'tags'])));

@@ -18,6 +18,7 @@ final class DefinitionClassIndexTest extends TestCase
     private Fuzzphony $fuzzphony;
     private EntityLoader $loader;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();

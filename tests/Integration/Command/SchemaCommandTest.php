@@ -22,6 +22,7 @@ final class SchemaCommandTest extends TestCase
     private CommandTestCase $context;
     private CommandTester $tester;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();
@@ -228,16 +229,19 @@ final class SchemaCommandTest extends TestCase
             /** @param list<array<string, mixed>>|null $rows */
             public function __construct(private readonly Connection $inner, private readonly string $needle, private readonly ?array $rows) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return $this->rows !== null && str_contains($sql, 'FROM pg_index AS i') ? $this->rows : $this->inner->fetchAll($sql, $params);
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 if (str_contains($sql, $this->needle)) {
@@ -247,11 +251,13 @@ final class SchemaCommandTest extends TestCase
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $this->inner->transactional(fn(): mixed => $callback($this));
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return $this->inner->inTransaction();

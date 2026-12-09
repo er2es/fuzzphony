@@ -19,11 +19,13 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  */
 final class SearchVoter extends Voter
 {
+    #[\Override]
     protected function supports(string $attribute, mixed $subject): bool
     {
         return $attribute === 'FUZZPHONY_SEARCH' && is_string($subject);
     }
 
+    #[\Override]
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
         return in_array('ROLE_USER', $token->getRoleNames(), true);

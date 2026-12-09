@@ -13,6 +13,7 @@ final readonly class Phrase implements Node
      */
     public function __construct(public array $words, public bool $synonym = false) {}
 
+    #[\Override]
     public function __toString(): string
     {
         return '"' . implode(' ', $this->words) . '"';

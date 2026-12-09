@@ -30,6 +30,7 @@ final class LinkagePlacesCompareCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -41,6 +42,7 @@ final class LinkagePlacesCompareCommand extends Command
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'table or json', 'table');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

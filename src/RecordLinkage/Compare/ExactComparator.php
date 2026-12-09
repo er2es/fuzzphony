@@ -15,16 +15,19 @@ final class ExactComparator implements Comparator
 
     private const array PRIORS = ['exact' => [0.9, 0.001], 'disagree' => [0.1, 0.999]];
 
+    #[\Override]
     public function levels(): array
     {
         return self::LEVELS;
     }
 
+    #[\Override]
     public function priors(): array
     {
         return self::PRIORS;
     }
 
+    #[\Override]
     private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {

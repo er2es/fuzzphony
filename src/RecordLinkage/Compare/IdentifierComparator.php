@@ -19,16 +19,19 @@ final class IdentifierComparator implements Comparator
 
     public function __construct(private readonly IdScheme $scheme) {}
 
+    #[\Override]
     public function levels(): array
     {
         return self::LEVELS;
     }
 
+    #[\Override]
     public function priors(): array
     {
         return self::PRIORS;
     }
 
+    #[\Override]
     private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {

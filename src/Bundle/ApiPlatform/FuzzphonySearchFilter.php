@@ -36,6 +36,7 @@ final readonly class FuzzphonySearchFilter implements FilterInterface
     ) {}
 
     /** @param array<string, mixed> $context */
+    #[\Override]
     public function apply(QueryBuilder $queryBuilder, QueryNameGeneratorInterface $queryNameGenerator, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
         $filters = $context['filters'] ?? null;
@@ -76,6 +77,7 @@ final readonly class FuzzphonySearchFilter implements FilterInterface
     }
 
     /** @return array<string, array{property?: string, type?: string, required?: bool, description?: string, strategy?: string, is_collection?: bool, schema?: array<string, mixed>}> */
+    #[\Override]
     public function getDescription(string $resourceClass): array
     {
         return [

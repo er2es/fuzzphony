@@ -57,18 +57,21 @@ final class GoldenTest extends TestCase
     private static Connection $connection;
     private static Names $names;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
         self::$names = new Names();
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::dropAll();
         self::dropMulti();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         self::$names = new Names();
@@ -116,6 +119,7 @@ final class GoldenTest extends TestCase
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkgo_people, fuzzphony_lkgo_people__vocab, fuzzphony_lkgo_people__next, fuzzphony_lkgo_people__changes CASCADE');
     }
 
+    #[\Override]
     private static function index(): IndexDefinition
     {
         return IndexDefinition::builder('lkgo_people')->fromTable('fz_lkgo_person')
@@ -124,6 +128,7 @@ final class GoldenTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
+    #[\Override]
     private static function db(): Connection
     {
         return self::$connection;
@@ -215,6 +220,7 @@ final class GoldenTest extends TestCase
             /** @var list<string> */
             public array $granted = [LinkAuthorizer::LINK];
 
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 if (!in_array($attribute, $this->granted, true)) {
@@ -478,6 +484,7 @@ final class GoldenTest extends TestCase
         // the gate: an actor without the attribute is refused when the iteration starts
         $this->expectException(AccessDenied::class);
         self::linker(new class implements LinkAuthorizer {
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 throw new AccessDenied('no');

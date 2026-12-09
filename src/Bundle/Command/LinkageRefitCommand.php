@@ -43,6 +43,7 @@ final class LinkageRefitCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -63,6 +64,7 @@ final class LinkageRefitCommand extends Command
             ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -126,6 +128,7 @@ final class LinkageRefitCommand extends Command
         return is_float($v) ? sprintf('%.4f', $v) : 'n/a';
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {

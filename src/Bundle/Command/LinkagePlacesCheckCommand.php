@@ -20,12 +20,14 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'fuzzphony:linkage:places:check', description: '(experimental) Validate a place gazetteer file (<locale>.places.csv): rows, ambiguous names, orphan parents, cycles')]
 final class LinkagePlacesCheckCommand extends Command
 {
+    #[\Override]
     protected function configure(): void
     {
         $this->addArgument('file', InputArgument::REQUIRED, 'The gazetteer file (CSV: id,name,kind,parent,valid_to)')
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'text or json', 'text');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

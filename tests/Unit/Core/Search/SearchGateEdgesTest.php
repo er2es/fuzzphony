@@ -31,6 +31,7 @@ final class SearchGateEdgesTest extends TestCase
         $text = static fn(string $s): object => new class ($s) implements \Stringable {
             public function __construct(private string $s) {}
 
+            #[\Override]
             public function __toString(): string
             {
                 return $this->s;
@@ -68,6 +69,7 @@ final class SearchGateEdgesTest extends TestCase
             return SearchResult::empty(20, 0);
         });
         $guard = new class implements SearchGuard {
+            #[\Override]
             public function check(\Fuzzphony\Core\Definition\IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return Access::only(['name', 'brand']);
@@ -117,6 +119,7 @@ final class SearchGateEdgesTest extends TestCase
     public function testALogThatFailsNeverFailsTheCallerAndIsCounted(): void
     {
         $log = new class implements SearchLog {
+            #[\Override]
             public function record(SearchRecord $record): void
             {
                 throw new \RuntimeException('log store is down');
@@ -126,14 +129,17 @@ final class SearchGateEdgesTest extends TestCase
             /** @var list<string> */
             public array $events = [];
 
+            #[\Override]
             public function increment(string $event, array $labels = [], int $by = 1): void
             {
                 $this->events[] = $event;
                 $this->labels[] = $labels;
             }
 
+            #[\Override]
             public function observe(string $event, float $value, array $labels = []): void {}
 
+            #[\Override]
             public function gauge(string $event, float $value, array $labels = []): void {}
 
             /** @var list<array<string, bool|float|int|string>> */
@@ -156,6 +162,7 @@ final class SearchGateEdgesTest extends TestCase
     public function testALogThatFailsIsSurvivedWithoutALogger(): void
     {
         $log = new class implements SearchLog {
+            #[\Override]
             public function record(SearchRecord $record): void
             {
                 throw new \RuntimeException('log store is down');

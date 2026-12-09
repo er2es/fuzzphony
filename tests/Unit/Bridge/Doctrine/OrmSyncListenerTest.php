@@ -29,6 +29,7 @@ final class OrmSyncListenerTest extends TestCase
     private IndexDefinition $articleIndex;
     private IndexDefinition $productIndex; // sync mode "trigger", not "orm" -> must be ignored
 
+    #[\Override]
     protected function setUp(): void
     {
         $loader = new AttributeDefinitionLoader();

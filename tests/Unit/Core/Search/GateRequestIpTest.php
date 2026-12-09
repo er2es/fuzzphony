@@ -23,6 +23,7 @@ final class GateRequestIpTest extends TestCase
             /** @param \ArrayObject<int, Actor> $seen */
             public function __construct(private \ArrayObject $seen) {}
 
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 $this->seen[] = $actor;
@@ -31,6 +32,7 @@ final class GateRequestIpTest extends TestCase
             }
         };
         $resolver = new class implements ActorResolver {
+            #[\Override]
             public function resolve(): Actor
             {
                 return new Actor(user: 'someone', ip: '203.0.113.9');

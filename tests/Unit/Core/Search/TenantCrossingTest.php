@@ -29,6 +29,7 @@ final class TenantCrossingTest extends TestCase
         $resolver = $ambient === null ? null : new class ($ambient) implements ActorResolver {
             public function __construct(private Actor $actor) {}
 
+            #[\Override]
             public function resolve(): Actor
             {
                 return $this->actor;

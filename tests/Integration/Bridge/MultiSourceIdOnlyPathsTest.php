@@ -22,6 +22,7 @@ final class MultiSourceIdOnlyPathsTest extends TestCase
     private Connection $connection;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -47,6 +48,7 @@ final class MultiSourceIdOnlyPathsTest extends TestCase
         $this->fuzzphony->reindex('plain');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fz_free, fuzzphony_site, fuzzphony_plain CASCADE');

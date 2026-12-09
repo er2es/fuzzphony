@@ -21,6 +21,7 @@ final class PostgresInspectorMutationsTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

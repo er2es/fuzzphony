@@ -42,6 +42,7 @@ final class WizardCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -55,6 +56,7 @@ final class WizardCommand extends Command
             ->addOption('linkage', null, InputOption::VALUE_NONE, 'Also propose an (experimental) record linkage profile for the index, accepting every proposed comparator without asking (interactively the wizard asks first)');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -192,6 +194,7 @@ final class WizardCommand extends Command
         $io->note(sprintf('The index "%s" stays in the database. Remove it with: fuzzphony:schema %s --drop --apply (after adding it to the config).', $index->name, $index->name));
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('table')) {

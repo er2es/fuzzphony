@@ -49,6 +49,7 @@ final class MeasuredUser implements UserInterface
 {
     public function __construct(public readonly int $id, public readonly float $score) {}
 
+    #[\Override]
     public function getRoles(): array
     {
         return [];
@@ -56,6 +57,7 @@ final class MeasuredUser implements UserInterface
 
     public function eraseCredentials(): void {}
 
+    #[\Override]
     public function getUserIdentifier(): string
     {
         return 'measured';

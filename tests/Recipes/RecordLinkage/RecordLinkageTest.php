@@ -33,6 +33,7 @@ final class RecordLinkageTest extends TestCase
 
     private Linker $linker;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();
@@ -72,6 +73,7 @@ final class RecordLinkageTest extends TestCase
         $this->linker = Linker::postgres($fuzzphony, [$profile], $weights, connection: $connection);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         PostgresTestCase::connect()->execute('DROP TABLE IF EXISTS ' . self::TABLES . ' CASCADE');

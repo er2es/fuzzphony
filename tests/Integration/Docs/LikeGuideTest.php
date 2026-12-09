@@ -313,6 +313,7 @@ final class LikeGuideTest extends TestCase
         ];
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if (isset($this->connection)) {
@@ -877,6 +878,7 @@ final class LikeGuideTest extends TestCase
             /** @var list<array{string, array<array-key, mixed>}> */
             public array $records = [];
 
+            #[\Override]
             public function log(mixed $level, string|\Stringable $message, array $context = []): void
             {
                 $this->records[] = [(string) $message, $context];

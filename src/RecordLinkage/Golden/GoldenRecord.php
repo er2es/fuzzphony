@@ -29,6 +29,7 @@ final readonly class GoldenRecord implements \JsonSerializable
     }
 
     /** @return array{cluster_id: int, size: int, fields: array<string, array<string, mixed>>, hidden_fields: int} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

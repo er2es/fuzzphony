@@ -133,6 +133,7 @@ final class AuthorizationGuardTest extends TestCase
     private function realChecker(TokenStorage $storage): AuthorizationChecker
     {
         $voter = new class implements VoterInterface {
+            #[\Override]
             public function vote(TokenInterface $token, mixed $subject, array $attributes, ?Vote $vote = null): int
             {
                 return self::ACCESS_GRANTED;

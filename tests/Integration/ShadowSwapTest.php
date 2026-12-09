@@ -30,6 +30,7 @@ final class ShadowSwapTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -37,6 +38,7 @@ final class ShadowSwapTest extends TestCase
         PostgresTestCase::createFixtures($this->connection, EngineConformanceTestCase::fixtureRows());
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         // PHPUnit keeps finished test objects (and their connections) alive: never leave a rebuild lock behind

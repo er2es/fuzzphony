@@ -31,6 +31,7 @@ final class CompositeDoctrineTest extends TestCase
     private EntityManagerInterface $em;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -46,6 +47,7 @@ final class CompositeDoctrineTest extends TestCase
         $this->em->getEventManager()->addEventListener(['postPersist', 'postUpdate', 'preRemove', 'postFlush'], new OrmSyncListener(new ImmediateRefreshDispatcher($engine), $registry));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

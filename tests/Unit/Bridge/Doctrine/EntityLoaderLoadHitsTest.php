@@ -104,6 +104,7 @@ final class EntityLoaderLoadHitsTest extends TestCase
         $byText = new Article(1, 'One');
         $odd = new Article(2, 'Two');
         $text = new class implements \Stringable {
+            #[\Override]
             public function __toString(): string
             {
                 return 'a-1';

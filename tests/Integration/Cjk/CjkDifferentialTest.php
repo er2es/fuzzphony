@@ -21,6 +21,7 @@ final class CjkDifferentialTest extends TestCase
     private static Connection $connection;
     private static Names $names;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();

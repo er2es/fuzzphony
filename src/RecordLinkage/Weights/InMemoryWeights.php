@@ -17,6 +17,7 @@ final class InMemoryWeights implements WeightsProvider
         return $this;
     }
 
+    #[\Override]
     public function active(string $profile, int|string|null $tenant): ?Weights
     {
         return $this->weights[$profile . "\0" . Weights::tenantKey($tenant)] ?? null;

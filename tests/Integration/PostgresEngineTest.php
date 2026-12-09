@@ -36,6 +36,7 @@ final class PostgresEngineTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -446,6 +447,7 @@ final class PostgresEngineTest extends TestCase
     public function testGuardRethrowsAFuzzphonyExceptionUnwrapped(): void
     {
         $failing = new class ($this->connection) implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -453,6 +455,7 @@ final class PostgresEngineTest extends TestCase
 
             public function __construct(private readonly Connection $inner) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 if (str_contains($sql, 'numnode(')) {
@@ -462,16 +465,19 @@ final class PostgresEngineTest extends TestCase
                 return $this->inner->fetchAll($sql, $params);
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $this->inner->transactional(fn(Connection $c): mixed => $callback($this));

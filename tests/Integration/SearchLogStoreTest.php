@@ -23,6 +23,7 @@ final class SearchLogStoreTest extends TestCase
     private Connection $connection;
     private \DateTimeImmutable $now;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

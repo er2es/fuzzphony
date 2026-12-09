@@ -14,6 +14,7 @@ final class QueryFileTest extends TestCase
 {
     private string $base;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->base = sys_get_temp_dir() . '/fz_qf_' . bin2hex(random_bytes(4));
@@ -23,6 +24,7 @@ final class QueryFileTest extends TestCase
         file_put_contents($this->base . '/outside.sql', 'SELECT 1 AS id');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         foreach (['/project/sql/catalog.sql', '/project/sql/empty.sql', '/outside.sql'] as $file) {

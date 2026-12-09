@@ -48,6 +48,7 @@ final class DoctorCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -59,6 +60,7 @@ final class DoctorCommand extends Command
             ->setHelp('Exit code 0 = healthy, 1 = errors (or warnings with --fail-on=warning). Run it in CI after migrations.');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         if ($this->fuzzphony->registry()->all() === []) {
@@ -166,6 +168,7 @@ final class DoctorCommand extends Command
         return $worst === CheckStatus::Error || ($failOnWarning && $worst === CheckStatus::Warning) ? Command::FAILURE : Command::SUCCESS;
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('index')) {

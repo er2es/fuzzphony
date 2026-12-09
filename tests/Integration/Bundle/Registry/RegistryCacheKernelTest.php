@@ -25,6 +25,7 @@ final class RegistryCacheKernelTest extends TestCase
 
     private string $dir;
 
+    #[\Override]
     protected function setUp(): void
     {
         PostgresTestCase::dsn(); // skips without FUZZPHONY_TEST_DSN
@@ -32,6 +33,7 @@ final class RegistryCacheKernelTest extends TestCase
         RegistryCacheKernel::$metadataEnumerations = 0;
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         (new Filesystem())->remove($this->dir);

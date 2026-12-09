@@ -16,16 +16,19 @@ final class StringComparator implements Comparator
 
     private const array PRIORS = ['exact' => [0.5, 0.005], 'close' => [0.2, 0.005], 'similar' => [0.1, 0.03], 'disagree' => [0.2, 0.96]];
 
+    #[\Override]
     public function levels(): array
     {
         return self::LEVELS;
     }
 
+    #[\Override]
     public function priors(): array
     {
         return self::PRIORS;
     }
 
+    #[\Override]
     private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {

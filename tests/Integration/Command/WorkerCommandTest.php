@@ -23,6 +23,7 @@ final class WorkerCommandTest extends TestCase
 {
     private CommandTestCase $context;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();

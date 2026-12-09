@@ -64,6 +64,7 @@ final class DedupeTest extends TestCase
     private static InMemoryWeights $weights;
     private static Names $names;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -124,6 +125,7 @@ final class DedupeTest extends TestCase
     }
 
     /** Every test starts from no run, no decision and no erasure of any profile (the index and the generated people stay: they are what the tests read): none depends on what another one left. */
+    #[\Override]
     protected function setUp(): void
     {
         foreach (self::$connection->fetchAll("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename ~ '^fuzzphony_lk_ddp.*__(keys|cand|veto|parts)_'") as $row) {
@@ -135,6 +137,7 @@ final class DedupeTest extends TestCase
         }
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         $tables = ['lk_person', 'lk_company', 'lk_corruption_rates', 'lk_h'];

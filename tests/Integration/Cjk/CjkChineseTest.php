@@ -9,16 +9,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /** Chinese, simplified and traditional together (a folded table of common characters), end to end in the core search. */
 final class CjkChineseTest extends CjkCorpusTestCase
 {
+    #[\Override]
     protected static function corpus(): string
     {
         return 'cjk_zh';
     }
 
+    #[\Override]
     protected static function analyzer(): string
     {
         return 'cjk_zh';
     }
 
+    #[\Override]
     protected static function rows(): array
     {
         return [
@@ -47,6 +50,7 @@ final class CjkChineseTest extends CjkCorpusTestCase
         ];
     }
 
+    #[\Override]
     protected static function synonyms(): array
     {
         return [['group', ['软件', '软体']]];

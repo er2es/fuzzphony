@@ -32,6 +32,7 @@ final class SameRowFilterTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -44,6 +45,7 @@ final class SameRowFilterTest extends TestCase
         $this->addresses(false);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

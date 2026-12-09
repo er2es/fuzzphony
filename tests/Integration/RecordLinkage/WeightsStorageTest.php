@@ -58,6 +58,7 @@ final class WeightsStorageTest extends TestCase
     private Names $names;
     private WeightsStore $store;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

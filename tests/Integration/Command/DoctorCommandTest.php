@@ -22,6 +22,7 @@ final class DoctorCommandTest extends TestCase
     private CommandTestCase $context;
     private CommandTester $tester;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();

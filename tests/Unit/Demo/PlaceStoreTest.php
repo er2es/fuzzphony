@@ -22,11 +22,13 @@ final class PlaceStoreTest extends TestCase
 {
     private string $dir;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/fz-places-' . bin2hex(random_bytes(4));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         foreach ((array) glob($this->dir . '/{,.}*', GLOB_BRACE) as $f) {
@@ -52,6 +54,7 @@ final class PlaceStoreTest extends TestCase
         return new class ($dir) implements PlaceTool {
             public function __construct(private readonly string $dir) {}
 
+            #[\Override]
             public function check(string $file): array
             {
                 $tester = new CommandTester(new LinkagePlacesCheckCommand());
@@ -60,6 +63,7 @@ final class PlaceStoreTest extends TestCase
                 return ConsolePlaceTool::parseCheck($code, $tester->getDisplay());
             }
 
+            #[\Override]
             public function compare(array $pairs): array
             {
                 $tester = new CommandTester(new LinkagePlacesCompareCommand());

@@ -31,6 +31,7 @@ abstract class EngineConformanceTestCase extends TestCase
     /** Creates fz_brand + fz_product with the shared fixture rows. */
     abstract protected function createFixtureTables(Connection $connection): void;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = $this->createConnection();

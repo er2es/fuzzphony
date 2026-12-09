@@ -37,6 +37,7 @@ final class CandidateSelectionTest extends TestCase
     private Fuzzphony $fuzzphony;
     private IndexDefinition $index;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

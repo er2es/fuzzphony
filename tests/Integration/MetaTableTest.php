@@ -18,6 +18,7 @@ final class MetaTableTest extends TestCase
 {
     private CommandTestCase $context;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase(); // fixtures reset, fuzzphony_meta dropped, "products" (manual sync)

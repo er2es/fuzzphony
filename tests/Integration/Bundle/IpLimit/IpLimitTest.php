@@ -30,6 +30,7 @@ final class IpLimitTest extends TestCase
 
     private ?IpLimitKernel $kernel = null;
 
+    #[\Override]
     protected function setUp(): void
     {
         PostgresTestCase::dsn(); // skips without FUZZPHONY_TEST_DSN
@@ -42,6 +43,7 @@ final class IpLimitTest extends TestCase
         $connection->execute("INSERT INTO iplimit_item VALUES (1, 'Wireless mouse'), (2, 'Mouse pad')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->kernel?->shutdown();

@@ -26,6 +26,7 @@ final class CompositeIdIndexTest extends TestCase
     private Connection $connection;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -48,6 +49,7 @@ final class CompositeIdIndexTest extends TestCase
         $this->fuzzphony->reindex('cmp_notes');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

@@ -27,12 +27,14 @@ final readonly class RegistryCacheWarmer implements CacheWarmerInterface
         private iterable $definitionClasses,
     ) {}
 
+    #[\Override]
     public function isOptional(): bool
     {
         return true;
     }
 
     /** @return list<string> */
+    #[\Override]
     public function warmUp(string $cacheDir, ?string $buildDir = null): array
     {
         if ($this->cache === null) {

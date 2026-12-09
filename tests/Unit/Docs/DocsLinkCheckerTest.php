@@ -18,6 +18,7 @@ final class DocsLinkCheckerTest extends TestCase
 {
     private string $root = '';
 
+    #[\Override]
     protected function tearDown(): void
     {
         if ($this->root !== '') {

@@ -89,6 +89,7 @@ final class TsQueryCompilerTest extends TestCase
     public function testANodeTypeTheCompilerDoesNotKnowCompilesToNothing(): void
     {
         $unknown = new class implements Node {
+            #[\Override]
             public function __toString(): string
             {
                 return 'unknown';

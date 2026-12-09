@@ -37,6 +37,7 @@ final class TrigramIndexTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -51,6 +52,7 @@ final class TrigramIndexTest extends TestCase
         $this->connection->execute('INSERT INTO fz_lktri_person VALUES ' . implode(', ', $values));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

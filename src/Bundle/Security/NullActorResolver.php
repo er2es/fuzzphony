@@ -10,6 +10,7 @@ use Fuzzphony\Core\Search\ActorResolver;
 /** @internal The actor of an application that has none configured: nobody. */
 final readonly class NullActorResolver implements ActorResolver
 {
+    #[\Override]
     public function resolve(): Actor
     {
         return Actor::anonymous();

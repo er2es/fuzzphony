@@ -240,6 +240,7 @@ final class RateLimitGuardTest extends TestCase
             /** @var list<string> */
             public array $lines = [];
 
+            #[\Override]
             public function log($level, string|\Stringable $message, array $context = []): void
             {
                 $this->lines[] = json_encode([$level, (string) $message, $context], \JSON_THROW_ON_ERROR);

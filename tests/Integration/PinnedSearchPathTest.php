@@ -21,6 +21,7 @@ final class PinnedSearchPathTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -30,6 +31,7 @@ final class PinnedSearchPathTest extends TestCase
         (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products()])))->schema()->apply($this->connection);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('RESET ROLE');

@@ -26,6 +26,7 @@ final readonly class MembershipStep implements \JsonSerializable
     ) {}
 
     /** @return array{seq: int, at: string, action: string, cluster_id: int|null, event: string, other: int|string|null, probability: float|null, weights_version: int|null, origin: string} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return ['seq' => $this->seq, 'at' => $this->at, 'action' => $this->action, 'cluster_id' => $this->clusterId, 'event' => $this->event, 'other' => $this->other, 'probability' => $this->probability, 'weights_version' => $this->weightsVersion, 'origin' => $this->origin];

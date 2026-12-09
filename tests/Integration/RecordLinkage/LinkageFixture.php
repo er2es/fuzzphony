@@ -38,6 +38,7 @@ trait LinkageFixture
             /** @param \Closure(): (list<string>|null) $access */
             public function __construct(private readonly \Closure $access) {}
 
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 $fields = ($this->access)();
@@ -51,6 +52,7 @@ trait LinkageFixture
             /** @param \Closure(SearchRecord): void $sink */
             public function __construct(private readonly \Closure $sink) {}
 
+            #[\Override]
             public function record(SearchRecord $record): void
             {
                 ($this->sink)($record);

@@ -34,6 +34,7 @@ final class FreshInstallRolesTest extends TestCase
     /** @var array<string, string> */
     private array $roles = [];
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
@@ -50,6 +51,7 @@ final class FreshInstallRolesTest extends TestCase
         }
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();

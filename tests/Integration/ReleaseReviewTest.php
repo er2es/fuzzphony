@@ -23,6 +23,7 @@ final class ReleaseReviewTest extends TestCase
     private PostgresEngine $engine;
     private string $role;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -38,6 +39,7 @@ final class ReleaseReviewTest extends TestCase
         $this->connection->execute('CREATE ROLE ' . $this->role);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if (!isset($this->connection)) {

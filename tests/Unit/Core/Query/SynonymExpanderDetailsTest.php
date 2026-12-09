@@ -16,6 +16,7 @@ final class SynonymExpanderDetailsTest extends TestCase
     private static function custom(): Node
     {
         return new class implements Node {
+            #[\Override]
             public function __toString(): string
             {
                 return 'custom';

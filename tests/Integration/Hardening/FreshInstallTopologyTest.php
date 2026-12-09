@@ -25,11 +25,13 @@ final class FreshInstallTopologyTest extends TestCase
 {
     private Connection $c;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();

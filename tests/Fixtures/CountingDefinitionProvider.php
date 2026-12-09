@@ -11,6 +11,7 @@ final class CountingDefinitionProvider implements DefinitionProvider
 {
     public static int $calls = 0;
 
+    #[\Override]
     public function definitions(): iterable
     {
         ++self::$calls;

@@ -39,6 +39,7 @@ final class DbalSearchTransactionTest extends TestCase
     private Fuzzphony $viaPdo;
     private Fuzzphony $viaDbal;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->pdo = PostgresTestCase::connect();
@@ -54,6 +55,7 @@ final class DbalSearchTransactionTest extends TestCase
         $this->viaDbal = new Fuzzphony(new PostgresEngine(new DbalConnection($this->dbal)), $registry);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         // a failed test must not leave a transaction (and its locks) in the way of the next test's DROP TABLE

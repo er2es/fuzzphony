@@ -30,6 +30,7 @@ final class SidecarShrinkTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -38,6 +39,7 @@ final class SidecarShrinkTest extends TestCase
         $this->connection->execute("INSERT INTO sh_doc VALUES (1, 'kettle', 'zanzibar walrus'), (2, 'teapot', 'plain words')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

@@ -21,6 +21,7 @@ final class ManyBestHardeningTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class ManyBestHardeningTest extends TestCase
         $this->connection->execute("INSERT INTO hd_address (customer_id, city) VALUES (1, 'Budapest'), (1, 'Szeged'), (2, 'Szeged')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

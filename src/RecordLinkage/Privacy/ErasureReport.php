@@ -43,6 +43,7 @@ final readonly class ErasureReport implements \JsonSerializable
     }
 
     /** @return array{reason: string, listed: bool, changed: bool, pairs: int, review: int, decisions: int, members: int, audit_redacted: int, clusters_split: int, cluster_dissolved: bool, dry_run: bool} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

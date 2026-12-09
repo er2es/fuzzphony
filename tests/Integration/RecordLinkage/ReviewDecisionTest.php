@@ -73,6 +73,7 @@ final class ReviewDecisionTest extends TestCase
     private static Names $names;
 
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -118,11 +119,13 @@ final class ReviewDecisionTest extends TestCase
         }
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::dropAll();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         self::$access = null;
@@ -142,6 +145,7 @@ final class ReviewDecisionTest extends TestCase
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkrv_people, fuzzphony_lkrv_people__vocab, fuzzphony_lkrv_people__next, fuzzphony_lkrv_people__changes CASCADE');
     }
 
+    #[\Override]
     private static function index(): IndexDefinition
     {
         return IndexDefinition::builder('lkrv_people')->fromTable('fz_lkrv_person')
@@ -151,6 +155,7 @@ final class ReviewDecisionTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
+    #[\Override]
     private static function db(): Connection
     {
         return self::$connection;
@@ -293,6 +298,7 @@ final class ReviewDecisionTest extends TestCase
             /** @param list<string> $asked */
             public function __construct(public array &$asked) {}
 
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 $this->asked[] = $attribute;

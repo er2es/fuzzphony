@@ -27,6 +27,7 @@ final class FuzzphonySearchFilterTest extends TestCase
     private EntityManagerInterface $em;
     private FuzzphonySearchFilter $filter;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();

@@ -80,6 +80,7 @@ final class GdprTest extends TestCase
     private static Names $names;
 
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -125,11 +126,13 @@ final class GdprTest extends TestCase
         self::dedupe('b');
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::dropAll();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         self::build();
@@ -151,6 +154,7 @@ final class GdprTest extends TestCase
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkgd_people, fuzzphony_lkgd_people__vocab, fuzzphony_lkgd_people__next, fuzzphony_lkgd_people__changes CASCADE');
     }
 
+    #[\Override]
     private static function index(): IndexDefinition
     {
         return IndexDefinition::builder('lkgd_people')->fromTable('fz_lkgd_person')
@@ -159,6 +163,7 @@ final class GdprTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
+    #[\Override]
     private static function db(): Connection
     {
         return self::$connection;
@@ -524,26 +529,31 @@ final class GdprTest extends TestCase
         $broken = new PurgeJob(new LinkagePrivacy(self::fuzzphony(), new class (self::$connection) implements Connection {
             public function __construct(private Connection $inner) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 throw new \RuntimeException('down');
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $this->inner->transactional($callback);
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -558,6 +568,7 @@ final class GdprTest extends TestCase
             /** @var list<string> */
             public array $granted = [LinkAuthorizer::LINK, LinkAuthorizer::REVIEW, LinkAuthorizer::DECIDE];
 
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 if (!in_array($attribute, $this->granted, true)) {

@@ -201,8 +201,10 @@ final class FuzzphonyBundleIpLimitTest extends TestCase
         }
         if ($framework !== null) {
             $container->registerExtension(new class extends Extension {
+                #[\Override]
                 public function load(array $configs, ContainerBuilder $container): void {}
 
+                #[\Override]
                 public function getAlias(): string
                 {
                     return 'framework';

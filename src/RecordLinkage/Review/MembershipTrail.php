@@ -15,6 +15,7 @@ final readonly class MembershipTrail implements \JsonSerializable
     public function __construct(public array $steps) {}
 
     /** @return list<MembershipStep> */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->steps;

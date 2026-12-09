@@ -147,11 +147,13 @@ final class GrantsMatrixTest extends TestCase
             /** @param array<string, bool> $lacking */
             public function __construct(private array $lacking) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 if ($sql === 'SELECT current_database()') {
@@ -166,16 +168,19 @@ final class GrantsMatrixTest extends TestCase
                 return null;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -188,26 +193,31 @@ final class GrantsMatrixTest extends TestCase
         return new class ($user) implements Connection {
             public function __construct(private string $user) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $this->user;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;

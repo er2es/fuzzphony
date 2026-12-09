@@ -29,6 +29,7 @@ final class EmptyQueriesCacheTest extends TestCase
     private Fuzzphony $fuzzphony;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

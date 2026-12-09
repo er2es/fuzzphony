@@ -9,6 +9,7 @@ final readonly class ConsolePlaceTool implements PlaceTool
 {
     public function __construct(private ConsoleRunner $console) {}
 
+    #[\Override]
     public function check(string $file): array
     {
         [$code, $text] = $this->console->run(['command' => 'fuzzphony:linkage:places:check', 'file' => $file, '--format' => 'json']);
@@ -39,6 +40,7 @@ final readonly class ConsolePlaceTool implements PlaceTool
         ];
     }
 
+    #[\Override]
     public function compare(array $pairs): array
     {
         if ($pairs === []) {

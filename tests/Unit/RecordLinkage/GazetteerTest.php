@@ -18,6 +18,7 @@ final class GazetteerTest extends TestCase
 {
     private string $dir;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/fz-gaz-' . bin2hex(random_bytes(4));
@@ -25,6 +26,7 @@ final class GazetteerTest extends TestCase
         copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/hu.sample.csv', $this->dir . '/hu.places.csv');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         foreach ((array) glob($this->dir . '/*') as $f) {

@@ -22,11 +22,13 @@ final class ShopTest extends KernelTestCase
 
     use InteractsWithLiveComponents;
 
+    #[\Override]
     protected static function getKernelClass(): string
     {
         return ShopKernel::class;
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();
@@ -66,6 +68,7 @@ final class ShopTest extends KernelTestCase
         $fuzzphony->reindex('categories');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         // the tables of this recipe must not outlive it: a trigger on recipe_product would be counted by other suites

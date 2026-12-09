@@ -21,11 +21,13 @@ final class SearchLogPurgeCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print how many rows would be deleted; delete nothing');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $dry = $input->getOption('dry-run') === true;

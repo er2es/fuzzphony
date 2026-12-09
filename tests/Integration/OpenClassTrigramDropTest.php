@@ -36,6 +36,7 @@ final class OpenClassTrigramDropTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -45,6 +46,7 @@ final class OpenClassTrigramDropTest extends TestCase
         $this->load(1);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

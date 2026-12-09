@@ -241,26 +241,31 @@ final class HighlighterTest extends TestCase
     private function neverCalledConnection(): Connection
     {
         return new class implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 throw new \LogicException('must not be called');
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 throw new \LogicException('must not be called');
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 throw new \LogicException('must not be called');
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 throw new \LogicException('must not be called');

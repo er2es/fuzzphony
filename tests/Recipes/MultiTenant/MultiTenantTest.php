@@ -26,11 +26,13 @@ final class MultiTenantTest extends KernelTestCase
 {
     use RestoresPhpHandlers;
 
+    #[\Override]
     protected static function getKernelClass(): string
     {
         return MultiTenantKernel::class;
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();
@@ -59,6 +61,7 @@ final class MultiTenantTest extends KernelTestCase
         self::assertSame(0, $tester->run(['command' => 'fuzzphony:reindex'], ['decorated' => false]), $tester->getDisplay());
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         // the tables of this recipe must not outlive it: a trigger on recipe_ticket would be counted by other suites

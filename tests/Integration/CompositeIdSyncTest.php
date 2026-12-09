@@ -36,6 +36,7 @@ final class CompositeIdSyncTest extends TestCase
     private Fuzzphony $fuzzphony;
     private string $sync = 'trigger';
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -47,6 +48,7 @@ final class CompositeIdSyncTest extends TestCase
         $this->connection->execute("INSERT INTO fz_cs_line (tenant, line_no, label) VALUES ('acme', 1, 'plain widget'), ('acme', 2, 'other widget')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

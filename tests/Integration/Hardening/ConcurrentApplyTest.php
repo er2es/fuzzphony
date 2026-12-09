@@ -35,6 +35,7 @@ final class ConcurrentApplyTest extends TestCase
         return Indexes::products($sync);
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
@@ -43,6 +44,7 @@ final class ConcurrentApplyTest extends TestCase
         @unlink($this->go);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();

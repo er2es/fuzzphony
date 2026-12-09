@@ -31,6 +31,7 @@ final class LinkageErasedCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -40,6 +41,7 @@ final class LinkageErasedCommand extends Command
             ->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'Export one tenant only');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

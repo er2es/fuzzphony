@@ -25,6 +25,7 @@ final class WorkerCommandTest extends TestCase
     public function testAMaintenanceJobThatThrowsMakesTheWorkerFail(): void
     {
         $job = new class implements \Fuzzphony\Core\Sync\MaintenanceJob {
+            #[\Override]
             public function run(): ?string
             {
                 throw new \RuntimeException('boom');

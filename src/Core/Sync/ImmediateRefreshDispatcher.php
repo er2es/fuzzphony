@@ -12,6 +12,7 @@ final readonly class ImmediateRefreshDispatcher implements RefreshDispatcher
 {
     public function __construct(private Engine $engine) {}
 
+    #[\Override]
     public function dispatch(IndexDefinition $index, array $ids): void
     {
         foreach (array_chunk($ids, 1000) as $chunk) {

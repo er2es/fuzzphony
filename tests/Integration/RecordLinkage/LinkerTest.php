@@ -70,6 +70,7 @@ final class LinkerTest extends TestCase
     public ?array $access = null;
     public bool $limited = false;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -111,6 +112,7 @@ final class LinkerTest extends TestCase
         $log = new class ($test) implements SearchLog {
             public function __construct(private LinkerTest $test) {}
 
+            #[\Override]
             public function record(SearchRecord $record): void
             {
                 $this->test->records[] = $record;
@@ -119,6 +121,7 @@ final class LinkerTest extends TestCase
         $guard = new class ($test) implements SearchGuard {
             public function __construct(private LinkerTest $test) {}
 
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 if ($this->test->limited) {
@@ -132,6 +135,7 @@ final class LinkerTest extends TestCase
         $logger = new class ($test) extends AbstractLogger {
             public function __construct(private LinkerTest $test) {}
 
+            #[\Override]
             public function log(mixed $level, \Stringable|string $message, array $context = []): void
             {
                 $this->test->logLines[] = (string) $message . ' ' . json_encode($context);
@@ -148,16 +152,19 @@ final class LinkerTest extends TestCase
         return new class ($test) implements MetricsCollector {
             public function __construct(private LinkerTest $test) {}
 
+            #[\Override]
             public function increment(string $event, array $labels = [], int $by = 1): void
             {
                 $this->test->metricEvents[] = [$event, array_map(strval(...), $labels)];
             }
 
+            #[\Override]
             public function observe(string $event, float $value, array $labels = []): void
             {
                 $this->test->metricEvents[] = [$event, array_map(strval(...), $labels)];
             }
 
+            #[\Override]
             public function gauge(string $event, float $value, array $labels = []): void {}
         };
     }
@@ -330,6 +337,7 @@ final class LinkerTest extends TestCase
             $this->limited = false;
         }
         $deny = new class implements LinkAuthorizer {
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 throw new AccessDenied('no');
@@ -654,6 +662,7 @@ final class LinkerTest extends TestCase
         $deny = new class implements LinkAuthorizer {
             public ?string $asked = null;
 
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 $this->asked = $profile->name . ':' . $actor->user;

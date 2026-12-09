@@ -47,6 +47,7 @@ final class TrainingTest extends TestCase
     private static Fuzzphony $fuzzphony;
     private static ProfileRegistry $profiles;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -234,6 +235,7 @@ final class TrainingTest extends TestCase
         ];
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         // the generator's tables carry a text[] column, which Doctrine's schema introspection of other tests cannot read

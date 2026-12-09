@@ -186,12 +186,14 @@ final class FuzzphonyBundle extends AbstractBundle
     private const string DEFAULT_IP_LIMITER = 'fuzzphony_ip';
 
     /** AbstractBundle assumes the class lives one level below the package root; here it IS the root. */
+    #[\Override]
     public function getPath(): string
     {
         return __DIR__;
     }
 
     /** A service with #[AsIndexDefinition] is tagged for the registry: classes registered as services (autoconfigure) are found without any list. */
+    #[\Override]
     public function build(ContainerBuilder $container): void
     {
         parent::build($container);
@@ -210,6 +212,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $container->registerForAutoconfiguration(DefinitionProvider::class)->addTag(self::DEFINITION_PROVIDER_TAG);
     }
 
+    #[\Override]
     public function configure(DefinitionConfigurator $definition): void
     {
         $definition->rootNode()
@@ -342,6 +345,7 @@ final class FuzzphonyBundle extends AbstractBundle
      * parameter or an environment variable (`%…%`, `%env(…)%`) cannot be resolved here: then
      * nothing is prepended and the doctor does not check the filter; set the filter yourself.
      */
+    #[\Override]
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $this->prependIpLimiter($builder);
@@ -516,6 +520,7 @@ final class FuzzphonyBundle extends AbstractBundle
     }
 
     /** @param array<array-key, mixed> $config */
+    #[\Override]
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $services = $container->services()->defaults()->autowire(false)->autoconfigure(false);

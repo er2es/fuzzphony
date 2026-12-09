@@ -25,12 +25,14 @@ final class DefinitionClassKernelTest extends TestCase
 
     private string $dir;
 
+    #[\Override]
     protected function setUp(): void
     {
         PostgresTestCase::dsn();
         $this->dir = sys_get_temp_dir() . '/fuzzphony-defclass-' . bin2hex(random_bytes(6));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         (new Filesystem())->remove($this->dir);

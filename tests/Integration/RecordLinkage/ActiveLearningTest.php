@@ -49,6 +49,7 @@ final class ActiveLearningTest extends TestCase
     private static Connection $connection;
     private static Names $names;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -88,11 +89,13 @@ final class ActiveLearningTest extends TestCase
         }
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::dropAll();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         self::$access = null;
@@ -110,6 +113,7 @@ final class ActiveLearningTest extends TestCase
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkal_people, fuzzphony_lkal_people__vocab, fuzzphony_lkal_people__next, fuzzphony_lkal_people__changes CASCADE');
     }
 
+    #[\Override]
     private static function index(): IndexDefinition
     {
         return IndexDefinition::builder('lkal_people')->fromTable('fz_lkal_person')
@@ -118,6 +122,7 @@ final class ActiveLearningTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
+    #[\Override]
     private static function db(): Connection
     {
         return self::$connection;

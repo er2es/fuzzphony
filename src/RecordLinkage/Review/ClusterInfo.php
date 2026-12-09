@@ -34,6 +34,7 @@ final readonly class ClusterInfo implements \JsonSerializable
     }
 
     /** @return array{cluster_id: int, size: int, members: list<int|string>, run_id: int, guard_cut: bool} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

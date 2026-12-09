@@ -23,6 +23,7 @@ final class CjkDemoLimitsTest extends TestCase
 {
     private static ?Fuzzphony $fuzzphony = null;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         $connection = PostgresTestCase::connect();

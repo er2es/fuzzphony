@@ -20,11 +20,13 @@ final class AppUser implements UserInterface
         private readonly array $roles = ['ROLE_USER'],
     ) {}
 
+    #[\Override]
     public function getUserIdentifier(): string
     {
         return $this->username;
     }
 
+    #[\Override]
     public function getRoles(): array
     {
         return $this->roles;

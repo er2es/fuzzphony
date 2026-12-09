@@ -23,6 +23,7 @@ final class SchemaWatchRegisterLockTest extends TestCase
     private Connection $connection;
     private Connection $other;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -31,6 +32,7 @@ final class SchemaWatchRegisterLockTest extends TestCase
         $this->apply(Indexes::products('queue'));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if (isset($this->other)) {

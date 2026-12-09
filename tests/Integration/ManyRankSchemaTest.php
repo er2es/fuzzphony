@@ -21,6 +21,7 @@ final class ManyRankSchemaTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class ManyRankSchemaTest extends TestCase
         $this->connection->execute("INSERT INTO mr_address (customer_id, city, street) VALUES (1, 'Budapest', 'Fo utca'), (1, 'Szeged', 'Kossuth ter'), (2, 'Szeged', 'Fo utca')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

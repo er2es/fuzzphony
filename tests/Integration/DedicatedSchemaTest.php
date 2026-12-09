@@ -27,6 +27,7 @@ final class DedicatedSchemaTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -35,6 +36,7 @@ final class DedicatedSchemaTest extends TestCase
         $this->connection->execute('SET search_path TO public');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('RESET search_path');

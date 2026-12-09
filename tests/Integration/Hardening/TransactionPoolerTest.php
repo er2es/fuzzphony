@@ -24,11 +24,13 @@ final class TransactionPoolerTest extends TestCase
     private Connection $c;
     private int $discards = 0;
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
@@ -53,6 +55,7 @@ final class TransactionPoolerTest extends TestCase
                 }
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 $this->reset();
@@ -60,6 +63,7 @@ final class TransactionPoolerTest extends TestCase
                 return $this->inner->fetchAll($sql, $params);
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 $this->reset();
@@ -67,6 +71,7 @@ final class TransactionPoolerTest extends TestCase
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->reset();
@@ -74,6 +79,7 @@ final class TransactionPoolerTest extends TestCase
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 $this->reset();
@@ -81,6 +87,7 @@ final class TransactionPoolerTest extends TestCase
                 return $this->inner->transactional(fn(): mixed => $callback($this));
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return $this->inner->inTransaction();

@@ -16,6 +16,7 @@ final readonly class MessengerRefreshDispatcher implements RefreshDispatcher
         private int $chunkSize = 500,
     ) {}
 
+    #[\Override]
     public function dispatch(IndexDefinition $index, array $ids): void
     {
         foreach (array_chunk($ids, max(1, $this->chunkSize)) as $chunk) {

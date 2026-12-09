@@ -25,6 +25,7 @@ final class OrmSyncListenerTest extends TestCase
     private EntityManagerInterface $em;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();

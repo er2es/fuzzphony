@@ -54,6 +54,7 @@ final class RateLimitGuard implements SearchGuard
         self::$unkeyedReported = false;
     }
 
+    #[\Override]
     public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
     {
         $key = match ($this->per) {

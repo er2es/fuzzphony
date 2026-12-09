@@ -24,6 +24,7 @@ final class PostgresEngineBehaviourTest extends TestCase
     private Connection $connection;
     private IndexDefinition $index;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

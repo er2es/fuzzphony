@@ -25,6 +25,7 @@ final class OrmSyncListenerIdTypesTest extends TestCase
         yield 'an int' => [5, [5]];
         yield 'a string' => ['abc', ['abc']];
         yield 'a Stringable object (a uuid value object) becomes its string' => [new class implements \Stringable {
+            #[\Override]
             public function __toString(): string
             {
                 return 'uuid-1';

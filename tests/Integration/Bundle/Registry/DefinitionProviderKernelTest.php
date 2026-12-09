@@ -20,6 +20,7 @@ final class DefinitionProviderKernelTest extends TestCase
 
     private string $dir;
 
+    #[\Override]
     protected function setUp(): void
     {
         PostgresTestCase::dsn();
@@ -27,6 +28,7 @@ final class DefinitionProviderKernelTest extends TestCase
         CountingDefinitionProvider::$calls = 0;
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         (new Filesystem())->remove($this->dir);

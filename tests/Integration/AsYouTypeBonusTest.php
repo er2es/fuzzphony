@@ -27,6 +27,7 @@ final class AsYouTypeBonusTest extends TestCase
 {
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();

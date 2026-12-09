@@ -21,6 +21,7 @@ final class CompositeIdReturnedFieldsTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -29,6 +30,7 @@ final class CompositeIdReturnedFieldsTest extends TestCase
         $this->connection->execute("INSERT INTO fz_crf_line VALUES ('a|b', 1, 'Wireless mouse', 'pipe-mouse', 'margin zebrafish', 1), ('a', 1, 'Wireless mouse twin', 'plain-mouse', 'twin secret', 2), ('%', 2, 'Wired keyboard', 'percent-keyboard', 'plain', 1)");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -69,6 +71,7 @@ final class CompositeIdReturnedFieldsTest extends TestCase
     private static function guarded(): SearchGate
     {
         return new SearchGate(guards: [new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'boss' ? Access::all() : Access::only(array_values(array_diff($index->fieldNames(), ['secret'])));
