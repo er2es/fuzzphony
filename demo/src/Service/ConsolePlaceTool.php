@@ -17,11 +17,21 @@ final readonly class ConsolePlaceTool implements PlaceTool
         return self::parseCheck($code, $text);
     }
 
+    /** The console's JSON answer, null when it is not valid JSON. */
+    private static function decode(string $text): mixed
+    {
+        try {
+            return json_decode(trim($text), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+    }
+
     /** @return array{ok: bool, rows: int, names: int, fingerprint: string, warnings: list<string>, problems: list<string>} */
     public static function parseCheck(int $code, string $text): array
     {
         $out = ['ok' => false, 'rows' => 0, 'names' => 0, 'fingerprint' => '', 'warnings' => [], 'problems' => []];
-        $json = json_decode(trim($text), true);
+        $json = self::decode($text);
         if (!is_array($json)) {
             $out['problems'] = ['The gazetteer check did not answer.'];
 
@@ -55,7 +65,7 @@ final readonly class ConsolePlaceTool implements PlaceTool
     /** @return list<array{a: string, b: string, without: array{level: string, similarity: float}, with: array{level: string, similarity: float}, a_id: ?string, b_id: ?string, a_label: ?string, b_label: ?string}> */
     public static function parseCompare(int $code, string $text): array
     {
-        $json = json_decode(trim($text), true);
+        $json = self::decode($text);
         if ($code !== 0 || !is_array($json) || !is_array($json['pairs'] ?? null)) {
             return [];
         }

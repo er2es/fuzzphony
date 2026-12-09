@@ -661,7 +661,7 @@ final readonly class DecisionStore
     private function cursor(string $after): array
     {
         $json = base64_decode(strtr($after, '-_', '+/'), true);
-        $value = $json === false ? null : json_decode($json, true);
+        $value = $json === false ? null : Coerce::json($json);
         if (!is_array($value) || count($value) !== 3 || !is_string($value[0] ?? null) || preg_match('/^[0-9]{1,3}(\.[0-9]{1,20})?(e[-+]?[0-9]{1,2})?\z/i', $value[0]) !== 1 || !is_string($value[1] ?? null) || !is_string($value[2] ?? null)) {
             throw new InvalidQuery('The review queue cursor is not one this queue gave.');
         }
