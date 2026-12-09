@@ -12,6 +12,7 @@ use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -121,8 +122,7 @@ final class OpenClassStaleDropTest extends TestCase
             . '(new Fuzzphony\Core\Fuzzphony(new Fuzzphony\Engine\Postgres\PostgresEngine($c), new Fuzzphony\Core\Registry\IndexRegistry([$d])))->schema()->apply($c, static function ($s) {'
             . 'if (str_starts_with($s->description, "Drop an open-class")) { touch(' . var_export($flag . '.ready', true) . '); for ($i = 0; $i < 300 && !is_file(' . var_export($flag . '.go', true) . '); ++$i) { usleep(100000); } }'
             . '});');
-        $process = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, PostgresTestCase::childEnv());
-        self::assertIsResource($process);
+        $process = new ChildProcess([PHP_BINARY, $script], null, PostgresTestCase::childEnv());
         $reader = PostgresTestCase::connect();
 
         try {
@@ -141,7 +141,7 @@ final class OpenClassStaleDropTest extends TestCase
             }
             if (!$waiting) {
                 $reader->execute('COMMIT');
-                self::fail('no wait: ' . stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]));
+                self::fail('no wait: ' . $process->output());
             }
 
             $start = microtime(true);
@@ -150,8 +150,8 @@ final class OpenClassStaleDropTest extends TestCase
             self::assertNotEmpty($hits->hits);
         } finally {
             $reader->execute('COMMIT');
-            $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-            $code = proc_close($process);
+            $code = $process->wait(60);
+            $out = $process->output();
             @unlink($script);
             @unlink($flag . '.ready');
             @unlink($flag . '.go');

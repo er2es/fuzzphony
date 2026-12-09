@@ -13,6 +13,7 @@ use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Tests\Fixtures\Indexes;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -48,28 +49,25 @@ final class ConcurrentApplyTest extends TestCase
         @unlink($this->go);
     }
 
-    /** @return array{0: resource, 1: resource} the process and its stdout */
-    private function spawn(string $action, string $sync, string $schema, float $seconds = 0): array
+    private function spawn(string $action, string $sync, string $schema, float $seconds = 0): ChildProcess
     {
         $env = PostgresTestCase::childEnv();
         $env['FZ_GO_FILE'] = $this->go;
-        $process = proc_open([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, $sync, $schema, (string) $seconds], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
-        self::assertIsResource($process);
 
-        return [$process, $pipes[1]];
+        return new ChildProcess([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, $sync, $schema, (string) $seconds], null, $env);
     }
 
     /**
-     * @param list<array{0: resource, 1: resource}> $children
+     * @param list<ChildProcess> $children
      *
      * @return list<array{ok: bool, error: string, errors: int, count: int}>
      */
     private function wait(array $children): array
     {
         $results = [];
-        foreach ($children as [$process, $out]) {
-            $text = (string) stream_get_contents($out);
-            proc_close($process);
+        foreach ($children as $process) {
+            $process->wait();
+            $text = $process->stdout();
             $lines = array_values(array_filter(explode("\n", trim($text)), static fn(string $l): bool => $l !== ''));
             $decoded = json_decode((string) end($lines), true);
             self::assertIsArray($decoded, 'child output: ' . $text);

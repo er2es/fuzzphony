@@ -49,6 +49,7 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\InterceptingConnection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -748,13 +749,10 @@ final class GdprTest extends TestCase
     {
         $processes = [];
         foreach (['dedupe', 'decide', 'forget'] as $role) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
-            self::assertIsResource($process);
-            $processes[] = [$process, $pipes];
+            $processes[] = new ChildProcess([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], dirname(__DIR__, 3), PostgresTestCase::childEnv());
         }
-        foreach ($processes as [$process, $pipes]) {
-            $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-            self::assertSame(0, proc_close($process), $out);
+        foreach ($processes as $process) {
+            self::assertSame(0, $process->wait(), $process->output());
         }
         self::assertSame([], self::remnants('string:a', '14', []), 'a decide racing the forget is refused or erased, the run filters at its swap');
         self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
@@ -898,8 +896,7 @@ final class GdprTest extends TestCase
     {
         // 111 ~ 112 ~ 113 linked only through 112; 112 is forgotten after the run built its clusters, before its swap (GDPR review H2)
         $child = null;
-        $pipes = [];
-        self::dedupe('a', static function (string $phase) use (&$child, &$pipes): void {
+        self::dedupe('a', static function (string $phase) use (&$child): void {
             if ($phase !== 'score' || $child !== null) {
                 return;
             }
@@ -907,13 +904,12 @@ final class GdprTest extends TestCase
             foreach ([[111, 112], [112, 113]] as [$x, $y]) {
                 self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
             }
-            $child = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
-            self::assertIsResource($child);
-            self::assertSame("locked\n", fgets($pipes[1]));
+            $child = new ChildProcess([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], dirname(__DIR__, 3), PostgresTestCase::childEnv());
+            $child->waitForOutput("locked\n");
         });
-        self::assertIsResource($child);
-        $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-        self::assertSame(0, proc_close($child), $out);
+        self::assertInstanceOf(ChildProcess::class, $child);
+        self::assertSame(0, $child->wait(), $child->output());
+        $out = $child->output();
         self::assertStringContainsString('forgot', $out);
         $cluster = static fn(int $id): ?int => ($v = self::$connection->fetchValue(sprintf("SELECT cluster_id FROM %s WHERE tenant = 'string:a' AND id = :i", self::t('clusters')), ['i' => $id])) === null ? null : Coerce::int($v);
         self::assertNull($cluster(112));
