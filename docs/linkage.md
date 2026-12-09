@@ -33,6 +33,8 @@ fuzzphony:
 
 The rules apply wherever a pair is scored (a lookup, a dedupe run, `fuzzphony:linkage:evaluate`), so a `cap` veto or a `floor` that holds in `match()` holds in all three; a resumed dedupe run is refused (`--restart`) when the rules or thresholds changed since it started.
 
+For Japanese, Chinese or Korean text a text comparator (`person_name`, `company_name`, `place`, `string`, `exact`) takes `fold: cjk` (`name: { comparator: person_name, fold: cjk }`): both values are folded (width forms, hiragana to katakana) and a space between two Han or kana characters is dropped before the comparison, so `山田 太郎` and `山田太郎` agree. It is experimental, the field's index should use `analyzer: cjk` too (so the blocking reads the same fold), and there is no `ja` locale pack (family name first, honorifics) yet; see [languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
+
 A field is evidence once: a field read by `also_against` is not also a comparator of its own (the validator and the doctor say so). A field
 with `granted` access cannot be compared. The demo's profiles and the rule sets of the benchmarks are in
 [demo/config/packages/fuzzphony.yaml](https://github.com/er2es/fuzzphony/blob/main/demo/config/packages/fuzzphony.yaml) and

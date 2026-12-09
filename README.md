@@ -216,7 +216,7 @@ Report vulnerabilities privately: see [SECURITY.md](https://github.com/er2es/fuz
 
 ## Known limitations and roadmap
 
-Typo tolerance is trigram-based (it cannot tell a typo from a similar word), and a word with more matches than `limits.candidates` is ranked over its best matches with a lower-bound `total`. Record linkage is experimental, and text without spaces (Japanese, Chinese, Korean) is only partly supported. PostgreSQL only. See [limitations](https://github.com/er2es/fuzzphony/blob/main/docs/limitations.md) and the [roadmap](https://github.com/er2es/fuzzphony/blob/main/docs/roadmap.md).
+Typo tolerance is trigram-based (it cannot tell a typo from a similar word), and a word with more matches than `limits.candidates` is ranked over its best matches with a lower-bound `total`. Record linkage is experimental, and text without spaces has an opt-in, experimental analyzer (`analyzer: cjk`, bigram tokens, Japanese claimed; Korean and Chinese unchecked by a native speaker). PostgreSQL only. See [limitations](https://github.com/er2es/fuzzphony/blob/main/docs/limitations.md) and the [roadmap](https://github.com/er2es/fuzzphony/blob/main/docs/roadmap.md).
 
 ## Contributing and license
 

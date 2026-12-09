@@ -651,6 +651,10 @@ the field's values as a list (no source column of that name is needed).
 `->field('salary', 'B', granted: 'ROLE_HR')`, YAML `salary: { weight: B, granted: ROLE_HR }` (and the same key in a plain PHP array). It needs no schema
 change and no reindex, and does nothing until `authorization` is enabled.
 
+### `analyzer: cjk` on a field
+
+`analyzer: cjk` (`#[SearchField('A', analyzer: 'cjk')]`, `->field('title', 'A', analyzer: 'cjk')`, YAML `title: { weight: A, analyzer: cjk }`) reads the field's text as Japanese, Chinese or Korean: folded, and split into two-character tokens (experimental, opt-in, see [languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)). The index needs `language: simple`; a cjk field cannot be `code` or `many`. The first `schema --apply` creates the functions `fuzzphony_cjk_fold`, `fuzzphony_cjk_tokens` and `fuzzphony_norm_cjk`; adding the analyzer to a field changes the definition, so reindex. `analyzer: none` is the default and changes nothing.
+
 ## Building an index
 
 Building an index is always the same two steps, whether the index is new or you changed its definition:

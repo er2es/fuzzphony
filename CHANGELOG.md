@@ -11,6 +11,15 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Added
+
+- **CJK analyzer (experimental, opt-in): `analyzer: cjk` on a field** makes Japanese text without spaces searchable in the whole core search (words, phrases,
+  prefixes, exclusions, field scopes, synonyms, highlighting, typo tolerance, completion): NFKC and kana fold, bigram tokens, no word segmentation. An index
+  without it is byte-identical to 1.1.6. Needs `language: simple`; `ext-intl` is optional (`fuzzphony:doctor` reports it). Korean and Chinese run through the same
+  mechanics but are not claimed. [Languages](docs/languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk).
+- **Linkage: `fold: cjk` on a text comparator** folds both values (width forms, hiragana to katakana, no space between Han or kana characters) before the comparison.
+  No `ja` locale pack yet. [Linkage](docs/linkage.md).
+
 ## [1.1.6] - 2026-12-09
 
 ### Added

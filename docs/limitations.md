@@ -246,11 +246,13 @@ on an index whose visibility filters make the existence of a word a secret. See 
 
 ### Text without spaces between words (Japanese, Chinese, Korean)
 
-Typo tolerance works on trigrams, and `pg_trgm` handles CJK characters when the database's character classification treats them as letters (it does
-with `C.UTF-8`; check yours): a two-character word is found inside a sentence by its trigram similarity. The full-text part does not segment:
-PostgreSQL's `simple` configuration leaves an unspaced run of Japanese text as one token, so a word inside it is only found through the trigram path.
-There is no word segmenter, no kana folding (`りんご` and `リンゴ`) and no full-width folding (`ＡＢＣ` and `ABC`) built in; synonym groups can carry
-variants of one word (`林檎`, `りんご`, `リンゴ`). An opt-in CJK analyzer is planned (see the [roadmap](roadmap.md)).
+Without the opt-in `analyzer: cjk` on a field, PostgreSQL's `simple` configuration leaves an unspaced run of text as one token, so a word inside it is
+only found through the trigram (typo) path, and there is no kana or width folding. With `analyzer: cjk` ([languages](languages.md#japanese-chinese-and-korean-experimental-analyzer-cjk)) the text is folded and split into
+two-character tokens: no word segmentation, so a bigram match is noisy (`京都` also matches `東京都`). Experimental, and only Japanese is claimed: Korean and
+Chinese run through the same mechanics but need a review by someone who reads them (Korean particles, simplified against traditional). Kanji variants of one
+word (`林檎` / `りんご`) are only matched through [synonyms](configuration.md#synonyms), which compare whole words. Completion and "did you mean" work on whole
+runs, not on words inside them. Rare ideographs above U+FFFF and extended jamo are not tokenised as CJK. Record linkage only gets a text fold
+(`fold: cjk` on a comparator), no `ja` locale pack.
 
 ## Record linkage (experimental)
 
