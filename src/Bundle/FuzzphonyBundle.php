@@ -28,6 +28,7 @@ use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageNextLabelsCommand;
 use Fuzzphony\Bundle\Command\LinkagePlacesCheckCommand;
+use Fuzzphony\Bundle\Command\LinkagePlacesCompareCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
 use Fuzzphony\Bundle\Command\LinkageRefitCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
@@ -613,6 +614,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set(LinkageDecideCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageDecideWhereCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkagePlacesCheckCommand::class)->tag('console.command');
+        $services->set(LinkagePlacesCompareCommand::class)->args([service('fuzzphony.linkage.profiles')])->tag('console.command');
         $services->set(LinkageWhyCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenExportCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');

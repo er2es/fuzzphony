@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\Demo;
 
+use App\Service\ConsolePlaceTool;
 use App\Service\PlaceStore;
+use App\Service\PlaceTool;
+use Fuzzphony\Bundle\Command\LinkagePlacesCheckCommand;
+use Fuzzphony\Bundle\Command\LinkagePlacesCompareCommand;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandTester;
 
+require_once __DIR__ . '/../../../demo/src/Service/ConsoleRunner.php';
+require_once __DIR__ . '/../../../demo/src/Service/PlaceTool.php';
+require_once __DIR__ . '/../../../demo/src/Service/ConsolePlaceTool.php';
 require_once __DIR__ . '/../../../demo/src/Service/PlaceStore.php';
 
 /** The demo's place editor: seeding from the shipped samples, validated atomic saves, the with / without comparison. */
@@ -33,7 +41,33 @@ final class PlaceStoreTest extends TestCase
 
     private function store(bool $allowed = true): PlaceStore
     {
-        return new PlaceStore($this->dir, __DIR__ . '/../../../demo', $allowed);
+        return new PlaceStore($this->dir, __DIR__ . '/../../../demo', $allowed, $this->tool());
+    }
+
+    /** The PlaceTool the demo gets from the console, here straight from the two commands (same JSON, same defaults but for the paths). */
+    private function tool(): PlaceTool
+    {
+        $dir = $this->dir;
+
+        return new class ($dir) implements PlaceTool {
+            public function __construct(private readonly string $dir) {}
+
+            public function check(string $file): array
+            {
+                $tester = new CommandTester(new LinkagePlacesCheckCommand());
+                $code = $tester->execute(['file' => $file, '--format' => 'json']);
+
+                return ConsolePlaceTool::parseCheck($code, $tester->getDisplay());
+            }
+
+            public function compare(array $pairs): array
+            {
+                $tester = new CommandTester(new LinkagePlacesCompareCommand());
+                $code = $tester->execute(['--pair' => array_map(static fn(array $p): string => $p[0] . '|' . $p[1], $pairs), '--locale' => ['hu', 'en'], '--path' => [$this->dir], '--format' => 'json']);
+
+                return ConsolePlaceTool::parseCompare($code, $tester->getDisplay());
+            }
+        };
     }
 
     public function testSeedCopiesBothSamplesOnceAndKeepsAnEditedFile(): void
@@ -61,17 +95,17 @@ final class PlaceStoreTest extends TestCase
     {
         $store = $this->store();
         $store->seed();
-        $before = $store->gazetteer('en')?->fingerprint();
+        $before = $store->gazetteer('en')['fingerprint'] ?? null;
         $count = count($store->rows('en'));
 
         self::assertSame([], $store->save('en', null, ['id' => 'at:linz', 'name' => 'Linz', 'kind' => 'canonical', 'parent' => 'at:styria']));
         self::assertCount($count + 1, $store->rows('en'));
-        self::assertNotSame($before, $store->gazetteer('en')?->fingerprint());
+        self::assertNotSame($before, $store->gazetteer('en')['fingerprint'] ?? null);
         self::assertSame([], $store->save('en', $count + 1, ['id' => 'at:linz', 'name' => 'Lentia', 'kind' => 'historical', 'valid_to' => '1000']));
         self::assertSame('Lentia', $store->rows('en')[$count]['name']);
         self::assertSame([], $store->delete('en', $count + 1));
         self::assertCount($count, $store->rows('en'));
-        self::assertSame($before, $store->gazetteer('en')?->fingerprint());
+        self::assertSame($before, $store->gazetteer('en')['fingerprint'] ?? null);
     }
 
     public function testInvalidInputIsRefusedAndTheFileStaysAsItWas(): void
@@ -89,7 +123,9 @@ final class PlaceStoreTest extends TestCase
         self::assertNotSame([], $store->delete('en', 9999));
         self::assertNotSame([], $store->save('xx', null, ['id' => 'a:b', 'name' => 'X', 'kind' => 'alias']));
         self::assertSame($bytes, (string) file_get_contents($this->dir . '/en.places.csv'));
-        self::assertSame([], array_filter((array) glob($this->dir . '/.*.tmp')), 'no temporary file is left');
+        self::assertSame([], glob($this->dir . '/.*.tmp'), 'no temporary file is left');
+        self::assertFalse(ConsolePlaceTool::parseCheck(0, 'garbage')['ok']);
+        self::assertSame([], ConsolePlaceTool::parseCompare(1, '{}'));
     }
 
     public function testCompareShowsTheLevelWithAndWithoutTheGazetteer(): void
@@ -97,15 +133,14 @@ final class PlaceStoreTest extends TestCase
         $store = $this->store();
         $store->seed();
 
-        $vienna = $store->compare('Vienna', 'Wien');
-        self::assertSame('exact', $vienna['with']);
-        self::assertSame('disagree', $vienna['without']);
-        self::assertSame('at:vienna', $vienna['idA']);
-        $pozsony = $store->compare('Pozsony', 'Bratislava');
-        self::assertSame('exact', $pozsony['with']);
+        [$vienna, $pozsony] = $store->compare([['Vienna', 'Wien'], ['Pozsony', 'Bratislava']]);
+        self::assertSame('exact', $vienna['with']['level']);
+        self::assertSame('disagree', $vienna['without']['level']);
+        self::assertSame('at:vienna', $vienna['a_id']);
+        self::assertSame('exact', $pozsony['with']['level']);
         $store->save('en', null, ['id' => 'at:vienna', 'name' => 'Bécs', 'kind' => 'alias']);
-        self::assertSame('exact', $store->compare('Vienna', 'Bécs')['with'], 'an edit is read by the next comparison');
-        self::assertNull($store->compare('Nowhere', 'Wien')['idA']);
+        self::assertSame('exact', $store->compare([['Vienna', 'Bécs']])[0]['with']['level'], 'an edit is read by the next comparison');
+        self::assertNull($store->compare([['Nowhere', 'Wien']])[0]['a_id']);
     }
 
     public function testResetRestoresTheSample(): void

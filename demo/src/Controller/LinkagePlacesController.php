@@ -7,7 +7,6 @@ namespace App\Controller;
 use App\Service\LinkageDoctor;
 use App\Service\PlaceEffects;
 use App\Service\PlaceStore;
-use Fuzzphony\RecordLinkage\Locale\Gazetteer;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -57,17 +56,21 @@ final class LinkagePlacesController extends AbstractController
         $a = mb_substr(trim((string) $request->query->get('a', '')), 0, self::MAX_TEXT);
         $b = mb_substr(trim((string) $request->query->get('b', '')), 0, self::MAX_TEXT);
         $session = $request->getSession();
-        $gazetteer = $store->gazetteer($locale);
-        $all = array_filter(array_map(static fn(string $l): ?string => $store->gazetteer($l)?->fingerprint(), array_keys(PlaceStore::LOCALES)));
+        $infos = [];
+        foreach (array_keys(PlaceStore::LOCALES) as $l) {
+            $infos[$l] = $store->gazetteer($l);
+        }
+        $gazetteer = $infos[$locale];
+        $all = array_filter(array_map(static fn(?array $i): string => $i['fingerprint'] ?? '', $infos));
 
         return $this->render('linkage_places.html.twig', [
             'allowed' => $store->allowed(), 'locales' => PlaceStore::LOCALES, 'locale' => $locale, 'q' => $q,
             'rows' => $shown, 'total' => $total, 'matching' => count($rows), 'page' => $page, 'pages' => $pages,
             'edit' => $edit > 0 && isset($every[$edit]) ? $every[$edit] + ['line' => $edit] : null,
-            'kinds' => Gazetteer::KINDS,
-            'warnings' => $gazetteer?->warnings ?? [], 'fingerprint' => $gazetteer?->fingerprint(), 'fingerprints' => $all,
+            'kinds' => PlaceStore::KINDS,
+            'warnings' => $gazetteer['warnings'] ?? [], 'problems' => $gazetteer['problems'] ?? [], 'fingerprint' => ($gazetteer['fingerprint'] ?? '') ?: null, 'fingerprints' => $all,
             'examples' => self::EXAMPLES[$locale], 'a' => $a, 'b' => $b,
-            'compared' => $a !== '' && $b !== '' ? $store->compare($a, $b) : null,
+            'compared' => $a !== '' && $b !== '' ? ($store->compare([[$a, $b]])[0] ?? null) : null,
             'effects' => $effects->register(), 'doctor' => array_values(array_filter($doctor->lines(), static fn(string $l): bool => stripos($l, 'gazetteer') !== false)),
             'flash' => $session->getFlashBag()->get('places'),
         ]);
@@ -121,6 +124,6 @@ final class LinkagePlacesController extends AbstractController
 
     private function fingerprint(PlaceStore $store): string
     {
-        return implode('|', array_map(static fn(string $l): string => (string) $store->gazetteer($l)?->fingerprint(), array_keys(PlaceStore::LOCALES)));
+        return implode('|', array_map(static fn(string $l): string => $store->gazetteer($l)['fingerprint'] ?? '', array_keys(PlaceStore::LOCALES)));
     }
 }

@@ -4,13 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use Fuzzphony\Core\Exception\InvalidDefinition;
-use Fuzzphony\RecordLinkage\Compare\PlaceComparator;
-use Fuzzphony\RecordLinkage\Locale\Gazetteer;
-use Fuzzphony\RecordLinkage\Locale\GazetteerLoader;
-use Fuzzphony\RecordLinkage\Locale\LocalePack;
-use Fuzzphony\RecordLinkage\Locale\PackLoader;
-use Fuzzphony\RecordLinkage\Parse\PlaceParser;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -27,18 +20,19 @@ final class PlaceStore
 
     public const array COLUMNS = ['id', 'name', 'kind', 'parent', 'valid_to'];
 
+    /** What the library accepts in the `kind` column (Gazetteer::KINDS). */
+    public const array KINDS = ['canonical', 'alias', 'historical', 'district'];
+
     /** Rows per file the demo accepts (the library allows 200 000; a demo list stays small). */
     public const int MAX_ROWS = 2000;
 
     private const int MAX_FIELD = 120;
 
-    /** @var array{LocalePack, PlaceComparator, PlaceComparator, PlaceParser}|null the comparators of this request, dropped by a save */
-    private ?array $built = null;
-
     public function __construct(
         #[Autowire('%app.places_dir%')] private readonly string $dir,
         #[Autowire('%kernel.project_dir%')] private readonly string $projectDir,
         #[Autowire('%env(demoflag:DEMO_ALLOW_PLACES)%')] private readonly bool $allowed = false,
+        private readonly ?PlaceTool $tool = null,
     ) {}
 
     public function allowed(): bool
@@ -104,14 +98,10 @@ final class PlaceStore
         return $rows;
     }
 
-    /** The loaded gazetteer of a locale's file (warnings, fingerprint), null when there is no file or it does not load. */
-    public function gazetteer(string $locale): ?Gazetteer
+    /** @return array{ok: bool, rows: int, names: int, fingerprint: string, warnings: list<string>, problems: list<string>}|null what the library's check says about a locale's file, null without a file */
+    public function gazetteer(string $locale): ?array
     {
-        try {
-            return is_file($this->file($locale)) ? GazetteerLoader::read($this->file($locale)) : null;
-        } catch (InvalidDefinition) {
-            return null;
-        }
+        return is_file($this->file($locale)) && $this->tool !== null ? $this->tool->check($this->file($locale)) : null;
     }
 
     /**
@@ -164,35 +154,15 @@ final class PlaceStore
     }
 
     /**
-     * Compares two places as the person profile would, with and without the gazetteer.
+     * Compares places as the profiles do, without and with the gazetteer (the library's `fuzzphony:linkage:places:compare`).
      *
-     * @return array{with: string, without: string, withSimilarity: float, withoutSimilarity: float, idA: ?string, idB: ?string, labelA: ?string, labelB: ?string}
+     * @param list<array{string, string}> $pairs
+     *
+     * @return list<array{a: string, b: string, without: array{level: string, similarity: float}, with: array{level: string, similarity: float}, a_id: ?string, b_id: ?string, a_label: ?string, b_label: ?string}>
      */
-    public function compare(string $a, string $b): array
+    public function compare(array $pairs): array
     {
-        $this->built ??= $this->build();
-        [$with, $withComparator, $withoutComparator, $parser] = $this->built;
-        $on = $withComparator->compare($a, $b);
-        $off = $withoutComparator->compare($a, $b);
-        $gazetteer = $with->gazetteer;
-        $idA = $parser->id($a);
-        $idB = $parser->id($b);
-
-        return [
-            'with' => $on->level, 'without' => $off->level, 'withSimilarity' => round($on->similarity, 3), 'withoutSimilarity' => round($off->similarity, 3),
-            'idA' => $idA, 'idB' => $idB,
-            'labelA' => $idA !== null && $gazetteer !== null ? $gazetteer->label($idA) : null,
-            'labelB' => $idB !== null && $gazetteer !== null ? $gazetteer->label($idB) : null,
-        ];
-    }
-
-    /** @return array{LocalePack, PlaceComparator, PlaceComparator, PlaceParser} */
-    private function build(): array
-    {
-        $locales = array_keys(self::LOCALES);
-        $with = PackLoader::load($locales, [], [$this->dir]);
-
-        return [$with, new PlaceComparator($with), new PlaceComparator(PackLoader::load($locales)), new PlaceParser($with)];
+        return $this->tool?->compare($pairs) ?? [];
     }
 
     /**
@@ -258,14 +228,12 @@ final class PlaceStore
         if (@file_put_contents($tmp, $text, LOCK_EX) === false) {
             return ['The places directory is not writable.'];
         }
-        try {
-            GazetteerLoader::read($tmp);
-        } catch (InvalidDefinition $e) {
+        $checked = $this->tool?->check($tmp) ?? ['ok' => false, 'problems' => ['The gazetteer check is not available.']];
+        if (!$checked['ok']) {
             @unlink($tmp);
 
-            return $e->violations !== [] ? array_values($e->violations) : [$e->getMessage()];
+            return $checked['problems'] ?: ['The file is not a valid gazetteer.'];
         }
-        $this->built = null;
         if (!@rename($tmp, $this->file($locale))) {
             @unlink($tmp);
 

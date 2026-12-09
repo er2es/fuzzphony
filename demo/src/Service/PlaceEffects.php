@@ -14,9 +14,12 @@ use Doctrine\DBAL\Exception as DbalException;
  */
 final readonly class PlaceEffects
 {
+    /** Distinct spelling pairs asked of the library at most (one call). */
+    private const int PAIRS = 400;
+
     public function __construct(private Connection $connection, private PlaceStore $places) {}
 
-    /** @return list<array{entity: int, a: string, b: string, idA: int, idB: int, without: string, with: string}> where the gazetteer changes the level */
+    /** @return list<array{entity: int, a: string, b: string, idA: int, idB: int, without: string, with: string}> the pairs where the gazetteer changes the level */
     public function register(int $limit = 8): array
     {
         try {
@@ -33,21 +36,26 @@ final readonly class PlaceEffects
         foreach ($rows as $row) {
             $byEntity[(int) $row['entity_id']][] = ['place' => $row['birth_place'], 'id' => (int) $row['id']];
         }
-        $out = [];
-        $seen = [];
+        $candidates = [];
         foreach ($byEntity as $entity => $spellings) {
             $a = $spellings[0];
             foreach (array_slice($spellings, 1) as $b) {
-                $pair = mb_strtolower($a['place'] . '|' . $b['place']);
-                if (isset($seen[$pair])) {
-                    continue;
+                $key = mb_strtolower($a['place'] . '|' . $b['place']);
+                if (!isset($candidates[$key])) {
+                    $candidates[$key] = ['entity' => $entity, 'a' => $a, 'b' => $b];
                 }
-                $compared = $this->places->compare($a['place'], $b['place']);
-                if ($compared['with'] !== $compared['without']) {
-                    $seen[$pair] = true;
-                    $out[] = ['entity' => $entity, 'a' => $a['place'], 'b' => $b['place'], 'idA' => $a['id'], 'idB' => $b['id'], 'without' => $compared['without'], 'with' => $compared['with']];
-                    break;
-                }
+            }
+            if (count($candidates) >= self::PAIRS) {
+                break;
+            }
+        }
+        $candidates = array_values($candidates);
+        $compared = $this->places->compare(array_map(static fn(array $c): array => [$c['a']['place'], $c['b']['place']], $candidates));
+        $out = [];
+        foreach ($candidates as $i => $c) {
+            $r = $compared[$i] ?? null;
+            if ($r !== null && $r['with']['level'] !== $r['without']['level']) {
+                $out[] = ['entity' => $c['entity'], 'a' => $c['a']['place'], 'b' => $c['b']['place'], 'idA' => $c['a']['id'], 'idB' => $c['b']['id'], 'without' => $r['without']['level'], 'with' => $r['with']['level']];
             }
             if (count($out) >= $limit) {
                 break;

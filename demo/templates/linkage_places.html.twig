@@ -32,6 +32,7 @@
         <ul class="list">
             {% for line in doctor %}<li class="row no-lead"><code>{{ line }}</code></li>{% else %}<li class="row no-lead"><span class="muted">No gazetteer line yet (the doctor has not run, or linkage has no weights).</span></li>{% endfor %}
         </ul>
+        {% if problems %}<div class="callout is-bad" role="alert"><strong>This file does not load</strong><ul>{% for w in problems %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
         {% if warnings %}<div class="callout is-warn" role="alert"><strong>This file loads with warnings</strong><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
     </section>
 
@@ -52,16 +53,16 @@
             <div class="table-card"><table>
                 <thead><tr><th></th><th>level</th><th>similarity</th></tr></thead>
                 <tbody>
-                    <tr><th scope="row">Without the gazetteer</th><td>{{ m.level(compared.without) }}</td><td>{{ compared.withoutSimilarity }}</td></tr>
-                    <tr><th scope="row">With the gazetteer</th><td>{{ m.level(compared.with) }}</td><td>{{ compared.withSimilarity }}</td></tr>
+                    <tr><th scope="row">Without the gazetteer</th><td>{{ m.level(compared.without.level) }}</td><td>{{ compared.without.similarity }}</td></tr>
+                    <tr><th scope="row">With the gazetteer</th><td>{{ m.level(compared.with.level) }}</td><td>{{ compared.with.similarity }}</td></tr>
                 </tbody>
             </table></div>
             <p class="muted">
-                {% if compared.idA and compared.idB %}
-                    The gazetteer knows both: <code>{{ a }}</code> is <code>{{ compared.idA }}</code> ({{ compared.labelA }}), <code>{{ b }}</code> is <code>{{ compared.idB }}</code> ({{ compared.labelB }}).
-                    {{ compared.idA == compared.idB ? 'The same id is exact.' : 'One inside the other is close, a shared containing place is same_region.' }}
+                {% if compared.a_id and compared.b_id %}
+                    The gazetteer knows both: <code>{{ a }}</code> is <code>{{ compared.a_id }}</code> ({{ compared.a_label }}), <code>{{ b }}</code> is <code>{{ compared.b_id }}</code> ({{ compared.b_label }}).
+                    {{ compared.a_id == compared.b_id ? 'The same id is exact.' : 'One inside the other is close, a shared containing place is same_region.' }}
                 {% else %}
-                    The gazetteer does not know {% if not compared.idA %}<code>{{ a }}</code>{% endif %}{% if not compared.idA and not compared.idB %} and {% endif %}{% if not compared.idB %}<code>{{ b }}</code>{% endif %}: an unknown name is compared as without a gazetteer.
+                    The gazetteer does not know {% if not compared.a_id %}<code>{{ a }}</code>{% endif %}{% if not compared.a_id and not compared.b_id %} and {% endif %}{% if not compared.b_id %}<code>{{ b }}</code>{% endif %}: an unknown name is compared as without a gazetteer.
                 {% endif %}
                 (Both profiles' locales, Hungarian and English, are loaded together.)
             </p>
