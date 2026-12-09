@@ -6,6 +6,7 @@ namespace Fuzzphony\Tests\Unit\Bundle;
 
 use Fuzzphony\Bundle\FuzzphonyBundle;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Processor;
@@ -134,19 +135,10 @@ final class FuzzphonyBundleMutationsTest extends TestCase
 
     private function buildInChildProcess(string $scenario, string $hiddenClass): string
     {
-        $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/hidden-package-build.php', $scenario, $hiddenClass],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($process);
-        self::assertNotFalse($stdout);
-        self::assertSame('', $stderr);
+        $process = new ChildProcess([PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/hidden-package-build.php', $scenario, $hiddenClass]);
+        $process->wait(60);
+        $stdout = $process->stdout();
+        self::assertSame($stdout, $process->output(), 'nothing on stderr');
 
         return $stdout;
     }

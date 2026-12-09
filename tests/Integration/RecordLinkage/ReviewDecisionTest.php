@@ -42,6 +42,7 @@ use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -478,13 +479,10 @@ final class ReviewDecisionTest extends TestCase
         $before = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log));
         $processes = [];
         foreach ([0, 1, 2] as $worker) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
-            self::assertIsResource($process);
-            $processes[] = [$process, $pipes];
+            $processes[] = new ChildProcess([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], dirname(__DIR__, 3), PostgresTestCase::childEnv());
         }
-        foreach ($processes as [$process, $pipes]) {
-            $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-            self::assertSame(0, proc_close($process), $out);
+        foreach ($processes as $process) {
+            self::assertSame(0, $process->wait(), $process->output());
         }
         self::assertSame($before + 3 * 12, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log)));
         self::assertSame(['checked' => $before + 36, 'unchained' => 0, 'broken' => null], AuditChain::verify(self::$connection, $log, 'string:a'));
