@@ -4,6 +4,13 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.1.8
+
+Run `bin/console fuzzphony:schema --apply` (and restart long-running workers): an index with a `granted` field gets a plain GIN over each field's `t_` column and a trigram
+GIN over each typo-tolerant field's `z_` column (built with `CREATE INDEX CONCURRENTLY`, extra disk: see [benchmarks](docs/benchmarks.md#a-restricted-viewer-whose-hidden-fields-are-full-of-the-words-searched)),
+and the watch trigger function is replaced. Until the indexes are built and valid the viewers who hold some granted fields keep their old statements (same results, slower). An
+index without a `granted` field is unchanged. Results, scores and totals do not change.
+
 ## 1.1.5
 
 All advisory locks of Fuzzphony (rebuild, schema apply, vocabulary, linkage) now use `hashtextextended(key, 0)` (64-bit) instead of `hashtext`, and the keys of the
