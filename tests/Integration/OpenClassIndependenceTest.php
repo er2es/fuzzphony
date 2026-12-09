@@ -239,7 +239,7 @@ final class OpenClassIndependenceTest extends TestCase
             $with[$i] = $this->perFieldRun($this->fuzzphony(), $allowed);
             self::assertTrue($with[$i]['perField'], 'viewer ' . json_encode($allowed) . ' uses the per-field indexes');
         }
-        foreach ($this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = 'fuzzphony_oc_items' AND indexname ~ '_open_(fz|tsv)_[0-9a-f]{8}\$'") as $row) {
+        foreach ($this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = 'fuzzphony_oc_items' AND indexname ~ '_fld_(fz|tsv)_[0-9a-f]{8}\$'") as $row) {
             $this->connection->execute('DROP INDEX ' . Coerce::str($row['indexname']));
         }
         foreach ($viewers as $i => $allowed) {

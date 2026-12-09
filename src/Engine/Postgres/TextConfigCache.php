@@ -185,7 +185,7 @@ final class TextConfigCache
         if (isset($this->openClasses[$key])) {
             return $this->openClasses[$key];
         }
-        $names = array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys(OpenClass::allIndexes($index, $this->names)));
+        $names = array_map(fn(string $suffix): string => $this->names->indexName($index, $suffix), array_keys(OpenClass::fieldLookups($index, $this->names)));
         if ($names === []) {
             return $this->openClasses[$key] = false;
         }

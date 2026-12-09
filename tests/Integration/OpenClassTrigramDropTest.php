@@ -133,7 +133,9 @@ final class OpenClassTrigramDropTest extends TestCase
 
     private function dropOpenClass(): void
     {
-        foreach ($this->openIndexes() as $name) {
+        // only the open-class ones: the per-field indexes (fld_) serve the viewers who hold a granted field, and, finding by the allowed field's own
+        // columns, may find a row an earlier definition wrote that `fz` does not hold the text of; they have their own test (OpenClassIndependenceTest)
+        foreach (array_filter($this->openIndexes(), static fn(string $n): bool => str_contains($n, '_open_')) as $name) {
             $this->connection->execute('DROP INDEX ' . $name);
         }
     }
@@ -203,7 +205,7 @@ final class OpenClassTrigramDropTest extends TestCase
         $fuzzphony->schema()->apply($this->connection);
         $fuzzphony->reindex(self::NAME);
         $this->connection->execute('ANALYZE ' . self::TABLE);
-        self::assertCount(1, $this->openIndexes());
+        self::assertCount(1, array_filter($this->openIndexes(), static fn(string $n): bool => str_contains($n, "_open_")));
 
         $sql = implode("\n", array_column($fuzzphony->in(self::NAME)->query('kettel red')->thresholds(['typo' => ['mode' => 'always']])->restrictedToFields('name', 'category')->explain(false)->statements, 'sql'));
         self::assertMatchesRegularExpression('/\(s\."t_name" \|\| s\."t_category"\) @@ q\.ts/', $sql, 'the open-class vector lookup (the gate is on now)');

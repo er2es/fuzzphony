@@ -75,7 +75,7 @@ final class OpenClassStaleDropTest extends TestCase
         // SymfonyStyle::warning() word-wraps its block at the terminal width (80 columns on CI): compare with the whitespace collapsed
         self::assertStringContainsString('restart long-running processes', (string) preg_replace('/\s+/', ' ', $tester->getDisplay(true)), 'the reminder is printed for a long name too');
         $now = $this->openIndexes();
-        self::assertCount(2, $now);
+        self::assertCount(4, $now);
         self::assertSame([], array_intersect($old, $now));
 
         for ($i = 0; $i < 2; ++$i) {
@@ -158,7 +158,7 @@ final class OpenClassStaleDropTest extends TestCase
         }
         self::assertSame(0, $code, $out);
         $left = $this->openIndexes();
-        self::assertCount(2, $left);
+        self::assertCount(4, $left);
         self::assertSame([], array_filter($left, static fn(string $name): bool => str_ends_with($name, 'deadbeef')));
     }
 }

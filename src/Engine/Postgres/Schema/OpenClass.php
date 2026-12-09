@@ -101,21 +101,28 @@ final readonly class OpenClass
      */
     public static function fieldIndexes(IndexDefinition $index, Names $names): array
     {
+        return array_diff(self::fieldLookups($index, $names), self::indexes($index, $names));
+    }
+
+    /**
+     * @return array<string, string> the index name suffix => "USING ..." of every index the per-field lookups read: fieldIndexes(), and the
+     *                               open-class index where it is the same index (an index with one open field)
+     */
+    public static function fieldLookups(IndexDefinition $index, Names $names): array
+    {
         if (!array_any($index->fields, static fn(FieldDefinition $f): bool => $f->granted !== null)) {
             return [];
         }
+        $open = array_flip(self::indexes($index, $names));
         $indexes = [];
-        $open = array_values(self::indexes($index, $names)); // an index with one open field has the open-class index already
+        $add = static function (string $kind, string $definition) use (&$indexes, $open): void {
+            $suffix = $open[$definition] ?? $kind . '_' . hash('crc32b', $definition);
+            $indexes[$suffix] = $definition;
+        };
         foreach ($index->fields as $field) {
-            $definition = sprintf('USING gin ((%s))', $names->fieldVector($index, $field->name, ''));
-            if (!in_array($definition, $open, true)) {
-                $indexes[self::FIELD_VECTOR . '_' . hash('crc32b', $definition)] = $definition;
-            }
+            $add(self::FIELD_VECTOR, sprintf('USING gin ((%s))', $names->fieldVector($index, $field->name, '')));
             if ($field->fuzzy) {
-                $definition = sprintf('USING gin ((%s) %s.gin_trgm_ops)', $names->fieldFuzzy($index, $field->name, ''), $names->extension());
-                if (!in_array($definition, $open, true)) {
-                    $indexes[self::FIELD_TRIGRAM . '_' . hash('crc32b', $definition)] = $definition;
-                }
+                $add(self::FIELD_TRIGRAM, sprintf('USING gin ((%s) %s.gin_trgm_ops)', $names->fieldFuzzy($index, $field->name, ''), $names->extension()));
             }
         }
 
