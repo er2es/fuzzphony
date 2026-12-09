@@ -102,6 +102,19 @@ final class CjkTokenizerTest extends TestCase
         self::assertSame(Highlighter::START . str_repeat('東', 10000) . Highlighter::STOP, $out);
     }
 
+    public function testTheTraditionalTableIsCanonical(): void
+    {
+        $from = mb_str_split(\Fuzzphony\Core\Text\TraditionalSimplified::TRADITIONAL);
+        self::assertCount(count($from), mb_str_split(\Fuzzphony\Core\Text\TraditionalSimplified::SIMPLIFIED));
+        foreach ($from as $char) {
+            $once = CjkTokenizer::fold($char, true);
+            self::assertSame($once, CjkTokenizer::fold($once, true), $char);
+        }
+        foreach (['俱', '著', '藉', '苎', '苧'] as $left) {
+            self::assertSame($left, CjkTokenizer::fold($left, true));
+        }
+    }
+
     public function testAnUnknownAnalyzerNamesTheAllowedOnes(): void
     {
         $this->expectException(InvalidDefinition::class);

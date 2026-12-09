@@ -15,6 +15,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ### Fixed
 
+- CJK review fixes: the SQL tokens function of `analyzer: cjk` is linear in the length of a run (it rescanned the run with `substr()`: 32 000 characters took 3.8 s and 100 000 took 37 s, now 0.04 s and 0.15 s); an unscoped word in an index that has a cjk field and plain fields is also looked up in its plain form (a plain field holding `東京タワー` matched nothing); the highlighter marks Latin words as whole words or prefixes only and never inside HTML tags or entities, and its match scan is linear; the validator refuses `cjk` with `cjk_zh` in one index; the `cjk_zh` table is canonical (no `苎`/`苧` cycle, no chain) and drops the over-merges `俱`, `著`, `藉`; a `NOTICE` file carries the Unicode License v3 text for it.
 - Demo start page: the running step no longer shows 0s/1s while it has run for minutes. `status.json` is only rewritten on a log line or step change, so a quiet step was as old as the file; init now writes its own clock (`now`) and the page ages the step from it (server `Date` header, no browser clock comparison), never runs backwards, and the total elapsed uses the same age.
 ### Added
 

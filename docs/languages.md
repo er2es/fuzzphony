@@ -57,7 +57,7 @@ language: simple          # required with a cjk field (bigram tokens must not be
 ```
 
 (`#[SearchField('A', analyzer: 'cjk')]` for an attribute, `->field('title', 'A', analyzer: 'cjk')` in the builder.) An index without a cjk field is
-untouched: it generates exactly the SQL of 1.1.6. Do not mix `cjk` and `cjk_zh` fields in one index.
+untouched: it generates exactly the SQL of 1.1.6. `cjk` and `cjk_zh` fields cannot be mixed in one index (the validator refuses it). Plain fields next to a cjk field are fine: an unscoped word is looked up both as bigrams (cjk fields) and whole (plain fields), a scoped word with its own field's analyzer.
 
 **What it does, for every language.** The text is *folded* (Unicode NFKC: full-width letters and digits, half-width katakana, `㌔` become plain; then
 hiragana becomes katakana, so `りんご` and `リンゴ` are one word), and every run of Han, kana and Hangul characters becomes overlapping two-character
@@ -77,12 +77,12 @@ once these "piece of two words" queries are counted (precision, details below). 
   synonyms match whole words, not parts of a run, and compare the letters as written).
 - `cjk` keeps Han characters as written (a Japanese `国` is not changed). A reading (`ヤマダ` for `山田`) needs a dictionary: not part of the fold.
 - Measured (36 designed queries, 24 documents): every expected document found; 14 judged queries: recall 1.00, precision 0.82.
-- Highlighting marks the original characters (`ＵＳＢ` stays full-width); a decomposed voiced mark that cannot be mapped back gives a snippet without marks.
+- Highlighting marks the original characters (`ＵＳＢ` stays full-width); a Latin word is marked as a word or word prefix only (`pan` marks `Panasonic`, not the end of `Japan`), and never inside HTML tags or entities; a decomposed voiced mark that cannot be mapped back gives a snippet without marks.
 
 ### Chinese (`analyzer: cjk_zh`)
 
-- Traditional Han characters are folded to the simplified ones with a table of 2 853 characters generated from ICU 75.1 "Traditional-Simplified"
-  (CLDR data, Unicode License; `tools/gen-cjk-table.php` regenerates it). It is one to one and ignores context: `髮` and `發` both become `发`
+- Traditional Han characters are folded to the simplified ones with a table of 2 848 characters generated from ICU 75.1 "Traditional-Simplified"
+  (CLDR data, Unicode License v3, notice in [NOTICE](../NOTICE); `tools/gen-cjk-table.php` regenerates it). The table is canonical (folding twice equals folding once: the cycle `苎`/`苧` is left out) and leaves out three over-merges ICU makes, `俱`, `著` and `藉`, which are valid simplified characters of their own. It is one to one and ignores context: `髮` and `發` both become `发`
   (`头发` finds `頭髮`, and `发` alone finds both). So `學習漢語` finds `学习汉语` and the other way round, `臺北` finds `台北`.
 - Vocabulary that differs between regions (`软件` and `軟體`, `计算机` and `電腦`) is not folded: use synonyms.
 - Completion offers the words as they were stored, so a traditional spelling completes to the traditional word.
