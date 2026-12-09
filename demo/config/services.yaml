@@ -9,6 +9,8 @@ parameters:
     env(DEMO_ALLOW_DECIDE): ''
     # The Privacy tab of /linkage: the real erasure (forget) follows the rule above (DEMO_ALLOW_FORGET=0 switches it off) (docker compose down -v resets the data).
     env(DEMO_ALLOW_FORGET): ''
+    # The Live changes page (/linkage/live) inserts, edits and deletes demo person rows (DEMO_ALLOW_LIVE=0 switches it off).
+    env(DEMO_ALLOW_LIVE): ''
     # The linkage retention (config/packages/fuzzphony.yaml uses it; the Privacy tab shows it).
     app.linkage.retention: { audit_days: 730, orphan_decisions_days: 30, review_days: 180 }
     env(DEMO_ALLOW_DEEP_DOCTOR): ''

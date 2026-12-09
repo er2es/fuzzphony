@@ -11,6 +11,10 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+### Added
+
+- **Demo, Linkage > Live changes** (experimental, opt-in): the person profile sets `dedupe.incremental`, and `/linkage/live` lets a visitor add, edit or delete a demo person row (`DEMO_ALLOW_LIVE`, auto like the other switches) and watch the `worker` pick it up: the ledger row, watermark and backlog, the cluster before and after (`LinkQuery::clusterOf()`) and the membership log (`LinkQuery::whyClustered()`). See the [demo README](demo/README.md).
+
 ## [1.1.7] - 2026-12-09
 
 ### Fixed

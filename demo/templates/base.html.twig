@@ -67,8 +67,8 @@
                 </summary>
                 <div class="menu-panel">
                     {% set lkview = route == 'linkage' ? app.request.query.get('view', 'lookup') : '' %}
-                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', processing: 'Processing', security: 'Security'} %}
-                        <a href="{{ key == 'security' ? path('linkage_security') : (key == 'processing' ? path('linkage_processing') : path('linkage', key == 'lookup' ? {} : {view: key})) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if key == 'security' ? route == 'linkage_security' : (key == 'processing' ? route == 'linkage_processing' : route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy']))) %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', processing: 'Processing', live: 'Live changes', security: 'Security'} %}
+                        <a href="{{ key == 'security' ? path('linkage_security') : (key == 'live' ? path('linkage_live') : (key == 'processing' ? path('linkage_processing') : path('linkage', key == 'lookup' ? {} : {view: key}))) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if key == 'security' ? route == 'linkage_security' : (key == 'live' ? route == 'linkage_live' : (key == 'processing' ? route == 'linkage_processing' : route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy'])))) %} aria-current="page"{% endif %}>{{ label }}</a>
                     {% endfor %}
                 </div>
             </details>
