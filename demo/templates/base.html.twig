@@ -80,7 +80,7 @@
             </details>
             {% endif %}
         </nav>
-        <div class="theme-switch" role="group" aria-label="Colour scheme" data-controller="theme">
+        <div class="theme-switch" id="theme-switch" role="group" aria-label="Colour scheme" data-controller="theme" data-turbo-permanent>
             <button type="button" aria-pressed="true" aria-label="System" title="System" data-theme-target="button" data-action="theme#choose" data-theme-value-param="system"><svg class="icon" aria-hidden="true"><use href="#i-display"/></svg></button>
             <button type="button" aria-pressed="false" aria-label="Light" title="Light" data-theme-target="button" data-action="theme#choose" data-theme-value-param="light"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
             <button type="button" aria-pressed="false" aria-label="Dark" title="Dark" data-theme-target="button" data-action="theme#choose" data-theme-value-param="dark"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
