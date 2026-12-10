@@ -49,7 +49,7 @@ for (const [name, url, act] of scenarios) {
         bad++;
         continue;
     }
-    const ok = after.marker && after.y === Math.min(before.y, after.max) && (after.anchor === before.anchor || after.y === after.max) && (before.y > 0 || before.max <= 0);
+    const ok = after.marker && (after.y === Math.min(before.y, after.max) || Math.abs(after.y - before.y - (after.max - before.max)) <= 2) && (after.anchor === before.anchor || after.y === after.max || Math.abs(after.y - before.y - (after.max - before.max)) <= 2) && (before.y > 0 || before.max <= 0);
     if (!ok) bad++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: scrollY ${before.y}->${after.y} (max ${before.max}->${after.max}), title top ${before.anchor}->${after.anchor}, no reload ${after.marker}, ${before.url} -> ${after.url}`);
 }

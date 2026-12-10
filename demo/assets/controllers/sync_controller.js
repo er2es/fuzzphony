@@ -17,7 +17,7 @@ export default class extends Controller {
         this.stopped = false;
         this.polling = false;
         // a Turbo morph after a change (a POST that comes back to this page) leaves the controller connected: the panel may have turned active
-        this.onMorph = () => setTimeout(() => this.start(), 0);
+        this.onMorph = (e) => e.target === this.element && setTimeout(() => this.start(), 0);
         this.element.addEventListener('turbo:morph-element', this.onMorph);
         this.start();
     }
