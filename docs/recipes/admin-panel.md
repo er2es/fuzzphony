@@ -139,6 +139,7 @@ final class SearchRestrictionFilter implements FilterInterface
     public function __construct(private readonly Fuzzphony $fuzzphony) {}
 
     /** @param array<string, mixed> $context */
+    #[\Override]
     public function apply(QueryBuilder $queryBuilder, QueryNameGeneratorInterface $queryNameGenerator, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
         $filters = $context['filters'] ?? null;
@@ -155,6 +156,7 @@ final class SearchRestrictionFilter implements FilterInterface
     }
 
     /** @return array<string, array{type?: string, required?: bool}> */
+    #[\Override]
     public function getDescription(string $resourceClass): array
     {
         return ['q' => ['type' => 'string', 'required' => false]];

@@ -110,6 +110,7 @@ final class RowsDefinitionProvider implements DefinitionProvider
     /** @param iterable<array{name: string, query: string, fields: string}> $rows e.g. SELECT name, query, fields FROM search_index_config */
     public function __construct(private readonly iterable $rows) {}
 
+    #[\Override]
     public function definitions(): iterable
     {
         foreach ($this->rows as $row) {

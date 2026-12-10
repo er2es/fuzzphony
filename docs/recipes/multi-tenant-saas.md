@@ -86,11 +86,13 @@ final class AppUser implements UserInterface
         private readonly array $roles = ['ROLE_USER'],
     ) {}
 
+    #[\Override]
     public function getUserIdentifier(): string
     {
         return $this->username;
     }
 
+    #[\Override]
     public function getRoles(): array
     {
         return $this->roles;
@@ -113,11 +115,13 @@ final class AppUser implements UserInterface
  */
 final class SearchVoter extends Voter
 {
+    #[\Override]
     protected function supports(string $attribute, mixed $subject): bool
     {
         return $attribute === 'FUZZPHONY_SEARCH' && is_string($subject);
     }
 
+    #[\Override]
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
         return in_array('ROLE_USER', $token->getRoleNames(), true);
