@@ -787,3 +787,7 @@
 
     /* the polled fragments change height while they fill: reserve room so the page below does not jump */
     [data-sync-target="panel"] { min-height: 22rem; }
+
+    /* the Edit / Delete chips of a table row sit side by side with a gap, not on top of each other */
+    .row-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .row-actions form.inline { margin: 0; }

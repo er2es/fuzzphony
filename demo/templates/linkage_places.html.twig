@@ -102,7 +102,7 @@
                     <tr>
                         <td>{{ line }}</td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% for o in also[line] %}<span class="chip">{{ o }}</span> {% else %}<span class="muted">no other name</span>{% endfor %}</td><td>{% if r.parent %}{{ canonical[r.parent] ?? r.parent }} <code>{{ r.parent }}</code>{% endif %}</td><td><code>{{ r.id }}</code></td><td>{{ r.valid_to }}</td>
                         {% if allowed %}
-                        <td>
+                        <td class="row-actions">
                             <a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page > 1 ? page : null, edit: line}) }}#pl-form">Edit</a>
                             <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-loading-message="Deleting…">
                                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}">
