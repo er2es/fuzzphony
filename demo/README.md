@@ -99,6 +99,16 @@ The first start builds the image, seeds the catalogue (`../benchmarks/seed.sql`:
 categories), creates the index and reindexes it; later starts skip all of that. Everything is plain
 Symfony: Twig + Stimulus via AssetMapper (no Node build), Live Components, DBAL.
 
+Navigation is Hotwire Turbo Drive (`symfony/ux-turbo`, no Node build): every link and form is a fetch whose answer is swapped into the
+page, so a filter, a page of results, a tab, an example chip or a form that comes back to the page does not reload the document. A
+visit to the same page is a *refresh*: Turbo morphs the new page into the old one and keeps the scroll position and the focus
+(`turbo-refresh-method=morph`, `turbo-refresh-scroll=preserve` in `base.html.twig`; `assets/app.js` makes a same-path link or GET form a
+`replace` visit after pushing a copy of the history entry, so Back still steps through the filters; a POST that redirects back to its
+page says `data-turbo-action="replace"`). Without JavaScript the links and forms are plain requests. A form answers with a redirect
+(post / redirect / get, 303), which is all Turbo renders. Full loads on purpose: the file downloads (`data-turbo="false"`), external
+links, and the "demo is starting" stand-in (`turbo-visit-control=reload`). `demo/tools/turbo-scroll.mjs` measures scrollY and the page
+title's position before and after each kind of same-page visit.
+
 | Page | What it shows |
 |---|---|
 | **Search** (`/`) | One search field over the catalogue: results while you type, a typo or a half-typed word found, a calm bar when a typo is rescued (*Showing results for mouse* for `mpuse`), and a **Speed** view next to a plain `ILIKE`. |

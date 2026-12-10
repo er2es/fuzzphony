@@ -27,6 +27,13 @@ document.addEventListener('click', (e) => {
         replace(a);
     }
 });
+// A refresh of this page must not jump to the search field: Turbo, like a page load, focuses the first [autofocus] after a render and the field
+// is at the top. Another page keeps its autofocus.
+document.addEventListener('turbo:before-render', (e) => {
+    if (e.detail.newBody && e.detail.renderMethod === 'morph') {
+        e.detail.newBody.querySelectorAll('[autofocus]').forEach((el) => el.removeAttribute('autofocus'));
+    }
+});
 document.addEventListener('submit', (e) => {
     const form = e.target;
     if (!(form instanceof HTMLFormElement) || e.defaultPrevented || form.closest('[data-turbo="false"]') || form.closest('[data-controller~="live"]')) {
