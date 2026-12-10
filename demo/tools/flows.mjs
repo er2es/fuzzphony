@@ -1974,7 +1974,7 @@ await secContext.close();
         if ((await chips.count()) === 0) {
             console.log('skip linkage live: the seeded data has no small cluster to start from (a tiny data set)');
         } else {
-            const handled = async () => lv.waitForFunction(() => /Outcome\./.test(document.querySelector('[data-sync-target=panel]')?.innerText ?? ''), null, { timeout: 60000 });
+            const handled = async () => lv.waitForFunction(() => /Outcome\./.test(document.querySelector('[data-sync-target=panel]')?.innerText ?? ''), null, { timeout: 40000 }).catch(() => console.log('FAIL linkage live: the worker did not handle the change within 40 s (the check after it reads the page as it is)'));
             await chips.first().click();
             await idle(lv);
             const rowId = (new URL(lv.url())).searchParams.get('row');
