@@ -25,7 +25,7 @@
                 <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
             </div>
         {% endif %}
-        <form method="post" action="{{ path('synonyms', {index: index == 'catalog' ? null : index, q: q ?: null}) }}" class="editor" data-loading-message="Saving…">
+        <form method="post" action="{{ path('synonyms', {index: index == 'catalog' ? null : index, q: q ?: null}) }}" class="editor" data-turbo-action="replace" data-loading-message="Saving…">
             <textarea name="body" rows="10" spellcheck="false" aria-label="Synonyms of {{ indexes[index] }}">{{ text }}</textarea>
             <div class="editor-bar">
                 <span class="muted">One entry per line. <code>tv, television</code> is a group, <code>drill =&gt; screwdriver</code> a one-way rule, <code>#</code> a comment.</span>

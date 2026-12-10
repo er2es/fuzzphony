@@ -104,7 +104,7 @@
                         {% if allowed %}
                         <td class="row-actions">
                             <a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page > 1 ? page : null, edit: line}) }}#pl-form">Edit</a>
-                            <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-loading-message="Deleting…">
+                            <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-turbo-action="replace" data-loading-message="Deleting…">
                                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}">
                                 <button type="submit" name="action" value="delete" class="chip" aria-label="Delete row {{ line }}: {{ r.name }}">Delete</button>
                             </form>
@@ -129,7 +129,7 @@
         {% if not allowed %}
             <div class="callout" role="status">{% include '_switch_off.html.twig' with {switch: 'PLACES', what: 'The place editor (it writes the demo\'s gazetteer files)'} only %}</div>
         {% else %}
-            <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-loading-message="Saving…">
+            <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-turbo-action="replace" data-loading-message="Saving…">
                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}">
                 <input type="hidden" name="locale" value="{{ locale }}">
                 <input type="hidden" name="line" value="{{ edit ? edit.line : '' }}">
@@ -146,7 +146,7 @@
                 </div>
                 <p class="muted">The file is checked by the library's own loader before it is written (a malformed row or a cycle in the hierarchy is refused); a name that two ids claim is dropped and listed above as a warning.</p>
             </form>
-            <form method="post" action="{{ path('linkage_places_edit') }}" data-loading-message="Restoring…">
+            <form method="post" action="{{ path('linkage_places_edit') }}" data-turbo-action="replace" data-loading-message="Restoring…">
                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}">
                 <button type="submit" name="action" value="reset" class="button">Put the shipped {{ locale }} sample back</button>
             </form>

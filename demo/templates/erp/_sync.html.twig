@@ -19,7 +19,7 @@
                 </div>
             </div>
         </div>
-        <form method="post" action="{{ path('erp_sync') }}" class="chips" data-controller="keep-scroll" data-action="submit->keep-scroll#save" data-loading-message="Writing the change…">
+        <form method="post" action="{{ path('erp_sync') }}" class="chips" data-turbo-action="replace" data-loading-message="Writing the change…">
             <input type="hidden" name="_token" value="{{ csrf_token('erp_sync') }}">
             {% for key, city in cities %}
                 <button type="submit" name="to" value="{{ key }}" class="button"{% if city == address.city %} disabled{% endif %}>Move this address to {{ city }}</button>

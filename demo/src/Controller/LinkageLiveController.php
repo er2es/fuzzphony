@@ -61,7 +61,7 @@ final class LinkageLiveController extends AbstractController
             throw $this->createAccessDeniedException('Invalid token.');
         }
         $session = $request->getSession();
-        $back = fn(?int $row = null): Response => $this->redirect($this->generateUrl('linkage_live', $row ? ['row' => $row] : []), Response::HTTP_SEE_OTHER); // keep_scroll_controller.js restores the reader's position
+        $back = fn(?int $row = null): Response => $this->redirect($this->generateUrl('linkage_live', $row ? ['row' => $row] : []), Response::HTTP_SEE_OTHER);
         if (!$live->allowed()) {
             return new Response('Live changes are off in this demo (DEMO_ALLOW_LIVE=1 enables them).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
         }

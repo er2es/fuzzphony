@@ -2,40 +2,38 @@ import './bootstrap.js';
 import './styles/app.css';
 
 /*
- * Navigation that stays on the same page (a filter, a page of results, a tab, an example chip, a form that comes back here) keeps the reader
- * where they are: the scroll position is saved when the link or form is used and put back after the load. Another page starts at the top.
- * Opt out with data-top on the link or form.
+ * Turbo Drive (symfony/ux-turbo, started by assets/controllers.json) turns every link and form of the demo into a fetch whose answer is swapped
+ * into the page: no full reload. Without JavaScript the same links and forms are plain requests.
+ *
+ * A visit that stays on the same page (a filter, a page of results, a tab, an example chip, a form that comes back here) is a page refresh:
+ * Turbo morphs the new page into the old one and keeps the scroll position and the focus (the two <meta> tags of base.html.twig). Turbo refreshes
+ * only on a "replace" visit, so a link or GET form of the same path is made one here, after a copy of the current history entry has been pushed
+ * (Back still steps through the filters). A POST form that comes back to the page says so itself: data-turbo-action="replace".
+ *
+ * Out of Turbo (data-turbo="false"): the file downloads. The "demo is starting" stand-in asks for a full load itself (turbo-visit-control=reload).
  */
-const KEEP = 'keep-scroll';
-const save = () => sessionStorage.setItem(KEEP, JSON.stringify([location.pathname, window.scrollY]));
+const samePage = (url) => url.origin === location.origin && url.pathname === location.pathname && url.hash === '';
+const replace = (element) => {
+    element.setAttribute('data-turbo-action', 'replace');
+    history.pushState(history.state, '', location.href);
+};
+
 document.addEventListener('click', (e) => {
     const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
-    if (a === null || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (a.target !== '' && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-top')) {
+    if (a === null || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hasAttribute('download') || (a.target !== '' && a.target !== '_self') || a.closest('[data-turbo="false"]')) {
         return;
     }
-    const url = new URL(a.href, location.href);
-    if (url.origin === location.origin && url.pathname === location.pathname && url.hash === '') {
-        save();
+    if (samePage(new URL(a.href, location.href)) && !a.hasAttribute('data-turbo-action')) {
+        replace(a);
     }
 });
 document.addEventListener('submit', (e) => {
     const form = e.target;
-    if (!(form instanceof HTMLFormElement) || e.defaultPrevented || form.hasAttribute('data-top')) {
+    if (!(form instanceof HTMLFormElement) || e.defaultPrevented || form.closest('[data-turbo="false"]') || form.closest('[data-controller~="live"]')) {
         return;
     }
-    const url = new URL(form.getAttribute('action') || location.href, location.href);
-    // a form that comes back to this page (GET filters, a POST that redirects here is saved by the page's own data-controller)
-    if (url.origin === location.origin && url.pathname === location.pathname && (form.method || 'get').toLowerCase() === 'get') {
-        save();
+    const post = (form.method || 'get').toLowerCase() === 'post';
+    if (post ? form.getAttribute('data-turbo-action') === 'replace' : samePage(new URL(form.getAttribute('action') || location.href, location.href)) && !form.hasAttribute('data-turbo-action')) {
+        replace(form);
     }
 });
-const saved = sessionStorage.getItem(KEEP);
-if (saved !== null) {
-    sessionStorage.removeItem(KEEP);
-    const [path, y] = JSON.parse(saved);
-    if (path === location.pathname) {
-        history.scrollRestoration = 'manual';
-        addEventListener('DOMContentLoaded', () => window.scrollTo(0, y), { once: true });
-        addEventListener('load', () => window.scrollTo(0, y), { once: true });
-    }
-}

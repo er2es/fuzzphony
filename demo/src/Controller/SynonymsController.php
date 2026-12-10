@@ -54,9 +54,18 @@ final class SynonymsController extends AbstractController
         $problems = [];
         $saved = false;
         $text = null;
+        $flash = $request->hasSession() ? $request->getSession()->getFlashBag() : null;
         if ($request->isMethod('POST')) {
+            // Post / redirect / get: the answer to a form is a redirect (Turbo Drive renders no other); the outcome rides in the session for one request
             $text = str_replace("\r\n", "\n", (string) $request->request->get('body', ''));
             $problems = $store->save($fuzzphony, $index, $text);
+            $flash?->add('synonyms', ['text' => $text, 'problems' => $problems]);
+
+            return $this->redirectToRoute('synonyms', ['index' => $index === 'catalog' ? null : $index, 'q' => $q !== '' ? $q : null], Response::HTTP_SEE_OTHER);
+        }
+        if ($request->hasPreviousSession() && $flash !== null && ($outcome = $flash->get('synonyms')) !== []) {
+            $text = $outcome[0]['text'];
+            $problems = $outcome[0]['problems'];
             $saved = $problems === [];
         }
 

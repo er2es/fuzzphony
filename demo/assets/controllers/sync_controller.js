@@ -15,8 +15,17 @@ export default class extends Controller {
 
     connect() {
         this.stopped = false;
-        if (this.activeValue) {
-            this.poll();
+        this.polling = false;
+        this.activeValueChanged();
+    }
+
+    /** A morph after a change turns the panel active on a controller that is already connected. */
+    activeValueChanged() {
+        if (this.activeValue && !this.polling && this.stopped === false) {
+            this.polling = true;
+            this.poll().finally(() => {
+                this.polling = false;
+            });
         }
     }
 

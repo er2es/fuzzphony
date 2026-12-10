@@ -20,6 +20,7 @@
         "symfony/stimulus-bundle": "^3.5",
         "symfony/twig-bundle": "^8.1",
         "symfony/ux-live-component": "^3.6",
+        "symfony/ux-turbo": "^3.8",
         "symfony/ux-twig-component": "^3.6",
         "symfony/yaml": "^8.1"
     },

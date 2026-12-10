@@ -84,10 +84,10 @@
                                         {% if g.hiddenFields > 0 %}<p class="muted">{{ g.hiddenFields }} field(s) left out: not visible to this viewer.</p>{% endif %}
                                     {% endif %}
                                     {% if this.exportAllowed %}<p class="lk-golden-export">Export:
-                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv', cluster: c.id}) }}" download>this cluster, CSV</a>
-                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl', cluster: c.id}) }}" download>this cluster, JSONL</a>
-                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv'}) }}" download>all clusters, CSV</a>
-                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl'}) }}" download>all clusters, JSONL</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv', cluster: c.id}) }}" download data-turbo="false">this cluster, CSV</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl', cluster: c.id}) }}" download data-turbo="false">this cluster, JSONL</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'csv'}) }}" download data-turbo="false">all clusters, CSV</a>
+                                        <a class="chip" href="{{ path('linkage_golden_export', {profile: this.activeProfile, format: 'jsonl'}) }}" download data-turbo="false">all clusters, JSONL</a>
                                     </p>{% else %}{% include '_switch_off.html.twig' with {switch: 'EXPORT', what: 'The golden-record download'} only %}{% endif %}
                                 </section>
                             {% endif %}
