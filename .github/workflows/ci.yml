@@ -240,6 +240,8 @@ jobs:
       - name: Apply schema and reindex
         working-directory: demo
         run: |
+          # the demo's profiles read a place gazetteer from DEMO_PLACES_DIR (compose: init copies the shipped samples there before the training)
+          mkdir -p var/places && for l in hu en; do cp ../src/RecordLinkage/Resources/places/$l.sample.csv var/places/$l.places.csv; done
           php bin/console fuzzphony:schema --apply
           php bin/console fuzzphony:reindex --batch=1000
           php bin/console fuzzphony:linkage:train person
@@ -267,10 +269,7 @@ jobs:
           PGPASSWORD=fuzzphony psql -h 127.0.0.1 -U fuzzphony_app fuzzphony -v ON_ERROR_STOP=1 -tAc 'SELECT count(*) FROM demo_note' | grep -qx 24
       - name: Doctor
         working-directory: demo
-        run: |
-          # the demo's profiles read a place gazetteer from DEMO_PLACES_DIR (compose: init copies the shipped samples there)
-          mkdir -p var/places && for l in hu en; do cp ../src/RecordLinkage/Resources/places/$l.sample.csv var/places/$l.places.csv; done
-          php bin/console fuzzphony:doctor --strict
+        run: php bin/console fuzzphony:doctor --strict
 
   # Backward-compatibility check of the public API against tests/bc-baseline.json (tools/bc-check.php). Required: a red job means a BC break; fix it or waive it in bc-allowed.json.
   bc:
