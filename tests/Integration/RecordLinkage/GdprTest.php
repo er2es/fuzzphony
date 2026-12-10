@@ -49,6 +49,7 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\InterceptingConnection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -79,6 +80,7 @@ final class GdprTest extends TestCase
     private static Names $names;
 
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -124,11 +126,13 @@ final class GdprTest extends TestCase
         self::dedupe('b');
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::dropAll();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         self::build();
@@ -150,6 +154,7 @@ final class GdprTest extends TestCase
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkgd_people, fuzzphony_lkgd_people__vocab, fuzzphony_lkgd_people__next, fuzzphony_lkgd_people__changes CASCADE');
     }
 
+    #[\Override]
     private static function index(): IndexDefinition
     {
         return IndexDefinition::builder('lkgd_people')->fromTable('fz_lkgd_person')
@@ -158,6 +163,7 @@ final class GdprTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
+    #[\Override]
     private static function db(): Connection
     {
         return self::$connection;
@@ -195,7 +201,7 @@ final class GdprTest extends TestCase
     private static function dedupe(string $tenant, ?\Closure $progress = null): void
     {
         $fz = self::fuzzphony();
-        $result = (new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names)))->run('gdp', $tenant, progress: $progress);
+        $result = new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names))->run('gdp', $tenant, progress: $progress);
         self::assertSame('done', $result->status);
     }
 
@@ -323,7 +329,7 @@ final class GdprTest extends TestCase
         self::dedupe('a');
         self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND id = 2", self::t('clusters'))));
         // the doctor names the restored row of an erased key
-        $errors = array_filter((new PrivacyDoctor(self::$connection, self::$names, self::privacy()))->checks(self::profiles(self::fuzzphony())->get('gdp'), self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': erased keys'));
+        $errors = array_filter(new PrivacyDoctor(self::$connection, self::$names, self::privacy())->checks(self::profiles(self::fuzzphony())->get('gdp'), self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': erased keys'));
         self::assertCount(1, $errors);
         self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND a = 2", self::t('decisions')));
     }
@@ -408,7 +414,7 @@ final class GdprTest extends TestCase
         self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('string:a', 5, 6, 's', 'user:x')", self::t('decisions')));
         self::dedupe('a');
         self::assertNotSame([], self::remnants('string:a', '6', []), 'resurrected by the restore');
-        $doctor = static fn(): array => (new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index());
+        $doctor = static fn(): array => new PrivacyDoctor(self::$connection, self::$names, $privacy)->checks($profile, self::index());
         // a leftover run-time table is reported
         self::$connection->execute(sprintf('CREATE TABLE %s (id bigint)', self::t('keys_999999')));
         try {
@@ -458,7 +464,7 @@ final class GdprTest extends TestCase
         self::fuzzphony()->reindex('lkgd_people');
         $privacy = self::privacy();
         $profile = self::profiles(self::fuzzphony())->get('gdp');
-        $retention = array_values(array_filter((new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': retention')));
+        $retention = array_values(array_filter(new PrivacyDoctor(self::$connection, self::$names, $privacy)->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': retention')));
         self::assertSame(CheckStatus::Warning, $retention[0]->status);
         self::assertStringContainsString('3 audit row(s)', $retention[0]->message);
 
@@ -488,7 +494,7 @@ final class GdprTest extends TestCase
         try {
             self::assertSame(0, $privacy->purge('gdp')[0]['counts']['review'] ?? 0);
             self::assertSame($review, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", self::t('review'))));
-            $retention = array_values(array_filter((new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': retention')));
+            $retention = array_values(array_filter(new PrivacyDoctor(self::$connection, self::$names, $privacy)->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': retention')));
             self::assertStringContainsString('older than review_days', $retention[0]->message);
             // the index looks rebuilt (far fewer rows than the last run saw): no decision is marked orphan
             self::$connection->execute(sprintf("UPDATE %s SET stats = jsonb_set(stats, '{rows}', '100000') WHERE tenant = 'string:a' AND status = 'done'", $runs));
@@ -523,26 +529,31 @@ final class GdprTest extends TestCase
         $broken = new PurgeJob(new LinkagePrivacy(self::fuzzphony(), new class (self::$connection) implements Connection {
             public function __construct(private Connection $inner) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 throw new \RuntimeException('down');
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $this->inner->transactional($callback);
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -557,6 +568,7 @@ final class GdprTest extends TestCase
             /** @var list<string> */
             public array $granted = [LinkAuthorizer::LINK, LinkAuthorizer::REVIEW, LinkAuthorizer::DECIDE];
 
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 if (!in_array($attribute, $this->granted, true)) {
@@ -748,13 +760,10 @@ final class GdprTest extends TestCase
     {
         $processes = [];
         foreach (['dedupe', 'decide', 'forget'] as $role) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
-            self::assertIsResource($process);
-            $processes[] = [$process, $pipes];
+            $processes[] = new ChildProcess([\PHP_BINARY, __DIR__ . '/gdpr_child.php', $role], dirname(__DIR__, 3), PostgresTestCase::childEnv());
         }
-        foreach ($processes as [$process, $pipes]) {
-            $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-            self::assertSame(0, proc_close($process), $out);
+        foreach ($processes as $process) {
+            self::assertSame(0, $process->wait(), $process->output());
         }
         self::assertSame([], self::remnants('string:a', '14', []), 'a decide racing the forget is refused or erased, the run filters at its swap');
         self::assertNull(AuditChain::verify(self::$connection, self::t('decision_log'), 'string:a')['broken']);
@@ -898,8 +907,7 @@ final class GdprTest extends TestCase
     {
         // 111 ~ 112 ~ 113 linked only through 112; 112 is forgotten after the run built its clusters, before its swap (GDPR review H2)
         $child = null;
-        $pipes = [];
-        self::dedupe('a', static function (string $phase) use (&$child, &$pipes): void {
+        self::dedupe('a', static function (string $phase) use (&$child): void {
             if ($phase !== 'score' || $child !== null) {
                 return;
             }
@@ -907,13 +915,12 @@ final class GdprTest extends TestCase
             foreach ([[111, 112], [112, 113]] as [$x, $y]) {
                 self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
             }
-            $child = proc_open([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
-            self::assertIsResource($child);
-            self::assertSame("locked\n", fgets($pipes[1]));
+            $child = new ChildProcess([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], dirname(__DIR__, 3), PostgresTestCase::childEnv());
+            $child->waitForOutput("locked\n");
         });
-        self::assertIsResource($child);
-        $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-        self::assertSame(0, proc_close($child), $out);
+        self::assertInstanceOf(ChildProcess::class, $child);
+        self::assertSame(0, $child->wait(), $child->output());
+        $out = $child->output();
         self::assertStringContainsString('forgot', $out);
         $cluster = static fn(int $id): ?int => ($v = self::$connection->fetchValue(sprintf("SELECT cluster_id FROM %s WHERE tenant = 'string:a' AND id = :i", self::t('clusters')), ['i' => $id])) === null ? null : Coerce::int($v);
         self::assertNull($cluster(112));
@@ -938,21 +945,21 @@ final class GdprTest extends TestCase
             } catch (InvalidConfiguration $e) {
                 self::assertStringContainsString('not the one the erasure block list was made with', $e->getMessage());
             }
-            $doctor = (new PrivacyDoctor(self::$connection, self::$names, null, new Pepper('app secret')))->checks($profile, self::index());
+            $doctor = new PrivacyDoctor(self::$connection, self::$names, null, new Pepper('app secret'))->checks($profile, self::index());
             self::assertSame(CheckStatus::Error, $doctor[0]->status);
         }
-        $plain = (new PrivacyDoctor(self::$connection, self::$names))->checks($profile, self::index());
+        $plain = new PrivacyDoctor(self::$connection, self::$names)->checks($profile, self::index());
         self::assertSame(CheckStatus::Warning, array_values(array_filter($plain, static fn(Check $c): bool => str_ends_with($c->name, ': pepper')))[0]->status ?? null);
         // with a pepper from the start: the digest is not the salted one, so a copy of the database cannot guess the key back
         self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
         try {
-            (new Pepper('app secret'))->assert(self::$connection, self::$names, true);
+            new Pepper('app secret')->assert(self::$connection, self::$names, true);
             $peppered->profile('gdp')->asSystem()->forTenant('a')->forget(18);
             self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', '18')]), 'not the salt-only digest');
-            self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'")), (new Pepper('app secret'))->params()));
-            self::assertSame([], array_values(array_filter((new PrivacyDoctor(self::$connection, self::$names, null, new Pepper('app secret')))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': pepper'))));
+            self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql(new Pepper('app secret')->salt(self::$names), "'string:a'", "'18'")), new Pepper('app secret')->params()));
+            self::assertSame([], array_values(array_filter(new PrivacyDoctor(self::$connection, self::$names, null, new Pepper('app secret'))->checks($profile, self::index()), static fn(Check $c): bool => str_ends_with($c->name, ': pepper'))));
         } finally {
-            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql((new Pepper('app secret'))->salt(self::$names), "'string:a'", "'18'")), (new Pepper('app secret'))->params());
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = %s", self::t('erased'), Fingerprint::digestSql(new Pepper('app secret')->salt(self::$names), "'string:a'", "'18'")), new Pepper('app secret')->params());
             self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", $meta));
         }
     }
@@ -971,7 +978,7 @@ final class GdprTest extends TestCase
     private static function resetPepperCheck(string $pepper = ''): void
     {
         self::$connection->execute(sprintf("DELETE FROM %s WHERE name = 'pepper_check'", self::$names->linkageMeta()));
-        (new Pepper($pepper))->assert(self::$connection, self::$names, true);
+        new Pepper($pepper)->assert(self::$connection, self::$names, true);
     }
 
     public function testAnotherPepperIsRefusedOnEveryPathThatReadsTheBlockList(): void
@@ -994,7 +1001,7 @@ final class GdprTest extends TestCase
             $refused('export', static fn() => self::privacy(pepper: 'A')->export($gdp, null, self::memory()));
             $refused('listedKeys', static fn() => self::privacy(pepper: 'A')->listedKeys($gdp, 'string:a'));
             self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND (a = 19 OR b = 19)", self::t('decisions'))), 'nothing re-entered the decisions');
-            $doctor = (new DecisionDoctor(self::$connection, self::$names, new Pepper('A')))->checks($gdp, self::index(), PackLoader::load(['hu', 'en']));
+            $doctor = new DecisionDoctor(self::$connection, self::$names, new Pepper('A'))->checks($gdp, self::index(), PackLoader::load(['hu', 'en']));
             self::assertSame(CheckStatus::Error, $doctor[0]->status);
             self::assertNotNull(self::privacy(pepper: 'B')->erasure($gdp, 'string:a')->listed(19), 'the right pepper still reads it');
         } finally {
@@ -1013,9 +1020,9 @@ final class GdprTest extends TestCase
         try {
             $fz = self::fuzzphony();
             $pepper = new Pepper($secret);
-            $status = (new DedupeRun($fz, $spy, self::profiles($fz), new PostgresWeights($spy, self::$names), $pepper))->run('gdp', 'a')->status;
+            $status = new DedupeRun($fz, $spy, self::profiles($fz), new PostgresWeights($spy, self::$names), $pepper)->run('gdp', 'a')->status;
             self::assertSame('done', $status);
-            $query = (new Linker($fz, self::profiles($fz), new PostgresWeights($spy, self::$names), new NullMetricsCollector(), null, $spy, null, $pepper))->profile('gdp')->asSystem()->forTenant('a');
+            $query = new Linker($fz, self::profiles($fz), new PostgresWeights($spy, self::$names), new NullMetricsCollector(), null, $spy, null, $pepper)->profile('gdp')->asSystem()->forTenant('a');
             $query->decide(102, 103, ReviewDecision::Different);
             $query->forget(100);
             $query->subjectReport(100);
@@ -1024,8 +1031,8 @@ final class GdprTest extends TestCase
             $privacy->listedKeys($gdp, 'string:a');
             $privacy->export($gdp, null, self::memory());
             $privacy->purge('gdp', true);
-            (new PrivacyDoctor($spy, self::$names, $privacy, $pepper))->checks($gdp, self::index());
-            (new DecisionDoctor($spy, self::$names, $pepper))->checks($gdp, self::index(), PackLoader::load(['hu', 'en']));
+            new PrivacyDoctor($spy, self::$names, $privacy, $pepper)->checks($gdp, self::index());
+            new DecisionDoctor($spy, self::$names, $pepper)->checks($gdp, self::index(), PackLoader::load(['hu', 'en']));
             $bound = 0;
             foreach ($spy->log as [$sql, $params]) {
                 self::assertStringNotContainsStringIgnoringCase($key, $sql, 'the derived key is a bound parameter');
@@ -1057,7 +1064,7 @@ final class GdprTest extends TestCase
         $worker = null;
         try {
             self::$connection->execute(sprintf('CREATE ROLE %s', $role));
-            foreach ((new Grants(self::$names, false, true, ['gdp']))->for(GrantRole::Worker, [self::index()]) as $grant) {
+            foreach (new Grants(self::$names, false, true, ['gdp'])->for(GrantRole::Worker, [self::index()]) as $grant) {
                 if (!str_contains($grant->object, '__drain') && !str_contains($grant->object, 'drain_')) {
                     self::$connection->execute($grant->sql($role));
                 }
@@ -1111,9 +1118,9 @@ final class GdprTest extends TestCase
                 self::assertStringNotContainsStringIgnoringCase($key, $sql);
             }
             self::assertSame(1, self::scalar(sprintf("SELECT count(*) FROM %s WHERE name = 'pepper_check'", $meta)));
-            (new Pepper($secret))->assert(self::$connection, self::$names);
+            new Pepper($secret)->assert(self::$connection, self::$names);
             try {
-                (new Pepper('another'))->assert(self::$connection, self::$names);
+                new Pepper('another')->assert(self::$connection, self::$names);
                 self::fail('another pepper');
             } catch (InvalidConfiguration) {
                 // refused
@@ -1140,7 +1147,7 @@ final class GdprTest extends TestCase
 
                 return null;
             });
-            $result = (new DedupeRun($fz, $spy, self::profiles($fz), new PostgresWeights($spy, self::$names)))->run('gdp', 'a');
+            $result = new DedupeRun($fz, $spy, self::profiles($fz), new PostgresWeights($spy, self::$names))->run('gdp', 'a');
             self::assertTrue($forgot);
             self::assertSame('done', $result->status);
             $sizes = self::$connection->fetchAll(sprintf("SELECT count(*) AS size FROM %s WHERE tenant = 'string:a' GROUP BY cluster_id", self::t('clusters')));
@@ -1202,7 +1209,7 @@ final class GdprTest extends TestCase
         }
         $privacy = self::privacy();
         $profile = self::profiles(self::fuzzphony())->get('gdp');
-        $doctor = static fn(): array => (new PrivacyDoctor(self::$connection, self::$names, $privacy))->checks($profile, self::index());
+        $doctor = static fn(): array => new PrivacyDoctor(self::$connection, self::$names, $privacy)->checks($profile, self::index());
         $named = static fn(string $suffix): array => array_values(array_filter($doctor(), static fn(Check $c): bool => str_ends_with($c->name, $suffix)));
         self::assertSame([], $named(': run-time tables'), 'the tables of a failed run are resumable, not leftovers');
         // the block list lists key 2 (a restored list) while the failed run still holds it in clear text

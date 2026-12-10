@@ -36,8 +36,8 @@ final class EvaluateMetricsTest extends TestCase
         self::assertNull($noTruePositives->recall());
         self::assertNull($noTruePositives->f1());
 
-        self::assertSame(0.0, (new Confusion(0.9, 0, 2, 3, 5))->f1());
-        self::assertSame(['threshold' => 0.9, 'tp' => 0, 'fp' => 0, 'fn' => 0, 'tn' => 0, 'precision' => null, 'recall' => null, 'f1' => null], (new Confusion(0.9, 0, 0, 0, 0))->toArray());
+        self::assertSame(0.0, new Confusion(0.9, 0, 2, 3, 5)->f1());
+        self::assertSame(['threshold' => 0.9, 'tp' => 0, 'fp' => 0, 'fn' => 0, 'tn' => 0, 'precision' => null, 'recall' => null, 'f1' => null], new Confusion(0.9, 0, 0, 0, 0)->toArray());
     }
 
     public function testASweepCountsAtEveryThresholdAndATieIsPositive(): void
@@ -100,7 +100,7 @@ final class EvaluateMetricsTest extends TestCase
     public function testASweepRefusesAThresholdItWasNotBuiltWith(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        (new Sweep([0.5]))->at(0.6);
+        new Sweep([0.5])->at(0.6);
     }
 
     public function testThresholdsAreParsedAndRefused(): void
@@ -166,7 +166,7 @@ final class EvaluateMetricsTest extends TestCase
     {
         $path = self::write($content);
         try {
-            iterator_to_array((new PairsFile())->read($path));
+            iterator_to_array(new PairsFile()->read($path));
             self::fail('refused');
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('header', $e->getMessage());
@@ -179,7 +179,7 @@ final class EvaluateMetricsTest extends TestCase
     public function testAMissingFileIsRefused(): void
     {
         $this->expectException(InvalidQuery::class);
-        iterator_to_array((new PairsFile())->read(sys_get_temp_dir() . '/fz-no-such-pairs.csv'));
+        iterator_to_array(new PairsFile()->read(sys_get_temp_dir() . '/fz-no-such-pairs.csv'));
     }
 
     public function testTooManyRowsAreRefused(): void
@@ -195,7 +195,7 @@ final class EvaluateMetricsTest extends TestCase
             $this->expectException(InvalidQuery::class);
             $this->expectExceptionMessage('more than');
             $read = 0;
-            foreach ((new PairsFile())->read($path) as $pair) {
+            foreach (new PairsFile()->read($path) as $pair) {
                 $read += $pair['line'] > 0 ? 1 : 0;
             }
             self::fail('refused after ' . $read);

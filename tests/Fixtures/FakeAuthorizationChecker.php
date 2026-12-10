@@ -17,6 +17,7 @@ final class FakeAuthorizationChecker implements AuthorizationCheckerInterface
     /** @param array<string, array<string, bool>> $grants */
     public function __construct(private readonly array $grants, private readonly bool $noToken = false, private readonly ?string $noTokenFor = null) {}
 
+    #[\Override]
     public function isGranted(mixed $attribute, mixed $subject = null, ?AccessDecision $accessDecision = null): bool
     {
         if (!is_string($attribute) || !is_string($subject)) {

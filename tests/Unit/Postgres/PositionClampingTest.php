@@ -68,7 +68,7 @@ final class PositionClampingTest extends TestCase
     public function testAPhraseIsLookedUpByItsWordsAndReadFromTsvOrTheLaterFields(): void
     {
         $params = new ParameterBag();
-        $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3))))->compile(self::parse('"usb receiver"'), $params);
+        $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)))->compile(self::parse('"usb receiver"'), $params);
 
         self::assertNotNull($match);
         self::assertSame([
@@ -97,7 +97,7 @@ final class PositionClampingTest extends TestCase
 
     public function testAnExcludedPhraseIsReadTheSameWay(): void
     {
-        $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3))))->compile(self::parse('mouse -"usb receiver"'), new ParameterBag());
+        $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)))->compile(self::parse('mouse -"usb receiver"'), new ParameterBag());
 
         self::assertNotNull($match);
         self::assertStringContainsString('NOT ((s.tsv @@ q.fl3 AND (s.tsv @@ q.ft2 OR (s.tsv_capped IS NOT FALSE AND EXISTS (SELECT 1 FROM "public"."fuzzphony_products" AS c WHERE c.id = s.id AND ((c."t_brand" || c."t_description") @@ q.ft2 OR (c."t_description") @@ q.ft2))))))', $match->predicate);
@@ -116,7 +116,7 @@ final class PositionClampingTest extends TestCase
 
     public function testAnIndexWithOneFieldHasNoLaterFieldToLose(): void
     {
-        $match = (new FuzzyQueryCompiler(self::singleField(), new Thresholds(typo: new TypoThresholds(similarity: 0.3))))->compile(self::parse('"usb receiver"'), new ParameterBag());
+        $match = new FuzzyQueryCompiler(self::singleField(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)))->compile(self::parse('"usb receiver"'), new ParameterBag());
 
         self::assertNotNull($match);
         self::assertSame('(s.tsv @@ q.ft0 OR q.fn1 OPERATOR("public".<%) s.fz)', $match->predicate);
@@ -136,8 +136,8 @@ final class PositionClampingTest extends TestCase
 
     public function testAQueryWithoutAPhraseOrAScopeKeepsItsStatement(): void
     {
-        $plain = (new SearchSqlBuilder(Indexes::products()))->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0);
-        $withRoot = (new SearchSqlBuilder(Indexes::products()))->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], null);
+        $plain = new SearchSqlBuilder(Indexes::products())->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0);
+        $withRoot = new SearchSqlBuilder(Indexes::products())->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], null);
 
         self::assertSame($plain, $withRoot);
         self::assertStringContainsString("WHERE s.tsv @@ q.tsq AND TRUE\n", $plain['sql']);
@@ -148,7 +148,7 @@ final class PositionClampingTest extends TestCase
     public function testTheLaterFieldsAreReadOnlyForACappedDocument(): void
     {
         $params = new ParameterBag();
-        $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3))))->compile(self::parse('"usb receiver"'), $params);
+        $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(typo: new TypoThresholds(similarity: 0.3)))->compile(self::parse('"usb receiver"'), $params);
 
         self::assertNotNull($match);
         self::assertSame(
@@ -162,7 +162,7 @@ final class PositionClampingTest extends TestCase
     public function testTheRankReadsTheFieldsOnlyForACappedDocument(): void
     {
         $root = self::parse('"usb receiver"');
-        $sql = (new SearchSqlBuilder(Indexes::products()))->ranked("('usb' <-> 'receiver')", 'usb receiver', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
+        $sql = new SearchSqlBuilder(Indexes::products())->ranked("('usb' <-> 'receiver')", 'usb receiver', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
 
         self::assertStringContainsString("CASE WHEN s.tsv_capped IS NOT FALSE AND NOT (s.tsv @@ q.tsq) THEN (SELECT GREATEST(ts_rank_cd('{0.1,0.2,0.4,1}'::real[], c.\"t_name\", q.tsq, 32), ts_rank_cd('{0.1,0.2,0.4,1}'::real[], (c.\"t_brand\" || c.\"t_description\"), q.tsq, 32), ts_rank_cd('{0.1,0.2,0.4,1}'::real[], (c.\"t_description\"), q.tsq, 32)) FROM \"public\".\"fuzzphony_products\" AS c WHERE c.id = s.id) ELSE ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32) END::double precision AS r_text", $sql);
         self::assertStringContainsString('WHERE s.tsv @@ q.tsp AND ', $sql);
@@ -186,12 +186,12 @@ final class PositionClampingTest extends TestCase
     {
         $root = self::parse($text);
 
-        return (new SearchSqlBuilder($index))->ranked($tsquery, 'usb receiver', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
+        return new SearchSqlBuilder($index)->ranked($tsquery, 'usb receiver', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
     }
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

@@ -93,7 +93,7 @@ final class OrmSyncListener
         }
         try {
             $fields = $manager->getClassMetadata($class)->getIdentifierFieldNames();
-            $columns = array_keys((new DoctrineNamingStrategy($manager))->idColumns($class));
+            $columns = array_keys(new DoctrineNamingStrategy($manager)->idColumns($class));
             $identifier = $manager->getUnitOfWork()->getEntityIdentifier($entity);
             $byColumn = [];
             foreach ($fields as $i => $field) {

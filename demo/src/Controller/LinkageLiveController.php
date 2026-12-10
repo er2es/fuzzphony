@@ -28,10 +28,15 @@ final class LinkageLiveController extends AbstractController
         $state = $session->get('live_change');
         $from = $request->query->getInt('row');
         $row = $from > 0 ? $live->row($from) : null;
+        // a guided try: "leave" fills the form with another person's values (Save then moves the row out of its cluster), "copy" only points at the copy button
+        $try = $row !== null && in_array($request->query->get('try'), ['copy', 'leave'], true) ? (string) $request->query->get('try') : null;
+        if ($try === 'leave' && $row !== null) {
+            $row = [...$row, 'name' => 'Nemes Aranka', 'birth_date' => '1961-07-02', 'birth_place' => 'Pécs', 'mother_name' => 'Szabó Ilona', 'tax_id' => ''];
+        }
         $flash = $session->getFlashBag()->get('live_change');
 
         return $this->render('linkage_live.html.twig', [
-            'allowed' => $live->allowed(), 'ready' => $live->ready(), 'examples' => $live->examples(), 'fields' => LiveChanges::FIELDS, 'row' => $row, 'rowId' => $from > 0 ? $from : null,
+            'allowed' => $live->allowed(), 'ready' => $live->ready(), 'examples' => $live->examples(), 'fields' => LiveChanges::FIELDS, 'row' => $row, 'try' => $try, 'rowId' => $from > 0 ? $from : null,
             'status' => is_array($state) ? $live->status($state) : null, 'flash' => $flash[0] ?? null,
         ]);
     }
@@ -56,7 +61,7 @@ final class LinkageLiveController extends AbstractController
             throw $this->createAccessDeniedException('Invalid token.');
         }
         $session = $request->getSession();
-        $back = fn(?int $row = null): Response => $this->redirectToRoute('linkage_live', $row ? ['row' => $row] : [], Response::HTTP_SEE_OTHER);
+        $back = fn(?int $row = null): Response => $this->redirect($this->generateUrl('linkage_live', $row ? ['row' => $row] : []), Response::HTTP_SEE_OTHER); // keep_scroll_controller.js restores the reader's position
         if (!$live->allowed()) {
             return new Response('Live changes are off in this demo (DEMO_ALLOW_LIVE=1 enables them).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
         }

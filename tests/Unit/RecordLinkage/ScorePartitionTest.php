@@ -58,8 +58,8 @@ final class ScorePartitionTest extends TestCase
 
     public function testWorkersNeedAChildCommandAndAreBounded(): void
     {
-        self::assertSame(1, (new DedupeOptions())->workers);
-        self::assertSame(3, (new DedupeOptions(workers: 3, workerCommand: static fn(int $p, int $of): array => ['x']))->workers);
+        self::assertSame(1, new DedupeOptions()->workers);
+        self::assertSame(3, new DedupeOptions(workers: 3, workerCommand: static fn(int $p, int $of): array => ['x'])->workers);
         $this->expectException(InvalidConfiguration::class);
         new DedupeOptions(workers: 2);
     }

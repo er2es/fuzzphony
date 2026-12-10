@@ -255,7 +255,7 @@ final readonly class DecisionStore
         }
         $match = $this->profile->thresholds->match;
         $review = $this->profile->thresholds->review;
-        $picked = NextLabels::select((new ActiveQueries($this->read, $this->tables(), $this->tenantKey))->candidates($match, $review), $limit, $match, $review);
+        $picked = NextLabels::select(new ActiveQueries($this->read, $this->tables(), $this->tenantKey)->candidates($match, $review), $limit, $match, $review);
         $models = $this->models(array_values(array_unique(array_filter(array_map(static fn(array $c): ?int => $c['version'], $picked), static fn(?int $v): bool => $v !== null))));
         $out = [];
         foreach ($picked as $c) {
@@ -275,7 +275,7 @@ final readonly class DecisionStore
     /** @return list<Label> the decisions as training examples (levels and label only, no keys) */
     public function labels(): array
     {
-        return (new ActiveQueries($this->read, $this->tables(), $this->tenantKey))->labels();
+        return new ActiveQueries($this->read, $this->tables(), $this->tenantKey)->labels();
     }
 
     /** @throws InvalidQuery a note PostgreSQL text cannot hold (invalid UTF-8, a NUL byte) */
@@ -557,7 +557,7 @@ final readonly class DecisionStore
         $canonical = self::key($this->index, $key);
         $erasure = $this->erasure();
 
-        return (new SubjectAccess($this->write, $this->names, $this->profile, $this->index, $this->comparators, $this->tenantKey))->report($canonical, $this->clusterOf($canonical), $erasure->listed($canonical), $visible);
+        return new SubjectAccess($this->write, $this->names, $this->profile, $this->index, $this->comparators, $this->tenantKey)->report($canonical, $this->clusterOf($canonical), $erasure->listed($canonical), $visible);
     }
 
     /**
@@ -661,7 +661,7 @@ final readonly class DecisionStore
     private function cursor(string $after): array
     {
         $json = base64_decode(strtr($after, '-_', '+/'), true);
-        $value = $json === false ? null : json_decode($json, true);
+        $value = $json === false ? null : Coerce::json($json);
         if (!is_array($value) || count($value) !== 3 || !is_string($value[0] ?? null) || preg_match('/^[0-9]{1,3}(\.[0-9]{1,20})?(e[-+]?[0-9]{1,2})?\z/i', $value[0]) !== 1 || !is_string($value[1] ?? null) || !is_string($value[2] ?? null)) {
             throw new InvalidQuery('The review queue cursor is not one this queue gave.');
         }

@@ -16,6 +16,7 @@ final class WizardTryCommandTest extends TestCase
     private CommandTestCase $context;
     private CommandTester $tester;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();
@@ -28,6 +29,7 @@ final class WizardTryCommandTest extends TestCase
         $this->tester = new CommandTester(new WizardCommand(new PostgresIntrospector($connection), $this->context->engine, $connection));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->dropObjects();

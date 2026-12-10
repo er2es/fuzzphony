@@ -28,7 +28,7 @@ final class AttributeExporter
 
     private function hasProfilesOrThresholds(IndexDefinition $index): bool
     {
-        $default = (new RankingProfile())->toArray();
+        $default = new RankingProfile()->toArray();
         foreach ($index->profiles as $name => $profile) {
             if ($name !== 'default' || $profile->toArray() !== $default) {
                 return true;

@@ -30,6 +30,7 @@ final readonly class PostgresIntrospector implements SourceIntrospector
         private string $schema = 'public',
     ) {}
 
+    #[\Override]
     public function tables(): array
     {
         $hideSchema = $this->schema !== 'public';
@@ -49,6 +50,7 @@ final readonly class PostgresIntrospector implements SourceIntrospector
         return array_map(static fn(array $r): array => ['table' => Coerce::str($r['table_name']), 'rows' => Coerce::int($r['rows'])], $rows);
     }
 
+    #[\Override]
     public function describe(string $table, bool $withRelations = true): TableProfile
     {
         if (!Identifier::isTable($table) || $this->connection->fetchValue('SELECT to_regclass(:t)', ['t' => $table]) === null) {

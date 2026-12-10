@@ -37,7 +37,7 @@ final class YamlExporterRoundTripTest extends TestCase
 
     private static function write(mixed $data): string
     {
-        $out = (new \ReflectionMethod(YamlExporter::class, 'node'))->invoke(new YamlExporter(), $data, 0);
+        $out = new \ReflectionMethod(YamlExporter::class, 'node')->invoke(new YamlExporter(), $data, 0);
         self::assertIsString($out);
 
         return $out;
@@ -48,7 +48,7 @@ final class YamlExporterRoundTripTest extends TestCase
     {
         $index = IndexDefinition::builder('items')->fromQuery($query)->watch('item')->field('title', 'A')->build();
 
-        $parsed = Yaml::parse((new YamlExporter())->export($index));
+        $parsed = Yaml::parse(new YamlExporter()->export($index));
 
         self::assertIsArray($parsed);
         self::assertSame($index->source->query, self::at($parsed, 'fuzzphony', 'indexes', 'items', 'source', 'query'));

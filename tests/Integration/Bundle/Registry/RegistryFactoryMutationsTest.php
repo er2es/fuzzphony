@@ -87,7 +87,7 @@ final class RegistryFactoryMutationsTest extends TestCase
 
             self::assertEquals($fresh->get('articles'), $cached->get('articles'));
         } finally {
-            (new \Symfony\Component\Filesystem\Filesystem())->remove($directory);
+            new \Symfony\Component\Filesystem\Filesystem()->remove($directory);
         }
     }
 

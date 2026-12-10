@@ -154,7 +154,7 @@ final class CompositeKeyTest extends TestCase
         $this->expectException(InvalidArgument::class);
         $this->expectExceptionMessage('part code');
 
-        (new CompositeKey(['id' => IdType::Int, 'code' => IdType::String]))->canonical($input);
+        new CompositeKey(['id' => IdType::Int, 'code' => IdType::String])->canonical($input);
     }
 
     public function testABadUuidIsRefused(): void
@@ -162,7 +162,7 @@ final class CompositeKeyTest extends TestCase
         $this->expectException(InvalidArgument::class);
         $this->expectExceptionMessage('part tenant is not a UUID');
 
-        (new CompositeKey(['tenant' => IdType::Uuid, 'id' => IdType::Int]))->canonical('0a0b0c0d00004000800000000000ff00|1');
+        new CompositeKey(['tenant' => IdType::Uuid, 'id' => IdType::Int])->canonical('0a0b0c0d00004000800000000000ff00|1');
     }
 
     public function testTheLengthLimitIsTheSameForAKeyStringAndAnArrayOfParts(): void

@@ -14,6 +14,7 @@ final class ReindexPruningTest extends TestCase
 {
     private CommandTestCase $context;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();

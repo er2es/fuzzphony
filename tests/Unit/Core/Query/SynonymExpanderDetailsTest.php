@@ -16,6 +16,7 @@ final class SynonymExpanderDetailsTest extends TestCase
     private static function custom(): Node
     {
         return new class implements Node {
+            #[\Override]
             public function __toString(): string
             {
                 return 'custom';
@@ -27,7 +28,7 @@ final class SynonymExpanderDetailsTest extends TestCase
     {
         $node = self::custom();
 
-        self::assertSame($node, (new SynonymExpander(new Synonyms([['tv', 'television']]), []))->expand($node));
+        self::assertSame($node, new SynonymExpander(new Synonyms([['tv', 'television']]), [])->expand($node));
         self::assertSame([], SynonymExpander::queryWords($node));
         self::assertSame([], SynonymExpander::expandedWords($node));
     }
@@ -43,7 +44,7 @@ final class SynonymExpanderDetailsTest extends TestCase
     {
         $expander = new SynonymExpander(Synonyms::fromEntries([['tv', 'television'], ['solid solid', 'x']]), []);
         $expand = static function (string $text) use ($expander): Node {
-            $root = (new QueryParser())->parse($text)->root;
+            $root = new QueryParser()->parse($text)->root;
             self::assertNotNull($root);
 
             return $expander->expand($root);
@@ -65,7 +66,7 @@ final class SynonymExpanderDetailsTest extends TestCase
 
     public function testTheQueryWordsAreAListWithoutGaps(): void
     {
-        $root = (new QueryParser())->parse('tv tv mouse')->root;
+        $root = new QueryParser()->parse('tv tv mouse')->root;
         self::assertNotNull($root);
 
         self::assertSame(['tv', 'mouse'], SynonymExpander::queryWords($root));

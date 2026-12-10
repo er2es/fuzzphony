@@ -53,6 +53,8 @@ fuzzphony:
   linkage:
     pepper: '%env(FUZZPHONY_LINKAGE_PEPPER)%'   # required; see docs/linkage-privacy.md#the-pepper
     retention: '%app.linkage.retention%'
+    # The place gazetteer (opt-in, experimental): <locale>.places.csv per locale, edited on /linkage/places. Without this line places compare as they always did.
+    gazetteer_paths: ['%app.places_dir%']
     profiles:
       person:
         index: lk_people

@@ -75,8 +75,8 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
 
     public function testTheOrderedSelectKeepsTheLookupTheRecheckTheFiltersAndTheTenant(): void
     {
-        $conditions = (new SearchQuery())->where('price', '<', 500)->where('in_stock', true)->conditions;
-        $statement = (new SearchSqlBuilder(Indexes::products()))->ranked("'mouse'", 'mouse', null, $conditions, new RankingProfile(), new Thresholds(), 20, 0);
+        $conditions = new SearchQuery()->where('price', '<', 500)->where('in_stock', true)->conditions;
+        $statement = new SearchSqlBuilder(Indexes::products())->ranked("'mouse'", 'mouse', null, $conditions, new RankingProfile(), new Thresholds(), 20, 0);
 
         // the filters are compiled twice: in the fast CTE and in the ordered select
         self::assertSame(2, substr_count($statement['sql'], 's."f_price" < :p2'));
@@ -112,7 +112,7 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
 
         // a typo-tolerant statement: a document may pass on its similarity, the strict selection does not cut by the text rank alone
         $root = self::parse('mouse');
-        $fuzzy = (new SearchSqlBuilder(Indexes::products()))->ranked("'mouse'", 'mouse', $root, [], new RankingProfile(), new Thresholds(relevance: new RelevanceThresholds(minScore: 0.15), typo: new TypoThresholds(similarity: 0.3)), 20, 0, [], $root)['sql'];
+        $fuzzy = new SearchSqlBuilder(Indexes::products())->ranked("'mouse'", 'mouse', $root, [], new RankingProfile(), new Thresholds(relevance: new RelevanceThresholds(minScore: 0.15), typo: new TypoThresholds(similarity: 0.3)), 20, 0, [], $root)['sql'];
         self::assertStringContainsString('fts_fast', $fuzzy);
         self::assertStringNotContainsString('w.r_text >= ', $fuzzy);
     }
@@ -151,7 +151,7 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
 
     public function testTheScanBudgetIsAConstructorSeamOfTheBuilder(): void
     {
-        $sql = (new SearchSqlBuilder(Indexes::products(), new Names(), [], null, false, 250_000))->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 20, 0)['sql'];
+        $sql = new SearchSqlBuilder(Indexes::products(), new Names(), [], null, false, 250_000)->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 20, 0)['sql'];
 
         self::assertStringContainsString("            LIMIT 250000\n        ) AS w", $sql);
     }
@@ -273,11 +273,11 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
 
     public function testAStrictOnlyStatementAndAnExactCountAreNotRescored(): void
     {
-        $strictOnly = (new SearchSqlBuilder(Indexes::products()))->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 500)), 20, 0)['sql'];
+        $strictOnly = new SearchSqlBuilder(Indexes::products())->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 500)), 20, 0)['sql'];
         self::assertStringNotContainsString('FROM fts AS t JOIN', $strictOnly);
 
         $root = self::parse('mouse');
-        $exact = (new SearchSqlBuilder(Indexes::products()))->exactTotal("'mouse'", 'mouse', $root, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 500), typo: new TypoThresholds(similarity: 0.3)), [], $root)['sql'];
+        $exact = new SearchSqlBuilder(Indexes::products())->exactTotal("'mouse'", 'mouse', $root, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 500), typo: new TypoThresholds(similarity: 0.3)), [], $root)['sql'];
         self::assertStringNotContainsString('FROM fts AS t JOIN', $exact, 'an exact count reads every typo match');
     }
 
@@ -300,7 +300,7 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
     public function testTheTypoWorkBudgetIsDividedByTheWordsAndNeverUnderTheWindow(): void
     {
         $root = self::parse('mouse wireless');
-        $sql = (new SearchSqlBuilder(Indexes::products(), allowedFields: ['name']))->ranked("'mouse' & 'wireless'", 'mouse wireless', $root, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 500), typo: new TypoThresholds(similarity: 0.3)), 20, 0, [], $root)['sql'];
+        $sql = new SearchSqlBuilder(Indexes::products(), allowedFields: ['name'])->ranked("'mouse' & 'wireless'", 'mouse wireless', $root, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 500), typo: new TypoThresholds(similarity: 0.3)), 20, 0, [], $root)['sql'];
 
         self::assertStringContainsString('LIMIT greatest(500, least(15000, (1500000 / (100 + coalesce((SELECT avg(w) FROM fuzzy_fast), 0)) / 2)::bigint))', $sql);
     }
@@ -350,16 +350,16 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
     private static function statement(Thresholds $thresholds, int $limit, int $offset, RankingProfile $profile = new RankingProfile(), ?array $allowed = null): string
     {
         if ($allowed === null) {
-            return (new SearchSqlBuilder(Indexes::products()))->ranked("'mouse'", 'mouse', null, [], $profile, $thresholds, $limit, $offset)['sql'];
+            return new SearchSqlBuilder(Indexes::products())->ranked("'mouse'", 'mouse', null, [], $profile, $thresholds, $limit, $offset)['sql'];
         }
         $root = self::parse('mouse');
 
-        return (new SearchSqlBuilder(Indexes::products(), new Names(), [], $allowed))->ranked("'mouse'", 'mouse', null, [], $profile, $thresholds, $limit, $offset, [], $root)['sql'];
+        return new SearchSqlBuilder(Indexes::products(), new Names(), [], $allowed)->ranked("'mouse'", 'mouse', null, [], $profile, $thresholds, $limit, $offset, [], $root)['sql'];
     }
 
     private static function parse(string $text): Node
     {
-        $root = (new QueryParser())->parse($text)->root;
+        $root = new QueryParser()->parse($text)->root;
         self::assertNotNull($root);
 
         return $root;

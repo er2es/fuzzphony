@@ -14,7 +14,7 @@
         <ul class="lk-run" aria-label="The incremental cycle">
             <li><strong>{{ status.action }} #{{ status.id }}</strong><span>the change</span></li>
             <li><strong>{{ (status.lag ?? status.elapsed)|round(1) }} s</strong><span>{{ status.lag is not null ? 'from the change to the worker\'s event' : (status.done ? 'since the change (the row left the ledger)' : 'since the change, still waiting') }}</span></li>
-            <li><strong>{{ status.done ? 'handled' : 'waiting' }}</strong><span>event {{ status.seen ? 'ledger row stamped ' ~ status.seen ~ ' UTC' : (status.action == 'delete' and status.done ? 'ledger row removed' : 'not in the ledger as handled') }}</span></li>
+            <li><strong>{{ status.done ? (status.unchanged ? 'no event' : 'handled') : 'waiting' }}</strong><span>event {{ status.seen ? 'ledger row stamped ' ~ status.seen ~ ' UTC' : (status.action == 'delete' and status.done ? 'ledger row removed' : 'not in the ledger as handled') }}</span></li>
             <li><strong>{{ status.backlog ?? '?' }}</strong><span>events waiting (backlog of the cycle){{ status.dirty ? ', ' ~ status.dirty ~ ' rows marked dirty' }}</span></li>
             <li><strong>{{ status.watermark ?? '?' }}</strong><span>watermark (UTC){{ status.cycle ? ', last cycle ' ~ status.cycle ~ ' UTC' }}</span></li>
         </ul>

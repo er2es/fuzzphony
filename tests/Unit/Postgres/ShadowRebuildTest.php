@@ -44,7 +44,7 @@ final class ShadowRebuildTest extends TestCase
         $connection = new RecordingConnection(static fn(string $sql): mixed => true);
         $generator = new PostgresSchemaGenerator();
 
-        self::assertTrue((new ShadowRebuild($connection, $generator))->begin(Indexes::products('manual'), false));
+        self::assertTrue(new ShadowRebuild($connection, $generator)->begin(Indexes::products('manual'), false));
         self::assertSame([
             ...self::PROBE,
             [self::LOCK, self::KEY],
@@ -62,7 +62,7 @@ final class ShadowRebuildTest extends TestCase
         $connection = new RecordingConnection(static fn(string $sql): mixed => false);
 
         try {
-            (new ShadowRebuild($connection, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), false);
+            new ShadowRebuild($connection, new PostgresSchemaGenerator())->begin(Indexes::products('manual'), false);
             self::fail('InvalidArgument expected');
         } catch (RebuildAlreadyRunning $e) {
             self::assertSame('A rebuild of "products" is already running.', $e->getMessage());
@@ -75,7 +75,7 @@ final class ShadowRebuildTest extends TestCase
         $connection = new RecordingConnection(static fn(string $sql): mixed => $sql === self::LOCK ? true : null);
         $generator = new PostgresSchemaGenerator();
 
-        self::assertFalse((new ShadowRebuild($connection, $generator))->begin(Indexes::products('manual'), false));
+        self::assertFalse(new ShadowRebuild($connection, $generator)->begin(Indexes::products('manual'), false));
         self::assertSame([
             ...self::PROBE,
             [self::LOCK, self::KEY],
@@ -90,7 +90,7 @@ final class ShadowRebuildTest extends TestCase
         foreach ([false, true] as $resume) {
             $connection = new RecordingConnection(static fn(string $sql): mixed => str_contains($sql, 'current_setting') ? 'on' : true);
 
-            self::assertFalse((new ShadowRebuild($connection, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), $resume));
+            self::assertFalse(new ShadowRebuild($connection, new PostgresSchemaGenerator())->begin(Indexes::products('manual'), $resume));
             self::assertSame(self::PROBE, $connection->log);
         }
     }
@@ -98,11 +98,11 @@ final class ShadowRebuildTest extends TestCase
     public function testAResumedRunContinuesALeftOverRebuildOrGoesInPlace(): void
     {
         $leftOver = new RecordingConnection(static fn(string $sql): mixed => true);
-        self::assertTrue((new ShadowRebuild($leftOver, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), true));
+        self::assertTrue(new ShadowRebuild($leftOver, new PostgresSchemaGenerator())->begin(Indexes::products('manual'), true));
         self::assertSame([...self::PROBE, [self::LOCK, self::KEY], [self::LEFT_OVER, self::LEFT_OVER_PARAMS], ['SELECT max(id) FROM "public"."fuzzphony_products__next"', []]], $leftOver->log, 'nothing is recreated, the lock is kept');
 
         $none = new RecordingConnection(static fn(string $sql): mixed => $sql === self::LOCK);
-        self::assertFalse((new ShadowRebuild($none, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), true));
+        self::assertFalse(new ShadowRebuild($none, new PostgresSchemaGenerator())->begin(Indexes::products('manual'), true));
         self::assertSame([...self::PROBE, [self::LOCK, self::KEY], [self::LEFT_OVER, self::LEFT_OVER_PARAMS], [self::UNLOCK, self::KEY]], $none->log);
     }
 
@@ -111,7 +111,7 @@ final class ShadowRebuildTest extends TestCase
         $leftOver = new RecordingConnection(static fn(string $sql): mixed => true);
         $generator = new PostgresSchemaGenerator();
 
-        self::assertTrue((new ShadowRebuild($leftOver, $generator))->discardLeftover(Indexes::products('manual')));
+        self::assertTrue(new ShadowRebuild($leftOver, $generator)->discardLeftover(Indexes::products('manual')));
         self::assertSame([
             [self::CLOCK, []],
             ['BEGIN', []],
@@ -123,11 +123,11 @@ final class ShadowRebuildTest extends TestCase
         ], $leftOver->log);
 
         $running = new RecordingConnection(static fn(string $sql): mixed => $sql !== self::XACT_LOCK);
-        self::assertFalse((new ShadowRebuild($running, $generator))->discardLeftover(Indexes::products('manual')));
+        self::assertFalse(new ShadowRebuild($running, $generator)->discardLeftover(Indexes::products('manual')));
         self::assertSame([[self::CLOCK, []], ['BEGIN', []], [self::LOCK_TIMEOUT, []], [self::XACT_LOCK, self::KEY], ['COMMIT', []]], $running->log, 'a running rebuild is left alone');
 
         $nothing = new RecordingConnection(static fn(string $sql): mixed => $sql === self::XACT_LOCK);
-        self::assertFalse((new ShadowRebuild($nothing, $generator))->discardLeftover(Indexes::products('manual')));
+        self::assertFalse(new ShadowRebuild($nothing, $generator)->discardLeftover(Indexes::products('manual')));
         self::assertSame([[self::CLOCK, []], ['BEGIN', []], [self::LOCK_TIMEOUT, []], [self::XACT_LOCK, self::KEY], [self::ANY_LEFT_OVER, self::ANY_LEFT_OVER_PARAMS], ['COMMIT', []]], $nothing->log);
     }
 
@@ -143,7 +143,7 @@ final class ShadowRebuildTest extends TestCase
         });
 
         try {
-            (new ShadowRebuild($busy, $generator, lockTimeout: '50ms'))->discardLeftover(Indexes::products('manual'));
+            new ShadowRebuild($busy, $generator, lockTimeout: '50ms')->discardLeftover(Indexes::products('manual'));
             self::fail('EngineFailure expected');
         } catch (EngineFailure $e) {
             self::assertSame('Fuzzphony could not discard the rebuild of "products" a failed run left over: it could not lock "public"."fuzzphony_products" within 50ms (long transactions or autovacuum hold it). Nothing was changed: run it again.', $e->getMessage());
@@ -227,7 +227,7 @@ final class ShadowRebuildTest extends TestCase
         });
 
         try {
-            (new ShadowRebuild($connection, new PostgresSchemaGenerator()))->begin(Indexes::products('manual'), false);
+            new ShadowRebuild($connection, new PostgresSchemaGenerator())->begin(Indexes::products('manual'), false);
             self::fail('the failure reaches the caller');
         } catch (\RuntimeException $e) {
             self::assertSame('boom', $e->getMessage());
@@ -243,7 +243,7 @@ final class ShadowRebuildTest extends TestCase
         });
         $generator = new PostgresSchemaGenerator();
 
-        (new ShadowRebuild($connection, $generator))->finish(Indexes::products('manual'));
+        new ShadowRebuild($connection, $generator)->finish(Indexes::products('manual'));
 
         $catchUp = static fn(string $where): string => sprintf(
             "WITH batch AS (\n    DELETE FROM \"public\".\"fuzzphony_products__changes\"%s\n    RETURNING id\n), refreshed AS (\n    SELECT \"public\".\"fuzzphony_refresh_products__next\"(ARRAY(SELECT id FROM batch)) AS written\n)\nSELECT (SELECT count(*) FROM batch) FROM refreshed",
@@ -269,7 +269,7 @@ final class ShadowRebuildTest extends TestCase
     {
         $connection = new RecordingConnection(static fn(string $sql): mixed => str_starts_with($sql, 'WITH batch') ? 5_000 : null);
 
-        (new ShadowRebuild($connection, new PostgresSchemaGenerator()))->finish(Indexes::products('manual'));
+        new ShadowRebuild($connection, new PostgresSchemaGenerator())->finish(Indexes::products('manual'));
 
         $batches = array_filter($connection->log, static fn(array $entry): bool => $entry[1] === ['limit' => 5_000]);
         self::assertCount(20, $batches, 'a write rate above the catch-up rate cannot keep it looping: the rest is refreshed under the lock');
@@ -288,9 +288,9 @@ final class ShadowRebuildTest extends TestCase
         });
         $paused = [];
 
-        (new ShadowRebuild($connection, new PostgresSchemaGenerator(), pause: static function (int $microseconds) use (&$paused): void {
+        new ShadowRebuild($connection, new PostgresSchemaGenerator(), pause: static function (int $microseconds) use (&$paused): void {
             $paused[] = $microseconds;
-        }))->finish(Indexes::products('manual'));
+        })->finish(Indexes::products('manual'));
 
         $statements = array_values(array_filter(array_column($connection->log, 0), static fn(string $sql): bool => !str_starts_with($sql, 'CREATE INDEX') && !str_starts_with($sql, 'ANALYZE')));
         $batch = static fn(string $sql): string => str_contains($sql, 'LIMIT :limit') ? 'batch' : (str_starts_with($sql, 'WITH batch') ? 'rest' : $sql);
@@ -300,7 +300,7 @@ final class ShadowRebuildTest extends TestCase
             'BEGIN', 'batch', 'COMMIT', // one more batch outside the lock
             'BEGIN', self::LOCK_TIMEOUT, self::SWAP_LOCK,
             'BEGIN', 'batch', 'COMMIT',
-            'BEGIN', self::LOCK_TIMEOUT, self::SWAP_LOCK, 'rest', (new PostgresSchemaGenerator())->swap(Indexes::products('manual')), 'COMMIT',
+            'BEGIN', self::LOCK_TIMEOUT, self::SWAP_LOCK, 'rest', new PostgresSchemaGenerator()->swap(Indexes::products('manual')), 'COMMIT',
             self::UNLOCK,
         ], array_map($batch, $statements));
         self::assertCount(2, $paused);
@@ -320,7 +320,7 @@ final class ShadowRebuildTest extends TestCase
         });
 
         try {
-            (new ShadowRebuild($connection, new PostgresSchemaGenerator(), lockTimeout: '50ms', pause: static function (int $microseconds): void {}))->finish(Indexes::products('manual'));
+            new ShadowRebuild($connection, new PostgresSchemaGenerator(), lockTimeout: '50ms', pause: static function (int $microseconds): void {})->finish(Indexes::products('manual'));
             self::fail('EngineFailure expected');
         } catch (EngineFailure $e) {
             self::assertSame(
@@ -389,11 +389,11 @@ final class ShadowRebuildTest extends TestCase
     {
         $generator = new PostgresSchemaGenerator();
         $keep = new RecordingConnection(static fn(string $sql): mixed => true);
-        (new ShadowRebuild($keep, $generator))->abort(Indexes::products('manual'), true);
+        new ShadowRebuild($keep, $generator)->abort(Indexes::products('manual'), true);
         self::assertSame([[self::UNLOCK, self::KEY]], $keep->log);
 
         $discard = new RecordingConnection(static fn(string $sql): mixed => true);
-        (new ShadowRebuild($discard, $generator))->abort(Indexes::products('manual'), false);
+        new ShadowRebuild($discard, $generator)->abort(Indexes::products('manual'), false);
         self::assertSame([['BEGIN', []], [self::LOCK_TIMEOUT, []], [$generator->discardRebuild(Indexes::products('manual')), []], ['COMMIT', []], [self::UNLOCK, self::KEY]], $discard->log);
     }
 
@@ -411,7 +411,7 @@ final class ShadowRebuildTest extends TestCase
             });
 
             try {
-                (new ShadowRebuild($connection, $generator, lockTimeout: '50ms'))->abort(Indexes::products('manual'), false);
+                new ShadowRebuild($connection, $generator, lockTimeout: '50ms')->abort(Indexes::products('manual'), false);
                 self::fail('the failure reaches the caller');
             } catch (\Throwable $e) {
                 if ($wrapped === null) {
@@ -438,7 +438,7 @@ final class ShadowRebuildTest extends TestCase
         });
 
         try {
-            (new ShadowRebuild($connection, $generator, lockTimeout: '50ms'))->begin(Indexes::products('manual'), false);
+            new ShadowRebuild($connection, $generator, lockTimeout: '50ms')->begin(Indexes::products('manual'), false);
             self::fail('EngineFailure expected');
         } catch (EngineFailure $e) {
             self::assertSame('Fuzzphony rebuild of "products" did not start: it could not lock "public"."fuzzphony_products" within 50ms (long transactions or autovacuum hold it). Nothing was changed: run it again.', $e->getMessage());

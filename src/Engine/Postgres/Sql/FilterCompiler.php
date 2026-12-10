@@ -11,14 +11,14 @@ use Fuzzphony\Core\Query\Filter\Operator;
 use Fuzzphony\Core\Support\Coerce;
 
 /** @internal Compiles where() conditions against the typed filter columns of the sidecar table. */
-final class FilterCompiler
+final readonly class FilterCompiler
 {
     private const int MAX_IN_VALUES = 1000;
 
     /** The name of the condition SearchBuilder::kinds() adds: no filter of an index can have it (a filter name is an identifier). */
     public const string KINDS = '#kinds';
 
-    public function __construct(private readonly IndexDefinition $index) {}
+    public function __construct(private IndexDefinition $index) {}
 
     /** @param list<Condition> $conditions */
     public function compile(array $conditions, ParameterBag $params, string $alias = 's'): string

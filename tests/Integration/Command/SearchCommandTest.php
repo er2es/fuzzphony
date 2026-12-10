@@ -24,6 +24,7 @@ final class SearchCommandTest extends TestCase
     private CommandTestCase $context;
     private CommandTester $tester;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();
@@ -212,6 +213,7 @@ final class SearchCommandTest extends TestCase
     {
         // what the bundle wires: the application's Fuzzphony has a gate with a denying guard, the command's one has none
         $denying = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 throw AccessDenied::forIndex($index->name);
@@ -258,6 +260,7 @@ final class SearchCommandTest extends TestCase
     public function testCompleteAppliesTheUserAndTheTenantToTheGuards(): void
     {
         $denying = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 throw AccessDenied::forIndex($index->name);

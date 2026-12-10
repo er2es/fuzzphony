@@ -16,6 +16,7 @@ final class MixedCaseExtensionSchemaTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -27,6 +28,7 @@ final class MixedCaseExtensionSchemaTest extends TestCase
     }
 
     /** Tolerant: a failing setUp() or test must never leave unaccent stranded or "FzExt" behind. */
+    #[\Override]
     protected function tearDown(): void
     {
         $inFzExt = $this->connection->fetchValue(<<<'SQL'
@@ -43,7 +45,7 @@ final class MixedCaseExtensionSchemaTest extends TestCase
 
     public function testTheNormaliserWorksWithAMixedCaseExtensionSchema(): void
     {
-        (new PostgresSchemaGenerator(new Names('FzExt', 'fz_mixed')))->global(Indexes::products())->apply($this->connection);
+        new PostgresSchemaGenerator(new Names('FzExt', 'fz_mixed'))->global(Indexes::products())->apply($this->connection);
 
         self::assertSame('arvizturo tukorfurogep', $this->connection->fetchValue("SELECT fz_mixed.fuzzphony_norm('Árvíztűrő  TÜKÖRFÚRÓGÉP!')"));
     }

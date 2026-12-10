@@ -38,7 +38,7 @@ final class SameRowAsTest extends TestCase
     public function testTheOptionIsReadWrittenAndExportedTheSameWayEverywhere(): void
     {
         $builder = self::builder()->build();
-        $yaml = (new ArrayDefinitionLoader())->load('customers', [
+        $yaml = new ArrayDefinitionLoader()->load('customers', [
             'source' => ['table' => 'customer'],
             'fields' => ['name' => ['weight' => 'A', 'fuzzy' => true], 'address' => ['weight' => 'C', 'fuzzy' => true, 'many' => self::ADDRESS]],
             'filters' => ['city' => ['type' => 'string', 'many' => [...self::CITY, 'same_row_as' => 'address']]],
@@ -46,11 +46,11 @@ final class SameRowAsTest extends TestCase
 
         self::assertEquals($builder, $yaml);
         self::assertSame('address', $builder->filter('city')->many?->sameRowAs);
-        $array = (new ArrayExporter())->export($builder);
+        $array = new ArrayExporter()->export($builder);
         self::assertSame(['city' => ['type' => 'string', 'many' => [...self::CITY, 'same_row_as' => 'address']]], $array['filters'] ?? null);
-        self::assertEquals($builder, (new ArrayDefinitionLoader())->load('customers', $array));
-        self::assertStringContainsString("'same_row_as' => 'address'", (new BuilderExporter())->export($builder));
-        self::assertStringNotContainsString('same_row_as', (new BuilderExporter())->export(self::builder(self::CITY)->build()));
+        self::assertEquals($builder, new ArrayDefinitionLoader()->load('customers', $array));
+        self::assertStringContainsString("'same_row_as' => 'address'", new BuilderExporter()->export($builder));
+        self::assertStringNotContainsString('same_row_as', new BuilderExporter()->export(self::builder(self::CITY)->build()));
         self::assertEquals(new ManyValues('address', 'customer_id', 'city', sameRowAs: 'address'), ManyValues::fromArray('i', 'x', [...self::CITY, 'same_row_as' => 'address']));
     }
 
@@ -61,9 +61,9 @@ final class SameRowAsTest extends TestCase
 
         self::assertNotSame(Fingerprint::definition($without), Fingerprint::definition($with), 'schema --apply adds the column');
         self::assertNotSame(Fingerprint::documents($without), Fingerprint::documents($with), 'a reindex fills the column');
-        self::assertSame(['address', 'customer_id', 'city', 50, 'id'], (new ManyValues('address', 'customer_id', 'city'))->fingerprint(), 'the 0.12.4 hash');
-        self::assertSame(['address', 'customer_id', 'city', 50, 'id', 'same_row_as:address'], (new ManyValues('address', 'customer_id', 'city', sameRowAs: 'address'))->documentsFingerprint());
-        self::assertSame(self::CITY, (new ManyValues('address', 'customer_id', 'city'))->toArray());
+        self::assertSame(['address', 'customer_id', 'city', 50, 'id'], new ManyValues('address', 'customer_id', 'city')->fingerprint(), 'the 0.12.4 hash');
+        self::assertSame(['address', 'customer_id', 'city', 50, 'id', 'same_row_as:address'], new ManyValues('address', 'customer_id', 'city', sameRowAs: 'address')->documentsFingerprint());
+        self::assertSame(self::CITY, new ManyValues('address', 'customer_id', 'city')->toArray());
     }
 
     /** @return iterable<string, array{\Closure(): mixed, string}> */
@@ -99,7 +99,7 @@ final class SameRowAsTest extends TestCase
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('Filter "city": many "same_row_as" must name a many field of the index (a non-empty string)');
-        (new ArrayDefinitionLoader())->load('customers', [
+        new ArrayDefinitionLoader()->load('customers', [
             'source' => ['table' => 'customer'],
             'fields' => ['name' => 'A', 'address' => ['weight' => 'C', 'many' => self::ADDRESS]],
             'filters' => ['city' => ['type' => 'string', 'many' => [...self::CITY, 'same_row_as' => ['address']]]],
@@ -134,7 +134,7 @@ final class SameRowAsTest extends TestCase
     {
         $generator = new PostgresSchemaGenerator(new Names());
         $with = self::builder()->build();
-        $column = (new Names())->sameRowColumnName($with->filter('city'));
+        $column = new Names()->sameRowColumnName($with->filter('city'));
         $sql = implode("\n", array_map(static fn($s): string => $s->sql, $generator->index($with)->statements));
 
         self::assertStringContainsString(sprintf('ALTER TABLE "public"."fuzzphony_customers__values" ADD COLUMN "%s" text[];', $column), $sql, 'nullable, no default: metadata only');

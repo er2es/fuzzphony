@@ -25,6 +25,7 @@ final class OrmSyncListenerIdTypesTest extends TestCase
         yield 'an int' => [5, [5]];
         yield 'a string' => ['abc', ['abc']];
         yield 'a Stringable object (a uuid value object) becomes its string' => [new class implements \Stringable {
+            #[\Override]
             public function __toString(): string
             {
                 return 'uuid-1';
@@ -39,7 +40,7 @@ final class OrmSyncListenerIdTypesTest extends TestCase
     #[DataProvider('identifiers')]
     public function testOnlyIntStringAndStringableIdentifiersAreDispatched(mixed $identifier, ?array $dispatched): void
     {
-        $index = (new AttributeDefinitionLoader())->load(Article::class);
+        $index = new AttributeDefinitionLoader()->load(Article::class);
         $dispatcher = $this->createMock(RefreshDispatcher::class);
         if ($dispatched === null) {
             $dispatcher->expects(self::never())->method('dispatch');

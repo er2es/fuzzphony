@@ -50,7 +50,7 @@ final class LiveUrlDefaults
             return $this->defaults[$class];
         }
         $defaults = [];
-        foreach ((new ReflectionClass($class))->getProperties() as $property) {
+        foreach (new ReflectionClass($class)->getProperties() as $property) {
             $live = $property->getAttributes(LiveProp::class)[0] ?? null;
             if ($live === null || $property->getDefaultValue() === null) {
                 continue;

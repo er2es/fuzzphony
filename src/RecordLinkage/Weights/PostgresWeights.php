@@ -23,6 +23,7 @@ final class PostgresWeights implements WeightsProvider
         private readonly Names $names,
     ) {}
 
+    #[\Override]
     public function active(string $profile, int|string|null $tenant): ?Weights
     {
         $key = $profile . "\0" . Weights::tenantKey($tenant);

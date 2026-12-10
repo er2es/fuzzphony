@@ -20,6 +20,7 @@ final class DefinitionProviderGrantedTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -46,6 +47,7 @@ final class DefinitionProviderGrantedTest extends TestCase
     public function testAGrantedFieldOfAProviderIsHiddenFromARestrictedViewer(): void
     {
         $provider = new class implements DefinitionProvider {
+            #[\Override]
             public function definitions(): iterable
             {
                 yield IndexDefinition::builder('prov_docs')->fromQuery('SELECT id, title, secret FROM fz_prov_doc')
@@ -53,6 +55,7 @@ final class DefinitionProviderGrantedTest extends TestCase
             }
         };
         $guard = new class implements FieldRestrictingGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'boss' ? Access::all() : Access::only(array_values(array_diff($index->fieldNames(), ['secret'])));

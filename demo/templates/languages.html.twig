@@ -18,7 +18,7 @@
             {% endfor %}
         </nav>
 
-        {{ ui.search_field(path('languages'), q, language.index, 'Search the ' ~ language.name ~ ' catalogue', {lang: code == 'en' ? null : code}) }}
+        {{ ui.search_field(path('languages'), q, language.index, 'Search the ' ~ language.name ~ ' catalogue', {lang: code == 'en' ? null : code}, false, true, true, code) }}
     </div>
 
     {% if q == '' %}
@@ -73,7 +73,7 @@
                             {% set sub %}{% if hit.highlights.description is defined %}{{ hit.highlights.description|raw }}{% else %}{{ row.description ?? '' }}{% endif %}{% endset %}
                             {{ ui.product_row(row.category ?? '', title, sub, aside, code) }}
                         {% else %}
-                            <li class="row no-lead"><span class="muted">Nothing found{% if language.presets|filter(p => p.q == q and p.kind ends with 'not matched')|length %}, as expected: the stemmer has no rule that turns this word into the one in the catalogue{% endif %}.</span></li>
+                            <li class="row no-lead"><span class="muted">Nothing found{% if language.presets|filter(p => p.q == q and p.kind ends with 'not matched')|length %}, as expected: {% if language.cjk ?? false %}the cjk analyzer compares characters, so it knows neither what the word means nor where a word ends{% else %}the stemmer has no rule that turns this word into the one in the catalogue{% endif %}{% endif %}.</span></li>
                         {% endfor %}
                     </ul>
                 {% endif %}
@@ -143,6 +143,19 @@
                 </p>
             </section>
         {% endif %}
+    {% endif %}
+
+    {% if language.cjk ?? false %}
+        <section aria-labelledby="limits">
+            <h2 id="limits" class="list-title">What the cjk analyzer does not do (experimental)</h2>
+            <ul class="list">
+                <li class="row no-lead"><div class="row-body"><span class="row-title">No word segmentation</span><span class="row-sub">An unspaced run is cut into overlapping two-character tokens; no dictionary decides where a word ends. A search for a word finds it inside a longer run, and a known word glued to a character the product does not have finds nothing.</span></div></li>
+                <li class="row no-lead"><div class="row-body"><span class="row-title">No meaning match</span><span class="row-sub">Only characters are compared. A word for the same thing that the catalogue spells differently, or a description of it, finds nothing unless a synonym group joins them.</span></div></li>
+                <li class="row no-lead"><div class="row-body"><span class="row-title">No stemming{% if code == 'ko' %}: a particle is not stripped{% endif %}</span><span class="row-sub">{% if code == 'ko' %}A Korean particle (<code lang="ko">를</code>, <code lang="ko">에서</code>) stays on the word. A form with a particle is found only through typo tolerance, not through an exact match.{% else %}Inflection and attached grammar are not removed; a form the catalogue does not contain is found only by typo tolerance.{% endif %}</span></div></li>
+            </ul>
+            {% if code == 'ja' %}<p class="callout" role="note"><strong>Japanese is work in progress.</strong> This is a first, honest version: bigram tokens, no word segmentation, synonyms work. A measurement on real Japanese text and an optional dictionary segmenter are planned for 1.2.0. <a href="https://github.com/er2es/fuzzphony/blob/main/docs/languages.md#japanese-what-to-expect-work-in-progress">What to expect</a>.</p>{% endif %}
+            <p class="muted caption">The queries marked <span class="flag is-limit">not matched</span> above are measured against these rows: each one finds nothing, typo tolerance included. See <a href="https://github.com/er2es/fuzzphony/blob/main/docs/languages.md">the language documentation</a>.</p>
+        </section>
     {% endif %}
 
     <details class="disclosure">

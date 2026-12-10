@@ -46,7 +46,7 @@ $container->setParameter('kernel.cache_dir', sys_get_temp_dir());
 $container->setParameter('kernel.build_dir', sys_get_temp_dir());
 
 try {
-    $extension = (new FuzzphonyBundle())->getContainerExtension();
+    $extension = new FuzzphonyBundle()->getContainerExtension();
     if ($extension === null) {
         throw new LogicException('no extension');
     }

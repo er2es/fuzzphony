@@ -13,6 +13,7 @@ final class RecordingLogger extends AbstractLogger
     /** @var list<array{string, array<array-key, mixed>}> */
     public array $calls = [];
 
+    #[\Override]
     public function log($level, string|\Stringable $message, array $context = []): void
     {
         $this->calls[] = [Coerce::str($level), $context];

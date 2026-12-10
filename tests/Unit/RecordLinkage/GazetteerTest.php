@@ -18,6 +18,7 @@ final class GazetteerTest extends TestCase
 {
     private string $dir;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/fz-gaz-' . bin2hex(random_bytes(4));
@@ -25,6 +26,7 @@ final class GazetteerTest extends TestCase
         copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/hu.sample.csv', $this->dir . '/hu.places.csv');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         foreach ((array) glob($this->dir . '/*') as $f) {
@@ -64,7 +66,7 @@ final class GazetteerTest extends TestCase
     public function testDefaultConfigBehavesAsBefore(string $a, string $b): void
     {
         $off = $this->comparator(false)->compare($a, $b);
-        $plain = (new PlaceComparator(PackLoader::load(['hu'])))->compare($a, $b);
+        $plain = new PlaceComparator(PackLoader::load(['hu']))->compare($a, $b);
 
         self::assertSame($plain->level, $off->level);
         self::assertSame($plain->similarity, $off->similarity);
@@ -109,7 +111,35 @@ final class GazetteerTest extends TestCase
         self::assertSame('bratislava', $parser->parse('Pozsony'));
         self::assertNull($parser->id('Nowhere'));
         self::assertSame('szeged', $parser->parse('Szeged II. ker.'));
-        self::assertNull((new PlaceParser(PackLoader::load(['hu'])))->id('Budapest'));
+        self::assertNull(new PlaceParser(PackLoader::load(['hu']))->id('Budapest'));
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function englishLevels(): iterable
+    {
+        yield 'exonym = endonym' => ['Vienna', 'Wien', 'exact'];
+        yield 'Cologne / Koeln' => ['Cologne', 'Koeln', 'exact'];
+        yield 'Florence / Firenze' => ['florence', 'FIRENZE', 'exact'];
+        yield 'a historical name' => ['Danzig', 'Gdansk', 'exact'];
+        yield 'two cities of one county' => ['Leeds', 'Bradford', 'same_region'];
+        yield 'a borough and its city' => ['Brooklyn', 'New York City', 'close'];
+        yield 'two cities of one state' => ['Houston', 'Austin', 'same_region'];
+        yield 'two far cities' => ['Leeds', 'Houston', 'disagree'];
+    }
+
+    #[DataProvider('englishLevels')]
+    public function testEnglishSampleLevels(string $a, string $b, string $level): void
+    {
+        $dir = $this->dir . '/en';
+        mkdir($dir);
+        copy(__DIR__ . '/../../../src/RecordLinkage/Resources/places/en.sample.csv', $dir . '/en.places.csv');
+        try {
+            self::assertSame([], GazetteerLoader::read($dir . '/en.places.csv')->warnings);
+            self::assertSame($level, new PlaceComparator(PackLoader::load(['en'], [], [$dir]))->compare($a, $b)->level);
+        } finally {
+            unlink($dir . '/en.places.csv');
+            rmdir($dir);
+        }
     }
 
     public function testSampleLoadsCleanAndCanonicalIsIdempotent(): void

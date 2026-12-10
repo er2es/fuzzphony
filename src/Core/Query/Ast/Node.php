@@ -8,5 +8,6 @@ namespace Fuzzphony\Core\Query\Ast;
 interface Node
 {
     /** Human-readable, canonical form (used by explain output and tests). */
+    #[\Override]
     public function __toString(): string;
 }

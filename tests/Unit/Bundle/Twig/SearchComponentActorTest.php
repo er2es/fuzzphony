@@ -64,6 +64,7 @@ final class SearchComponentActorTest extends TestCase
             public int $calls = 0;
             public int $charged = 0;
 
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 ++$this->calls;

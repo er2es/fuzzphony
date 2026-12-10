@@ -29,6 +29,7 @@ final class LinkagePurgeCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -36,6 +37,7 @@ final class LinkagePurgeCommand extends Command
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print what would be deleted; change nothing');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

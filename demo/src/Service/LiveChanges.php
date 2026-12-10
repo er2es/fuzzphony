@@ -153,6 +153,12 @@ final readonly class LiveChanges
         $deleted = $state['action'] === 'delete';
         // handled = the ledger row carries a fingerprint stamped after the change (a delete: the row left the ledger)
         $done = $deleted ? $row === false : ($row !== false && !$row['dirty'] && $row['fresh']);
+        // an update that changed no compared value leaves the ledger row alone (no event): the cycle has handled it once its watermark passed the row's indexing time
+        $unchanged = false;
+        if (!$done && !$deleted && $row !== false && !$row['dirty'] && $log !== null) {
+            $unchanged = (bool) $this->dbal->fetchOne(sprintf("SELECT s.watermark >= (SELECT indexed_at FROM fuzzphony.fuzzphony_lk_people WHERE id = :id) FROM %s s WHERE s.tenant = ''", $log), ['id' => $id]);
+            $done = $unchanged;
+        }
         $elapsed = microtime(true) - (float) $state['at'];
         $lag = $done && is_array($row) ? max(0.0, (float) $row['lag']) : null;
         $steps = $this->steps($id, $t0);
@@ -160,7 +166,7 @@ final readonly class LiveChanges
 
         return [
             'id' => $id, 'action' => $state['action'], 'fields' => $state['fields'], 'done' => $done, 'slow' => !$done && $elapsed > self::SLOW, 'elapsed' => $elapsed, 'lag' => $lag,
-            'seen' => is_array($row) ? $row['seen'] : null, 'dirty' => $dirtyAll,
+            'seen' => is_array($row) ? $row['seen'] : null, 'dirty' => $dirtyAll, 'unchanged' => $unchanged,
             'backlog' => is_array($cycle) ? (int) $cycle['backlog'] : null, 'parked' => is_array($cycle) ? $cycle['parked'] : null,
             'watermark' => is_array($cycle) ? $cycle['watermark'] : null, 'cycle' => is_array($cycle) ? $cycle['cycle'] : null, 'cycleAge' => is_array($cycle) && $cycle['cycle_age'] !== null ? (float) $cycle['cycle_age'] : null,
             'before' => $state['before'], 'after' => $after, 'steps' => $steps, 'outcome' => $done ? self::outcome($state['action'], $state['before'], $after, $steps) : null,

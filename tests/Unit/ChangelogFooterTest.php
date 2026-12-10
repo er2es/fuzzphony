@@ -13,6 +13,7 @@ final class ChangelogFooterTest extends TestCase
 {
     private string $text;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->text = (string) file_get_contents(__DIR__ . '/../../CHANGELOG.md');

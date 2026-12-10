@@ -67,7 +67,7 @@ final class SearchSqlBuilderRestrictedTest extends TestCase
     public function testARestrictedStrictBranchWithoutTheQueryFailsClosed(): void
     {
         $this->expectException(\LogicException::class);
-        (new SearchSqlBuilder(Indexes::products(), new Names(), [], ['name']))->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0);
+        new SearchSqlBuilder(Indexes::products(), new Names(), [], ['name'])->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0);
     }
 
     public function testTheFuzzyBranchFacetsTheExactTotalAndTheProbeAreRestricted(): void
@@ -92,7 +92,7 @@ final class SearchSqlBuilderRestrictedTest extends TestCase
 
     public function testAProbeOfWordsOnHiddenFieldsMatchesNothing(): void
     {
-        $probe = (new SearchSqlBuilder(Indexes::products(), new Names(), [], []))->probe([new Term('mouse'), new Term('cable')], true, [], new Thresholds())['sql'];
+        $probe = new SearchSqlBuilder(Indexes::products(), new Names(), [], [])->probe([new Term('mouse'), new Term('cable')], true, [], new Thresholds())['sql'];
 
         self::assertStringContainsString('q AS MATERIALIZED (SELECT NULL AS none)', $probe);
         self::assertStringContainsString('CROSS JOIN q WHERE false AND TRUE', $probe);
@@ -100,11 +100,11 @@ final class SearchSqlBuilderRestrictedTest extends TestCase
 
     public function testNullIsByteIdenticalToTheUnrestrictedStatement(): void
     {
-        $conditions = (new SearchQuery())->where('price', '<', 500)->conditions;
+        $conditions = new SearchQuery()->where('price', '<', 500)->conditions;
         foreach (['mouse', 'brand:razr -cable', 'wireless (mouse | -brand:logitech)', '"usb receiver" ergo*'] as $text) {
             $root = self::parse($text);
-            $tsquery = (new TsQueryCompiler(Indexes::products()))->compile($root);
-            $scoped = (new TsQueryCompiler(Indexes::products()))->hasFieldScope($root) ? $root : null;
+            $tsquery = new TsQueryCompiler(Indexes::products())->compile($root);
+            $scoped = new TsQueryCompiler(Indexes::products())->hasFieldScope($root) ? $root : null;
             $plain = new SearchSqlBuilder(Indexes::products(), new Names(), ['x' => [1]]);
             $null = new SearchSqlBuilder(Indexes::products(), new Names(), ['x' => [1]], null);
             foreach ([new Thresholds(), new Thresholds(typo: new TypoThresholds(similarity: 0.3))] as $t) {
@@ -121,14 +121,14 @@ final class SearchSqlBuilderRestrictedTest extends TestCase
     private static function ranked(array $allowed, string $text): string
     {
         $root = self::parse($text);
-        $tsquery = (new TsQueryCompiler(Indexes::products()))->compile($root);
+        $tsquery = new TsQueryCompiler(Indexes::products())->compile($root);
 
-        return (new SearchSqlBuilder(Indexes::products(), new Names(), [], $allowed))->ranked($tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
+        return new SearchSqlBuilder(Indexes::products(), new Names(), [], $allowed)->ranked($tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
     }
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

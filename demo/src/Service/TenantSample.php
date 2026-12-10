@@ -77,7 +77,7 @@ final readonly class TenantSample
         try {
             return ['ok' => true, 'value' => $call(), 'error' => null, 'message' => null];
         } catch (FuzzphonyException $e) {
-            return ['ok' => false, 'value' => null, 'error' => (new \ReflectionClass($e))->getShortName(), 'message' => $e->getMessage()];
+            return ['ok' => false, 'value' => null, 'error' => new \ReflectionClass($e)->getShortName(), 'message' => $e->getMessage()];
         }
     }
 

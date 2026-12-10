@@ -25,6 +25,7 @@ final readonly class FieldComparison implements \JsonSerializable
     }
 
     /** @return array{name: string, level: string, weight: float, m: float, u: float, similarity: ?float, note: ?string} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

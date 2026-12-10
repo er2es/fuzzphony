@@ -9,11 +9,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /** Korean (Hangul syllables, particles attached to words) end to end in the core search. */
 final class CjkKoreanTest extends CjkCorpusTestCase
 {
+    #[\Override]
     protected static function corpus(): string
     {
         return 'cjk_ko';
     }
 
+    #[\Override]
     protected static function rows(): array
     {
         return [
@@ -36,6 +38,7 @@ final class CjkKoreanTest extends CjkCorpusTestCase
         ];
     }
 
+    #[\Override]
     protected static function synonyms(): array
     {
         return [['group', ['핸드폰', '휴대폰', '스마트폰']]];

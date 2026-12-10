@@ -46,6 +46,7 @@ final readonly class MatchedWord implements \JsonSerializable
     }
 
     /** @return array{field: string, word: string, via: string, similarity: float|null, value_ord?: int, value?: string} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

@@ -16,6 +16,7 @@ final class SchemaCommandOutputTest extends TestCase
     private CommandTester $tester;
     private string $directory;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->context = new CommandTestCase();
@@ -23,6 +24,7 @@ final class SchemaCommandOutputTest extends TestCase
         $this->directory = sys_get_temp_dir() . '/fuzzphony-schema-output-test-' . bin2hex(random_bytes(4));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->removeDirectory($this->directory);

@@ -28,7 +28,7 @@ final class FuzzyQueryCompilerCorrectionsTest extends TestCase
     {
         $compiler = new FuzzyQueryCompiler(Indexes::products(), new Thresholds(), new Names(), [], $allowed, true, null, $corrections);
         $params = new ParameterBag();
-        $match = $compiler->compile((new QueryParser(256, 16))->parse($text)->root ?? throw new \LogicException('no query'), $params);
+        $match = $compiler->compile(new QueryParser(256, 16)->parse($text)->root ?? throw new \LogicException('no query'), $params);
         self::assertNotNull($match);
 
         return [$match, $params->all()];

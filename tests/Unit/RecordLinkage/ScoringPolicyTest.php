@@ -25,7 +25,7 @@ final class ScoringPolicyTest extends TestCase
 {
     public function testPolicyEqualsScorerThenRules(): void
     {
-        $profile = (new LinkProfile('p', 'people'))->locales('hu')->compare('name', C::personName())->compare('born', C::date())->block('name')
+        $profile = new LinkProfile('p', 'people')->locales('hu')->compare('name', C::personName())->compare('born', C::date())->block('name')
             ->rule('no_name', new Rule(all: ['name' => ['disagree']], cap: 'non_match'))->build();
         $model = new Model(0.5, [
             'name' => ['exact' => [0.8, 0.01], 'disagree' => [0.1, 0.94]],

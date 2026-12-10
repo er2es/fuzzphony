@@ -31,6 +31,7 @@ final class CompositeDoctrineTest extends TestCase
     private EntityManagerInterface $em;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -39,13 +40,14 @@ final class CompositeDoctrineTest extends TestCase
         $this->connection->execute('CREATE TABLE fz_cc_order_line (order_id integer NOT NULL REFERENCES fz_cc_order (id), line_no integer NOT NULL, name text NOT NULL, PRIMARY KEY (order_id, line_no))');
         $this->connection->execute('CREATE TABLE fz_cc_part (tenant varchar(100) NOT NULL, no integer NOT NULL, label text NOT NULL, PRIMARY KEY (tenant, no))');
         $this->em = new EntityManager(DoctrineTestCase::dbalConnection(), DoctrineTestCase::attributeConfig([__DIR__ . '/../../Fixtures/DoctrineComposite']));
-        $registry = new IndexRegistry((new DoctrineIndexDiscovery($this->em))->discover());
+        $registry = new IndexRegistry(new DoctrineIndexDiscovery($this->em)->discover());
         $engine = new PostgresEngine($this->connection);
         $this->fuzzphony = new Fuzzphony($engine, $registry);
         $this->fuzzphony->schema()->apply($this->connection);
         $this->em->getEventManager()->addEventListener(['postPersist', 'postUpdate', 'preRemove', 'postFlush'], new OrmSyncListener(new ImmediateRefreshDispatcher($engine), $registry));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -115,7 +117,7 @@ final class CompositeDoctrineTest extends TestCase
         $result = $this->fuzzphony->in('parts')->query('bulk')->limit(620)->get();
         self::assertCount(620, $result->hits);
         $this->connection->execute("DELETE FROM fz_cc_part WHERE no = 7");
-        $loaded = (new EntityLoader($this->em, $this->fuzzphony))->load($result, Part::class);
+        $loaded = new EntityLoader($this->em, $this->fuzzphony)->load($result, Part::class);
 
         self::assertCount(619, $loaded, 'a hit whose row vanished is skipped');
         self::assertSame($result->hits[0]->id, $loaded[0]['hit']->id, 'the ranking order is kept');
@@ -127,7 +129,7 @@ final class CompositeDoctrineTest extends TestCase
             ->source('part', 'SELECT tenant, no, label FROM fz_cc_part', entity: Part::class, idType: ['tenant' => 'string', 'no' => 'int'], idColumn: ['tenant', 'no'])
             ->source('line', 'SELECT order_id, line_no, name AS label FROM fz_cc_order_line', entity: OrderLine::class, idType: 'int', idColumn: ['order_id', 'line_no'])
             ->field('label', 'A')->language('english')->sync('orm')->build();
-        $registry = new IndexRegistry([...(new DoctrineIndexDiscovery($this->em))->discover(), $site]);
+        $registry = new IndexRegistry([...new DoctrineIndexDiscovery($this->em)->discover(), $site]);
         $engine = new PostgresEngine($this->connection);
         $fuzzphony = new Fuzzphony($engine, $registry);
         $fuzzphony->schema()->apply($this->connection);
@@ -144,7 +146,7 @@ final class CompositeDoctrineTest extends TestCase
         $keys = array_map(static fn(Hit $h): string => $h->kind . ':' . $h->id, $hits);
         sort($keys);
         self::assertSame(['line:10|1', 'part:a%7Cb|1'], $keys);
-        $entities = (new EntityLoader($em, $fuzzphony))->loadHits($hits);
+        $entities = new EntityLoader($em, $fuzzphony)->loadHits($hits);
         self::assertCount(2, $entities);
         $labels = array_map(static fn(object $e): string => $e instanceof Part ? $e->label : ($e instanceof OrderLine ? $e->name : ''), $entities);
         sort($labels);

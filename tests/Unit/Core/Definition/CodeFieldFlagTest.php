@@ -26,31 +26,31 @@ final class CodeFieldFlagTest extends TestCase
     {
         self::assertTrue($this->index()->field('number')?->code);
         self::assertFalse($this->index()->field('title')?->code);
-        $yaml = (new ArrayDefinitionLoader())->load('orders', ['fields' => ['number' => ['weight' => 'A', 'code' => true], 'title' => 'B']]);
+        $yaml = new ArrayDefinitionLoader()->load('orders', ['fields' => ['number' => ['weight' => 'A', 'code' => true], 'title' => 'B']]);
         self::assertTrue($yaml->field('number')?->code);
         $entity = new #[Searchable(name: 'orders', table: 'orders')] class {
             #[SearchField('A', column: 'number', code: true)]
             public string $number = '';
         };
-        self::assertTrue((new AttributeDefinitionLoader())->load($entity::class)->field('number')?->code);
+        self::assertTrue(new AttributeDefinitionLoader()->load($entity::class)->field('number')?->code);
     }
 
     public function testTheYamlFlagMustBeABoolean(): void
     {
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('"code" must be true or false');
-        (new ArrayDefinitionLoader())->load('orders', ['fields' => ['number' => ['weight' => 'A', 'code' => 'yes']]]);
+        new ArrayDefinitionLoader()->load('orders', ['fields' => ['number' => ['weight' => 'A', 'code' => 'yes']]]);
     }
 
     public function testTheExportersWriteTheFlagAndOmitItWhenOff(): void
     {
         $index = $this->index();
         /** @var array{fields: array<string, mixed>} $array */
-        $array = (new ArrayExporter())->export($index);
+        $array = new ArrayExporter()->export($index);
         self::assertSame(['weight' => 'A', 'code' => true], $array['fields']['number']);
         self::assertSame('B', $array['fields']['title']);
-        self::assertStringContainsString("->field('number', 'A', code: true)", (new BuilderExporter())->export($index));
-        self::assertStringContainsString("#[SearchField('A', column: 'number', code: true", (new AttributeExporter())->export($index));
-        self::assertStringNotContainsString('code: true', (new BuilderExporter())->export(IndexDefinition::builder('o')->fromTable('o')->field('t', 'B')->build()));
+        self::assertStringContainsString("->field('number', 'A', code: true)", new BuilderExporter()->export($index));
+        self::assertStringContainsString("#[SearchField('A', column: 'number', code: true", new AttributeExporter()->export($index));
+        self::assertStringNotContainsString('code: true', new BuilderExporter()->export(IndexDefinition::builder('o')->fromTable('o')->field('t', 'B')->build()));
     }
 }

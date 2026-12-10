@@ -220,6 +220,12 @@ if [ "$DEMO_LINKAGE" != 0 ]; then
         PGOPTIONS='-c client_min_messages=warning -c search_path=public' psql -q -v ON_ERROR_STOP=1 -f sql/lk_tenant.sql
         lkt_seeded=1
     fi
+    # The place gazetteer (the Places page, fuzzphony.linkage.gazetteer_paths): the shipped samples, copied where a locale has no file yet (-n keeps an edited one),
+    # before the training, so the first weights are trained with it and the doctor has nothing to say.
+    places_dir="${DEMO_PLACES_DIR:-/places}"
+    mkdir -p "$places_dir" && for l in hu en; do
+        [ -f "/app/src/RecordLinkage/Resources/places/$l.sample.csv" ] && cp -n "/app/src/RecordLinkage/Resources/places/$l.sample.csv" "$places_dir/$l.places.csv"
+    done
     # what the Processing page shows besides the run ledger: the time of each step and the workers used (the library records neither)
     psql -q -v ON_ERROR_STOP=1 -c "CREATE TABLE IF NOT EXISTS public.demo_lk_processing (step text NOT NULL, profile text NOT NULL, seconds numeric NOT NULL, workers int NOT NULL DEFAULT 1, rows_in bigint NOT NULL DEFAULT 0, recorded_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (step, profile))"
 else

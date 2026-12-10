@@ -123,26 +123,31 @@ final class PostgresEngineGuardTest extends TestCase
         // *other* catch branch, never wrapped into EngineFailure.
         $metrics = new RecordingMetricsCollector();
         $connection = new class implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
             }
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return str_starts_with($sql, 'SELECT pg_try_advisory_lock') ? false : null;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);
@@ -190,6 +195,7 @@ final class PostgresEngineGuardTest extends TestCase
     private static function connection(\Closure $failsOn): Connection
     {
         return new class ($failsOn) implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -198,6 +204,7 @@ final class PostgresEngineGuardTest extends TestCase
             /** @param \Closure(string): bool $failsOn */
             public function __construct(private readonly \Closure $failsOn) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 $this->check($sql);
@@ -208,6 +215,7 @@ final class PostgresEngineGuardTest extends TestCase
                 ]] : [];
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 $this->check($sql);
@@ -215,6 +223,7 @@ final class PostgresEngineGuardTest extends TestCase
                 return null;
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->check($sql);
@@ -222,6 +231,7 @@ final class PostgresEngineGuardTest extends TestCase
                 return 0;
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $callback($this);

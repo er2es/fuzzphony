@@ -22,6 +22,7 @@ final class SearchLogForgetCommandTest extends TestCase
     private PostgresEngine $engine;
     private Fuzzphony $fz;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

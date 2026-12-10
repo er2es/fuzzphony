@@ -23,6 +23,7 @@ final class ReleaseReviewTest extends TestCase
     private PostgresEngine $engine;
     private string $role;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -38,6 +39,7 @@ final class ReleaseReviewTest extends TestCase
         $this->connection->execute('CREATE ROLE ' . $this->role);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if (!isset($this->connection)) {
@@ -87,7 +89,7 @@ final class ReleaseReviewTest extends TestCase
         $index = $this->index('rr_a', 'rr_x');
         $this->fuzzphony($index);
         $names = new Names('public', 'public');
-        foreach ((new Grants($names, false))->for(GrantRole::Worker, [$index]) as $grant) {
+        foreach (new Grants($names, false)->for(GrantRole::Worker, [$index]) as $grant) {
             if (!$grant->optional) {
                 $this->connection->execute($grant->sql($this->role));
             }

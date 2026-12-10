@@ -10,6 +10,7 @@ final readonly class AllOf implements Node
     /** @param list<Node> $nodes at least two */
     public function __construct(public array $nodes) {}
 
+    #[\Override]
     public function __toString(): string
     {
         return '(' . implode(' AND ', array_map(strval(...), $this->nodes)) . ')';

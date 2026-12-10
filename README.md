@@ -171,7 +171,7 @@ See [Tables with a composite key](https://github.com/er2es/fuzzphony/blob/main/d
 "Is this record already in the register?" An opt-in part that scores whether two rows describe the same person or company from the fields you choose
 (names with nicknames and married names, birth dates, places, tax numbers, company registers). It uses the same sidecar index, and every result explains itself field by field in bits.
 You get a lookup, batch deduplication into clusters, a review queue with decisions and an audit log, weights trained on your data (and refitted from your decisions, with threshold advice),
-erasure and retention tools, and `fuzzphony:linkage:evaluate` for precision and recall on your own labelled pairs. Hungarian and English name rules and identifier checksums are included. An opt-in place gazetteer (aliases, historical names, districts, a hierarchy; CSV you bring, a small Hungarian sample included) improves place comparison ([how](docs/linkage.md#places-a-gazetteer-experimental-opt-in)).
+erasure and retention tools, and `fuzzphony:linkage:evaluate` for precision and recall on your own labelled pairs. Hungarian and English name rules and identifier checksums are included. An opt-in place gazetteer (aliases, historical names, districts, a hierarchy; CSV you bring, small Hungarian and English samples included) improves place comparison ([how](docs/linkage.md#places-a-gazetteer-experimental-opt-in)).
 
 **Experimental:** the linkage types, the `fuzzphony.linkage.*` configuration and the `fuzzphony:linkage:*` commands are public and documented,
 but carry no backward-compatibility promise until a later release declares them stable. The numbers in the
@@ -212,11 +212,11 @@ The [documentation index](https://github.com/er2es/fuzzphony/blob/main/docs/READ
 - Query length, term count, nesting depth and candidate sets are capped. Also set a PostgreSQL `statement_timeout` for the application's role.
 - Opt-in guards: rate limit, index authorization, field-level `granted` ([Security](https://github.com/er2es/fuzzphony/blob/main/docs/security.md); row-level authorization is out of scope).
 
-Report vulnerabilities privately: see [SECURITY.md](https://github.com/er2es/fuzzphony/blob/main/SECURITY.md).
+Report vulnerabilities privately: see [SECURITY.md](https://github.com/er2es/fuzzphony/blob/main/SECURITY.md). Every release has a source tarball, `SHA256SUMS` and a signed build provenance attestation ([how to verify](https://github.com/er2es/fuzzphony/blob/main/SECURITY.md#verifying-a-release)).
 
 ## Known limitations and roadmap
 
-Typo tolerance is trigram-based (it cannot tell a typo from a similar word), and a word with more matches than `limits.candidates` is ranked over its best matches with a lower-bound `total`. Record linkage is experimental, and text without spaces (Japanese, Chinese, Korean) has an opt-in, experimental analyzer (`analyzer: cjk`, bigram tokens, measured on small corpora, not yet reviewed by native speakers). PostgreSQL only. See [limitations](https://github.com/er2es/fuzzphony/blob/main/docs/limitations.md) and the [roadmap](https://github.com/er2es/fuzzphony/blob/main/docs/roadmap.md).
+Typo tolerance is trigram-based (it cannot tell a typo from a similar word), and a word with more matches than `limits.candidates` is ranked over its best matches with a lower-bound `total`. Record linkage is experimental, and text without spaces (Japanese, Chinese, Korean) has an opt-in, experimental analyzer (`analyzer: cjk`, bigram tokens, no word segmentation, measured on small corpora, not yet reviewed by native speakers: we are still working on it, see [Japanese: what to expect](https://github.com/er2es/fuzzphony/blob/main/docs/languages.md#japanese-what-to-expect-work-in-progress)). PostgreSQL only. See [limitations](https://github.com/er2es/fuzzphony/blob/main/docs/limitations.md) and the [roadmap](https://github.com/er2es/fuzzphony/blob/main/docs/roadmap.md).
 
 ## Contributing and license
 

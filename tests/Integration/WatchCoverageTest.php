@@ -21,6 +21,7 @@ final class WatchCoverageTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class WatchCoverageTest extends TestCase
         $this->connection->execute('CREATE TABLE wc_event_1 PARTITION OF wc_event FOR VALUES FROM (0) TO (1000)');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP VIEW IF EXISTS wc_customer_v');

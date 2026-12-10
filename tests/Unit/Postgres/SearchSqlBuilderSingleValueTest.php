@@ -37,10 +37,10 @@ final class SearchSqlBuilderSingleValueTest extends TestCase
     private static function ranked(?array $allowed, string $text, array $single, bool $fuzzy = false): string
     {
         $index = self::index();
-        $root = (new QueryParser())->parse($text)->root ?? throw new \LogicException('no query');
+        $root = new QueryParser()->parse($text)->root ?? throw new \LogicException('no query');
 
-        return (new SearchSqlBuilder($index, new Names(), [], $allowed, single: $single))
-            ->ranked((new TsQueryCompiler($index))->compile($root), $text, $fuzzy ? $root : null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
+        return new SearchSqlBuilder($index, new Names(), [], $allowed, single: $single)
+            ->ranked(new TsQueryCompiler($index)->compile($root), $text, $fuzzy ? $root : null, [], new RankingProfile(), new Thresholds(), 10, 0, [], $root)['sql'];
     }
 
     public function testEveryWordOnTheVisibleColumnsWithTheFieldBoundToOneValue(): void

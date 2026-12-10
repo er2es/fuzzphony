@@ -191,7 +191,7 @@ foreach ($sets as $profile => [$table, $columns]) {
     }
 
     foreach ($models as $label => $model) {
-        $weights = (new InMemoryWeights())->set($profile, null, new Weights(1, $model));
+        $weights = new InMemoryWeights()->set($profile, null, new Weights(1, $model));
         $linker = Linker::postgres($fuzzphony, [$profile => $profiles[$profile]], $weights);
         $query = $linker->profile($profile)->unlogged()->includeNonMatches()->limit(100);
         $started = microtime(true);

@@ -20,6 +20,7 @@ final class DefinitionProviderKernelTest extends TestCase
 
     private string $dir;
 
+    #[\Override]
     protected function setUp(): void
     {
         PostgresTestCase::dsn();
@@ -27,14 +28,15 @@ final class DefinitionProviderKernelTest extends TestCase
         CountingDefinitionProvider::$calls = 0;
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
-        (new Filesystem())->remove($this->dir);
+        new Filesystem()->remove($this->dir);
     }
 
     public function testTheTaggedProviderJoinsTheRegistryOnEveryBuildAndNotInTheWarmer(): void
     {
-        (new \ReflectionProperty(PhpFilesAdapter::class, 'valuesCache'))->setValue(null, []);
+        new \ReflectionProperty(PhpFilesAdapter::class, 'valuesCache')->setValue(null, []);
         foreach ([1, 2] as $build) {
             $kernel = new RegistryCacheKernel($this->dir, false, true, [], [CountingDefinitionProvider::class]);
             $kernel->boot();

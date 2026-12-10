@@ -28,6 +28,7 @@ final class PdoCallerTransactionTest extends TestCase
     private InterceptingConnection $spy;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $setup = PostgresTestCase::connect();
@@ -44,6 +45,7 @@ final class PdoCallerTransactionTest extends TestCase
         $this->pdo->exec(sprintf("SELECT set_config('%s', '0.55', false), set_config('%s', '0.22', false)", self::WORD_SIMILARITY, self::SIMILARITY));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if ($this->pdo->inTransaction()) {

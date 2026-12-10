@@ -31,6 +31,7 @@ final class EntityLoaderMixedTest extends TestCase
     /** @var \ArrayObject<int, string> */
     private \ArrayObject $selects;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -64,6 +65,7 @@ final class EntityLoaderMixedTest extends TestCase
             /** @param \ArrayObject<int, string> $selects */
             public function __construct(private readonly \ArrayObject $selects) {}
 
+            #[\Override]
             public function log($level, string|\Stringable $message, array $context = []): void
             {
                 if (isset($context['sql']) && is_string($context['sql']) && stripos($context['sql'], 'select') === 0) {
@@ -74,6 +76,7 @@ final class EntityLoaderMixedTest extends TestCase
         $this->loader = new EntityLoader(DoctrineTestCase::entityManager([new Middleware($logger)]), $this->fuzzphony);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fz_note, fz_free, fuzzphony_mixed, fuzzphony_arts, fuzzphony_notes_only, fuzzphony_bare CASCADE');
@@ -148,6 +151,6 @@ final class EntityLoaderMixedTest extends TestCase
     public function testWithoutTheFuzzphonyServiceItSaysSo(): void
     {
         $this->expectException(\LogicException::class);
-        (new EntityLoader(DoctrineTestCase::entityManager()))->loadHits([]);
+        new EntityLoader(DoctrineTestCase::entityManager())->loadHits([]);
     }
 }

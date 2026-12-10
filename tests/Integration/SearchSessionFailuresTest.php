@@ -19,6 +19,7 @@ final class SearchSessionFailuresTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -40,21 +41,25 @@ final class SearchSessionFailuresTest extends TestCase
         $failing = new class ($this->connection) implements Connection {
             public function __construct(private readonly Connection $inner) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 return $this->inner->fetchAll($sql, $params);
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 $this->inner->transactional(fn(): mixed => $callback($this));
@@ -62,6 +67,7 @@ final class SearchSessionFailuresTest extends TestCase
                 throw new \PDOException('COMMIT failed');
             }
 
+            #[\Override]
             public function inTransaction(): bool
             {
                 return $this->inner->inTransaction();

@@ -13,6 +13,11 @@ parameters:
     env(DEMO_ALLOW_EXPORT): ''
     # The Live changes page (/linkage/live) inserts, edits and deletes demo person rows (DEMO_ALLOW_LIVE=0 switches it off).
     env(DEMO_ALLOW_LIVE): ''
+    # The Places page (/linkage/places) edits the demo's own place gazetteer files (DEMO_ALLOW_PLACES=0 switches the edits off). They live in DEMO_PLACES_DIR (the
+    # `places` volume of the compose stack: php and worker read them, init seeds them from src/RecordLinkage/Resources/places), which fuzzphony.linkage.gazetteer_paths names.
+    env(DEMO_ALLOW_PLACES): ''
+    env(DEMO_PLACES_DIR): '%kernel.project_dir%/var/places'
+    app.places_dir: '%env(DEMO_PLACES_DIR)%'
     # The linkage retention (config/packages/fuzzphony.yaml uses it; the Privacy tab shows it).
     app.linkage.retention: { audit_days: 730, orphan_decisions_days: 30, review_days: 180 }
     env(DEMO_ALLOW_DEEP_DOCTOR): ''
@@ -47,6 +52,11 @@ services:
     app.synonym_cache:
         class: Symfony\Component\Cache\Adapter\FilesystemAdapter
         arguments: ['synonyms', 0, '/tmp/fuzzphony-demo-cache']
+
+    # Small answers that change rarely and were read on every render: the catalogue row estimate, the category names, the Speed view's bars (same /tmp, same reason).
+    app.catalog_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments: ['catalog', 0, '/tmp/fuzzphony-demo-cache']
 
     # The example chips of the /linkage page, picked from the seeded data once per row count (same /tmp, same reason).
     app.linkage_cache:

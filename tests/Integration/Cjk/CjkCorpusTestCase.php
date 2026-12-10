@@ -34,6 +34,7 @@ abstract class CjkCorpusTestCase extends TestCase
         return 'cjk';
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $name = static::corpus();

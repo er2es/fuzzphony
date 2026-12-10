@@ -21,6 +21,7 @@ final class PostgresEngineTransactionAwareTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -76,6 +77,7 @@ final class RecordingPdoConnection implements Connection
 
     public function __construct(private readonly Connection $delegate) {}
 
+    #[\Override]
     public function fetchAll(string $sql, array $params = []): array
     {
         $this->sql[] = $sql;
@@ -83,6 +85,7 @@ final class RecordingPdoConnection implements Connection
         return $this->delegate->fetchAll($sql, $params);
     }
 
+    #[\Override]
     public function fetchValue(string $sql, array $params = []): mixed
     {
         $this->sql[] = $sql;
@@ -90,6 +93,7 @@ final class RecordingPdoConnection implements Connection
         return $this->delegate->fetchValue($sql, $params);
     }
 
+    #[\Override]
     public function execute(string $sql, array $params = []): int
     {
         $this->sql[] = $sql;
@@ -97,11 +101,13 @@ final class RecordingPdoConnection implements Connection
         return $this->delegate->execute($sql, $params);
     }
 
+    #[\Override]
     public function transactional(callable $callback): mixed
     {
         return $this->delegate->transactional(fn(Connection $c): mixed => $callback($this));
     }
 
+    #[\Override]
     public function inTransaction(): bool
     {
         return $this->delegate->inTransaction();

@@ -11,9 +11,9 @@ use Fuzzphony\RecordLinkage\Review\AuditChain;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /** @internal The R phase of a dedupe run: the erasure anti-join, the re-clustering after an erased key, the carry-over of cluster ids, the audit of suspended decisions and the live swap. */
-final class SwapPhase
+final readonly class SwapPhase
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     public function run(): void
     {
@@ -47,7 +47,7 @@ final class SwapPhase
                 $this->recluster($c, array_values(array_unique(array_map(static fn(array $r): int => Coerce::int($r['local']), $gone))));
             }
 
-            (new ClusterIdCarryOver($this->x))->apply($c);
+            new ClusterIdCarryOver($this->x)->apply($c);
             // a pair decided after this run read the decisions is not open any more (a suspended pair stays, unless decided again since)
             $c->execute(
                 sprintf('DELETE FROM %1$s n USING %2$s d WHERE n.tenant = :t AND n.run_id = :r AND d.tenant = n.tenant AND d.a = n.a AND d.b = n.b AND (n.previous IS NULL OR d.decided_at >= (SELECT started_at FROM %3$s WHERE tenant = :u AND run_id = :s))', $this->x->t('review_next'), $this->x->t('decisions'), $this->x->t('runs')),
@@ -138,7 +138,7 @@ final class SwapPhase
         $next = $this->x->t('clusters_next');
         $t = ['t' => $this->x->tenantKey, 'r' => $this->x->run];
         $fresh = Coerce::int($c->fetchValue(sprintf('SELECT coalesce(max(local), 0) + 1 FROM %s WHERE tenant = :t AND run_id = :r', $next), $t));
-        [$applied] = (new DecisionReader($this->x))->read();
+        [$applied] = new DecisionReader($this->x)->read();
         foreach ($locals as $local) {
             $members = array_map(static fn(array $r): string => Coerce::str($r['k']), $c->fetchAll(sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND run_id = :r AND local = :l ORDER BY id', $next), $t + ['l' => $local]));
             $in = array_flip($members);

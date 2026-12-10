@@ -34,6 +34,7 @@ final class PurgeJob implements MaintenanceJob
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
 
+    #[\Override]
     public function run(): ?string
     {
         $now = ($this->clock)();

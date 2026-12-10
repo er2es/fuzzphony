@@ -48,6 +48,7 @@ final class SchemaCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -75,10 +76,11 @@ final class SchemaCommand extends Command
                 HELP);
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         if ($this->fuzzphony->registry()->all() === []) {
-            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+            new SymfonyStyle($input, $output)->writeln(IndexArgument::NONE);
 
             return Command::SUCCESS;
         }
@@ -210,6 +212,7 @@ final class SchemaCommand extends Command
         return Command::SUCCESS;
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('index')) {

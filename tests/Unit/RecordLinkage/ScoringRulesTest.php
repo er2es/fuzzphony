@@ -31,7 +31,7 @@ final class ScoringRulesTest extends TestCase
     /** @param array<string, Rule> $rules */
     private function profile(array $rules = []): ProfileDefinition
     {
-        $p = (new LinkProfile('person', 'people'))->locales('hu', 'en')
+        $p = new LinkProfile('person', 'people')->locales('hu', 'en')
             ->compare('name', C::personName()->alsoAgainst('birth_name'))
             ->compare('mother', C::personName())
             ->compare('born', C::date())
@@ -57,7 +57,7 @@ final class ScoringRulesTest extends TestCase
     /** @param array<string, Comparison> $c */
     private function score(ProfileDefinition $profile, array $c, MatchThresholds $t = new MatchThresholds()): Score
     {
-        return RuleSet::of($profile, $t)->apply((new Scorer($this->model()))->score($c), $c);
+        return RuleSet::of($profile, $t)->apply(new Scorer($this->model())->score($c), $c);
     }
 
     /** @return list<string> */
@@ -75,7 +75,7 @@ final class ScoringRulesTest extends TestCase
     public function testNoRulesLeavesTheScoreAlone(): void
     {
         $c = ['name' => new Comparison('exact'), 'born' => new Comparison('exact')];
-        $plain = (new Scorer($this->model()))->score($c);
+        $plain = new Scorer($this->model())->score($c);
 
         self::assertSame($plain, RuleSet::of($this->profile(), new MatchThresholds())->apply($plain, $c));
         self::assertTrue(RuleSet::of($this->profile(), new MatchThresholds())->isEmpty());
@@ -87,7 +87,7 @@ final class ScoringRulesTest extends TestCase
             'triple' => new Rule(all: ['born' => ['exact'], 'mother' => ['agree']], bits: 2.5),
             'odd' => new Rule(all: ['name' => ['family_only']], bits: -4.0),
         ]);
-        $plain = (new Scorer($this->model()))->score($c = ['name' => new Comparison('family_only'), 'mother' => new Comparison('exact'), 'born' => new Comparison('exact')]);
+        $plain = new Scorer($this->model())->score($c = ['name' => new Comparison('family_only'), 'mother' => new Comparison('exact'), 'born' => new Comparison('exact')]);
         $s = $this->score($p, $c);
 
         self::assertSame(['rule:triple/bonus', 'rule:odd/penalty'], self::ruleLines($s));
@@ -148,7 +148,7 @@ final class ScoringRulesTest extends TestCase
         self::assertTrue(Rule::holds(C::DATE, $date->compare('1950-03-01', '1950-07-09'), ['disagree']), 'same_year is not an agreement');
         self::assertTrue(Rule::holds(C::DATE, $date->compare('1950-03-01', '1950-01-03'), ['agree', 'swapped_day_month']));
 
-        $id = new IdentifierComparator((new IdSchemes(PackLoader::load(['hu'])))->get('hu.tax_number'));
+        $id = new IdentifierComparator(new IdSchemes(PackLoader::load(['hu']))->get('hu.tax_number'));
         self::assertTrue(Rule::holds(C::IDENTIFIER, $id->compare('10773381-2-41', '12345676-2-42'), ['both_valid']));
         self::assertFalse(Rule::holds(C::IDENTIFIER, $id->compare('10773381-2-41', '10773381-2-41'), ['both_valid', 'disagree']));
         self::assertTrue(Rule::holds(C::IDENTIFIER, Comparison::missing(), ['missing']));

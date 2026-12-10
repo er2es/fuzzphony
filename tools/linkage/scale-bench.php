@@ -432,7 +432,7 @@ function child(string $step, string $dsn, string $profile, string $outDir, bool 
             $seconds = [];
             $result = null;
             for ($i = 0; $i < 2; ++$i) {
-                [$s, $result] = $time(static fn() => (new Trainer($fuzzphony, $connection, $b['registry']))->train($profile, null, $opts));
+                [$s, $result] = $time(static fn() => new Trainer($fuzzphony, $connection, $b['registry'])->train($profile, null, $opts));
                 $seconds[] = $s;
                 $hashes[] = sha1(json_encode(WeightsStore::encode($result->model, $result->hashes), \JSON_THROW_ON_ERROR));
             }
@@ -445,9 +445,9 @@ function child(string $step, string $dsn, string $profile, string $outDir, bool 
             $definition = $b['registry']->get($profile);
             $file = $outDir . '/weights.' . $profile . '.json';
             $model = is_file($file) ? WeightsStore::decode(1, (string) file_get_contents($file))->model : throw new RuntimeException('run the train step first: ' . $file);
-            $weights = (new InMemoryWeights())->set($profile, null, new Weights(1, $model));
+            $weights = new InMemoryWeights()->set($profile, null, new Weights(1, $model));
             $table = ['person' => 'lk_person', 'company' => 'lk_company'][$profile];
-            $run = (new DedupeRun($fuzzphony, $connection, $b['registry'], $weights))->run($profile, null, new DedupeOptions(batch: 20000, resume: $resume, restart: !$resume));
+            $run = new DedupeRun($fuzzphony, $connection, $b['registry'], $weights)->run($profile, null, new DedupeOptions(batch: 20000, resume: $resume, restart: !$resume));
             $s = $run->stats;
             $clusters = $names->linkageDedupe($profile, 'clusters');
             $cap = 50;

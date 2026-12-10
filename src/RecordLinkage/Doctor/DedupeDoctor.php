@@ -69,7 +69,7 @@ final readonly class DedupeDoctor
         foreach ($last as $row) {
             $tenant = Coerce::str($row['tenant']);
             $label = $name . ($tenant === '' ? '' : ' (' . $tenant . ')');
-            $decoded = json_decode(Coerce::str($row['stats']), true);
+            $decoded = Coerce::json(Coerce::str($row['stats']));
             $s = is_array($decoded) ? $decoded : [];
             $count = static fn(string $key): int => Coerce::int($s[$key] ?? 0);
             $summary = sprintf(

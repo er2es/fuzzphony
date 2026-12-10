@@ -1,0 +1,44 @@
+name: Release assets
+
+# On a version tag: a source tarball, its SHA256SUMS and a signed build provenance attestation (Sigstore, keyless), attached to the
+# GitHub release that .superpowers/release.sh creates. Only GITHUB_TOKEN is used; no secret, no personal token.
+# Verify a download with:  gh attestation verify fuzzphony-<version>.tar.gz --repo er2es/fuzzphony
+on:
+  push:
+    tags: ['v*']
+
+permissions: read-all
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach the files to the release
+      id-token: write # the keyless signing identity of the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the source tarball and the checksums
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          name="fuzzphony-${TAG#v}"
+          git archive --format=tar.gz --prefix="${name}/" -o "${name}.tar.gz" "$TAG"
+          sha256sum "${name}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: fuzzphony-*.tar.gz
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # release.sh pushes the tag first and creates the release right after: wait for it (up to 5 minutes)
+          for i in $(seq 1 30); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release upload "$TAG" fuzzphony-*.tar.gz SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

@@ -25,71 +25,71 @@ final class ExportersTest extends TestCase
 {
     public function testArrayExportRoundTripsThroughTheLoader(): void
     {
-        $original = Indexes::products()->withThresholds((new Thresholds())->with(['relevance' => ['min_score' => 0.05], 'typo' => ['mode' => 'always']]));
+        $original = Indexes::products()->withThresholds(new Thresholds()->with(['relevance' => ['min_score' => 0.05], 'typo' => ['mode' => 'always']]));
 
-        $reloaded = (new ArrayDefinitionLoader())->load('products', (new ArrayExporter())->export($original));
+        $reloaded = new ArrayDefinitionLoader()->load('products', new ArrayExporter()->export($original));
 
         self::assertEquals($original, $reloaded);
     }
 
     public function testRelaxWhenEmptyRoundTripsAndIsOnlyExportedWhenChanged(): void
     {
-        $original = Indexes::products()->withThresholds((new Thresholds())->with(['rescue' => ['drop_unmatched' => false]]));
-        $exported = (new ArrayExporter())->export($original);
+        $original = Indexes::products()->withThresholds(new Thresholds()->with(['rescue' => ['drop_unmatched' => false]]));
+        $exported = new ArrayExporter()->export($original);
 
         self::assertSame(['rescue' => ['drop_unmatched' => false]], $exported['thresholds'] ?? null);
-        self::assertEquals($original, (new ArrayDefinitionLoader())->load('products', $exported));
+        self::assertEquals($original, new ArrayDefinitionLoader()->load('products', $exported));
         self::assertStringContainsString("    thresholds:
         rescue:
           drop_unmatched: false
-", (new YamlExporter())->export($original));
-        self::assertArrayNotHasKey('thresholds', (new ArrayExporter())->export(Indexes::products()));
+", new YamlExporter()->export($original));
+        self::assertArrayNotHasKey('thresholds', new ArrayExporter()->export(Indexes::products()));
     }
 
     public function testDidYouMeanIsExportedOnlyWhenSwitchedOff(): void
     {
-        $off = Indexes::products()->withThresholds((new Thresholds())->with(['rescue' => ['did_you_mean' => false, 'correct_when_empty' => false]]));
+        $off = Indexes::products()->withThresholds(new Thresholds()->with(['rescue' => ['did_you_mean' => false, 'correct_when_empty' => false]]));
 
-        self::assertSame(['rescue' => ['did_you_mean' => false, 'correct_when_empty' => false]], (new ArrayExporter())->export($off)['thresholds'] ?? null);
-        self::assertArrayNotHasKey('thresholds', (new ArrayExporter())->export(Indexes::products()));
-        self::assertFalse((new ArrayDefinitionLoader())->load('products', (new ArrayExporter())->export($off))->thresholds->rescue->didYouMean);
+        self::assertSame(['rescue' => ['did_you_mean' => false, 'correct_when_empty' => false]], new ArrayExporter()->export($off)['thresholds'] ?? null);
+        self::assertArrayNotHasKey('thresholds', new ArrayExporter()->export(Indexes::products()));
+        self::assertFalse(new ArrayDefinitionLoader()->load('products', new ArrayExporter()->export($off))->thresholds->rescue->didYouMean);
     }
 
     public function testRescueEmptyIsExportedOnlyWhenSwitchedOff(): void
     {
-        $off = Indexes::products()->withThresholds((new Thresholds())->with(['rescue' => ['correct_when_empty' => false]]));
+        $off = Indexes::products()->withThresholds(new Thresholds()->with(['rescue' => ['correct_when_empty' => false]]));
 
-        self::assertSame(['rescue' => ['correct_when_empty' => false]], (new ArrayExporter())->export($off)['thresholds'] ?? null);
-        self::assertFalse((new ArrayDefinitionLoader())->load('products', (new ArrayExporter())->export($off))->thresholds->rescue->correctWhenEmpty);
+        self::assertSame(['rescue' => ['correct_when_empty' => false]], new ArrayExporter()->export($off)['thresholds'] ?? null);
+        self::assertFalse(new ArrayDefinitionLoader()->load('products', new ArrayExporter()->export($off))->thresholds->rescue->correctWhenEmpty);
     }
 
     public function testFuzzySimilarityIsExportedOnlyWhenExplicit(): void
     {
-        self::assertArrayNotHasKey('thresholds', (new ArrayExporter())->export(Indexes::products()), 'the default is by word length');
+        self::assertArrayNotHasKey('thresholds', new ArrayExporter()->export(Indexes::products()), 'the default is by word length');
 
-        $flat = Indexes::products()->withThresholds((new Thresholds())->with(['typo' => ['similarity' => 0.3]]));
-        self::assertSame(['typo' => ['similarity' => 0.3]], (new ArrayExporter())->export($flat)['thresholds'] ?? null);
+        $flat = Indexes::products()->withThresholds(new Thresholds()->with(['typo' => ['similarity' => 0.3]]));
+        self::assertSame(['typo' => ['similarity' => 0.3]], new ArrayExporter()->export($flat)['thresholds'] ?? null);
     }
 
     public function testSynonymsRoundTripThroughEveryExporter(): void
     {
         $original = Indexes::products()->withSynonyms(Synonyms::fromEntries([['tv', 'television'], ['ssd', 'solid state drive'], 'laptop => notebook | portable']));
 
-        $reloaded = (new ArrayDefinitionLoader())->load('products', (new ArrayExporter())->export($original));
+        $reloaded = new ArrayDefinitionLoader()->load('products', new ArrayExporter()->export($original));
         self::assertEquals($original->synonyms, $reloaded->synonyms);
-        self::assertArrayNotHasKey('synonyms', (new ArrayExporter())->export(Indexes::products()));
+        self::assertArrayNotHasKey('synonyms', new ArrayExporter()->export(Indexes::products()));
 
-        $yaml = (new YamlExporter())->export($original);
+        $yaml = new YamlExporter()->export($original);
         self::assertStringContainsString('synonyms:', $yaml);
         self::assertStringContainsString('laptop => notebook | portable', $yaml);
         /** @var array{fuzzphony: array{indexes: array{products: array<string, mixed>}}} $parsed */
         $parsed = Yaml::parse($yaml);
-        self::assertEquals($original->synonyms, (new ArrayDefinitionLoader())->load('products', $parsed['fuzzphony']['indexes']['products'])->synonyms);
+        self::assertEquals($original->synonyms, new ArrayDefinitionLoader()->load('products', $parsed['fuzzphony']['indexes']['products'])->synonyms);
 
-        $code = (new BuilderExporter())->export($original);
+        $code = new BuilderExporter()->export($original);
         self::assertStringContainsString('->synonyms(', $code);
         self::assertNotEmpty(token_get_all("<?php\n" . $code, TOKEN_PARSE));
-        self::assertStringNotContainsString('->synonyms(', (new BuilderExporter())->export(Indexes::products()));
+        self::assertStringNotContainsString('->synonyms(', new BuilderExporter()->export(Indexes::products()));
     }
 
     public function testTheYamlWritesListsAsSequencesAndReadsBackAsTheSameDefinition(): void
@@ -103,15 +103,15 @@ final class ExportersTest extends TestCase
             ->boostBy('popularity')->profile('popular', new RankingProfile(boost: 0.5))
             ->build();
 
-        $yaml = (new YamlExporter())->export($original);
+        $yaml = new YamlExporter()->export($original);
 
         self::assertStringContainsString("      synonyms:\n        - [tv, television]\n        - [ssd, solid state drive, 'it''s']\n        - 'laptop => notebook | portable'\n", $yaml, 'a list is a sequence, never numbered keys');
         self::assertStringContainsString("columns: [tag_id, weight]\n", $yaml);
         self::assertDoesNotMatchRegularExpression('/^\s+0:/m', $yaml);
         /** @var array{fuzzphony: array{indexes: array{products: array<string, mixed>}}} $parsed */
         $parsed = Yaml::parse($yaml);
-        self::assertSame((new ArrayExporter())->export($original), $parsed['fuzzphony']['indexes']['products'], 'the YAML is the array the loader reads');
-        self::assertEquals($original, (new ArrayDefinitionLoader())->load('products', $parsed['fuzzphony']['indexes']['products']));
+        self::assertSame(new ArrayExporter()->export($original), $parsed['fuzzphony']['indexes']['products'], 'the YAML is the array the loader reads');
+        self::assertEquals($original, new ArrayDefinitionLoader()->load('products', $parsed['fuzzphony']['indexes']['products']));
     }
 
     public function testAttributeExportCarriesTheSynonyms(): void
@@ -119,7 +119,7 @@ final class ExportersTest extends TestCase
         $original = IndexDefinition::builder('gadgets')->fromTable('gadget')->field('title', 'A', fuzzy: true)
             ->synonyms([['tv', 'television'], 'laptop => notebook'])->build();
 
-        $code = (new AttributeExporter())->export($original, 'SynonymGadget' . bin2hex(random_bytes(4)));
+        $code = new AttributeExporter()->export($original, 'SynonymGadget' . bin2hex(random_bytes(4)));
         self::assertNotEmpty(token_get_all($code, TOKEN_PARSE));
         eval(substr($code, 5));
         if (preg_match('/final class (\w+)/', $code, $m) !== 1) {
@@ -128,36 +128,36 @@ final class ExportersTest extends TestCase
         /** @var class-string $class */
         $class = '\\' . $m[1];
 
-        self::assertEquals($original->synonyms, (new AttributeDefinitionLoader())->load($class)->synonyms);
+        self::assertEquals($original->synonyms, new AttributeDefinitionLoader()->load($class)->synonyms);
     }
 
     public function testArrayExportRoundTripsAnIndexKeptOutOfTheLog(): void
     {
         $original = IndexDefinition::builder('gadgets')->fromTable('gadget')->field('title', 'A')->log(false)->build();
 
-        $exported = (new ArrayExporter())->export($original);
-        $reloaded = (new ArrayDefinitionLoader())->load('gadgets', $exported);
+        $exported = new ArrayExporter()->export($original);
+        $reloaded = new ArrayDefinitionLoader()->load('gadgets', $exported);
 
         self::assertFalse($exported['log']);
         self::assertFalse($reloaded->log);
         self::assertEquals($original, $reloaded);
-        self::assertStringContainsString('log: false', (new YamlExporter())->export($original));
+        self::assertStringContainsString('log: false', new YamlExporter()->export($original));
     }
 
     public function testTheDefaultLogSettingIsNeverExported(): void
     {
         $original = IndexDefinition::builder('gadgets')->fromTable('gadget')->field('title', 'A')->build();
 
-        self::assertArrayNotHasKey('log', (new ArrayExporter())->export($original));
-        self::assertStringNotContainsString('log', (new BuilderExporter())->export($original));
-        self::assertStringNotContainsString('log:', (new AttributeExporter())->export($original, 'LoggedGadget' . bin2hex(random_bytes(4))));
+        self::assertArrayNotHasKey('log', new ArrayExporter()->export($original));
+        self::assertStringNotContainsString('log', new BuilderExporter()->export($original));
+        self::assertStringNotContainsString('log:', new AttributeExporter()->export($original, 'LoggedGadget' . bin2hex(random_bytes(4))));
     }
 
     public function testBuilderExportKeepsAnIndexOutOfTheLog(): void
     {
         $original = IndexDefinition::builder('gadgets')->fromTable('gadget')->field('title', 'A')->log(false)->build();
 
-        $code = (new BuilderExporter())->export($original);
+        $code = new BuilderExporter()->export($original);
 
         self::assertNotEmpty(token_get_all("<?php\n" . $code, TOKEN_PARSE));
         self::assertStringContainsString("\n    ->log(false)\n    ->build();", $code);
@@ -167,7 +167,7 @@ final class ExportersTest extends TestCase
     {
         $original = IndexDefinition::builder('gadgets')->fromTable('gadget')->field('title', 'A')->log(false)->build();
 
-        $code = (new AttributeExporter())->export($original, 'QuietGadget' . bin2hex(random_bytes(4)));
+        $code = new AttributeExporter()->export($original, 'QuietGadget' . bin2hex(random_bytes(4)));
         self::assertNotEmpty(token_get_all($code, TOKEN_PARSE));
         eval(substr($code, 5));
         if (preg_match('/final class (\w+)/', $code, $m) !== 1) {
@@ -177,14 +177,14 @@ final class ExportersTest extends TestCase
         $class = '\\' . $m[1];
 
         self::assertStringContainsString('log: false', $code);
-        self::assertFalse((new AttributeDefinitionLoader())->load($class)->log);
+        self::assertFalse(new AttributeDefinitionLoader()->load($class)->log);
     }
 
     public function testArrayExportRoundTripsTenantScoping(): void
     {
         $original = Indexes::products(tenant: true);
 
-        $reloaded = (new ArrayDefinitionLoader())->load('products', (new ArrayExporter())->export($original));
+        $reloaded = new ArrayDefinitionLoader()->load('products', new ArrayExporter()->export($original));
 
         self::assertSame('brand_id', $reloaded->tenant);
         self::assertEquals($original, $reloaded);
@@ -192,14 +192,14 @@ final class ExportersTest extends TestCase
 
     public function testAttributeDefinitionsRoundTripToo(): void
     {
-        $original = (new AttributeDefinitionLoader())->load(Product::class)->withEntityClass(null);
+        $original = new AttributeDefinitionLoader()->load(Product::class)->withEntityClass(null);
 
-        self::assertEquals($original, (new ArrayDefinitionLoader())->load('products', (new ArrayExporter())->export($original)));
+        self::assertEquals($original, new ArrayDefinitionLoader()->load('products', new ArrayExporter()->export($original)));
     }
 
     public function testYamlIsReadableAndQuotesWhatNeedsQuoting(): void
     {
-        $yaml = (new YamlExporter())->export(Indexes::products());
+        $yaml = new YamlExporter()->export(Indexes::products());
 
         self::assertStringStartsWith("fuzzphony:\n  indexes:\n    products:\n      source:\n        query: 'SELECT p.id", $yaml);
         self::assertStringContainsString("        fz_brand: 'SELECT id FROM fz_product WHERE brand_id = :id'\n", $yaml);
@@ -210,7 +210,7 @@ final class ExportersTest extends TestCase
 
     public function testBuilderCodeIsValidPhp(): void
     {
-        $code = (new BuilderExporter())->export(Indexes::products());
+        $code = new BuilderExporter()->export(Indexes::products());
 
         $tokens = token_get_all("<?php\n" . $code, TOKEN_PARSE); // throws \ParseError on invalid code
         self::assertNotEmpty($tokens);
@@ -237,7 +237,7 @@ final class ExportersTest extends TestCase
 
         /** @var class-string $class */
         $class = '\\' . $m[1];
-        $loaded = (new AttributeDefinitionLoader())->load($class);
+        $loaded = new AttributeDefinitionLoader()->load($class);
         self::assertSame(
             array_map(static fn($f): array => [$f->name, $f->weight, $f->fuzzy, $f->highlight, $f->column()], $original->fields),
             array_map(static fn($f): array => [$f->name, $f->weight, $f->fuzzy, $f->highlight, $f->column()], $loaded->fields),
@@ -255,7 +255,7 @@ final class ExportersTest extends TestCase
     {
         $index = IndexDefinition::builder('notes')->fromQuery("SELECT n.id, n.title\nFROM note n")->watch('note')->field('title', 'A')->build();
 
-        self::assertStringContainsString("        query: |-\n          SELECT n.id, n.title\n          FROM note n\n", (new YamlExporter())->export($index), 'no final newline in the text: |-');
+        self::assertStringContainsString("        query: |-\n          SELECT n.id, n.title\n          FROM note n\n", new YamlExporter()->export($index), 'no final newline in the text: |-');
     }
 
     public function testAMultilineQueryReadsBackAsExactlyTheSameText(): void
@@ -263,15 +263,15 @@ final class ExportersTest extends TestCase
         foreach (["SELECT n.id, n.title\nFROM note n", "SELECT n.id, n.title\nFROM note n\n", "SELECT n.id, n.title\nFROM note n\n\n", "SELECT n.id, n.title\n\n  FROM note n", "  SELECT n.id, n.title\nFROM note n"] as $query) {
             $original = IndexDefinition::builder('notes')->fromQuery($query)->watch('note')->field('title', 'A')->build();
             /** @var array{fuzzphony: array{indexes: array{notes: array<string, mixed>}}} $parsed */
-            $parsed = Yaml::parse((new YamlExporter())->export($original));
+            $parsed = Yaml::parse(new YamlExporter()->export($original));
 
-            self::assertEquals($original, (new ArrayDefinitionLoader())->load('notes', $parsed['fuzzphony']['indexes']['notes']), json_encode($query, JSON_THROW_ON_ERROR));
+            self::assertEquals($original, new ArrayDefinitionLoader()->load('notes', $parsed['fuzzphony']['indexes']['notes']), json_encode($query, JSON_THROW_ON_ERROR));
         }
     }
 
     public function testJoinedSourcesCannotBeAttributes(): void
     {
-        self::assertFalse((new AttributeExporter())->supports(Indexes::products()));
+        self::assertFalse(new AttributeExporter()->supports(Indexes::products()));
     }
 
     public function testIndexesWithProfilesOrThresholdsCannotBeAttributes(): void
@@ -303,7 +303,7 @@ final class ExportersTest extends TestCase
             ->field('brand', 'B')
             ->build();
 
-        $reloaded = (new ArrayDefinitionLoader())->load('products', (new ArrayExporter())->export($original));
+        $reloaded = new ArrayDefinitionLoader()->load('products', new ArrayExporter()->export($original));
 
         self::assertSame(['name'], $reloaded->watches[1]->columns);
         self::assertEquals($original, $reloaded);
@@ -319,7 +319,7 @@ final class ExportersTest extends TestCase
             ->field('brand', 'B')
             ->build();
 
-        $code = (new BuilderExporter())->export($original);
+        $code = new BuilderExporter()->export($original);
 
         self::assertStringContainsString("->watch('fz_brand', 'SELECT id FROM fz_product WHERE brand_id = :id', columns: ['name'])", $code);
     }
@@ -339,7 +339,7 @@ final class ExportersTest extends TestCase
             ->tenant('account_id')
             ->build();
 
-        $code = (new BuilderExporter())->export($original);
+        $code = new BuilderExporter()->export($original);
         $tokens = token_get_all("<?php\n" . $code, TOKEN_PARSE);
         self::assertNotEmpty($tokens);
 
@@ -358,7 +358,7 @@ final class ExportersTest extends TestCase
     {
         $this->expectException(InvalidArgument::class);
         $this->expectExceptionMessage('Only table sources without extra watches, several values per document (many), ranking profiles and thresholds can be expressed with attributes; export YAML instead.');
-        (new AttributeExporter())->export(Indexes::products());
+        new AttributeExporter()->export(Indexes::products());
     }
 
     public function testAttributeExportCoversOptionalArgumentsAndFilterTypes(): void
@@ -378,7 +378,7 @@ final class ExportersTest extends TestCase
             ->tenant('account_id')
             ->build();
 
-        $code = (new AttributeExporter())->export($original, 'WidgetExport' . bin2hex(random_bytes(4)));
+        $code = new AttributeExporter()->export($original, 'WidgetExport' . bin2hex(random_bytes(4)));
         $tokens = token_get_all($code, TOKEN_PARSE);
         self::assertNotEmpty($tokens);
 
@@ -405,11 +405,11 @@ final class ExportersTest extends TestCase
             ->language('german', unaccent: false)
             ->build();
 
-        $exported = (new ArrayExporter())->export($original);
+        $exported = new ArrayExporter()->export($original);
 
         self::assertSame('uuid', $exported['id_type']);
         self::assertSame('row', $exported['trigger_level']);
         self::assertFalse($exported['unaccent']);
-        self::assertEquals($original, (new ArrayDefinitionLoader())->load('widgets', $exported));
+        self::assertEquals($original, new ArrayDefinitionLoader()->load('widgets', $exported));
     }
 }

@@ -75,7 +75,7 @@ final class FuzzyQueryCompilerMutationsTest extends TestCase
 
     private static function parse(string $input): Node
     {
-        $root = (new QueryParser())->parse($input)->root;
+        $root = new QueryParser()->parse($input)->root;
         self::assertNotNull($root);
 
         return $root;

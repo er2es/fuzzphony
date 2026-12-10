@@ -22,11 +22,12 @@ final class SearchLogIpTest extends TestCase
     private Connection $connection;
     private \DateTimeImmutable $now;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_search_log CASCADE');
-        (new PostgresEngine($this->connection, searchLog: true))->globalSchema()->apply($this->connection);
+        new PostgresEngine($this->connection, searchLog: true)->globalSchema()->apply($this->connection);
         $this->now = new \DateTimeImmutable('2026-10-12 10:00:00');
     }
 
@@ -45,7 +46,7 @@ final class SearchLogIpTest extends TestCase
     {
         $engine = new PostgresEngine($connection ?? $this->connection, searchLog: true);
 
-        return (new SearchAnalytics($engine, new IndexRegistry([Indexes::products(tenant: $tenantScoped)])))->recentSearches('products', $this->now->modify('-1 hour'), tenant: $tenant, allTenants: $tenantScoped && $tenant === null);
+        return new SearchAnalytics($engine, new IndexRegistry([Indexes::products(tenant: $tenantScoped)]))->recentSearches('products', $this->now->modify('-1 hour'), tenant: $tenant, allTenants: $tenantScoped && $tenant === null);
     }
 
     public function testTheSchemaPlanCreatesTheColumnOnAFreshInstall(): void
@@ -72,7 +73,7 @@ final class SearchLogIpTest extends TestCase
     /** An apply that finds the column takes no lock on the table: it does not queue behind (or block) the log's readers and writers. */
     public function testApplyingAgainTakesNoLockOnTheTable(): void
     {
-        $plan = (new PostgresEngine($this->connection, searchLog: true))->globalSchema();
+        $plan = new PostgresEngine($this->connection, searchLog: true)->globalSchema();
         $statement = array_values(array_filter($plan->statements, static fn(\Fuzzphony\Core\Schema\Statement $s): bool => str_contains($s->sql, 'actor_ip')))[0];
         $other = PostgresTestCase::connect();
         $this->connection->execute('BEGIN');
@@ -91,7 +92,7 @@ final class SearchLogIpTest extends TestCase
 
     public function testAnAddressIsStoredAndReadBackAndNullsStayNull(): void
     {
-        (new PostgresEngine($this->connection, searchLog: true))->writeSearchLog([
+        new PostgresEngine($this->connection, searchLog: true)->writeSearchLog([
             $this->record('with ip', '203.0.113.0', 'ada'),
             $this->record('without ip', null, 'ada'),
             $this->record('v6', '2001:db8:abcd::'),
@@ -111,7 +112,7 @@ final class SearchLogIpTest extends TestCase
     {
         $spy = new InterceptingConnection($this->connection);
 
-        (new PostgresEngine($spy, searchLog: true))->writeSearchLog([$this->record('a'), $this->record('b', user: 'ada')]);
+        new PostgresEngine($spy, searchLog: true)->writeSearchLog([$this->record('a'), $this->record('b', user: 'ada')]);
 
         $inserts = array_values(array_filter($spy->log, static fn(array $call): bool => str_starts_with($call[0], 'INSERT')));
         self::assertCount(1, $inserts);
@@ -124,7 +125,7 @@ final class SearchLogIpTest extends TestCase
     {
         $spy = new InterceptingConnection($this->connection);
 
-        (new PostgresEngine($spy, searchLog: true))->writeSearchLog([$this->record('a'), $this->record('b', '203.0.113.0')]);
+        new PostgresEngine($spy, searchLog: true)->writeSearchLog([$this->record('a'), $this->record('b', '203.0.113.0')]);
 
         $inserts = array_values(array_filter($spy->log, static fn(array $call): bool => str_starts_with($call[0], 'INSERT')));
         self::assertCount(1, $inserts);
@@ -158,7 +159,7 @@ final class SearchLogIpTest extends TestCase
         $spy = new InterceptingConnection($this->connection);
 
         try {
-            (new PostgresEngine($spy, searchLog: true))->writeSearchLog([$this->record('with ip', '203.0.113.0')]);
+            new PostgresEngine($spy, searchLog: true)->writeSearchLog([$this->record('with ip', '203.0.113.0')]);
             self::fail('EngineFailure expected');
         } catch (EngineFailure) {
         }

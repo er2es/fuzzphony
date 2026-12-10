@@ -69,7 +69,7 @@ final class ExportersOutputTest extends TestCase
 
             PHP;
 
-        self::assertSame(self::lf($expected), (new BuilderExporter())->export(self::rich()));
+        self::assertSame(self::lf($expected), new BuilderExporter()->export(self::rich()));
     }
 
     public function testBuilderCodeOmitsEverythingThatIsDefault(): void
@@ -88,7 +88,7 @@ final class ExportersOutputTest extends TestCase
 
             PHP;
 
-        self::assertSame(self::lf($expected), (new BuilderExporter())->export($index));
+        self::assertSame(self::lf($expected), new BuilderExporter()->export($index));
     }
 
     public function testBuilderCodeKeepsThresholdsAndLabelWeights(): void
@@ -99,7 +99,7 @@ final class ExportersOutputTest extends TestCase
             ->thresholds(new Thresholds(relevance: new RelevanceThresholds(minScore: 0.2), typo: new TypoThresholds(mode: FuzzyMode::Always), rescue: new RescueThresholds(correctWhenEmpty: false)))
             ->build();
 
-        $code = (new BuilderExporter())->export($index);
+        $code = new BuilderExporter()->export($index);
 
         self::assertStringStartsWith("use Fuzzphony\\Core\\Definition\\IndexDefinition;\nuse Fuzzphony\\Core\\Ranking\\FuzzyMode;\nuse Fuzzphony\\Core\\Ranking\\RankingProfile;\nuse Fuzzphony\\Core\\Ranking\\Thresholds;\nuse Fuzzphony\\Core\\Ranking\\RelevanceThresholds;\nuse Fuzzphony\\Core\\Ranking\\RescueThresholds;\nuse Fuzzphony\\Core\\Ranking\\TypoThresholds;\n\n", $code);
         self::assertStringContainsString("    ->profile('default', new RankingProfile(labelWeights: ['B' => 0.9]))\n", $code);
@@ -115,7 +115,7 @@ final class ExportersOutputTest extends TestCase
 
     public function testBuilderCodeNeedsNoThresholdsImportForTheDefaultThresholds(): void
     {
-        $code = (new BuilderExporter())->export(IndexDefinition::builder('products')->fromTable('product')->field('name', 'B')->build());
+        $code = new BuilderExporter()->export(IndexDefinition::builder('products')->fromTable('product')->field('name', 'B')->build());
 
         self::assertStringNotContainsString('Thresholds', $code);
         self::assertStringNotContainsString('FuzzyMode', $code);
@@ -126,7 +126,7 @@ final class ExportersOutputTest extends TestCase
         $index = IndexDefinition::builder('products')->fromTable('product')->field('name', 'B')
             ->profile('default', new RankingProfile(fuzzy: 0.25))->build();
 
-        self::assertStringContainsString("    ->profile('default', new RankingProfile(fuzzy: 0.25))\n    ->build();", (new BuilderExporter())->export($index));
+        self::assertStringContainsString("    ->profile('default', new RankingProfile(fuzzy: 0.25))\n    ->build();", new BuilderExporter()->export($index));
     }
 
     public function testAttributeCodeIsExactlyTheAttributeEquivalent(): void
@@ -162,7 +162,7 @@ final class ExportersOutputTest extends TestCase
 
             PHP;
 
-        self::assertSame(self::lf($expected), (new AttributeExporter())->export($index, 'Gadget'));
+        self::assertSame(self::lf($expected), new AttributeExporter()->export($index, 'Gadget'));
     }
 
     private static function withGrant(): IndexDefinition
@@ -177,20 +177,20 @@ final class ExportersOutputTest extends TestCase
     {
         $index = self::withGrant();
 
-        self::assertStringContainsString("    ->field('salary', 'B', granted: 'ROLE_HR')\n", (new BuilderExporter())->export($index));
-        self::assertStringNotContainsString("->field('name', 'A', granted", (new BuilderExporter())->export($index));
-        self::assertStringContainsString("#[SearchField('B', column: 'salary', granted: 'ROLE_HR')]", (new AttributeExporter())->export($index, 'Person'));
-        self::assertStringNotContainsString("#[SearchField('A', column: 'name', granted", (new AttributeExporter())->export($index, 'Person'));
-        self::assertStringContainsString("          granted: ROLE_HR\n", (new YamlExporter())->export($index));
+        self::assertStringContainsString("    ->field('salary', 'B', granted: 'ROLE_HR')\n", new BuilderExporter()->export($index));
+        self::assertStringNotContainsString("->field('name', 'A', granted", new BuilderExporter()->export($index));
+        self::assertStringContainsString("#[SearchField('B', column: 'salary', granted: 'ROLE_HR')]", new AttributeExporter()->export($index, 'Person'));
+        self::assertStringNotContainsString("#[SearchField('A', column: 'name', granted", new AttributeExporter()->export($index, 'Person'));
+        self::assertStringContainsString("          granted: ROLE_HR\n", new YamlExporter()->export($index));
     }
 
     public function testTheArrayExportOfAGrantedFieldRoundTrips(): void
     {
         $index = self::withGrant();
-        $array = (new ArrayExporter())->export($index);
+        $array = new ArrayExporter()->export($index);
 
         self::assertSame(['name' => 'A', 'salary' => ['weight' => 'B', 'granted' => 'ROLE_HR']], $array['fields'] ?? null);
-        self::assertSame('ROLE_HR', (new ArrayDefinitionLoader())->load('people', $array)->field('salary')?->granted);
+        self::assertSame('ROLE_HR', new ArrayDefinitionLoader()->load('people', $array)->field('salary')?->granted);
     }
 
     public function testAttributeSupportRequiresATableSourceAndNoWatches(): void
@@ -206,12 +206,12 @@ final class ExportersOutputTest extends TestCase
     public function testYamlStaysParseableForTrickyValues(): void
     {
         $index = IndexDefinition::builder('products')->fromTable('NO')->field('name', 'A')->boostBy('popularity')
-            ->thresholds((new Thresholds())->with(['limits' => ['candidates' => 500], 'relevance' => ['min_score' => 1.0], 'typo' => ['similarity' => 0.25]]))
+            ->thresholds(new Thresholds()->with(['limits' => ['candidates' => 500], 'relevance' => ['min_score' => 1.0], 'typo' => ['similarity' => 0.25]]))
             ->synonyms([['it\'s', 'it is'], ['TRUE', 'yes please']])
             ->profile('popular', new RankingProfile(text: 2.0, boost: 0.0000004))
             ->build();
 
-        $yaml = (new YamlExporter())->export($index);
+        $yaml = new YamlExporter()->export($index);
 
         self::assertStringContainsString("        table: 'NO'\n", $yaml, 'a word YAML reads as a boolean is quoted whatever its case');
         self::assertStringContainsString("        - ['it''s', it is]\n", $yaml, 'quotes are doubled, a group is a list');
@@ -227,7 +227,7 @@ final class ExportersOutputTest extends TestCase
         $index = IndexDefinition::builder('products')->fromTable('product')->field('name', 'B')->build()
             ->withProfiles(['default' => new RankingProfile(), 'loud' => new RankingProfile(exactBonus: 2.0)]);
 
-        $code = (new BuilderExporter())->export($index);
+        $code = new BuilderExporter()->export($index);
 
         self::assertStringContainsString("    ->profile('loud', new RankingProfile(exactBonus: 2.0))\n", $code);
         self::assertStringNotContainsString("->profile('default'", $code);
@@ -240,7 +240,7 @@ final class ExportersOutputTest extends TestCase
             ->watch('tag', "SELECT note_id\nFROM note_tag WHERE tag_id = :id")
             ->field('title', 'A')->build();
 
-        $yaml = (new YamlExporter())->export($index);
+        $yaml = new YamlExporter()->export($index);
 
         self::assertStringContainsString("        note: 'SELECT :id'\n        tag: |-\n          SELECT note_id\n          FROM note_tag WHERE tag_id = :id\n", $yaml);
     }

@@ -26,7 +26,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  */
 final class LinkageSecurityController extends AbstractController
 {
-    private const int LIMIT = 5;
+    private const int LIMIT = 8;
 
     #[Route('/linkage/security', name: 'linkage_security')]
     public function page(
@@ -43,6 +43,12 @@ final class LinkageSecurityController extends AbstractController
             $limiter->create($viewer->getUserIdentifier())->reset();
 
             return $this->redirectToRoute('linkage_security', ['as' => $viewer->getUserIdentifier()], Response::HTTP_SEE_OTHER);
+        }
+
+        if ($viewer !== null) {
+            // the page's five gated calls start from a fresh count: the bucket is the one the Security page charges, so a reload or a visit
+            // there a moment ago would otherwise put this page over the limit
+            $limiter->create($viewer->getUserIdentifier())->reset();
         }
 
         $available = $sample->available();

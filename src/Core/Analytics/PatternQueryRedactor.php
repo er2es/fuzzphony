@@ -31,6 +31,7 @@ final readonly class PatternQueryRedactor implements QueryRedactor
         return new self(array_map(static fn(string $s): string => $s === 'email' ? self::EMAIL : $s, $settings));
     }
 
+    #[\Override]
     public function redact(string $query): string
     {
         foreach ($this->patterns as $pattern) {

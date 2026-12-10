@@ -32,6 +32,7 @@ final class LinkageGoldenExportCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -42,6 +43,7 @@ final class LinkageGoldenExportCommand extends Command
             ->addOption('field', 'f', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Only this field (repeatable)');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $format = $input->getOption('format');

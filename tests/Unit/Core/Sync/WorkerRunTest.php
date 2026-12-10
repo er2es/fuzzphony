@@ -18,7 +18,7 @@ final class WorkerRunTest extends TestCase
         $engine = $this->createMock(Engine::class);
         $engine->expects(self::once())->method('processQueue')->with($index, 500)->willReturn(0);
 
-        self::assertSame(0, (new Worker($engine))->runOnce([$index]));
+        self::assertSame(0, new Worker($engine)->runOnce([$index]));
     }
 
     public function testRunTakesFiveHundredItemsAtATimeByDefault(): void
@@ -32,7 +32,7 @@ final class WorkerRunTest extends TestCase
             return 0;
         });
 
-        (new Worker($engine))->run([$index], timeLimitSeconds: 0);
+        new Worker($engine)->run([$index], timeLimitSeconds: 0);
 
         self::assertSame([500], $batchSizes);
     }
@@ -95,7 +95,7 @@ final class WorkerRunTest extends TestCase
     public function testTheDefaultIdleSleepIsOneSecond(): void
     {
         $parameters = [];
-        foreach ((new \ReflectionMethod(Worker::class, 'run'))->getParameters() as $parameter) {
+        foreach (new \ReflectionMethod(Worker::class, 'run')->getParameters() as $parameter) {
             $parameters[$parameter->getName()] = $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null;
         }
 
@@ -159,9 +159,9 @@ final class WorkerRunTest extends TestCase
             return 5;
         });
 
-        $total = (new Worker($engine, static function () use (&$now): float {
+        $total = new Worker($engine, static function () use (&$now): float {
             return $now;
-        }))->run([Indexes::products()], 10, 0.0, 1);
+        })->run([Indexes::products()], 10, 0.0, 1);
 
         self::assertSame(3, $calls, '0.4 + 0.4 + 0.4 reaches the 1 s limit');
         self::assertSame(15, $total);
@@ -209,7 +209,7 @@ final class WorkerRunTest extends TestCase
             return 1;
         });
 
-        $total = (new Worker($engine))->runOnce([$a, $b]);
+        $total = new Worker($engine)->runOnce([$a, $b]);
 
         self::assertSame(50, $total, 'everything is drained in the end');
         self::assertSame(['products', 'b'], array_slice(array_values(array_unique($order)), 0, 2));

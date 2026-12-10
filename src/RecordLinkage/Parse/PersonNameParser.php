@@ -12,11 +12,11 @@ use Fuzzphony\RecordLinkage\Text\Normalizer;
  * (ifj./id./Jr/Sr), quoted nicknames, "Family, Given", hyphenated double family names and the Hungarian married forms
  * (Kovácsné, Kovács Jánosné, Kovácsné Nagy Éva, Kovács Jánosné Nagy Éva).
  */
-final class PersonNameParser
+final readonly class PersonNameParser
 {
     private const array GENERATION = ['ifj', 'id', 'jr', 'sr', 'ii', 'iii', 'iv'];
 
-    public function __construct(private readonly LocalePack $pack) {}
+    public function __construct(private LocalePack $pack) {}
 
     /**
      * Both reading orders of an ambiguous name (the stored order is unknown). A comma form and a married form read one way only.

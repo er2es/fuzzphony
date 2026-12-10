@@ -2,7 +2,7 @@
 
 What the [demo](../demo/README.md) looks like: a Symfony app on a seeded catalogue of 500 000 products, run with
 `docker compose up --build` in the `demo` folder (if Docker asks for a build privilege: [build privileges](../demo/README.md#docker-build-privileges)). The top menu links are centred, the three buttons at the right of the bar
-choose the colour scheme (System, Light, Dark; the pictures use the dark scheme), and a footer with the Fuzzphony version and links ends every page.
+choose the colour scheme (System, Light, Dark; the pictures use the light scheme), and a footer with the Fuzzphony version and links ends every page.
 Back to the [README](../README.md).
 
 ## Search
@@ -41,7 +41,7 @@ how: the rows only the flat rule finds are `Tefal` products, found through the b
 
 ## Languages
 
-One small catalogue in five languages. Each language has its own index, so each stems, folds accents and drops stop words by
+One small catalogue in eight languages (the pictures show French). Each language has its own index, so each stems, folds accents and drops stop words by
 its own rules: `chevaux` finds `cheval` (the French stemmer knows the -aux plural), `ecouteurs` without the accent finds
 `Écouteurs`, and `à` is a stop word.
 

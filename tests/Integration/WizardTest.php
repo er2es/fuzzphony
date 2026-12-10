@@ -31,7 +31,7 @@ final class WizardTest extends TestCase
         self::assertSame('id', $profile->primaryKey);
         self::assertSame('fz_brand', $profile->foreignKeys[0]->referencedTable ?? null);
 
-        $suggestion = (new DefinitionSuggester())->suggest($profile, 'wizard_products');
+        $suggestion = new DefinitionSuggester()->suggest($profile, 'wizard_products');
         $index = $suggestion->definition;
         self::assertNotNull($index, implode("\n", $suggestion->notes));
         self::assertNotNull($index->field('brand'), 'brand name joined in');
@@ -51,7 +51,7 @@ final class WizardTest extends TestCase
     public function testUnknownTable(): void
     {
         $this->expectException(InvalidArgument::class);
-        (new PostgresIntrospector(PostgresTestCase::connect()))->describe('no_such_table');
+        new PostgresIntrospector(PostgresTestCase::connect())->describe('no_such_table');
     }
 
     /**
@@ -68,7 +68,7 @@ final class WizardTest extends TestCase
         $connection->execute('INSERT INTO fz_stats_sample (category, serial_no) SELECT (i % 3), i FROM generate_series(1, 500) AS i');
         $connection->execute('ANALYZE fz_stats_sample');
 
-        $profile = (new PostgresIntrospector($connection))->describe('fz_stats_sample');
+        $profile = new PostgresIntrospector($connection)->describe('fz_stats_sample');
         $columns = [];
         foreach ($profile->columns as $column) {
             $columns[$column->name] = $column;

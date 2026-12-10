@@ -42,6 +42,7 @@ use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -72,6 +73,7 @@ final class ReviewDecisionTest extends TestCase
     private static Names $names;
 
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::$connection = PostgresTestCase::connect();
@@ -117,11 +119,13 @@ final class ReviewDecisionTest extends TestCase
         }
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::dropAll();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         self::$access = null;
@@ -141,6 +145,7 @@ final class ReviewDecisionTest extends TestCase
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkrv_people, fuzzphony_lkrv_people__vocab, fuzzphony_lkrv_people__next, fuzzphony_lkrv_people__changes CASCADE');
     }
 
+    #[\Override]
     private static function index(): IndexDefinition
     {
         return IndexDefinition::builder('lkrv_people')->fromTable('fz_lkrv_person')
@@ -150,6 +155,7 @@ final class ReviewDecisionTest extends TestCase
             ->language('hungarian')->sync('manual')->build();
     }
 
+    #[\Override]
     private static function db(): Connection
     {
         return self::$connection;
@@ -176,7 +182,7 @@ final class ReviewDecisionTest extends TestCase
     private static function dedupe(string $profile, string $tenant): void
     {
         $fz = self::fuzzphony();
-        $result = (new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names)))->run($profile, $tenant);
+        $result = new DedupeRun($fz, self::$connection, self::profiles($fz), new PostgresWeights(self::$connection, self::$names))->run($profile, $tenant);
         self::assertSame('done', $result->status);
     }
 
@@ -292,6 +298,7 @@ final class ReviewDecisionTest extends TestCase
             /** @param list<string> $asked */
             public function __construct(public array &$asked) {}
 
+            #[\Override]
             public function check(ProfileDefinition $profile, Actor $actor, string $attribute = self::LINK): void
             {
                 $this->asked[] = $attribute;
@@ -337,7 +344,7 @@ final class ReviewDecisionTest extends TestCase
         // no connection, no dedupe
         $fz = self::fuzzphony();
         try {
-            (new Linker($fz, self::profiles($fz)))->profile('rvp')->asSystem()->forTenant('a')->clusterOf(1);
+            new Linker($fz, self::profiles($fz))->profile('rvp')->asSystem()->forTenant('a')->clusterOf(1);
             self::fail('no connection');
         } catch (InvalidConfiguration) {
             self::addToAssertionCount(1);
@@ -450,7 +457,7 @@ final class ReviewDecisionTest extends TestCase
         self::$connection->execute(sprintf("UPDATE %s SET actor = 'user:mallory' WHERE seq = :s", $log), ['s' => $seq]);
         self::assertSame($seq, AuditChain::verify(self::$connection, $log, 'string:a')['broken']);
         $fz = self::fuzzphony();
-        $checks = (new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en']));
+        $checks = new DecisionDoctor(self::$connection, self::$names)->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en']));
         $mine = array_values(array_filter($checks, static fn($c): bool => str_contains($c->name, '(string:a)')));
         self::assertSame(CheckStatus::Error, $mine[0]->status);
         self::assertStringContainsString('BROKEN at seq ' . $seq, $mine[0]->message);
@@ -461,7 +468,7 @@ final class ReviewDecisionTest extends TestCase
         $newest = $seq + 1;
         $hash = self::$connection->fetchValue(sprintf("SELECT encode(row_hash, 'hex') FROM %s WHERE seq = :s", $log), ['s' => $newest]);
         self::$connection->execute(sprintf('UPDATE %s SET row_hash = NULL WHERE seq = :s', $log), ['s' => $newest]);
-        $mine = array_values(array_filter((new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
+        $mine = array_values(array_filter(new DecisionDoctor(self::$connection, self::$names)->checks(self::profiles($fz)->get('rvp'), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
         self::assertSame(CheckStatus::Warning, $mine[0]->status);
         self::assertStringContainsString('1 without a hash (blanked', $mine[0]->message);
         self::$connection->execute(sprintf("UPDATE %s SET row_hash = decode(:h, 'hex') WHERE seq = :s", $log), ['h' => Coerce::str($hash), 's' => $newest]);
@@ -478,13 +485,10 @@ final class ReviewDecisionTest extends TestCase
         $before = self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log));
         $processes = [];
         foreach ([0, 1, 2] as $worker) {
-            $process = proc_open([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 3), PostgresTestCase::childEnv());
-            self::assertIsResource($process);
-            $processes[] = [$process, $pipes];
+            $processes[] = new ChildProcess([\PHP_BINARY, __DIR__ . '/review_decide_child.php', (string) $worker], dirname(__DIR__, 3), PostgresTestCase::childEnv());
         }
-        foreach ($processes as [$process, $pipes]) {
-            $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-            self::assertSame(0, proc_close($process), $out);
+        foreach ($processes as $process) {
+            self::assertSame(0, $process->wait(), $process->output());
         }
         self::assertSame($before + 3 * 12, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a'", $log)));
         self::assertSame(['checked' => $before + 36, 'unchained' => 0, 'broken' => null], AuditChain::verify(self::$connection, $log, 'string:a'));
@@ -555,7 +559,7 @@ final class ReviewDecisionTest extends TestCase
             self::assertCount(1, $back);
             self::assertSame(ReviewDecision::Same, $back[0]->previous, 'back in review with the previous decision');
             $fz = self::fuzzphony();
-            $doctor = static fn(string $p): array => array_values(array_filter((new DecisionDoctor(self::$connection, self::$names))->checks(self::profiles($fz)->get($p), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
+            $doctor = static fn(string $p): array => array_values(array_filter(new DecisionDoctor(self::$connection, self::$names)->checks(self::profiles($fz)->get($p), self::index(), PackLoader::load(['hu', 'en'])), static fn($c): bool => str_contains($c->name, '(string:a)')));
             self::assertSame(CheckStatus::Warning, $doctor('rvp')[0]->status);
             self::assertStringContainsString('1 whose rows changed since (kept', $doctor('rvp')[0]->message);
             self::assertStringContainsString('1 whose rows changed since (suspended', $doctor('rvp_suspend')[0]->message);

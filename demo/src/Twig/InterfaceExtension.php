@@ -8,6 +8,7 @@ use App\Service\CategoryStyle;
 use App\Service\Erp;
 use Fuzzphony\Core\Search\Hit;
 use App\Service\SettingHelp;
+use App\Service\TuneDefaults;
 use App\Service\Version;
 use Twig\Attribute\AsTwigFunction;
 
@@ -30,10 +31,17 @@ final readonly class InterfaceExtension
         return $this->version->label();
     }
 
+    /** Whether a control of the Tune page still has its starting value (the reset button is shown while it has not). */
+    #[AsTwigFunction('setting_is_default')]
+    public function settingIsDefault(string $key, float|int|bool|string $value): bool
+    {
+        return TuneDefaults::isDefault($key, $value);
+    }
+
     /**
      * The info tooltip text of a control of the Tune page (see SettingHelp).
      *
-     * @return array{what: \Twig\Markup, example: \Twig\Markup}
+     * @return array{what: \Twig\Markup, example: \Twig\Markup, config: ?string, url: ?string}
      */
     #[AsTwigFunction('setting_help')]
     public function settingHelp(string $key): array

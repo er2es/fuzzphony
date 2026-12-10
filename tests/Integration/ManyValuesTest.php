@@ -21,6 +21,7 @@ final class ManyValuesTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class ManyValuesTest extends TestCase
         $this->connection->execute("INSERT INTO mv_address (customer_id, city) VALUES (1, 'Budapest'), (1, 'Vienna'), (1, 'Budapest'), (2, 'Debrecen'), (2, 'Szeged'), (3, 'Budapest')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();

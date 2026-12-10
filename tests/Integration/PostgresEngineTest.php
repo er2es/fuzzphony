@@ -36,6 +36,7 @@ final class PostgresEngineTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -80,7 +81,7 @@ final class PostgresEngineTest extends TestCase
         $this->connection->execute('DELETE FROM fz_product WHERE id = 2');
 
         self::assertSame(4, $this->drainedQueueSize($index)); // 1, 4, 6, 2 (deduplicated)
-        self::assertSame(4, (new Worker($this->engine))->runOnce([$index]));
+        self::assertSame(4, new Worker($this->engine)->runOnce([$index]));
         self::assertSame(0, $this->drainedQueueSize($index));
 
         self::assertEqualsCanonicalizing([1, 4, 6], $fuzzphony->in('products')->query('brand:"logitech g"')->thresholds(['typo' => ['mode' => 'never']])->get()->ids());
@@ -99,11 +100,11 @@ final class PostgresEngineTest extends TestCase
         $this->connection->execute("UPDATE fz_product SET description = 'changed' WHERE id >= 100"); // same ids: deduplicated
         self::assertSame(1000, $this->drainedQueueSize($index));
 
-        (new Worker($this->engine))->runOnce([$index], 250);
+        new Worker($this->engine)->runOnce([$index], 250);
         self::assertSame(1000, $fuzzphony->in('products')->query('bulk')->thresholds(['typo' => ['mode' => 'never']])->get()->total);
 
         $this->connection->execute('DELETE FROM fz_product WHERE id >= 100');
-        (new Worker($this->engine))->runOnce([$index]);
+        new Worker($this->engine)->runOnce([$index]);
         self::assertSame(0, $fuzzphony->in('products')->query('bulk')->thresholds(['typo' => ['mode' => 'never']])->get()->total);
     }
 
@@ -446,6 +447,7 @@ final class PostgresEngineTest extends TestCase
     public function testGuardRethrowsAFuzzphonyExceptionUnwrapped(): void
     {
         $failing = new class ($this->connection) implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -453,6 +455,7 @@ final class PostgresEngineTest extends TestCase
 
             public function __construct(private readonly Connection $inner) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 if (str_contains($sql, 'numnode(')) {
@@ -462,16 +465,19 @@ final class PostgresEngineTest extends TestCase
                 return $this->inner->fetchAll($sql, $params);
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $this->inner->transactional(fn(Connection $c): mixed => $callback($this));

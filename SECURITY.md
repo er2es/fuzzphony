@@ -19,6 +19,13 @@ You can expect an acknowledgement within a week. Once a fix is available it is r
 patch version and published as a GitHub security advisory, crediting you unless you prefer
 otherwise.
 
+## Verifying a release
+
+Every release carries a source tarball, a `SHA256SUMS` file and a signed build provenance attestation (Sigstore, keyless, made by
+`.github/workflows/release.yml` with the repository's own `GITHUB_TOKEN`). Check a download with
+`sha256sum -c SHA256SUMS` and `gh attestation verify fuzzphony-<version>.tar.gz --repo er2es/fuzzphony`. Composer installs from the
+tag itself and does not need the files.
+
 ## Scope and trust model
 
 - **Search input is untrusted.** Search text, filter values and tenant values are parsed and

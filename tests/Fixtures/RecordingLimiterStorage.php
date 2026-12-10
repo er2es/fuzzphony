@@ -16,16 +16,19 @@ final class RecordingLimiterStorage implements StorageInterface
     /** @var list<string> the serialised states */
     public array $states = [];
 
+    #[\Override]
     public function save(LimiterStateInterface $limiterState): void
     {
         $this->saved[] = $limiterState->getId();
         $this->states[] = serialize($limiterState);
     }
 
+    #[\Override]
     public function fetch(string $limiterStateId): ?LimiterStateInterface
     {
         return null;
     }
 
+    #[\Override]
     public function delete(string $limiterStateId): void {}
 }

@@ -7,9 +7,9 @@ namespace App\Linkage;
 use App\Service\LinkageRuns;
 
 /** The Clusters tab: the chips with counts, the page of clusters, and the members of the open one. */
-final class ClusterView
+final readonly class ClusterView
 {
-    public function __construct(private readonly LinkageRuns $runs) {}
+    public function __construct(private LinkageRuns $runs) {}
 
     /**
      * @param array{a: array{clusters: list<array<string, mixed>>}}|null $run the last run with its analysis, or null

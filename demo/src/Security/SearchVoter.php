@@ -23,11 +23,13 @@ final class SearchVoter extends Voter
     /** The intranet index, the tenant sample's index and its profile: ROLE_USER may use them. */
     private const array SUBJECTS = ['intranet', 'lk_tenant_people', 'tenant_person'];
 
+    #[\Override]
     protected function supports(string $attribute, mixed $subject): bool
     {
         return in_array($attribute, [self::ATTRIBUTE, ...self::LINK], true) && in_array($subject, self::SUBJECTS, true);
     }
 
+    #[\Override]
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
         return in_array($attribute === 'FUZZPHONY_LINK_ERASE' ? 'ROLE_HR' : 'ROLE_USER', $token->getRoleNames(), true);

@@ -37,7 +37,11 @@ final readonly class LinkageRuns
         if ($row === false) {
             return null;
         }
-        $stats = json_decode((string) $row['stats'], true);
+        try {
+            $stats = json_decode((string) $row['stats'], true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            $stats = null;
+        }
 
         return ['id' => (int) $row['run_id'], 'status' => (string) $row['status'], 'started' => (string) $row['started'], 'finished' => $row['finished'] === null ? null : (string) $row['finished'], 'stats' => is_array($stats) ? $stats : []];
     }

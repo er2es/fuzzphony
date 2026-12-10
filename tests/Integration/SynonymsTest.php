@@ -350,7 +350,7 @@ laptop => notebook
     /** The process caches of the engine under test. */
     private function cache(): TextConfigCache
     {
-        $caches = (new \ReflectionProperty(PostgresEngine::class, 'caches'))->getValue($this->engine);
+        $caches = new \ReflectionProperty(PostgresEngine::class, 'caches')->getValue($this->engine);
         self::assertInstanceOf(TextConfigCache::class, $caches);
 
         return $caches;

@@ -35,17 +35,17 @@ use Fuzzphony\RecordLinkage\Weights\Weights;
  * An edge set found this way can hold pairs a batch (its own blocking) would not find, and the neighbourhood sees only its own edges: the next batch
  * run reconciles both (documented order effects).
  */
-final class EventProcessor
+final readonly class EventProcessor
 {
-    private readonly LinkageTables $tables;
-    private readonly Blocking $blocking;
-    private readonly EdgeScoring $scoring;
+    private LinkageTables $tables;
+    private Blocking $blocking;
+    private EdgeScoring $scoring;
     /** @var list<string> */
-    private readonly array $fields;
+    private array $fields;
     /** @var list<string> the alsoAgainst fields of the profile (accepted as probe keys for the candidate statement) */
-    private readonly array $also;
+    private array $also;
 
-    public function __construct(private readonly RunContext $x, private readonly Weights $weights)
+    public function __construct(private RunContext $x, private Weights $weights)
     {
         $this->tables = new LinkageTables($x->names, $x->profile, $x->index);
         $this->blocking = new Blocking($x->index, $x->names, $x->profile, $x->pack);

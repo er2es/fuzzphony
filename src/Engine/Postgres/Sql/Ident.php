@@ -38,6 +38,7 @@ final readonly class Ident implements \Stringable
         return Identifier::quote($this->name);
     }
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->sql();

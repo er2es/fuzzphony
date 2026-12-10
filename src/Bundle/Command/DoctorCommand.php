@@ -13,6 +13,7 @@ use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
+use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -41,10 +42,13 @@ final class DoctorCommand extends Command
         private readonly ?PrivilegeCheck $privileges = null,
         /** The record-linkage checks of the profiles on an index; null = linkage is not configured. */
         private readonly ?LinkageDoctor $linkage = null,
+        /** The musl-build hint (docs/benchmarks.md); null = not checked. */
+        private readonly ?ServerBuildCheck $serverBuild = null,
     ) {
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -56,10 +60,11 @@ final class DoctorCommand extends Command
             ->setHelp('Exit code 0 = healthy, 1 = errors (or warnings with --fail-on=warning). Run it in CI after migrations.');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         if ($this->fuzzphony->registry()->all() === []) {
-            (new SymfonyStyle($input, $output))->writeln(IndexArgument::NONE);
+            new SymfonyStyle($input, $output)->writeln(IndexArgument::NONE);
 
             return Command::SUCCESS;
         }
@@ -91,6 +96,9 @@ final class DoctorCommand extends Command
             $linkage = $this->linkage?->checks($index) ?? [];
             if ($linkage !== []) {
                 $report = new InspectionReport($report->index, [...$report->checks, ...$linkage]);
+            }
+            if ($this->serverBuild !== null) {
+                $report = new InspectionReport($report->index, [...$report->checks, $this->serverBuild->check()]);
             }
             if ($format === 'prometheus') {
                 $queueCheckOk = true;
@@ -160,6 +168,7 @@ final class DoctorCommand extends Command
         return $worst === CheckStatus::Error || ($failOnWarning && $worst === CheckStatus::Warning) ? Command::FAILURE : Command::SUCCESS;
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('index')) {

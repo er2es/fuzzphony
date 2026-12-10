@@ -30,17 +30,17 @@ final readonly class Wizard
     /** @param list<string> $idColumns the columns of a composite id; empty = the table's own primary key (a composite one is found by itself) */
     public function suggest(string $table, ?string $indexName = null, string $language = 'english', array $idColumns = []): Suggestion
     {
-        return (new DefinitionSuggester())->suggest($this->introspector->describe($table), $indexName, $language, $idColumns);
+        return new DefinitionSuggester()->suggest($this->introspector->describe($table), $indexName, $language, $idColumns);
     }
 
     public function yaml(IndexDefinition $definition): string
     {
-        return (new YamlExporter())->export($definition);
+        return new YamlExporter()->export($definition);
     }
 
     public function builder(IndexDefinition $definition): string
     {
-        return (new BuilderExporter())->export($definition);
+        return new BuilderExporter()->export($definition);
     }
 
     /** The definition as `#[Searchable]` attributes on an entity class, or null when attributes cannot express it (a joined source, extra watches, ranking profiles or thresholds). */

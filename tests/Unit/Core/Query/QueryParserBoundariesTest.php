@@ -12,10 +12,10 @@ final class QueryParserBoundariesTest extends TestCase
 {
     public function testTruncationCountsCharactersNotBytes(): void
     {
-        $multibyte = (new QueryParser(maxLength: 5))->parse(str_repeat('é', 9));
+        $multibyte = new QueryParser(maxLength: 5)->parse(str_repeat('é', 9));
         self::assertSame('ééééé', (string) $multibyte->root);
 
-        $parsed = (new QueryParser(maxLength: 5))->parse('abcdefghij');
+        $parsed = new QueryParser(maxLength: 5)->parse('abcdefghij');
 
         self::assertSame('abcde', (string) $parsed->root);
         self::assertSame(['Search text was truncated to 5 characters.'], $parsed->warnings);
@@ -23,7 +23,7 @@ final class QueryParserBoundariesTest extends TestCase
 
     public function testATextOfExactlyTheMaximumLengthIsNotTruncated(): void
     {
-        $parsed = (new QueryParser(maxLength: 5))->parse('abcde');
+        $parsed = new QueryParser(maxLength: 5)->parse('abcde');
 
         self::assertSame('abcde', (string) $parsed->root);
         self::assertSame([], $parsed->warnings);
@@ -42,23 +42,23 @@ final class QueryParserBoundariesTest extends TestCase
     #[DataProvider('danglingOperators')]
     public function testOperatorsAtOddPositionsKeepTheRestOfTheQuery(string $input, string $expected): void
     {
-        self::assertSame($expected, (string) (new QueryParser())->parse($input)->root);
+        self::assertSame($expected, (string) new QueryParser()->parse($input)->root);
     }
 
     public function testParenthesesMayNestEightDeepAndNoDeeper(): void
     {
-        $eight = (new QueryParser())->parse(str_repeat('(', 8) . 'a' . str_repeat(')', 8));
+        $eight = new QueryParser()->parse(str_repeat('(', 8) . 'a' . str_repeat(')', 8));
         self::assertSame('a', (string) $eight->root);
         self::assertSame([], $eight->warnings);
 
-        $nine = (new QueryParser())->parse(str_repeat('(', 9) . 'a' . str_repeat(')', 9));
+        $nine = new QueryParser()->parse(str_repeat('(', 9) . 'a' . str_repeat(')', 9));
         self::assertSame('a', (string) $nine->root);
         self::assertSame(['Parentheses nested deeper than 8 were flattened.', 'Ignored an unmatched ")".'], $nine->warnings);
     }
 
     public function testSiblingGroupsDoNotAddUpToTheDepthLimit(): void
     {
-        $parsed = (new QueryParser())->parse(implode(' ', array_map(static fn(int $i): string => '(w' . $i . ' OR x' . $i . ')', range(1, 6))));
+        $parsed = new QueryParser()->parse(implode(' ', array_map(static fn(int $i): string => '(w' . $i . ' OR x' . $i . ')', range(1, 6))));
 
         self::assertSame([], $parsed->warnings);
         self::assertStringContainsString('(w6 OR x6)', (string) $parsed->root);
@@ -66,21 +66,21 @@ final class QueryParserBoundariesTest extends TestCase
 
     public function testWordsWithoutALetterOrDigitAreDroppedFromAPhrase(): void
     {
-        self::assertSame('"wireless mouse"', (string) (new QueryParser())->parse('"wireless - mouse"')->root);
-        self::assertSame('mouse', (string) (new QueryParser())->parse('"- mouse -"')->root, 'one word left: a term');
+        self::assertSame('"wireless mouse"', (string) new QueryParser()->parse('"wireless - mouse"')->root);
+        self::assertSame('mouse', (string) new QueryParser()->parse('"- mouse -"')->root, 'one word left: a term');
     }
 
     public function testAPhraseOfSymbolsOnlyIsIgnoredAndCostsNoTerm(): void
     {
-        $parsed = (new QueryParser(maxTerms: 1))->parse('"--- !!!" mouse');
+        $parsed = new QueryParser(maxTerms: 1)->parse('"--- !!!" mouse');
 
         self::assertSame('mouse', (string) $parsed->root);
         self::assertSame([], $parsed->warnings);
-        self::assertNull((new QueryParser())->parse('"---"')->root);
+        self::assertNull(new QueryParser()->parse('"---"')->root);
     }
 
     public function testPunctuationOutsideTheLatinAlphabetIsNotAWordInAPhrase(): void
     {
-        self::assertSame('"wireless mouse"', (string) (new QueryParser())->parse("\"wireless \u{2013} mouse\"")->root);
+        self::assertSame('"wireless mouse"', (string) new QueryParser()->parse("\"wireless \u{2013} mouse\"")->root);
     }
 }

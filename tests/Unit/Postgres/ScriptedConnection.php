@@ -31,6 +31,7 @@ final class ScriptedConnection implements Connection
         $this->open = $callerTransaction;
     }
 
+    #[\Override]
     public function fetchAll(string $sql, array $params = []): array
     {
         $this->record($sql, $params);
@@ -38,6 +39,7 @@ final class ScriptedConnection implements Connection
         return $this->rows === null ? [] : (($this->rows)($sql, $params) ?? []);
     }
 
+    #[\Override]
     public function fetchValue(string $sql, array $params = []): mixed
     {
         $this->record($sql, $params);
@@ -45,6 +47,7 @@ final class ScriptedConnection implements Connection
         return $this->value === null ? null : ($this->value)($sql, $params);
     }
 
+    #[\Override]
     public function execute(string $sql, array $params = []): int
     {
         $this->record($sql, $params);
@@ -52,6 +55,7 @@ final class ScriptedConnection implements Connection
         return 0;
     }
 
+    #[\Override]
     public function transactional(callable $callback): mixed
     {
         if ($this->open) {
@@ -73,6 +77,7 @@ final class ScriptedConnection implements Connection
         return $result;
     }
 
+    #[\Override]
     public function inTransaction(): bool
     {
         return $this->open;

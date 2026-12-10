@@ -38,6 +38,7 @@ final class BufferedSearchLog implements SearchLog, ResetInterface
         private readonly ?LoggerInterface $logger = null,
     ) {}
 
+    #[\Override]
     public function record(SearchRecord $record): void
     {
         $this->buffer[] = $record;
@@ -47,6 +48,7 @@ final class BufferedSearchLog implements SearchLog, ResetInterface
     }
 
     /** kernel.reset: between two messages or requests of a long-running process. */
+    #[\Override]
     public function reset(): void
     {
         $this->flush();

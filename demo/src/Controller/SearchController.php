@@ -12,9 +12,12 @@ use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Search\SearchBuilder;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 /**
  * The home page: one search field over the catalogue. The results appear in place while you type (the page answers a
@@ -126,7 +129,7 @@ final class SearchController extends AbstractController
      * (`ay`: as you type or the finished text), without its facets: what a search box waits for.
      */
     #[Route('/speed/ilike', name: 'search_ilike')]
-    public function ilike(Request $request, Fuzzphony $fuzzphony, Catalog $catalog, Facets $facets): Response
+    public function ilike(Request $request, Fuzzphony $fuzzphony, Catalog $catalog, Facets $facets, #[Autowire(service: 'app.catalog_cache')] CacheInterface $cache): Response
     {
         $q = self::normalizeQuery($request);
         [$category, $stock] = self::filters($request);
@@ -134,8 +137,12 @@ final class SearchController extends AbstractController
         $without = $with = null;
         if ($q !== '') {
             try {
-                $with = Measure::median(static fn () => $facets->narrow($fuzzphony->in('catalog')->asSystem()->query($q)->asYouType($asYouType)->limit(20)->unlogged(), $category, $stock)->get());
-                $without = Measure::median(static fn (): array => $catalog->ilike($q));
+                // the bars of one text are kept for 30 seconds: every call is a cold run plus five warm ones of a full-table ILIKE
+                [$with, $without] = $cache->get('ilike_' . hash('xxh3', $q . '|' . $category . '|' . var_export($stock, true) . '|' . (int) $asYouType), function (ItemInterface $item) use ($fuzzphony, $catalog, $facets, $q, $category, $stock, $asYouType): array {
+                    $item->expiresAfter(30);
+
+                    return [Measure::median(static fn () => $facets->narrow($fuzzphony->in('catalog')->asSystem()->query($q)->asYouType($asYouType)->limit(20)->unlogged(), $category, $stock)->get()), Measure::median(static fn (): array => $catalog->ilike($q))];
+                });
             } catch (FuzzphonyException) {
                 // the page above has shown the error; the bars stay empty
             }

@@ -19,7 +19,7 @@ final class RankingProfileTest extends TestCase
 
     public function testLabelWeightsAreMergedWithDefaults(): void
     {
-        self::assertSame(['A' => 1.0, 'B' => 0.8, 'C' => 0.2, 'D' => 0.1], (new RankingProfile(labelWeights: ['b' => 0.8]))->labelWeights);
+        self::assertSame(['A' => 1.0, 'B' => 0.8, 'C' => 0.2, 'D' => 0.1], new RankingProfile(labelWeights: ['b' => 0.8])->labelWeights);
     }
 
     public function testCollectsEveryViolation(): void

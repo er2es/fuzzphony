@@ -113,7 +113,7 @@ finds pairs the batch's blocking does not (and the other way round). The next ba
 
 **Measured** (150 000 synthetic persons, one PostgreSQL 17 container reached over host TCP, about 1 ms per statement; the batch reference needs 806 s).
 Building the clusters from empty with 150 000 events (22 events/s) ends 0.46 points of F1 below the batch run, with 97.1 % of the clusters identical.
-Applying 5 000 new rows on top of a batch snapshot ends 0.54 points below, 99.4 % identical. Per event (p50 / p95): new row 32 / 106 ms,
+Applying 5 000 new rows on top of a batch snapshot ends 0.54 points below, 99.4 % identical. Per event (p50 / p95): new row 26 / 82 ms (1.1.9; 32 / 106 before),
 update 34 / 186 ms, delete 10 / 12 ms, unchanged 3 / 3 ms; a worker drains about 25 events/s per tenant. A typical event is about 25 round trips and 8 ms inside the database; the slow tail (p99 330-830 ms) is an event whose name token is common
 (about 200 candidates, the cap): the candidate lookup then reads a few thousand rows and scoring them costs about 0.1 ms each. The round-trip part
 is lower on a database next to the application. Plan a batch run

@@ -185,7 +185,7 @@
     }
     .nav summary::-webkit-details-marker { display: none; }
     .nav a:hover, .nav summary:hover { background: var(--surface-2); color: var(--label); text-decoration: none; }
-    .nav a[aria-current=page], .nav .menu:has(a[aria-current=page]) > summary { color: var(--label); background: var(--surface-2); font-weight: 500; }
+    .nav a[aria-current=page], .nav .menu:has(a[aria-current=page]) > summary { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
     .nav .nav-icon { display: none; }
     .nav-tag { font-size: .6875rem; text-transform: uppercase; letter-spacing: .03em; color: var(--label-2); border: 1px solid var(--hairline); border-radius: .75rem; padding: 0 .35rem; margin-left: .15rem; }
     .menu-note { margin: 0; padding: .4rem .75rem; font-size: .8125rem; max-width: 16rem; }
@@ -611,6 +611,9 @@
         background: var(--label); color: var(--surface); font-size: .8125rem; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; overflow-wrap: anywhere;
         box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .25);
     }
+    .slider-value { display: inline-flex; align-items: baseline; gap: .5rem; }
+    .reset-btn { min-height: 0; margin: 0; padding: 0 .25rem; background: none; border: 0; color: var(--accent); font-size: .8125rem; font-weight: 400; text-decoration: underline; cursor: pointer; }
+    .tip-bubble a { color: inherit; }
     .tip-bubble code { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
     .tip-example { display: block; margin-top: .35rem; }
     @media (prefers-reduced-motion: no-preference) {
@@ -752,6 +755,7 @@
     .table-card { overflow-x: auto; background: var(--surface); border-radius: var(--r-group); box-shadow: 0 0 0 .5px var(--hairline); }
     .table-card th, .table-card td { padding: .7rem 1rem; }
     .table-card tr:last-child td { border-bottom: 0; }
+    .table-card form.inline { display: inline; }
     .disclosure pre { margin-top: .25rem; }
 
     /* the benchmark runs row by row */
@@ -780,3 +784,6 @@
 @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
 }
+
+    /* the polled fragments change height while they fill: reserve room so the page below does not jump */
+    [data-sync-target="panel"] { min-height: 22rem; }

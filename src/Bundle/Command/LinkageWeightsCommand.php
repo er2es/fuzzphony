@@ -36,6 +36,7 @@ final class LinkageWeightsCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -46,6 +47,7 @@ final class LinkageWeightsCommand extends Command
             ->addOption('force', null, InputOption::VALUE_NONE, 'With --activate: also a version trained for other comparators (its lookups are refused) or one that did not converge');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -145,6 +147,7 @@ final class LinkageWeightsCommand extends Command
         }
     }
 
+    #[\Override]
     public function complete(CompletionInput $input, CompletionSuggestions $suggestions): void
     {
         if ($input->mustSuggestArgumentValuesFor('profile')) {

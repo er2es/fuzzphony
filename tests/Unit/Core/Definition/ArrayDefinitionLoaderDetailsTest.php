@@ -26,7 +26,7 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
 
     public function testAQuerySourceKeepsItsIdColumn(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('articles', [
+        $definition = new ArrayDefinitionLoader()->load('articles', [
             'source' => ['query' => 'SELECT a.pid, a.title FROM article a', 'id' => 'pid'],
             'fields' => ['title' => 'A'],
             'watch' => ['article' => 'SELECT :id'],
@@ -39,14 +39,14 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
     public function testEveryProfileIsLoaded(): void
     {
         $config = ['profiles' => ['fresh' => ['recency' => 0.5], 'loud' => ['exact_bonus' => 2.0]], 'recency' => 'created_at'];
-        $definition = (new ArrayDefinitionLoader())->load('articles', $config + ['source' => ['table' => 'article'], 'fields' => ['title' => 'A']]);
+        $definition = new ArrayDefinitionLoader()->load('articles', $config + ['source' => ['table' => 'article'], 'fields' => ['title' => 'A']]);
 
         $names = array_keys($definition->profiles);
         sort($names);
         self::assertSame(['default', 'fresh', 'loud'], $names);
         self::assertSame(2.0, $definition->profile('loud')->exactBonus);
 
-        $merged = (new ArrayDefinitionLoader())->override($definition, ['profiles' => ['one' => ['text' => 2.0], 'two' => ['fuzzy' => 0.1]]]);
+        $merged = new ArrayDefinitionLoader()->override($definition, ['profiles' => ['one' => ['text' => 2.0], 'two' => ['fuzzy' => 0.1]]]);
         $names = array_keys($merged->profiles);
         sort($names);
         self::assertSame(['default', 'fresh', 'loud', 'one', 'two'], $names);
@@ -54,7 +54,7 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
 
     public function testScalarOptionsAreReadAsStrings(): void
     {
-        $violations = self::violations(static fn() => (new ArrayDefinitionLoader())->load('articles', [
+        $violations = self::violations(static fn() => new ArrayDefinitionLoader()->load('articles', [
             'source' => ['table' => 'article'],
             'fields' => ['title' => 'A'],
             'boost' => 5,
@@ -65,7 +65,7 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
 
     public function testOverridingOnlyTheLanguageKeepsUnaccentAndTheOtherWayRound(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class)->withText(new TextConfig('english', false));
+        $base = new AttributeDefinitionLoader()->load(Product::class)->withText(new TextConfig('english', false));
         $loader = new ArrayDefinitionLoader();
 
         $language = $loader->override($base, ['language' => 'german']);
@@ -79,9 +79,9 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
 
     public function testOverrideWatchesAcceptTheShortAndTheLongForm(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
+        $base = new AttributeDefinitionLoader()->load(Product::class);
 
-        $merged = (new ArrayDefinitionLoader())->override($base, ['watch' => [
+        $merged = new ArrayDefinitionLoader()->override($base, ['watch' => [
             'brand' => 'SELECT id FROM product WHERE brand_id = :id',
             'tag' => ['ids' => 'SELECT id FROM product WHERE tag_id = :id', 'key' => 'tag_id', 'columns' => ['name']],
         ]]);
@@ -95,16 +95,16 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
 
     public function testAnOverrideIsValidated(): void
     {
-        $base = (new AttributeDefinitionLoader())->load(Product::class);
+        $base = new AttributeDefinitionLoader()->load(Product::class);
 
-        $violations = self::violations(static fn() => (new ArrayDefinitionLoader())->override($base, ['boost' => 'not a column']));
+        $violations = self::violations(static fn() => new ArrayDefinitionLoader()->override($base, ['boost' => 'not a column']));
 
         self::assertStringContainsString('The boost column "not a column" is not a valid column name.', $violations);
     }
 
     public function testWatchColumnsAreAListWhateverTheirKeys(): void
     {
-        $definition = (new ArrayDefinitionLoader())->load('products', [
+        $definition = new ArrayDefinitionLoader()->load('products', [
             'source' => ['query' => 'SELECT p.id, p.name FROM product p'],
             'fields' => ['name' => 'A'],
             'watch' => ['product' => ['ids' => 'SELECT :id', 'columns' => ['first' => 'name', 'second' => 'price']]],
@@ -123,15 +123,15 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
 
         self::assertSame(
             'Watch "columns" must be a list of strings (e.g. columns: [name]), got string.',
-            self::violations(static fn() => (new ArrayDefinitionLoader())->load('products', $config('name'))),
+            self::violations(static fn() => new ArrayDefinitionLoader()->load('products', $config('name'))),
         );
         self::assertSame(
             'Watch "columns" must be a list of strings (e.g. columns: [name]), got an array containing a non-string entry.',
-            self::violations(static fn() => (new ArrayDefinitionLoader())->load('products', $config(['name', 42]))),
+            self::violations(static fn() => new ArrayDefinitionLoader()->load('products', $config(['name', 42]))),
         );
         self::assertSame(
             'Watch "columns" must be a list of strings (e.g. columns: [name]), got int.',
-            self::violations(static fn() => (new ArrayDefinitionLoader())->load('products', $config(42))),
+            self::violations(static fn() => new ArrayDefinitionLoader()->load('products', $config(42))),
         );
     }
 
@@ -141,7 +141,7 @@ final class ArrayDefinitionLoaderDetailsTest extends TestCase
 
         self::assertSame(
             '"synonyms" as a map takes "file" (a path) and "entries" (a list of groups and rules).',
-            self::violations(static fn() => (new ArrayDefinitionLoader())->load('articles', $config + ['synonyms' => ['file' => 5]])),
+            self::violations(static fn() => new ArrayDefinitionLoader()->load('articles', $config + ['synonyms' => ['file' => 5]])),
         );
     }
 }

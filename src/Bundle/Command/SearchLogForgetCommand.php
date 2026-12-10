@@ -28,6 +28,7 @@ final class SearchLogForgetCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -40,6 +41,7 @@ final class SearchLogForgetCommand extends Command
             ->addOption('json', null, InputOption::VALUE_NONE, 'Alias of --format=json');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $json = self::wantsJson($input, $output, true); // validated before anything is changed

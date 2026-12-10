@@ -32,6 +32,7 @@ final class MultiTenantKernel extends Kernel
 {
     use MicroKernelTrait;
 
+    #[\Override]
     public function registerBundles(): iterable
     {
         yield new FrameworkBundle();
@@ -39,16 +40,19 @@ final class MultiTenantKernel extends Kernel
     }
 
     /** Not this directory: in debug mode Symfony writes a config/reference.php into the project's config directory. */
+    #[\Override]
     public function getProjectDir(): string
     {
         return $this->scratchDir();
     }
 
+    #[\Override]
     public function getCacheDir(): string
     {
         return $this->scratchDir() . '/cache';
     }
 
+    #[\Override]
     public function getLogDir(): string
     {
         return $this->scratchDir() . '/log';

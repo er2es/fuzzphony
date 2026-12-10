@@ -218,13 +218,13 @@ final class ErpController extends AbstractController
         if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
             $session->getFlashBag()->add('erp_sync', 'Too many moves: the demo allows a few a minute. Wait a moment and try again.');
 
-            return $this->redirectToRoute('erp', ['tab' => 'sync'], Response::HTTP_SEE_OTHER);
+            return $this->redirect($this->generateUrl('erp', ['tab' => 'sync']), Response::HTTP_SEE_OTHER);
         }
         $address = $sync->address();
         if ($address === null) {
             $session->getFlashBag()->add('erp_sync', 'There is no ERP data in this demo (it was started with DEMO_ERP=0).');
 
-            return $this->redirectToRoute('erp', ['tab' => 'sync'], Response::HTTP_SEE_OTHER);
+            return $this->redirect($this->generateUrl('erp', ['tab' => 'sync']), Response::HTTP_SEE_OTHER);
         }
         try {
             $session->set('erp_sync', $sync->move($city, $address['customer']));
@@ -232,7 +232,7 @@ final class ErpController extends AbstractController
             $session->getFlashBag()->add('erp_sync', 'The change could not be written: this database user may not update the address.');
         }
 
-        return $this->redirectToRoute('erp', ['tab' => 'sync'], Response::HTTP_SEE_OTHER);
+        return $this->redirect($this->generateUrl('erp', ['tab' => 'sync']), Response::HTTP_SEE_OTHER);
     }
 
     #[Route('/erp/{kind}/{id}', name: 'erp_detail', requirements: ['kind' => 'people|people_whole|person|companies|company|orders|order', 'id' => '\d+'], methods: ['GET'])]

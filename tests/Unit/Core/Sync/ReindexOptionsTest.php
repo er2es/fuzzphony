@@ -21,7 +21,7 @@ final class ReindexOptionsTest extends TestCase
         self::assertFalse($options->pruneEmpty);
         self::assertNull($options->onBatch);
         self::assertFalse($options->inPlace);
-        self::assertSame(1, (new ReindexOptions(batchSize: 1))->batchSize, 'one is the smallest batch');
+        self::assertSame(1, new ReindexOptions(batchSize: 1)->batchSize, 'one is the smallest batch');
     }
 
     public function testABatchSizeBelowOneIsRejected(): void

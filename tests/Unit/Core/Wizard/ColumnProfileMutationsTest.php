@@ -12,7 +12,7 @@ final class ColumnProfileMutationsTest extends TestCase
 {
     public function testAColumnMayBeNullUnlessSaidOtherwise(): void
     {
-        self::assertTrue((new ColumnProfile('title', ColumnKind::Text, 'text'))->nullable);
-        self::assertFalse((new ColumnProfile('title', ColumnKind::Text, 'text', nullable: false))->nullable);
+        self::assertTrue(new ColumnProfile('title', ColumnKind::Text, 'text')->nullable);
+        self::assertFalse(new ColumnProfile('title', ColumnKind::Text, 'text', nullable: false)->nullable);
     }
 }

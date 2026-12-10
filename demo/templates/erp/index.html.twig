@@ -37,7 +37,7 @@
                 <div class="search-field">
                     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
                     <input type="search" name="q" value="{{ q }}" placeholder="{{ label }}" aria-label="{{ label }}" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="100"
-                           {% if q == '' %}autofocus{% endif %} data-live-search-target="input" data-action="input->live-search#update">
+                           {% if q == '' %}autofocus{% endif %} data-live-search-target="input" data-action="input->live-search#update compositionend->live-search#update">
                     <button type="button" class="clear" aria-label="Clear the search" data-action="live-search#clear"><svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></button>
                     <span class="field-spinner" aria-hidden="true"></span>
                 </div>

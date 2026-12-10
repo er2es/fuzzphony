@@ -22,6 +22,7 @@ final class FacetWordThresholdsTest extends TestCase
     private InterceptingConnection $log;
     private Fuzzphony $fuzzphony;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();

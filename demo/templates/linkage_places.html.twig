@@ -1,0 +1,155 @@
+{% extends 'base.html.twig' %}
+{% block title %}Places · Linkage · Fuzzphony{% endblock %}
+
+{% macro level(l) %}<span class="badge">{{ l }}</span>{% endmacro %}
+
+{% block body %}
+{% import _self as m %}
+<div class="page stack">
+    <div class="hero">
+        <p class="crumb">Linkage <span class="badge experimental">Experimental</span> · <a href="{{ path('synonyms') }}">the same idea for search: Synonyms</a></p>
+        <h1>Places</h1>
+        <p class="lede">The place gazetteer: every spelling of a place (an exonym such as <code>Vienna</code> and its endonym <code>Wien</code>, an alias, a historical name, a district) is one stable id, and the ids form a hierarchy. The person and company profiles of this demo read it (<code>fuzzphony.linkage.gazetteer_paths</code>), one <code>&lt;locale&gt;.places.csv</code> per language: Hungarian and English are shipped as samples, any other language is a file of the same format.</p>
+    </div>
+
+    <nav class="chips chips-center" aria-label="Locale">
+        {% for code, label in locales %}
+            <a class="chip{{ code == locale ? ' is-current' }}" href="{{ path('linkage_places', {locale: code}) }}"{% if code == locale %} aria-current="page"{% endif %}>{{ label }} · <code>{{ code }}</code></a>
+        {% endfor %}
+    </nav>
+
+    {% for message in flash %}<p class="callout is-ok" role="status">{{ message }}</p>{% endfor %}
+
+    <section class="stack" aria-labelledby="pl-what">
+        <h2 id="pl-what" class="list-title">What an edit changes, honestly</h2>
+        <ul>
+            <li><strong>Experimental and opt-in.</strong> Without <code>gazetteer_paths</code> places compare exactly as before; this stack turns it on for the person, tenant person and company profiles (every profile with a <code>place</code> field).</li>
+            <li><strong>The fingerprint.</strong> The gazetteer has a content fingerprint, stored with the weights when they are trained. The current one: <code>{{ fingerprint ?? 'none' }}</code> ({{ locale }} file){% if fingerprints|length > 1 %}; the files together are what the profiles read{% endif %}. An edit that changes a name, an id or a parent changes it.</li>
+            <li><strong>Weights trained without it are refused for the place field.</strong> The place levels (<code>exact</code>, <code>close</code>, <code>same_region</code>, <code>disagree</code>) mean something else with a gazetteer, so the doctor warns and the old weights are not used for that field until they are re-trained. The <code>worker</code> container re-trains by itself when the doctor would ask for it; to do it now: <code>docker compose exec php php bin/console fuzzphony:linkage:train person</code> (and <code>company</code>, <code>tenant_person --all-tenants</code>).</li>
+            <li><strong>Blocking still sees the raw spelling</strong>, so a place used as a block key is not made better; a wrong alias merges people (validate a file offline with <code>fuzzphony:linkage:places:check &lt;file&gt;</code>). The data decides the quality.</li>
+        </ul>
+        <p class="muted">The doctor says (refreshed every 30 seconds):</p>
+        <ul class="list">
+            {% for line in doctor %}<li class="row no-lead"><code>{{ line }}</code></li>{% else %}<li class="row no-lead"><span class="muted">No gazetteer line yet (the doctor has not run, or linkage has no weights).</span></li>{% endfor %}
+        </ul>
+        {% if problems %}<div class="callout is-bad" role="alert"><strong>This file does not load</strong><ul>{% for w in problems %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+        {% if warnings %}<div class="callout is-warn" role="alert"><strong>This file loads with warnings</strong><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+    </section>
+
+    <section class="stack" aria-labelledby="pl-try">
+        <h2 id="pl-try" class="list-title">Compare two places</h2>
+        <form method="get" action="{{ path('linkage_places') }}" class="stack">
+            <input type="hidden" name="locale" value="{{ locale }}">
+            <div class="lk-run">
+                <p><label for="pl-a">Place A</label><br><input id="pl-a" name="a" type="text" maxlength="100" value="{{ a }}"></p>
+                <p><label for="pl-b">Place B</label><br><input id="pl-b" name="b" type="text" maxlength="100" value="{{ b }}"></p>
+            </div>
+            <div class="chips"><button type="submit" class="button primary">Compare</button></div>
+        </form>
+        <div class="chips">
+            {% for pair in examples %}<a class="chip" href="{{ path('linkage_places', {locale: locale, a: pair[0], b: pair[1]}) }}"><code>{{ pair[0] }}</code> / <code>{{ pair[1] }}</code></a>{% endfor %}
+        </div>
+        {% if compared %}
+            <div class="table-card"><table>
+                <thead><tr><th></th><th>level</th><th>similarity</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Without the gazetteer</th><td>{{ m.level(compared.without.level) }}</td><td>{{ compared.without.similarity }}</td></tr>
+                    <tr><th scope="row">With the gazetteer</th><td>{{ m.level(compared.with.level) }}</td><td>{{ compared.with.similarity }}</td></tr>
+                </tbody>
+            </table></div>
+            <p class="muted">
+                {% if compared.a_id and compared.b_id %}
+                    The gazetteer knows both: <code>{{ a }}</code> is <code>{{ compared.a_id }}</code> ({{ compared.a_label }}), <code>{{ b }}</code> is <code>{{ compared.b_id }}</code> ({{ compared.b_label }}).
+                    {{ compared.a_id == compared.b_id ? 'The same id is exact.' : 'One inside the other is close, a shared containing place is same_region.' }}
+                {% else %}
+                    The gazetteer does not know {% if not compared.a_id %}<code>{{ a }}</code>{% endif %}{% if not compared.a_id and not compared.b_id %} and {% endif %}{% if not compared.b_id %}<code>{{ b }}</code>{% endif %}: an unknown name is compared as without a gazetteer.
+                {% endif %}
+                (Both profiles' locales, Hungarian and English, are loaded together.)
+            </p>
+        {% endif %}
+    </section>
+
+    <section class="stack" aria-labelledby="pl-effect">
+        <h2 id="pl-effect" class="list-title">The effect on real duplicates</h2>
+        <p class="muted">People the demo's ground truth says are one person, whose records spell the birth place differently. Without the gazetteer such a pair is judged by spelling alone (<code>Pozsony</code> and <code>Bratislava</code> look nothing alike: <code>disagree</code>); with it they are the same place. In a cluster that is a field that agrees instead of one that contradicts, which is the difference between a pair in the review queue and a match. Open the records on the <a href="{{ path('linkage') }}">Lookup</a> page to see the evidence of every field.</p>
+        {% if effects %}
+            <div class="table-card"><table>
+                <thead><tr><th>Person (truth)</th><th>Record spellings</th><th>Without</th><th>With</th></tr></thead>
+                <tbody>
+                    {% for e in effects %}<tr><td>#{{ e.entity }}</td><td>{{ e.a }} (row {{ e.idA }}) / {{ e.b }} (row {{ e.idB }})</td><td>{{ m.level(e.without) }}</td><td>{{ m.level(e.with) }}</td></tr>{% endfor %}
+                </tbody>
+            </table></div>
+        {% else %}
+            <p class="muted">No such pair in this data set (the register is small, or the gazetteer knows none of the spellings).</p>
+        {% endif %}
+    </section>
+
+    <section class="stack" aria-labelledby="pl-rows">
+        <h2 id="pl-rows" class="list-title">{{ locales[locale] }} rows · <code>{{ locale }}.places.csv</code></h2>
+        <form method="get" action="{{ path('linkage_places') }}" class="chips" role="search">
+            <input type="hidden" name="locale" value="{{ locale }}">
+            <label for="pl-q" class="muted">Filter</label>
+            <input id="pl-q" name="q" type="search" maxlength="100" value="{{ q }}" placeholder="id, name or parent">
+            <button type="submit" class="button">Filter</button>
+            {% if q %}<a class="button" href="{{ path('linkage_places', {locale: locale}) }}">Clear</a>{% endif %}
+        </form>
+        <p class="muted">{{ matching }} of {{ total }} rows{{ q ? ' match' }}; page {{ page }} of {{ pages }}. <code>kind</code> is canonical, alias, historical or district; <code>parent</code> is the id of the containing place; <code>valid_to</code> is a year, information only.</p>
+        <div class="table-card"><table>
+            <thead><tr><th>#</th><th>id</th><th>name</th><th>kind</th><th>parent</th><th>valid_to</th>{% if allowed %}<th>Actions</th>{% endif %}</tr></thead>
+            <tbody>
+                {% for line, r in rows %}
+                    <tr>
+                        <td>{{ line }}</td><td><code>{{ r.id }}</code></td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% if r.parent %}<code>{{ r.parent }}</code>{% endif %}</td><td>{{ r.valid_to }}</td>
+                        {% if allowed %}
+                        <td>
+                            <a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page > 1 ? page : null, edit: line}) }}#pl-form">Edit</a>
+                            <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-loading-message="Deleting…">
+                                <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}">
+                                <button type="submit" name="action" value="delete" class="chip" aria-label="Delete row {{ line }}: {{ r.name }}">Delete</button>
+                            </form>
+                        </td>
+                        {% endif %}
+                    </tr>
+                {% else %}
+                    <tr><td colspan="7"><span class="muted">No rows{{ q ? ' match the filter' : ' (the file is missing: the stack seeds it from the sample)' }}.</span></td></tr>
+                {% endfor %}
+            </tbody>
+        </table></div>
+        {% if pages > 1 %}
+            <nav class="chips" aria-label="Pages">
+                {% if page > 1 %}<a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page - 1}) }}">Previous</a>{% endif %}
+                {% if page < pages %}<a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page + 1}) }}">Next</a>{% endif %}
+            </nav>
+        {% endif %}
+    </section>
+
+    <section class="stack" aria-labelledby="pl-form">
+        <h2 id="pl-form" class="list-title">{{ edit ? 'Edit row ' ~ edit.line : 'Add a row' }}</h2>
+        {% if not allowed %}
+            <div class="callout" role="status">{% include '_switch_off.html.twig' with {switch: 'PLACES', what: 'The place editor (it writes the demo\'s gazetteer files)'} only %}</div>
+        {% else %}
+            <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-loading-message="Saving…">
+                <input type="hidden" name="_token" value="{{ csrf_token('places') }}">
+                <input type="hidden" name="locale" value="{{ locale }}">
+                <input type="hidden" name="line" value="{{ edit ? edit.line : '' }}">
+                <div class="lk-run">
+                    <p><label for="pf-id">id</label><br><input id="pf-id" name="id" type="text" maxlength="120" required value="{{ edit ? edit.id : '' }}" placeholder="at:vienna"></p>
+                    <p><label for="pf-name">name</label><br><input id="pf-name" name="name" type="text" maxlength="120" required value="{{ edit ? edit.name : '' }}" placeholder="Wien"></p>
+                    <p><label for="pf-kind">kind</label><br><select id="pf-kind" name="kind">{% for k in kinds %}<option value="{{ k }}"{{ edit and edit.kind == k ? ' selected' }}>{{ k }}</option>{% endfor %}</select></p>
+                    <p><label for="pf-parent">parent</label><br><input id="pf-parent" name="parent" type="text" maxlength="120" value="{{ edit ? edit.parent : '' }}" placeholder="optional"></p>
+                    <p><label for="pf-valid">valid_to</label><br><input id="pf-valid" name="valid_to" type="text" maxlength="4" pattern="[0-9]{4}" value="{{ edit ? edit.valid_to : '' }}" placeholder="year, optional"></p>
+                </div>
+                <div class="chips">
+                    <button type="submit" name="action" value="save" class="button primary">{{ edit ? 'Save the row' : 'Add the row' }}</button>
+                    {% if edit %}<a class="button" href="{{ path('linkage_places', {locale: locale}) }}">Cancel</a>{% endif %}
+                </div>
+                <p class="muted">The file is checked by the library's own loader before it is written (a malformed row or a cycle in the hierarchy is refused); a name that two ids claim is dropped and listed above as a warning.</p>
+            </form>
+            <form method="post" action="{{ path('linkage_places_edit') }}" data-loading-message="Restoring…">
+                <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}">
+                <button type="submit" name="action" value="reset" class="button">Put the shipped {{ locale }} sample back</button>
+            </form>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

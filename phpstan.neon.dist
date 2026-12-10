@@ -2,12 +2,21 @@ includes:
     - vendor/phpstan/phpstan-strict-rules/rules.neon
 parameters:
     level: max
+    checkMissingOverrideMethodAttribute: true
     paths:
         - src
         - tests
         - tools
     scanFiles:
         - demo/src/Service/DemoFlags.php
+        - demo/src/Service/TuneDefaults.php
+        - demo/src/Service/SettingHelp.php
+        - demo/src/Service/Examples.php
+        - demo/src/Service/Languages.php
+        - demo/src/Service/PlaceTool.php
+        - demo/src/Service/PlaceStore.php
+        - demo/src/Service/ConsoleRunner.php
+        - demo/src/Service/ConsolePlaceTool.php
     excludePaths:
         - tools/linkage/refactor-diff.php
         - tools/linkage/scale-bench.php

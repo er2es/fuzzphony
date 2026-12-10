@@ -29,6 +29,7 @@ final class LiveComponentTestKernel extends Kernel
 {
     use MicroKernelTrait;
 
+    #[\Override]
     public function registerBundles(): iterable
     {
         yield new FrameworkBundle();
@@ -39,16 +40,19 @@ final class LiveComponentTestKernel extends Kernel
         yield new FuzzphonyBundle();
     }
 
+    #[\Override]
     public function getProjectDir(): string
     {
         return __DIR__;
     }
 
+    #[\Override]
     public function getCacheDir(): string
     {
         return $this->scratchDir() . '/cache';
     }
 
+    #[\Override]
     public function getLogDir(): string
     {
         return $this->scratchDir() . '/log';

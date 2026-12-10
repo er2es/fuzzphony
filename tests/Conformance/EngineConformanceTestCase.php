@@ -31,6 +31,7 @@ abstract class EngineConformanceTestCase extends TestCase
     /** Creates fz_brand + fz_product with the shared fixture rows. */
     abstract protected function createFixtureTables(Connection $connection): void;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = $this->createConnection();
@@ -320,11 +321,11 @@ abstract class EngineConformanceTestCase extends TestCase
         $index = $this->fuzzphony->registry()->get('products');
         $this->connection->execute('DELETE FROM fz_product WHERE id = 4');
 
-        $resumed = (new Reindexer($this->engine))->run($index, new ReindexOptions(resumeAfter: 1));
+        $resumed = new Reindexer($this->engine)->run($index, new ReindexOptions(resumeAfter: 1));
         self::assertNull($resumed->pruned, 'a resumed run covers only part of the source');
         self::assertContains(4, $this->ids($this->fuzzphony->in('products')->get()));
 
-        $full = (new Reindexer($this->engine))->run($index, new ReindexOptions());
+        $full = new Reindexer($this->engine)->run($index, new ReindexOptions());
         self::assertTrue($full->swapped || $full->pruned === 1, 'swapped in without the orphan, or pruned in place');
         self::assertNotContains(4, $this->ids($this->fuzzphony->in('products')->get()));
     }

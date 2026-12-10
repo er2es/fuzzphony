@@ -86,6 +86,7 @@ final class RegistryFactoryProvidersTest extends TestCase
     public function testAGrantedFieldFromAProviderNeedsTheAuthorizationGuard(): void
     {
         $granted = new class implements DefinitionProvider {
+            #[\Override]
             public function definitions(): iterable
             {
                 yield IndexDefinition::builder('secret_docs')->fromTable('doc')->field('title', 'A')->field('salary', 'C', granted: 'ROLE_HR')->build();
@@ -104,11 +105,12 @@ final class RegistryFactoryProvidersTest extends TestCase
         $provider = new class ($calls) implements DefinitionProvider {
             public function __construct(private int &$calls) {}
 
+            #[\Override]
             public function definitions(): iterable
             {
                 ++$this->calls;
 
-                return (new RowsDefinitionProvider([['name' => 'p', 'query' => 'SELECT id, title FROM p', 'fields' => '{"title": "A"}']]))->definitions();
+                return new RowsDefinitionProvider([['name' => 'p', 'query' => 'SELECT id, title FROM p', 'fields' => '{"title": "A"}']])->definitions();
             }
         };
         $cache = new ArrayAdapter();
@@ -123,7 +125,7 @@ final class RegistryFactoryProvidersTest extends TestCase
         self::assertSame([LegacyOrdersIndex::class], array_keys($cached), 'nothing of the provider lands in the cache');
         self::assertCount(1, $cache->getValues());
 
-        (new RegistryCacheWarmer([], null, $cache, null, true, [new LegacyOrdersIndex()]))->warmUp('unused');
+        new RegistryCacheWarmer([], null, $cache, null, true, [new LegacyOrdersIndex()])->warmUp('unused');
         self::assertSame(2, $calls, 'cache:warmup never asks a provider (a build host has no database)');
     }
 

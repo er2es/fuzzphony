@@ -27,7 +27,7 @@ final class RestrictedToFieldsTest extends TestCase
     public function testWithoutTheCallEveryFieldIsAllowed(): void
     {
         self::assertNull($this->builder()->toQuery()->allowedFields);
-        self::assertNull((new SearchQuery())->allowedFields);
+        self::assertNull(new SearchQuery()->allowedFields);
     }
 
     public function testAnUnknownFieldIsRefusedNamingTheKnownOnes(): void
@@ -80,7 +80,7 @@ final class RestrictedToFieldsTest extends TestCase
 
     public function testNoListStaysNoListAndAnEmptyListStaysEmpty(): void
     {
-        self::assertNull((new SearchQuery())->withText('x')->allowedFields, 'null stays null through copy()');
-        self::assertSame([], (new SearchQuery())->restrictedTo([])->withText('x')->limit(3)->allowedFields);
+        self::assertNull(new SearchQuery()->withText('x')->allowedFields, 'null stays null through copy()');
+        self::assertSame([], new SearchQuery()->restrictedTo([])->withText('x')->limit(3)->allowedFields);
     }
 }

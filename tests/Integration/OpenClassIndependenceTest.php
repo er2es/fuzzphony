@@ -34,6 +34,7 @@ final class OpenClassIndependenceTest extends TestCase
     /** @var list<array{int, string, string, string, string, string}> */
     private array $base = [];
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();

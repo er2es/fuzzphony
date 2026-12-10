@@ -8,11 +8,11 @@ framework:
     session:
         save_path: '/tmp/fuzzphony-demo-sessions'
         cookie_samesite: lax
-    # The Security page's rate limit (fuzzphony.rate_limit.limiter below): five searches in 10 seconds for each viewer (short, so the demo does not make you wait).
+    # The Security page's rate limit (fuzzphony.rate_limit.limiter below): eight searches in 10 seconds for each viewer (the Linkage security page alone makes five gated calls) (short, so the demo does not make you wait).
     rate_limiter:
         fuzzphony_search:
             policy: fixed_window
-            limit: 5
+            limit: 8
             interval: '10 seconds'
             cache_pool: app.rate_limit_cache
         # The ERP page's sync demonstration (/erp?tab=sync): the one write of the demo, five moves a minute for each client address.
@@ -23,6 +23,12 @@ framework:
             cache_pool: app.rate_limit_cache
         # The Live changes page (/linkage/live): a change of a person row, twelve a minute for each client address.
         fuzzphony_live_changes:
+            policy: fixed_window
+            limit: 12
+            interval: '1 minute'
+            cache_pool: app.rate_limit_cache
+        # The Places page (/linkage/places): an edit of the demo's place gazetteer, twelve a minute for each client address.
+        fuzzphony_places:
             policy: fixed_window
             limit: 12
             interval: '1 minute'

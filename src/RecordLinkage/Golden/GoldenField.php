@@ -28,6 +28,7 @@ final readonly class GoldenField implements \JsonSerializable
     }
 
     /** @return array{value: ?string, source_key: int|string, rule: string, candidates: int, at: ?string} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();

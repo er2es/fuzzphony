@@ -13,7 +13,7 @@ final class RetrainScheduleTest extends TestCase
 {
     public function testNoWindowIsAlwaysOpen(): void
     {
-        self::assertTrue((new RetrainSchedule())->open((float) strtotime('2026-11-27 12:00:00')));
+        self::assertTrue(new RetrainSchedule()->open((float) strtotime('2026-11-27 12:00:00')));
     }
 
     public function testAWindowIncludesItsStartAndExcludesItsEnd(): void

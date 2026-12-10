@@ -10,9 +10,9 @@ use Fuzzphony\RecordLinkage\Definition\Dedupe;
 use Fuzzphony\RecordLinkage\Store\PgArray;
 
 /** @internal The C phase of a dedupe run: components over the match edges and applied decisions, the vetoes inside them, ConstrainedMerge per component, the review set, written to the next tables. */
-final class ClusterPhase
+final readonly class ClusterPhase
 {
-    public function __construct(private readonly RunContext $x) {}
+    public function __construct(private RunContext $x) {}
 
     public function run(): void
     {

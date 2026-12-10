@@ -23,7 +23,7 @@ final class SearchQueryTest extends TestCase
 
     public function testTwoArgumentWhereMeansEquals(): void
     {
-        $condition = (new SearchQuery())->where('in_stock', true)->conditions[0];
+        $condition = new SearchQuery()->where('in_stock', true)->conditions[0];
 
         self::assertSame(Operator::Eq, $condition->operator);
         self::assertTrue($condition->value);
@@ -47,12 +47,12 @@ final class SearchQueryTest extends TestCase
     public function testAPageThatOverflowsTheOffsetIsAQueryErrorNotOffsetZero(): void
     {
         $this->expectException(\Fuzzphony\Core\Exception\InvalidQuery::class);
-        (new SearchQuery())->page(\PHP_INT_MAX, 1000);
+        new SearchQuery()->page(\PHP_INT_MAX, 1000);
     }
 
     public function testPagination(): void
     {
-        $query = (new SearchQuery())->page(3, 25);
+        $query = new SearchQuery()->page(3, 25);
 
         self::assertSame(25, $query->limit);
         self::assertSame(50, $query->offset);
@@ -61,30 +61,30 @@ final class SearchQueryTest extends TestCase
     public function testRejectsAbsurdLimits(): void
     {
         $this->expectException(InvalidQuery::class);
-        (new SearchQuery())->limit(0);
+        new SearchQuery()->limit(0);
     }
 
     public function testHighlightFieldsAreUnique(): void
     {
-        self::assertSame(['name', 'brand'], (new SearchQuery())->highlight('name')->highlight('brand', 'name')->highlight);
+        self::assertSame(['name', 'brand'], new SearchQuery()->highlight('name')->highlight('brand', 'name')->highlight);
     }
 
     public function testRankingOverridesAccumulate(): void
     {
-        $query = (new SearchQuery())->ranking(['fuzzy' => 0.9])->ranking(['boost' => 0.1, 'fuzzy' => 0.8]);
+        $query = new SearchQuery()->ranking(['fuzzy' => 0.9])->ranking(['boost' => 0.1, 'fuzzy' => 0.8]);
 
         self::assertSame(['fuzzy' => 0.8, 'boost' => 0.1], $query->rankingOverrides);
     }
 
     public function testASearchIsLoggedUnlessItIsMarkedUnlogged(): void
     {
-        self::assertTrue((new SearchQuery())->log);
-        self::assertFalse((new SearchQuery())->unlogged()->log);
+        self::assertTrue(new SearchQuery()->log);
+        self::assertFalse(new SearchQuery()->unlogged()->log);
     }
 
     public function testTheUnloggedFlagSurvivesEveryOtherChange(): void
     {
-        $query = (new SearchQuery('mouse'))->unlogged()
+        $query = new SearchQuery('mouse')->unlogged()
             ->withText('keyboard')
             ->where('in_stock', true)
             ->whereIn('brand_id', [1, 2])
@@ -108,19 +108,19 @@ final class SearchQueryTest extends TestCase
 
     public function testForTenantSetsTheTenantValue(): void
     {
-        $query = (new SearchQuery())->forTenant(42);
+        $query = new SearchQuery()->forTenant(42);
 
         self::assertSame(42, $query->tenant);
     }
 
     public function testTenantDefaultsToNull(): void
     {
-        self::assertNull((new SearchQuery())->tenant);
+        self::assertNull(new SearchQuery()->tenant);
     }
 
     public function testTenantSurvivesASubsequentWither(): void
     {
-        $query = (new SearchQuery())->forTenant(42)->withText('x')->limit(5);
+        $query = new SearchQuery()->forTenant(42)->withText('x')->limit(5);
 
         self::assertSame(42, $query->tenant);
     }
@@ -157,7 +157,7 @@ final class SearchQueryTest extends TestCase
     {
         $this->expectException(InvalidQuery::class);
         $this->expectExceptionMessage('The operator must be a string such as "<=" or an Operator case.');
-        (new SearchQuery())->where('price', 42, 100);
+        new SearchQuery()->where('price', 42, 100);
     }
 
     public function testAConditionsListContainingANonConditionIsIgnored(): void
@@ -186,7 +186,7 @@ final class SearchQueryTest extends TestCase
     public function testThresholdOverridesWithNonStringKeysAreIgnored(): void
     {
         // @phpstan-ignore argument.type (deliberately malformed to exercise the runtime fallback)
-        $query = (new SearchQuery())->thresholds([5 => 'x']);
+        $query = new SearchQuery()->thresholds([5 => 'x']);
 
         self::assertSame([], $query->thresholdOverrides);
     }

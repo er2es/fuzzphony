@@ -19,6 +19,7 @@ final class MultiSourceKindsTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -29,6 +30,7 @@ final class MultiSourceKindsTest extends TestCase
         $this->connection->execute("INSERT INTO ms_k_two VALUES (1, 'alpha mouse', 'zzz', 'b'), (2, 'delta mouse', 'zzz', 'b')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_kinds, fuzzphony_kinds__vocab, fuzzphony_kinds__next, fuzzphony_kinds__changes, ms_k_one, ms_k_two CASCADE');

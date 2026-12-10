@@ -119,9 +119,9 @@ final class LengthAwareTypoToleranceTest extends TestCase
     {
         $this->fuzzphony(); // applies the schema, which creates fuzzphony_norm
         $connection = PostgresTestCase::connect();
-        $root = (new QueryParser())->parse('mouse')->root;
+        $root = new QueryParser()->parse('mouse')->root;
         self::assertNotNull($root);
-        $match = (new FuzzyQueryCompiler(Indexes::products(), new Thresholds()))->compile($root, new ParameterBag());
+        $match = new FuzzyQueryCompiler(Indexes::products(), new Thresholds())->compile($root, new ParameterBag());
         self::assertNotNull($match);
         $column = preg_replace('/ AS th2$/', '', $match->columns[2]);
 

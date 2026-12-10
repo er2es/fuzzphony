@@ -26,6 +26,7 @@ final class TruncateSyncTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function tearDown(): void
     {
         // PHPUnit keeps every test object, so its connection would live on: a transaction left open there holds the cluster's xmin horizon
@@ -37,6 +38,7 @@ final class TruncateSyncTest extends TestCase
         gc_collect_cycles();
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -358,7 +360,7 @@ final class TruncateSyncTest extends TestCase
 
     private function converge(IndexDefinition $index): int
     {
-        return (new Worker($this->engine))->runOnce([$index]);
+        return new Worker($this->engine)->runOnce([$index]);
     }
 
     /** @return list<string> */

@@ -23,6 +23,7 @@ final class SchemaWatchRegisterLockTest extends TestCase
     private Connection $connection;
     private Connection $other;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -31,6 +32,7 @@ final class SchemaWatchRegisterLockTest extends TestCase
         $this->apply(Indexes::products('queue'));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         if (isset($this->other)) {
@@ -40,7 +42,7 @@ final class SchemaWatchRegisterLockTest extends TestCase
 
     private function apply(IndexDefinition $index): void
     {
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index])))->schema()->apply($this->connection);
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]))->schema()->apply($this->connection);
     }
 
     private function narrower(): IndexDefinition

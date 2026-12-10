@@ -27,6 +27,7 @@ final class DedicatedSchemaTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -35,6 +36,7 @@ final class DedicatedSchemaTest extends TestCase
         $this->connection->execute('SET search_path TO public');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('RESET search_path');
@@ -83,13 +85,13 @@ final class DedicatedSchemaTest extends TestCase
         $this->connection->execute("UPDATE fz_brand SET name = 'Logitech G' WHERE id = 1"); // products 1 and 4
         $this->connection->execute('SET search_path TO pg_catalog');
         self::assertSame(1, $engine->queueSize($index), 'one pending change (brand 1, logged once: its key did not change); the drain turns it into two products');
-        self::assertSame(2, (new Worker($engine))->runOnce([$index]));
+        self::assertSame(2, new Worker($engine)->runOnce([$index]));
         self::assertEqualsCanonicalizing([1, 4], $fuzzphony->in('products')->query('brand:"logitech g"')->thresholds(['typo' => ['mode' => 'never']])->get()->ids());
 
         $this->connection->execute('TRUNCATE public.fz_product');
         // a rebuild job reads the source like a reindex: the source tables must be visible, Fuzzphony's schema need not be
         $this->connection->execute('SET search_path TO public');
-        self::assertSame(1, (new Worker($engine))->runOnce([$index]));
+        self::assertSame(1, new Worker($engine)->runOnce([$index]));
         self::assertSame(0, $fuzzphony->in('products')->get()->total);
         self::assertNull($this->connection->fetchValue("SELECT to_regclass('public.fuzzphony_products')"), 'the rebuild was built in the configured schema, not on the search_path');
     }
@@ -128,8 +130,8 @@ final class DedicatedSchemaTest extends TestCase
         $this->fuzzphony('manual');
         $this->connection->execute(sprintf('CREATE TABLE %s.not_ours (id int)', self::SCHEMA));
 
-        $hidden = array_column((new PostgresIntrospector($this->connection, self::SCHEMA))->tables(), 'table');
-        $visible = array_column((new PostgresIntrospector($this->connection))->tables(), 'table');
+        $hidden = array_column(new PostgresIntrospector($this->connection, self::SCHEMA)->tables(), 'table');
+        $visible = array_column(new PostgresIntrospector($this->connection)->tables(), 'table');
 
         self::assertContains('fz_product', $hidden);
         self::assertNotContains(self::SCHEMA . '.not_ours', $hidden);
@@ -139,7 +141,7 @@ final class DedicatedSchemaTest extends TestCase
     public function testATextConfigurationWithTheSameNameInPublicDoesNotCount(): void
     {
         $fuzzphony = $this->fuzzphony('manual');
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products('manual')])))->schema()->apply($this->connection); // "public"."fuzzphony_english" exists too
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products('manual')]))->schema()->apply($this->connection); // "public"."fuzzphony_english" exists too
         $this->connection->execute(sprintf('DROP TEXT SEARCH CONFIGURATION %s.fuzzphony_english CASCADE', self::SCHEMA));
 
         $checks = array_column($fuzzphony->inspect('products')->problems(), null, 'name');
@@ -152,7 +154,7 @@ final class DedicatedSchemaTest extends TestCase
         $fuzzphony = $this->fuzzphony('manual');
         // the 0.3.0 mapping in Fuzzphony's schema: unaccent straight in front of the stem dictionary
         $this->connection->execute(sprintf('ALTER TEXT SEARCH CONFIGURATION %s.fuzzphony_english ALTER MAPPING FOR hword, hword_part, word WITH public.unaccent, english_stem', self::SCHEMA));
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products('manual')])))->schema()->apply($this->connection); // a correct "public"."fuzzphony_english"
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([Indexes::products('manual')]))->schema()->apply($this->connection); // a correct "public"."fuzzphony_english"
 
         $checks = array_column($fuzzphony->inspect('products')->problems(), null, 'name');
 

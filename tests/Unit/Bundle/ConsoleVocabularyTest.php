@@ -49,7 +49,7 @@ final class ConsoleVocabularyTest extends TestCase
     public function testAnUnknownFormatIsRefused(): void
     {
         $this->expectException(InvalidOptionException::class);
-        (new CommandTester(self::command(false)))->execute(['--format' => 'xml']);
+        new CommandTester(self::command(false))->execute(['--format' => 'xml']);
     }
 
     private static function command(bool $deprecated): Command
@@ -62,11 +62,13 @@ final class ConsoleVocabularyTest extends TestCase
                 parent::__construct('t');
             }
 
+            #[\Override]
             protected function configure(): void
             {
                 $this->addOption('format', null, InputOption::VALUE_REQUIRED, '', 'text')->addOption('json', null, InputOption::VALUE_NONE, '');
             }
 
+            #[\Override]
             protected function execute(InputInterface $input, OutputInterface $output): int
             {
                 $output->writeln(self::wantsJson($input, $output, $this->deprecated) ? 'json' : 'text');

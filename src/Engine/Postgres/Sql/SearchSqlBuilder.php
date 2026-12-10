@@ -36,7 +36,7 @@ use Fuzzphony\Engine\Postgres\Schema\Types;
  * Only user-derived values are bound; weights and limits come from validated configuration
  * and are inlined so that EXPLAIN output is readable.
  */
-final class SearchSqlBuilder
+final readonly class SearchSqlBuilder
 {
     /**
      * @param list<string>|null $allowedFields the fields a restricted viewer may see (SearchQuery::$allowedFields); null =
@@ -46,29 +46,29 @@ final class SearchSqlBuilder
      *                                         is allowed, and the full-text branch needs the parsed query ($scopedRoot)
      */
     public function __construct(
-        private readonly IndexDefinition $index,
-        private readonly Names $names = new Names(),
+        private IndexDefinition $index,
+        private Names $names = new Names(),
         /** @var array<string, list<int|string>> the ids the trigram words match, from FuzzyQueryCompiler::probes() */
-        private readonly array $candidates = [],
-        private readonly ?array $allowedFields = null,
+        private array $candidates = [],
+        private ?array $allowedFields = null,
         /** Whether a typed word also matches with two neighbouring letters swapped (FuzzyQueryCompiler, Transpositions). */
-        private readonly bool $transpositions = false,
+        private bool $transpositions = false,
         /**
          * How many matches the ordered selection scores (see scored()). The production value is the constant; the parameter is the
          * seam of the tests that prove the budget bounds the work (a small one cuts the scan, a large one shows the division by words).
          *
          * @var positive-int
          */
-        private readonly int $scanBudget = self::SCAN_BUDGET,
+        private int $scanBudget = self::SCAN_BUDGET,
         /** @var (\Closure(bool=): bool)|null whether the open-class indexes may serve a restricted viewer's lookups (FuzzyQueryCompiler, OpenClass) */
-        private readonly ?\Closure $openClass = null,
+        private ?\Closure $openClass = null,
         /**
          * The rank: best fields whose best value's position the ranked statement reports for the page's rows (`bv_<field>` columns:
          * explainMatches()' ScoreBreakdown::$bestValues, the highlight's shown value); only the ones the viewer may see take part.
          *
          * @var list<string>
          */
-        private readonly array $bestValues = [],
+        private array $bestValues = [],
         /**
          * manyMatch('single'): the rank: best fields (visible to the viewer, ManyMatchFields::resolve()) of which ONE value must hold
          * every word the document needs from the field (singleValue()); [] keeps every statement as it was. Needs the parsed query
@@ -76,7 +76,7 @@ final class SearchSqlBuilder
          *
          * @var list<string>
          */
-        private readonly array $single = [],
+        private array $single = [],
         /**
          * The `same_row_as` filters of the single-value check (SameRow::coupled(): their field is in `$single`): a positive condition on one
          * holds for the value row that holds the field's words (couplings()), and its facet counts per that row (facets()). [] keeps every
@@ -84,14 +84,14 @@ final class SearchSqlBuilder
          *
          * @var array<string, string> filter name => field name
          */
-        private readonly array $coupled = [],
+        private array $coupled = [],
         /**
          * Typed word (lowercase) => the word it most likely meant and the score of the hits that have it (Suggestion::$corrections): only
          * the ranked statement's typo scores read it (FuzzyQueryCompiler::leaf()). [] keeps every statement as it was.
          *
          * @var array<string, array{word: string, score: float}>
          */
-        private readonly array $corrections = [],
+        private array $corrections = [],
     ) {}
 
     /**
@@ -239,7 +239,7 @@ final class SearchSqlBuilder
         // positions are capped at 16 383, so after a long field they and their weights are unreliable (see TsQueryCompiler); the
         // candidates are then looked up in the form a restricted viewer's are, and the recheck decides
         $positional = $this->allowedFields === null && $scopedRoot !== null && count($this->index->fields) > 1
-            && (new TsQueryCompiler($this->index))->dependsOnPositions($scopedRoot);
+            && new TsQueryCompiler($this->index)->dependsOnPositions($scopedRoot);
         // the text rank looks every word of its query up in every document: the query without its exclusions (an excluded word is not in a
         // document that matches, so the rank is the same), see TsQueryCompiler::withoutExclusions()
         $rankQuery = 'q.tsq';
@@ -270,7 +270,7 @@ final class SearchSqlBuilder
                 // The lookup is in the form a hidden field cannot change: phrases as the AND of their words, no weight labels (the
                 // positions of tsv are capped at 16 383, so a long hidden field in front of an allowed one would decide whether a
                 // phrase or a weighted word of the allowed field is found there; see TsQueryCompiler).
-                $positive = (new TsQueryCompiler($this->index, true, true))->compile($scopedRoot ?? throw new \LogicException('A restricted full-text branch needs the parsed query to recheck.'));
+                $positive = new TsQueryCompiler($this->index, true, true)->compile($scopedRoot ?? throw new \LogicException('A restricted full-text branch needs the parsed query to recheck.'));
                 if ($positive === null) {
                     $lookup = null;
                 } elseif ($positive !== $tsquery) {
@@ -671,7 +671,7 @@ fts AS (
 )",
             self::facetColumns($filters),
             $this->names->sidecar($this->index),
-            (new FilterCompiler($this->index))->compile($conditions, $params),
+            new FilterCompiler($this->index)->compile($conditions, $params),
             $exact ? '' : self::firstById($thresholds->limits->candidates),
         )];
 
@@ -875,7 +875,7 @@ UNION ALL
     public function browseExactTotal(array $conditions): array
     {
         $params = new ParameterBag();
-        $sql = sprintf('SELECT count(*) AS total FROM %s AS s WHERE %s', $this->names->sidecar($this->index), (new FilterCompiler($this->index))->compile($conditions, $params));
+        $sql = sprintf('SELECT count(*) AS total FROM %s AS s WHERE %s', $this->names->sidecar($this->index), new FilterCompiler($this->index)->compile($conditions, $params));
 
         return ['sql' => $sql, 'params' => $params->all()];
     }
@@ -944,7 +944,7 @@ SELECT
     public function browse(array $conditions, RankingProfile $profile, Thresholds $thresholds, int $limit, int $offset): array
     {
         $params = new ParameterBag();
-        $where = (new FilterCompiler($this->index))->compile($conditions, $params);
+        $where = new FilterCompiler($this->index)->compile($conditions, $params);
         $table = $this->names->sidecar($this->index);
         $score = sprintf('(%s + %s)', $this->boostExpression($profile), $this->recencyExpression($profile));
 
@@ -1072,7 +1072,7 @@ SELECT
             // phrase over the field's boundary needs one of them), on the value alone (a compiler that sees the field only). Exact:
             // a value that holds none satisfies no word the empty row does not, and joined between two columns it can only part
             // a phrase, so the empty row passes whenever it would; the cross product of several fields spans only these values.
-            $one = (new FuzzyQueryCompiler($this->index, $thresholds, $this->names, [], [$field], $this->transpositions))
+            $one = new FuzzyQueryCompiler($this->index, $thresholds, $this->names, [], [$field], $this->transpositions)
                 ->withinValues(new AnyOf($words), $params, $emptyQueries, [$field => 'v'], $fuzzy, $prefix . 'r' . ($i + 1));
             if ($one !== null) {
                 array_push($q, ...$one['columns']);

@@ -31,12 +31,14 @@ final class FuzzphonyGateBuildTest extends TestCase
     public static function settings(): iterable
     {
         $guard = new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return Access::all();
             }
         };
         $resolver = new class implements ActorResolver {
+            #[\Override]
             public function resolve(): Actor
             {
                 return Actor::anonymous();
@@ -60,18 +62,18 @@ final class FuzzphonyGateBuildTest extends TestCase
     {
         $fuzzphony = $build(self::connection());
 
-        self::assertSame($gate, (new \ReflectionProperty(Fuzzphony::class, 'gate'))->getValue($fuzzphony) !== null);
+        self::assertSame($gate, new \ReflectionProperty(Fuzzphony::class, 'gate')->getValue($fuzzphony) !== null);
     }
 
     public function testARedactionSettingBuildsARedactorAndNoneBuildsNone(): void
     {
         $gateOf = static function (Fuzzphony $f): object {
-            $gate = (new \ReflectionProperty(Fuzzphony::class, 'gate'))->getValue($f);
+            $gate = new \ReflectionProperty(Fuzzphony::class, 'gate')->getValue($f);
             self::assertIsObject($gate);
 
             return $gate;
         };
-        $redactor = static fn(object $gate): mixed => (new \ReflectionProperty($gate, 'redactor'))->getValue($gate);
+        $redactor = static fn(object $gate): mixed => new \ReflectionProperty($gate, 'redactor')->getValue($gate);
 
         self::assertNotNull($redactor($gateOf(Fuzzphony::postgres(self::connection(), [Indexes::products()], redact: ['email']))));
         self::assertNull($redactor($gateOf(Fuzzphony::postgres(self::connection(), [Indexes::products()], searchLog: true))));
@@ -80,11 +82,11 @@ final class FuzzphonyGateBuildTest extends TestCase
     public function testTheSearchLogIsOffAndKeptNinetyDaysByDefault(): void
     {
         $fuzzphony = Fuzzphony::postgres(self::connection(), [Indexes::products()]);
-        $engine = (new \ReflectionProperty(Fuzzphony::class, 'engine'))->getValue($fuzzphony);
+        $engine = new \ReflectionProperty(Fuzzphony::class, 'engine')->getValue($fuzzphony);
         self::assertIsObject($engine);
 
-        self::assertSame(90, (new \ReflectionProperty($engine, 'searchLogRetentionDays'))->getValue($engine));
-        self::assertFalse((new \ReflectionProperty($engine, 'searchLogEnabled'))->getValue($engine));
+        self::assertSame(90, new \ReflectionProperty($engine, 'searchLogRetentionDays')->getValue($engine));
+        self::assertFalse(new \ReflectionProperty($engine, 'searchLog')->getValue($engine));
         $this->expectException(InvalidArgument::class);
         $fuzzphony->logSearch('products', 'mouse', 1, actor: new Actor(user: 'ada'));
     }

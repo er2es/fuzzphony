@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 /** The bundle gives the actor the client address Symfony computes (trusted proxies included), and never reads a header itself. */
 final class RequestIpActorResolverTest extends TestCase
 {
+    #[\Override]
     protected function tearDown(): void
     {
         Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
@@ -24,6 +25,7 @@ final class RequestIpActorResolverTest extends TestCase
         $inner = new class ($actor) implements ActorResolver {
             public function __construct(private readonly Actor $actor) {}
 
+            #[\Override]
             public function resolve(): Actor
             {
                 return $this->actor;
@@ -90,6 +92,7 @@ final class RequestIpActorResolverTest extends TestCase
     public function testASubRequestGivesTheAddressOfTheMainRequest(): void
     {
         $inner = new class implements ActorResolver {
+            #[\Override]
             public function resolve(): Actor
             {
                 return Actor::anonymous();
@@ -99,6 +102,6 @@ final class RequestIpActorResolverTest extends TestCase
         $stack->push(Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.45']));
         $stack->push(Request::create('/fragment', server: ['REMOTE_ADDR' => '127.0.0.1']));
 
-        self::assertSame('203.0.113.45', (new RequestIpActorResolver($inner, $stack))->resolve()->ip);
+        self::assertSame('203.0.113.45', new RequestIpActorResolver($inner, $stack)->resolve()->ip);
     }
 }

@@ -28,6 +28,7 @@ final class Kernel extends BaseKernel
         return $flag === false || trim((string) $flag) !== '0';
     }
 
+    #[\Override]
     public function getCacheDir(): string
     {
         return parent::getCacheDir() . (self::linkageEnabled() ? '' : '_nolinkage');

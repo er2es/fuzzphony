@@ -11,7 +11,30 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
-## [1.1.8] - 2026-12-10
+## [1.1.9] - 2026-12-09
+
+### Added
+
+- **Record linkage (experimental): an English place gazetteer sample** (`en.sample.csv`, about 150 rows: Vienna / Wien, Cologne / Koeln, Prague / Praha, British and American places with county or state) next to the Hungarian one.
+  Every locale a profile lists reads its own `<locale>.places.csv`; the mechanism was never Hungarian only. See [Places](docs/linkage.md).
+- **Commands: `fuzzphony:linkage:places:compare` (experimental)** shows how two place names compare with and without the gazetteer; `places:check` also answers in JSON (`--format=json`).
+- **`fuzzphony:doctor`: a `Server build` check** warns when the server is a musl (Alpine) build, where ranking a common word is 20-40 times slower; use a glibc image ([benchmarks](docs/benchmarks.md)). Additive: a warning, no existing check changes.
+- **Every release carries a source tarball, `SHA256SUMS` and a signed build provenance attestation** (Sigstore, keyless, built by `.github/workflows/release.yml`); [SECURITY.md](SECURITY.md) shows how to verify it.
+- **Docs: review kits for native speakers** ([CJK](docs/review-kits/cjk-review-kit.md), [Hungarian place gazetteer](docs/review-kits/hu-gazetteer-review-kit.md)): sample pairs with the ideal and the engine's answer, a response form, a CC0 contribution statement. The tables are generated from the shipped data and a test keeps them fresh.
+- **Docs: Japanese, what to expect (work in progress).** The bigram analyzer has no word segmentation; the page says what that means, and the real-text measurement and an optional segmenter are planned for 1.2.0 ([languages](docs/languages.md#japanese-what-to-expect-work-in-progress)).
+- **Demo:** a Places page (`/linkage/places`: browse, edit, compare, the effect on duplicate pairs; `DEMO_ALLOW_PLACES`), a "Try on this person" row on Live changes, Tune resets and config-key links, CJK "not matched" examples with a "what the cjk analyzer does not do" block.
+
+### Changed
+
+- **Linkage: the text pass of the candidate statement is faster** (the trigram index's ids are fetched first, each `<%` runs once per row): same candidates, incremental new-row p95 at 150 000 persons about 105 ms to 82 ms. The 60 ms target is not reached; numbers in [benchmarks](docs/benchmarks.md).
+- **Demo performance:** the catalogue row estimate, the facet category names and the Speed bars are cached for 30-60 seconds (`/speed/ilike` 277 ms to 6 ms on a repeat).
+- **Demo:** the active menu item is clearly visible in light mode; the Linkage pages share one header; the search rate limit is 8 in 10 seconds; all screenshots in `docs/image` are new, in light mode.
+
+### Fixed
+
+- **Demo:** the page keeps its scroll position after a save, a chip click or an ERP move (no jump to the top); an update that changes no compared value is reported as "no event" instead of waiting forever; search boxes no longer search in the middle of an IME composition; the Languages search box carries the language code; the Linkage security page no longer runs into its own rate limit on a reload.
+
+## [1.1.8] - 2026-12-09
 
 ### Breaking
 
@@ -1707,7 +1730,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.8...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.9...HEAD
+[1.1.9]: https://github.com/er2es/fuzzphony/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/er2es/fuzzphony/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/er2es/fuzzphony/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/er2es/fuzzphony/compare/v1.1.5...v1.1.6

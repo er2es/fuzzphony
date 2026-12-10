@@ -79,10 +79,10 @@ final class GoldenSqlTest extends TestCase
             ->filter('street', 'string', many: ['from' => 'address', 'key' => 'customer_id', 'column' => 'street', 'same_row_as' => 'city'])
             ->returnable('name', 'city')
             ->build()];
-        $cases['tenant-scoped-product'] = [static fn(): IndexDefinition => (new AttributeDefinitionLoader())->load(TenantScopedProduct::class)];
-        $cases['product-attribute'] = [static fn(): IndexDefinition => (new AttributeDefinitionLoader())->load(Product::class)];
-        $cases['demo-catalog'] = [static fn(): IndexDefinition => (new ArrayDefinitionLoader())->load('catalog', self::demoCatalog())];
-        $cases['demo-intranet'] = [static fn(): IndexDefinition => (new ArrayDefinitionLoader())->load('intranet', self::demoIntranet())];
+        $cases['tenant-scoped-product'] = [static fn(): IndexDefinition => new AttributeDefinitionLoader()->load(TenantScopedProduct::class)];
+        $cases['product-attribute'] = [static fn(): IndexDefinition => new AttributeDefinitionLoader()->load(Product::class)];
+        $cases['demo-catalog'] = [static fn(): IndexDefinition => new ArrayDefinitionLoader()->load('catalog', self::demoCatalog())];
+        $cases['demo-intranet'] = [static fn(): IndexDefinition => new ArrayDefinitionLoader()->load('intranet', self::demoIntranet())];
         $cases['demo-erp-customers'] = [static fn(): IndexDefinition => self::demoErp()];
 
         return $cases;
@@ -101,8 +101,8 @@ final class GoldenSqlTest extends TestCase
     {
         $names = new Names('ext', 'fz');
         $all = array_map(static fn(array $case): IndexDefinition => $case[0](), self::definitions());
-        $out = self::section('global (public)', (new PostgresSchemaGenerator())->global(...array_values($all))->toSql());
-        $out .= self::section('global (ext, fz, search log)', (new PostgresSchemaGenerator($names, true))->global(...array_values($all))->toSql());
+        $out = self::section('global (public)', new PostgresSchemaGenerator()->global(...array_values($all))->toSql());
+        $out .= self::section('global (ext, fz, search log)', new PostgresSchemaGenerator($names, true)->global(...array_values($all))->toSql());
         $out .= self::section('Fingerprint::shared (public)', Fingerprint::shared(new Names()));
         $out .= self::section('Fingerprint::shared (ext, fz)', Fingerprint::shared($names));
         $hits = [
@@ -124,7 +124,7 @@ final class GoldenSqlTest extends TestCase
         $out .= self::section('Fingerprint::documents', Fingerprint::documents($index));
         $out .= self::section('index()', $schema->index($index)->toSql());
         if ($qualified) {
-            $out .= self::section('index() (ext, fz, search log)', (new PostgresSchemaGenerator(new Names('ext', 'fz'), true))->index($index)->toSql());
+            $out .= self::section('index() (ext, fz, search log)', new PostgresSchemaGenerator(new Names('ext', 'fz'), true)->index($index)->toSql());
         }
         $out .= self::section('drop()', $schema->drop($index)->toSql());
         $out .= self::section('reindexed()', $schema->reindexed($index));
@@ -157,7 +157,7 @@ final class GoldenSqlTest extends TestCase
         });
         $out .= $this->recorded('abortRebuild', static fn(IndexMaintenance $m) => $m->abortRebuild($index, false));
         $fields = array_values(array_filter($index->fieldNames(), static fn(string $f): bool => $index->field($f)?->highlight === true && $index->field($f)->granted === null));
-        $out .= $this->recordedWith('highlight', static fn(ScriptedConnection $c) => (new Highlighter($c))->highlight($index, $fields, "'mous':*", $ids));
+        $out .= $this->recordedWith('highlight', static fn(ScriptedConnection $c) => new Highlighter($c)->highlight($index, $fields, "'mous':*", $ids));
         $out .= $this->recordedWith('search (plain)', static fn(ScriptedConnection $c) => self::search($c, $index, 'mouse'));
         $out .= $this->recordedWith('search (typo, facets, highlight)', static fn(ScriptedConnection $c) => self::search($c, $index, 'mouze', true));
 
@@ -202,7 +202,7 @@ final class GoldenSqlTest extends TestCase
 
     private static function search(ScriptedConnection $connection, IndexDefinition $index, string $text, bool $more = false): mixed
     {
-        $search = (new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([$index])))->in($index->name)->query($text);
+        $search = new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([$index]))->in($index->name)->query($text);
         $search = $index->tenant === null ? $search->asSystem() : $search->asActor(new Actor(1, 'golden'));
         if ($more) {
             $facets = array_values(array_filter(array_map(static fn($f): string => $f->name, $index->filters), static function (string $f) use ($index): bool {

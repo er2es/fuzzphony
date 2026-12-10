@@ -25,6 +25,7 @@ final class SchemaReapplyLockTest extends TestCase
     private Connection $connection;
     private Connection $writer;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -33,6 +34,7 @@ final class SchemaReapplyLockTest extends TestCase
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_relock, fuzzphony_relock__vocab CASCADE');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->writer->execute('ROLLBACK');

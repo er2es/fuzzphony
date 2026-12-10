@@ -28,6 +28,7 @@ use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
 use Fuzzphony\Bundle\Command\LinkageNextLabelsCommand;
 use Fuzzphony\Bundle\Command\LinkagePlacesCheckCommand;
+use Fuzzphony\Bundle\Command\LinkagePlacesCompareCommand;
 use Fuzzphony\Bundle\Command\LinkagePurgeCommand;
 use Fuzzphony\Bundle\Command\LinkageRefitCommand;
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
@@ -77,6 +78,7 @@ use Fuzzphony\Core\Sync\ImmediateRefreshDispatcher;
 use Fuzzphony\Core\Sync\RefreshDispatcher;
 use Fuzzphony\Core\Wizard\SourceIntrospector;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
+use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
@@ -184,12 +186,14 @@ final class FuzzphonyBundle extends AbstractBundle
     private const string DEFAULT_IP_LIMITER = 'fuzzphony_ip';
 
     /** AbstractBundle assumes the class lives one level below the package root; here it IS the root. */
+    #[\Override]
     public function getPath(): string
     {
         return __DIR__;
     }
 
     /** A service with #[AsIndexDefinition] is tagged for the registry: classes registered as services (autoconfigure) are found without any list. */
+    #[\Override]
     public function build(ContainerBuilder $container): void
     {
         parent::build($container);
@@ -208,6 +212,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $container->registerForAutoconfiguration(DefinitionProvider::class)->addTag(self::DEFINITION_PROVIDER_TAG);
     }
 
+    #[\Override]
     public function configure(DefinitionConfigurator $definition): void
     {
         $definition->rootNode()
@@ -340,6 +345,7 @@ final class FuzzphonyBundle extends AbstractBundle
      * parameter or an environment variable (`%…%`, `%env(…)%`) cannot be resolved here: then
      * nothing is prepended and the doctor does not check the filter; set the filter yourself.
      */
+    #[\Override]
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $this->prependIpLimiter($builder);
@@ -514,6 +520,7 @@ final class FuzzphonyBundle extends AbstractBundle
     }
 
     /** @param array<array-key, mixed> $config */
+    #[\Override]
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $services = $container->services()->defaults()->autowire(false)->autoconfigure(false);
@@ -613,6 +620,7 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set(LinkageDecideCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageDecideWhereCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkagePlacesCheckCommand::class)->tag('console.command');
+        $services->set(LinkagePlacesCompareCommand::class)->args([service('fuzzphony.linkage.profiles')])->tag('console.command');
         $services->set(LinkageWhyCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
         $services->set(LinkageGoldenExportCommand::class)->args([service('fuzzphony.linkage.linker.admin')])->tag('console.command');
@@ -893,7 +901,7 @@ final class FuzzphonyBundle extends AbstractBundle
                 inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), false, true])] : [])]),
                 // the roles in use: the application's, the worker's, and the admin's only when it is a user of its own (an admin that is the application user is not asked for DDL)
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
-            ])],
+            ]), null, inline_service(ServerBuildCheck::class)->args([service($adminConnection)])],
             ReindexCommand::class => [service($admin), service('fuzzphony.metrics')],
             VocabularyPruneCommand::class => [service($admin)],
             WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics'), ...($linkage ? [array_values(array_filter([$retrain ? service('fuzzphony.linkage.retrain') : null, $purge ? service('fuzzphony.linkage.purge') : null, service('fuzzphony.linkage.incremental_job')]))] : [])],
@@ -904,7 +912,7 @@ final class FuzzphonyBundle extends AbstractBundle
             // only with `linkage:` configured: the weights table in the schema and the grants, the linkage checks in the doctor
             $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
             $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([DedupeSchema::class, 'plan'])->args([$names(), service('fuzzphony.linkage.profiles'), service($admin), service('fuzzphony.linkage.pepper')]);
-            $commands[DoctorCommand::class][] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names(), service('fuzzphony.linkage.privacy')]);
+            $commands[DoctorCommand::class][5] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names(), service('fuzzphony.linkage.privacy')]);
         }
         if ($settings->searchLogEnabled) {
             $services->set('fuzzphony.search_log', BufferedSearchLog::class)

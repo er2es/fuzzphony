@@ -3,7 +3,8 @@
 {% block body %}
     <div class="page stack">
         <div class="hero">
-            <h1>Linkage <span class="badge experimental" title="Public and documented, but without a backward-compatibility promise until a later release declares it stable">Experimental</span></h1>
+            <p class="crumb">Linkage <span class="badge experimental" title="Public and documented, but without a backward-compatibility promise until a later release declares it stable">Experimental</span></p>
+            <h1>Linkage</h1>
             <p class="lede">Is this record already in the register? Fuzzphony scores the candidates of a lookup with trained Fellegi-Sunter weights and shows each field's evidence in bits. Experimental: it may change in a minor release.</p>
             {% set c = app.request.query.get('c', '') %}
             {% set lang = c starts with 'en' ? 'en' : (c starts with 'hu' ? 'hu' : (app.request.query.get('lang') == 'en' ? 'en' : 'hu')) %}

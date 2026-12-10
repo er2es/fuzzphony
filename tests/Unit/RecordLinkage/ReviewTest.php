@@ -137,7 +137,7 @@ final class ReviewTest extends TestCase
         $field = new FieldComparison('name', 'exact', 3.5, 0.9, 0.08);
         $pair = new ReviewPair(1, 2, 0.5, [$field], 4, 3, true, ReviewDecision::Same);
         self::assertSame(['a' => 1, 'b' => 2, 'probability' => 0.5, 'fields' => [$field->toArray()], 'run_id' => 4, 'weights_version' => 3, 'guard_cut' => true, 'previous' => 'same'], $pair->jsonSerialize());
-        self::assertSame(['pairs' => [$pair->toArray()], 'next' => 'x'], (new ReviewPage([$pair], 'x'))->jsonSerialize());
+        self::assertSame(['pairs' => [$pair->toArray()], 'next' => 'x'], new ReviewPage([$pair], 'x')->jsonSerialize());
         $cluster = new ClusterInfo(9, [1, 2, 3], 4);
         self::assertSame(3, $cluster->size());
         self::assertSame(['cluster_id' => 9, 'size' => 3, 'members' => [1, 2, 3], 'run_id' => 4, 'guard_cut' => false], $cluster->jsonSerialize());
@@ -160,7 +160,7 @@ final class ReviewTest extends TestCase
         } catch (InvalidDefinition $e) {
             self::assertStringContainsString('notes and audit_chain booleans', implode(' ', $e->violations));
         }
-        $built = (new LinkProfile('m', 'i'))->compare('a', \Fuzzphony\RecordLinkage\Definition\Comparator::exact())->block('a')->locales('hu')->dedupe(notes: false, auditChain: false)->build();
+        $built = new LinkProfile('m', 'i')->compare('a', \Fuzzphony\RecordLinkage\Definition\Comparator::exact())->block('a')->locales('hu')->dedupe(notes: false, auditChain: false)->build();
         self::assertFalse($built->dedupe?->notes);
         self::assertNull(DecisionDoctor::tenant(''));
         self::assertSame(7, DecisionDoctor::tenant('int:7'));

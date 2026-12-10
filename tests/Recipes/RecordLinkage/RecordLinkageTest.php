@@ -33,6 +33,7 @@ final class RecordLinkageTest extends TestCase
 
     private Linker $linker;
 
+    #[\Override]
     protected function setUp(): void
     {
         $connection = PostgresTestCase::connect();
@@ -59,7 +60,7 @@ final class RecordLinkageTest extends TestCase
             $connection->execute('INSERT INTO erp_address VALUES (:id, :id, :kind, :city)', ['id' => $id, 'kind' => 'billing', 'city' => $city]);
         }
 
-        $index = (new ArrayDefinitionLoader())->load('erp_dupes', self::section('indexes.yaml', 'indexes', 'erp_dupes'));
+        $index = new ArrayDefinitionLoader()->load('erp_dupes', self::section('indexes.yaml', 'indexes', 'erp_dupes'));
         $fuzzphony = Fuzzphony::postgres($connection, [$index]);
         $fuzzphony->schema()->apply($connection);
         $fuzzphony->reindex('erp_dupes');
@@ -67,11 +68,12 @@ final class RecordLinkageTest extends TestCase
         $profile = ProfileLoader::fromArray('erp_company', self::section('linkage.yaml', 'linkage', 'profiles', 'erp_company'));
         $registry = new ProfileRegistry($fuzzphony->registry());
         $registry->register($profile, 'recipe');
-        $trained = (new Trainer($fuzzphony, $connection, $registry))->train('erp_company', null, new TrainOptions(sample: 300, randomPairs: 3000, minRows: 100));
-        $weights = (new InMemoryWeights())->set('erp_company', null, new Weights(1, $trained->model));
+        $trained = new Trainer($fuzzphony, $connection, $registry)->train('erp_company', null, new TrainOptions(sample: 300, randomPairs: 3000, minRows: 100));
+        $weights = new InMemoryWeights()->set('erp_company', null, new Weights(1, $trained->model));
         $this->linker = Linker::postgres($fuzzphony, [$profile], $weights, connection: $connection);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         PostgresTestCase::connect()->execute('DROP TABLE IF EXISTS ' . self::TABLES . ' CASCADE');

@@ -61,11 +61,13 @@ final class RegistryFactoryDefinitionClassesTest extends TestCase
         $fresh = RegistryFactory::create([], null, $cache, true, definitionClasses: [new ArticleAdminIndex()]);
 
         $neverIterated = new class implements \IteratorAggregate, \Countable {
+            #[\Override]
             public function getIterator(): \Traversable
             {
                 throw new \LogicException('a warm cache must not instantiate the services');
             }
 
+            #[\Override]
             public function count(): int
             {
                 return 1;
@@ -81,11 +83,13 @@ final class RegistryFactoryDefinitionClassesTest extends TestCase
     {
         $cache = new ArrayAdapter();
         $empty = new class implements \IteratorAggregate, \Countable {
+            #[\Override]
             public function getIterator(): \EmptyIterator
             {
                 return new \EmptyIterator();
             }
 
+            #[\Override]
             public function count(): int
             {
                 return 0;
@@ -118,12 +122,14 @@ final class RegistryFactoryDefinitionClassesTest extends TestCase
     public function testAPoolThatCannotBeWrittenNeverBreaksDiscovery(): void
     {
         $throwing = new class extends ArrayAdapter {
+            #[\Override]
             public function save(\Psr\Cache\CacheItemInterface $item): bool
             {
                 throw new \RuntimeException('read-only');
             }
         };
         $refusing = new class extends ArrayAdapter {
+            #[\Override]
             public function save(\Psr\Cache\CacheItemInterface $item): bool
             {
                 return false;
@@ -144,6 +150,6 @@ final class RegistryFactoryDefinitionClassesTest extends TestCase
         self::assertTrue($warmer->isOptional());
         self::assertSame([], $warmer->warmUp('/tmp'));
         self::assertTrue($cache->getItem('fuzzphony_discovered_definition_classes')->isHit());
-        self::assertSame([], (new \Fuzzphony\Bundle\Registry\RegistryCacheWarmer([], null, null, null, true, []))->warmUp('/tmp'));
+        self::assertSame([], new \Fuzzphony\Bundle\Registry\RegistryCacheWarmer([], null, null, null, true, [])->warmUp('/tmp'));
     }
 }

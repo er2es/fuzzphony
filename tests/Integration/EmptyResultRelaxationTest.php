@@ -171,7 +171,7 @@ final class EmptyResultRelaxationTest extends TestCase
         $this->fuzzphony();
         $log = new \ArrayObject();
         $recording = self::recording($this->connection, $log);
-        $search = (new Fuzzphony(new PostgresEngine($recording), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))])))->in('products');
+        $search = new Fuzzphony(new PostgresEngine($recording), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))]))->in('products');
 
         $result = $search->query('wireless mouse offfice')->get();
 
@@ -259,7 +259,7 @@ final class EmptyResultRelaxationTest extends TestCase
     {
         $this->fuzzphony();
         $log = new \ArrayObject();
-        $search = (new Fuzzphony(new PostgresEngine(self::recording($this->connection, $log)), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))])))->in('products');
+        $search = new Fuzzphony(new PostgresEngine(self::recording($this->connection, $log)), new IndexRegistry([Indexes::products('manual')->withThresholds(new Thresholds(rescue: new RescueThresholds(didYouMean: false, correctWhenEmpty: false)))]))->in('products');
 
         self::assertSame([2], $search->query('brand:razr')->get()->ids(), 'found by the fuzzy fallback');
         self::assertSame([2], $search->query('brand:razr')->thresholds(['typo' => ['mode' => 'always']])->get()->ids());
@@ -272,6 +272,7 @@ final class EmptyResultRelaxationTest extends TestCase
     private static function recording(Connection $inner, \ArrayObject $log): Connection
     {
         return new class ($inner, $log) implements Connection {
+            #[\Override]
             public function inTransaction(): bool
             {
                 return false;
@@ -280,6 +281,7 @@ final class EmptyResultRelaxationTest extends TestCase
             /** @param \ArrayObject<int, string> $log */
             public function __construct(private readonly Connection $inner, private readonly \ArrayObject $log) {}
 
+            #[\Override]
             public function fetchAll(string $sql, array $params = []): array
             {
                 $this->log[] = $sql;
@@ -287,6 +289,7 @@ final class EmptyResultRelaxationTest extends TestCase
                 return $this->inner->fetchAll($sql, $params);
             }
 
+            #[\Override]
             public function fetchValue(string $sql, array $params = []): mixed
             {
                 $this->log[] = $sql;
@@ -294,6 +297,7 @@ final class EmptyResultRelaxationTest extends TestCase
                 return $this->inner->fetchValue($sql, $params);
             }
 
+            #[\Override]
             public function execute(string $sql, array $params = []): int
             {
                 $this->log[] = $sql;
@@ -301,6 +305,7 @@ final class EmptyResultRelaxationTest extends TestCase
                 return $this->inner->execute($sql, $params);
             }
 
+            #[\Override]
             public function transactional(callable $callback): mixed
             {
                 return $this->inner->transactional(fn(): mixed => $callback($this));

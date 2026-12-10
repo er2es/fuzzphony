@@ -25,6 +25,7 @@ final class ReturnedFieldsTest extends TestCase
 
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -35,6 +36,7 @@ final class ReturnedFieldsTest extends TestCase
         $this->connection->execute("INSERT INTO rf_article VALUES ('" . self::ARTICLE . "', 'Choosing a mouse', '/articles/choosing-a-mouse')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->drop();
@@ -85,6 +87,7 @@ final class ReturnedFieldsTest extends TestCase
     private static function guarded(): SearchGate
     {
         return new SearchGate(guards: [new class implements SearchGuard {
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 return $actor->user === 'boss' ? Access::all() : Access::only(array_values(array_diff($index->fieldNames(), ['secret'])));
@@ -343,6 +346,6 @@ final class ReturnedFieldsTest extends TestCase
         $multi = IndexDefinition::builder('rf_site')->source('item', 'SELECT id, title FROM rf_item', returnable: ['slug'])->field('title', 'A')->sync('manual')->build();
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage('Source "item" does not return column "slug"');
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$multi])))->schema()->apply($this->connection);
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$multi]))->schema()->apply($this->connection);
     }
 }

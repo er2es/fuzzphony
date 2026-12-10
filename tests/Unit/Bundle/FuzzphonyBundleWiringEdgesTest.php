@@ -25,7 +25,7 @@ final class FuzzphonyBundleWiringEdgesTest extends TestCase
         self::assertTrue(BundleSettings::fromConfig(['authorization' => []], 'limiter')->allowSystem);
         self::assertTrue(BundleSettings::fromConfig(['authorization' => ['allow_system' => true]], 'limiter')->allowSystem);
         self::assertFalse(BundleSettings::fromConfig(['authorization' => ['allow_system' => false]], 'limiter')->allowSystem);
-        $settings = (new \ReflectionClass(BundleSettings::class))->getConstructor();
+        $settings = new \ReflectionClass(BundleSettings::class)->getConstructor();
         self::assertNotNull($settings);
         $default = null;
         foreach ($settings->getParameters() as $parameter) {
@@ -132,7 +132,7 @@ final class FuzzphonyBundleWiringEdgesTest extends TestCase
             $container->register(sprintf('doctrine.dbal.%s_connection', $name), DbalConnection::class)->setSynthetic(true)->setPublic(true);
         }
         $container->register('logger', \Psr\Log\LoggerInterface::class)->setSynthetic(true)->setPublic(true);
-        $extension = (new FuzzphonyBundle())->getContainerExtension();
+        $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertNotNull($extension);
         $container->registerExtension($extension);
         $extension->load([$config], $container);

@@ -28,12 +28,12 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * Who is searching decides what a search may see: the worked example of docs/security.md. The visitor picks one of five
  * fixed viewers (ViewerAuthenticator); the search names no actor, so it is made as the current Security user and the configured guards run: the company is the
  * tenant, ROLE_USER may search the `intranet` index (SearchVoter), the `confidential` field needs ROLE_HR, and a viewer
- * may search five times in 10 seconds. A refusal is an answer of the page, never an error page.
+ * may search eight times in 10 seconds. A refusal is an answer of the page, never an error page.
  */
 final class SecurityController extends AbstractController
 {
     private const string INDEX = 'intranet';
-    private const int LIMIT = 5;
+    private const int LIMIT = 8;
     private const int MAX_QUERY = 100;
 
     #[Route('/under-the-hood/security', name: 'security')]
@@ -106,7 +106,7 @@ final class SecurityController extends AbstractController
             } catch (ActorRequired $e) {
                 $outcome = ['kind' => 'actor', 'class' => 'ActorRequired', 'message' => $e->getMessage()];
             } catch (FuzzphonyException $e) {
-                $outcome = ['kind' => 'error', 'class' => (new \ReflectionClass($e))->getShortName(), 'message' => $e->getMessage()];
+                $outcome = ['kind' => 'error', 'class' => new \ReflectionClass($e)->getShortName(), 'message' => $e->getMessage()];
             }
         }
 
@@ -159,7 +159,7 @@ final class SecurityController extends AbstractController
 
                 return [$r->total, count(array_filter($r->hits, static fn($h): bool => isset($h->highlights['confidential']))), null];
             } catch (FuzzphonyException $e) {
-                return [null, null, (new \ReflectionClass($e))->getShortName() . ': ' . $e->getMessage()];
+                return [null, null, new \ReflectionClass($e)->getShortName() . ': ' . $e->getMessage()];
             }
         };
         $row = static fn(string $label, string $code, string $ran, array $r): array => ['label' => $label, 'code' => $code, 'ran' => $ran, 'hits' => $r[0], 'confidential' => $r[1], 'refusal' => $r[2]];

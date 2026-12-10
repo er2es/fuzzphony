@@ -36,7 +36,7 @@ if (process.env.LINKAGE_OFF) {
     await go(pg, BASE + '/');
     check('linkage off: the menu has no Linkage dropdown and no separator before it', (await pg.locator('.menu-linkage').count()) === 0 && (await pg.locator('.nav .nav-sep').count()) === 0);
     check('linkage off: no link to a linkage page anywhere in the menu', (await pg.locator('.toolbar a[href*="/linkage"]').count()) === 0);
-    for (const path of ['/linkage', '/linkage?view=clusters', '/linkage/processing', '/linkage/live', '/linkage/security']) {
+    for (const path of ['/linkage', '/linkage?view=clusters', '/linkage/processing', '/linkage/live', '/linkage/places', '/linkage/security']) {
         const res = await pg.goto(BASE + path);
         check(`linkage off: ${path} is a plain "linkage is off" page (200, no error, no table)`, res?.status() === 200 && /Linkage is off in this demo/.test(await pg.locator('h1').innerText()) && (await pg.locator('main table').count()) === 0, String(res?.status()));
     }
@@ -594,8 +594,8 @@ check('on a phone the links of the menu are rows of normal size, not tab-bar cap
 check('and the panel is opaque', /^rgb\(/.test(menuLink.panel), menuLink.panel);
 
 // 11. the Security page (docs/security.md): who searches decides what a search may see. A fresh browser context, so the viewer chosen on the
-// page (kept in the session) is its own. The limit is 5 searches in 10 seconds; reset=1 forgets the viewer's searches of the window
-// (demo only), so a re-run is never refused by the previous one. The rate-limit checks come last: they spend Ada's five searches, and
+// page (kept in the session) is its own. The limit is 8 searches in 10 seconds; reset=1 forgets the viewer's searches of the window
+// (demo only), so a re-run is never refused by the previous one. The rate-limit checks come last: they spend Ada's eight searches, and
 // the six searches are made in one go (the first four without rendering the page) so they fit in the window.
 const secContext = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 const sec = await secContext.newPage();
@@ -644,12 +644,12 @@ await sec.waitForSelector('#results .hit-row');
 check('security: the other pages never ask for a viewer: the home page works for an anonymous visitor', homeResponse?.status() === 200 && (await sec.locator('#results .hit-row').count()) > 0);
 
 await go(sec, viewing('menu', 'ada', '&reset=1'));
-for (let i = 2; i <= 4; i++) await sec.request.get(viewing('menu', 'ada'));
+for (let i = 2; i <= 7; i++) await sec.request.get(viewing('menu', 'ada'));
 await go(sec, viewing('menu', 'ada'));
-check('security: five searches in 10 seconds are answered', (await sec.locator('.hit-row').count()) > 0 && (await sec.locator('.callout.is-warn').count()) === 0);
+check('security: eight searches in 10 seconds are answered', (await sec.locator('.hit-row').count()) > 0 && (await sec.locator('.callout.is-warn').count()) === 0);
 await go(sec, viewing('menu', 'ada'));
 const refused = await sec.locator('.callout.is-warn').innerText().catch(() => '');
-check('security: the sixth is refused with the time to wait', /Too many searches: try again in\s+(\d+ seconds\s+)?\d+ s/.test(refused) && (await sec.locator('.hit-row').count()) === 0, refused);
+check('security: the ninth is refused with the time to wait', /Too many searches: try again in\s+(\d+ seconds\s+)?\d+ s/.test(refused) && (await sec.locator('.hit-row').count()) === 0, refused);
 // the wait counts down in the browser, and the card offers the reset next to it
 const seconds = async () => Number((await sec.locator('[data-countdown-target=seconds]').innerText()).replace(/\D+/g, ''));
 const first = await seconds();
@@ -963,6 +963,8 @@ await page.locator('nav[aria-label=Language] a[lang=hu]').click();
 await page.waitForURL(/lang=hu/);
 check('languages: switching the language empties the box, drops q from the address and shows the examples of that language',
     !page.url().includes('q=') && (await page.inputValue('input[type=search]')) === '' && /Try, in Hungarian/.test(await page.locator('main').innerText()) && (await page.locator('#contrast').count()) === 0, page.url());
+await go(page, `${BASE}/languages?lang=ja&q=ﾏｳｽ`);
+check('languages: a Japanese search sets lang=ja on the box and the hits, and folds half-width kana', (await page.locator('input[type=search]').getAttribute('lang')) === 'ja' && (await page.locator('.hit-row .row-title').first().getAttribute('lang')) === 'ja' && (await page.locator('.hit-row').count()) > 0);
 await go(page, `${BASE}/languages?lang=hu&q=zene`);
 check('languages: ?lang=xx&q=... typed or linked directly still searches', (await page.inputValue('input[type=search]')) === 'zene' && (await page.locator('#contrast').count()) === 1);
 
@@ -2009,6 +2011,72 @@ await secContext.close();
     const ph = await c4.newPage();
     await go(ph, BASE + '/linkage/live');
     check('linkage live: at 390 px nothing overflows', await ph.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await c4.close();
+}
+
+// ---- Places (/linkage/places): the place gazetteer listed per locale, edited (DEMO_ALLOW_PLACES), tried with and without, and its honest text
+{
+    const ctx = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 900 } });
+    const pl = await ctx.newPage();
+    pl.setDefaultTimeout(15000);
+    await go(pl, BASE + '/linkage/places?locale=en');
+    const txt = await pl.locator('main').innerText();
+    check('places: the Places entry of the Linkage dropdown is the current page and the page is marked experimental', (await pl.locator('.menu-linkage .menu-panel a[aria-current=page]').allTextContents()).map((t) => t.trim()).includes('Places') && /Experimental/.test(txt));
+    check('places: the page lists the English rows and says the fingerprint changes on an edit and old weights are refused until re-trained, with the retrain command', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) > 5 && /fingerprint/.test(txt) && /refused/.test(txt) && /fuzzphony:linkage:train person/.test(txt));
+    check('places: the doctor line of the gazetteer is shown', /gazetteer/i.test(await pl.locator('section[aria-labelledby=pl-what]').innerText()));
+    await pl.fill('#pl-q', 'wien');
+    await pl.locator('form[role=search] button').click();
+    check('places: the filter narrows the rows (Wien)', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) <= 2 && /Wien/.test(await pl.locator('main').innerText()));
+    await go(pl, BASE + '/linkage/places?locale=en&a=Vienna&b=Wien');
+    const cmp = await pl.locator('section[aria-labelledby=pl-try] table').innerText();
+    check('places: Vienna / Wien is disagree without the gazetteer and exact with it', /Without the gazetteer\s+disagree/.test(cmp) && /With the gazetteer\s+exact/.test(cmp), cmp);
+    await go(pl, BASE + '/linkage/places?locale=hu&a=Pozsony&b=Bratislava');
+    check('places: Pozsony / Bratislava is exact with the gazetteer (Hungarian)', /With the gazetteer\s+exact/.test(await pl.locator('section[aria-labelledby=pl-try] table').innerText()));
+    check('places: the effect on real duplicates lists spellings of one person', (await pl.locator('section[aria-labelledby=pl-effect] table tbody tr').count()) > 0 || /No such pair/.test(await pl.locator('section[aria-labelledby=pl-effect]').innerText()));
+    await go(pl, BASE + '/linkage/places?locale=hu');
+    if ((await pl.locator('#pf-id').count()) === 0) {
+        console.log('skip places edit: the editor is off (DEMO_ALLOW_PLACES off), the page says why');
+        check('places: without the editor the page says DEMO_ALLOW_PLACES', /DEMO_ALLOW_PLACES/.test(await pl.locator('main').innerText()));
+    } else {
+        const rows = await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count();
+        await pl.fill('#pf-id', 'hu:testville');
+        await pl.fill('#pf-name', 'Tesztfalva');
+        await pl.locator('button[value=save]').click();
+        check('places: a new row is saved, the page says the fingerprint changed', /Row added/.test(await pl.locator('main').innerText()) && /fingerprint changed/.test(await pl.locator('main').innerText()));
+        await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalva');
+        check('places: the added row is listed', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === 1);
+        await pl.locator('section[aria-labelledby=pl-rows] table tbody tr a.chip', { hasText: 'Edit' }).click();
+        await pl.fill('#pf-name', 'Tesztfalu');
+        await pl.locator('button[value=save]').click();
+        await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalu');
+        check('places: an edited row shows its new name', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === 1);
+        await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalu');
+        await pl.locator('section[aria-labelledby=pl-rows] table tbody tr button[value=delete]').click();
+        await go(pl, BASE + '/linkage/places?locale=hu&q=teszt');
+        check('places: a deleted row is gone', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr td[colspan]').count()) === 1);
+        await go(pl, BASE + '/linkage/places?locale=hu&edit=1');
+        await pl.fill('#pf-name', '');
+        await pl.evaluate(() => document.querySelector('#pf-name').removeAttribute('required'));
+        await pl.locator('button[value=save]').click();
+        check('places: an invalid row is refused with the reason and nothing is written', /Not saved/.test(await pl.locator('main').innerText()));
+        await go(pl, BASE + '/linkage/places?locale=hu');
+        check('places: the row count is back to what it was', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === Math.min(rows, 40));
+        const res = await ctx.request.post(BASE + '/linkage/places/edit', { form: { locale: 'hu', action: 'reset', _token: 'bad' } });
+        check('places: a POST without a valid token is refused', res.status() === 403);
+    }
+    await ctx.close();
+    for (const theme of ['light', 'dark']) {
+        const c3 = await browser.newContext({ bypassCSP, colorScheme: theme });
+        const q = await c3.newPage();
+        await go(q, BASE + '/linkage/places?locale=en&a=Vienna&b=Wien');
+        const axe = await new AxeBuilder({ page: q }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        check(`places: no a11y violation (${theme})`, axe.violations.length === 0, axe.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+        await c3.close();
+    }
+    const c4 = await browser.newContext({ bypassCSP, viewport: { width: 390, height: 800 } });
+    const ph = await c4.newPage();
+    await go(ph, BASE + '/linkage/places?locale=en');
+    check('places: at 390 px nothing overflows the page (the table scrolls inside its card)', await ph.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     await c4.close();
 }
 

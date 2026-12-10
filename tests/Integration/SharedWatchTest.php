@@ -22,6 +22,7 @@ final class SharedWatchTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -61,7 +62,7 @@ final class SharedWatchTest extends TestCase
 
     private function work(IndexDefinition $index): int
     {
-        return (new Worker($this->engine))->runOnce([$index]);
+        return new Worker($this->engine)->runOnce([$index]);
     }
 
     public function testATableWatchedByThreeIndexesHasOneSetOfTriggersAndOneUpdateWritesOneLogRowPerChangedRow(): void
@@ -249,7 +250,7 @@ final class SharedWatchTest extends TestCase
         $this->connection->execute('DELETE FROM fuzzphony_watches');
         $this->connection->execute('SELECT fuzzphony_watch_install(\'"fz_product"\', \'fuzzphony_watch__fz_product_bfb5b0f8\')');
         self::assertSame(0, $this->triggers('fz_product'));
-        $legacy = (new \Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator())->index($a->withTriggerLevel(\Fuzzphony\Core\Definition\TriggerLevel::Statement)->withSync(\Fuzzphony\Core\Definition\SyncMode::Trigger));
+        $legacy = new \Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator()->index($a->withTriggerLevel(\Fuzzphony\Core\Definition\TriggerLevel::Statement)->withSync(\Fuzzphony\Core\Definition\SyncMode::Trigger));
         $legacy->apply($this->connection);
         self::assertGreaterThanOrEqual(4, $this->triggers('fz_product'));
         $this->connection->execute("INSERT INTO fuzzphony_queue (index_name, doc_id) VALUES ('sw_a', '3')"); // queued by the old trigger

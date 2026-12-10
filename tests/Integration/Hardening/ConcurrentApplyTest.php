@@ -13,6 +13,7 @@ use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Tests\Fixtures\Indexes;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -34,6 +35,7 @@ final class ConcurrentApplyTest extends TestCase
         return Indexes::products($sync);
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
@@ -42,34 +44,32 @@ final class ConcurrentApplyTest extends TestCase
         @unlink($this->go);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();
         @unlink($this->go);
     }
 
-    /** @return array{0: resource, 1: resource} the process and its stdout */
-    private function spawn(string $action, string $sync, string $schema, float $seconds = 0): array
+    private function spawn(string $action, string $sync, string $schema, float $seconds = 0): ChildProcess
     {
         $env = PostgresTestCase::childEnv();
         $env['FZ_GO_FILE'] = $this->go;
-        $process = proc_open([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, $sync, $schema, (string) $seconds], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
-        self::assertIsResource($process);
 
-        return [$process, $pipes[1]];
+        return new ChildProcess([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, $sync, $schema, (string) $seconds], null, $env);
     }
 
     /**
-     * @param list<array{0: resource, 1: resource}> $children
+     * @param list<ChildProcess> $children
      *
      * @return list<array{ok: bool, error: string, errors: int, count: int}>
      */
     private function wait(array $children): array
     {
         $results = [];
-        foreach ($children as [$process, $out]) {
-            $text = (string) stream_get_contents($out);
-            proc_close($process);
+        foreach ($children as $process) {
+            $process->wait();
+            $text = $process->stdout();
             $lines = array_values(array_filter(explode("\n", trim($text)), static fn(string $l): bool => $l !== ''));
             $decoded = json_decode((string) end($lines), true);
             self::assertIsArray($decoded, 'child output: ' . $text);
@@ -93,7 +93,7 @@ final class ConcurrentApplyTest extends TestCase
     /** The sidecar holds exactly the source's ids. */
     private function assertInSync(string $schema): void
     {
-        $sidecar = (new Names('public', $schema))->sidecar(self::index('queue'));
+        $sidecar = new Names('public', $schema)->sidecar(self::index('queue'));
         $diff = Coerce::int($this->c->fetchValue(sprintf('SELECT count(*) FROM ((SELECT id FROM fz_product EXCEPT SELECT id FROM %1$s) UNION ALL (SELECT id FROM %1$s EXCEPT SELECT id FROM fz_product)) AS d', $sidecar)));
         self::assertSame(0, $diff, 'the sidecar holds exactly the source rows');
     }
@@ -175,7 +175,7 @@ final class ConcurrentApplyTest extends TestCase
             self::assertSame(0, $r['errors'], 'no write or drain failed because of an apply: ' . $r['error']);
             self::assertGreaterThan(0, $r['count']);
         }
-        (new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true)))->runOnce([self::index($sync)]);
+        new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true))->runOnce([self::index($sync)]);
         $this->assertInSync($schema);
         self::assertSame([], Harness::invalidIndexes($this->c));
         self::assertSame([], Harness::problems($f, 'products'));
@@ -204,7 +204,7 @@ final class ConcurrentApplyTest extends TestCase
         self::assertTrue($reindex['ok'] || $applied === '', 'the reindex or the apply finishes: ' . $reindex['error'] . ' / ' . $applied);
 
         $f->schema()->apply($this->c);
-        (new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true)))->runOnce([self::index($sync)]);
+        new Worker(new PostgresEngine($this->c, 'public', $schema, searchLog: true))->runOnce([self::index($sync)]);
         $f->reindex('products');
         $this->assertInSync($schema);
         self::assertSame([], Harness::invalidIndexes($this->c));

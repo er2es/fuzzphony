@@ -16,12 +16,14 @@ final class PostgresIntrospectorTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
         $this->connection->execute('DROP TABLE IF EXISTS fz_intro_sample, fz_intro_stats, fz_intro_a, fz_intro_b, fz_intro_c CASCADE');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->execute('DROP TABLE IF EXISTS fz_intro_sample, fz_intro_stats, fz_intro_a, fz_intro_b, fz_intro_c CASCADE');
@@ -29,7 +31,7 @@ final class PostgresIntrospectorTest extends TestCase
 
     private function profile(string $table, bool $withRelations = true): TableProfile
     {
-        return (new PostgresIntrospector($this->connection))->describe($table, $withRelations);
+        return new PostgresIntrospector($this->connection)->describe($table, $withRelations);
     }
 
     private static function column(TableProfile $profile, string $name): ColumnProfile

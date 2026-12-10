@@ -24,6 +24,7 @@ final class PostgresEngineBehaviourTest extends TestCase
     private Connection $connection;
     private IndexDefinition $index;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -62,7 +63,7 @@ final class PostgresEngineBehaviourTest extends TestCase
     {
         $spy = $this->spy();
 
-        self::assertSame(0, (new PostgresEngine($spy))->refresh($this->index, []));
+        self::assertSame(0, new PostgresEngine($spy)->refresh($this->index, []));
         self::assertSame([], $spy->log);
     }
 
@@ -70,7 +71,7 @@ final class PostgresEngineBehaviourTest extends TestCase
     {
         $spy = $this->spy();
 
-        $ids = (new PostgresEngine($spy))->sourceIds($this->index, 3, 2);
+        $ids = new PostgresEngine($spy)->sourceIds($this->index, 3, 2);
 
         self::assertSame([4, 5], $ids);
         self::assertSame([['limit' => 2, 'after' => '3']], $spy->params('SELECT doc.fz_id'));
@@ -100,7 +101,7 @@ final class PostgresEngineBehaviourTest extends TestCase
         // the normaliser would turn the three symbols into spaces; a normaliser that keeps them must not make them wildcards
         $spy = $this->spy(fetchValue: static fn(string $sql): ?array => str_contains($sql, 'fuzzphony_norm"(:p)') ? ['a_b%!'] : null);
 
-        self::assertSame(['a_b%!x'], (new PostgresEngine($spy))->suggestWords($this->index, 'a_b%!', 10));
+        self::assertSame(['a_b%!x'], new PostgresEngine($spy)->suggestWords($this->index, 'a_b%!', 10));
     }
 
     public function testAFacetOverAFilterThatCannotBeCountedIsRejected(): void
@@ -225,7 +226,7 @@ final class PostgresEngineBehaviourTest extends TestCase
         $this->connection->execute('DROP TABLE "fuzzphony_products__vocab"');
 
         try {
-            (new PostgresEngine($this->connection))->rebuildVocabulary($this->index);
+            new PostgresEngine($this->connection)->rebuildVocabulary($this->index);
             self::fail('EngineFailure expected');
         } catch (EngineFailure $e) {
             self::assertStringContainsString('"public"."fuzzphony_products__vocab" does not exist or this role may not write it.', $e->getMessage());
@@ -238,13 +239,13 @@ final class PostgresEngineBehaviourTest extends TestCase
 
         $this->expectException(InvalidQuery::class);
         $this->expectExceptionMessage('Filter "published_at" is a datetime');
-        $engine->search($this->index, (new SearchQuery('mouse'))->facets('published_at'));
+        $engine->search($this->index, new SearchQuery('mouse')->facets('published_at'));
     }
 
     public function testAnExactCountThatTheDatabaseDoesNotAnswerCountsNothing(): void
     {
         $this->connection->execute("INSERT INTO fz_product SELECT i, 'Extra ' || i, NULL, 1, 100, true, 1, now() FROM generate_series(6, 14) AS i");
-        (new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$this->index])))->reindex('products');
+        new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$this->index]))->reindex('products');
         $spy = $this->spy(fetchAll: static fn(string $sql): ?array => str_starts_with($sql, 'SELECT count(*) AS total FROM') ? [] : null);
 
         $result = $this->fuzzphony($spy)->in('products')->query('')->thresholds(['limits' => ['candidates' => 10]])->limit(10)->exactCounts()->get();

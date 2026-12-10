@@ -86,6 +86,7 @@ final readonly class SearchResult implements \IteratorAggregate, \Countable, \Js
     }
 
     /** @return array{hits: list<array<string, mixed>>, total: int, totalIsLowerBound: bool, facets: array<string, list<array{value: bool|int|string|null, count: int}>>, didYouMean: string|null, correctedFrom: string|null, correctedTo: string|null, warnings: list<string>, tookMs: float} */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();
@@ -110,11 +111,13 @@ final readonly class SearchResult implements \IteratorAggregate, \Countable, \Js
     }
 
     /** @return \ArrayIterator<int, Hit> */
+    #[\Override]
     public function getIterator(): \ArrayIterator
     {
         return new \ArrayIterator($this->hits);
     }
 
+    #[\Override]
     public function count(): int
     {
         return count($this->hits);

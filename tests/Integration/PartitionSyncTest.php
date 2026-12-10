@@ -29,6 +29,7 @@ final class PartitionSyncTest extends TestCase
     private Connection $connection;
     private PostgresEngine $engine;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -45,6 +46,7 @@ final class PartitionSyncTest extends TestCase
         $this->connection->execute("INSERT INTO fz_part VALUES (1, 'alpha lamp'), (60, 'beta lamp'), (150, 'gamma lamp')");
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         $this->connection->fetchValue('SELECT pg_advisory_unlock_all()');
@@ -253,7 +255,7 @@ final class PartitionSyncTest extends TestCase
         }
         self::assertSame($rebuild, $this->engine->rebuildRequested($index), 'one rebuild job');
         self::assertSame($rebuild ? 1 : 0, $this->engine->queueSize($index));
-        (new Worker($this->engine))->runOnce([$index]);
+        new Worker($this->engine)->runOnce([$index]);
     }
 
     /** @return list<int|string> */

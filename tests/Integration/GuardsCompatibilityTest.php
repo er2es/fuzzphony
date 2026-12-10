@@ -49,6 +49,7 @@ final class GuardsCompatibilityTest extends TestCase
             /** @param \ArrayObject<int, string> $ran */
             public function __construct(private readonly \ArrayObject $ran) {}
 
+            #[\Override]
             public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
             {
                 $this->ran[] = $index->name;

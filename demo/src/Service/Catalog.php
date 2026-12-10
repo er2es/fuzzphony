@@ -6,21 +6,37 @@ namespace App\Service;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 /** Plain SQL helpers of the demo: the naive ILIKE search, and product rows for result ids. */
 final readonly class Catalog
 {
     public const string TABLE = 'bench_product';
 
-    public function __construct(private Connection $connection) {}
+    public function __construct(
+        private Connection $connection,
+        #[Autowire(service: 'app.catalog_cache')]
+        private CacheInterface $cache,
+    ) {}
 
     /**
      * Cheap row-count estimate for explaining timings ("searching N products"): `pg_class.reltuples`,
      * populated by autovacuum/ANALYZE. Right after seeding, before the first autovacuum runs, it can
      * still read 0, so this falls back to the exact `count(*)` (fine here: it runs once per page
-     * render, not once per query).
+     * render, not once per query). The number is kept for a minute (it only explains timings), so a render does not ask the database.
      */
     public function estimatedProductCount(): int
+    {
+        return (int) $this->cache->get('row_estimate', function (ItemInterface $item): int {
+            $item->expiresAfter(60);
+
+            return $this->countRows();
+        });
+    }
+
+    private function countRows(): int
     {
         $estimate = (int) $this->connection->fetchOne(
             'SELECT reltuples::bigint FROM pg_class WHERE oid = to_regclass(:t)',

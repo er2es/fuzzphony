@@ -31,7 +31,7 @@ final class SchemaGeneratorWatchColumnsTest extends TestCase
         $index = self::items();
 
         // published_at is both a filter and the recency column
-        self::assertSame(['name', 'price', 'published_at'], (new PostgresSchemaGenerator())->relevantColumns($index, $index->effectiveWatches()[0]));
+        self::assertSame(['name', 'price', 'published_at'], new PostgresSchemaGenerator()->relevantColumns($index, $index->effectiveWatches()[0]));
     }
 
     public function testAColumnUsedTwiceIsListedOnceWithoutGaps(): void
@@ -43,7 +43,7 @@ final class SchemaGeneratorWatchColumnsTest extends TestCase
             ->filter('price', 'int')
             ->build();
 
-        self::assertSame(['name', 'price'], (new PostgresSchemaGenerator())->relevantColumns($index, $index->effectiveWatches()[0]));
+        self::assertSame(['name', 'price'], new PostgresSchemaGenerator()->relevantColumns($index, $index->effectiveWatches()[0]));
     }
 
     public function testTheRowTriggerComparesEveryRelevantColumnAndTheKeyOnce(): void
@@ -80,10 +80,10 @@ final class SchemaGeneratorWatchColumnsTest extends TestCase
     #[DataProvider('syncModes')]
     public function testTheTriggerStatementsNameTheSyncModeInSentenceCase(string $sync, string $description): void
     {
-        $descriptions = array_map(static fn(Statement $s): string => $s->description, (new PostgresSchemaGenerator())->index(self::items($sync))->statements);
+        $descriptions = array_map(static fn(Statement $s): string => $s->description, new PostgresSchemaGenerator()->index(self::items($sync))->statements);
 
         self::assertContains($description, $descriptions);
-        $statement = array_map(static fn(Statement $s): string => $s->description, (new PostgresSchemaGenerator())->index(self::items($sync, 'statement'))->statements);
+        $statement = array_map(static fn(Statement $s): string => $s->description, new PostgresSchemaGenerator()->index(self::items($sync, 'statement'))->statements);
         // queue sync at statement level is the shared trigger of the table
         self::assertContains($sync === 'queue' ? 'Shared trigger and change log watches of "items"' : str_replace('row', 'statement', $description), $statement);
     }

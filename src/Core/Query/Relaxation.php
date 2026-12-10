@@ -21,7 +21,7 @@ use Fuzzphony\Core\Query\Ast\Term;
 final class Relaxation
 {
     /** Longest word shown in a warning, in characters; a longer one is cut and gets an ellipsis. */
-    private const LABEL_LENGTH = 40;
+    private const int LABEL_LENGTH = 40;
 
     /**
      * The words a query looks for (not the negated ones), in order. A word with the alternatives its

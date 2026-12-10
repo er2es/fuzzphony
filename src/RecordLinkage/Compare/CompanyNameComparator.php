@@ -30,17 +30,20 @@ final class CompanyNameComparator implements Comparator, TermFrequency
         $this->parser = new CompanyNameParser($pack);
     }
 
+    #[\Override]
     public function levels(): array
     {
         return self::LEVELS;
     }
 
+    #[\Override]
     public function priors(): array
     {
         return self::PRIORS;
     }
 
     /** The core name (legal form and stop words removed). */
+    #[\Override]
     public function terms(string $value): array
     {
         $name = $this->parser->parse($value);
@@ -48,6 +51,7 @@ final class CompanyNameComparator implements Comparator, TermFrequency
         return $name->isEmpty() ? [] : ['c:' . $name->coreText()];
     }
 
+    #[\Override]
     private function compute(string|\DateTimeInterface|null $probe, string|\DateTimeInterface|null $candidate, ?string $alt): Comparison
     {
         if (!is_string($probe) || !is_string($candidate)) {

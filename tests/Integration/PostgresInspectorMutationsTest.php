@@ -21,6 +21,7 @@ final class PostgresInspectorMutationsTest extends TestCase
 {
     private Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
@@ -36,7 +37,7 @@ final class PostgresInspectorMutationsTest extends TestCase
         $fuzzphony->reindex('products');
         // the retention is not given: the inspector's own default applies
         $searchLog = fn(): array => array_values(array_filter(
-            (new PostgresInspector($this->connection, new PostgresSchemaGenerator(searchLog: true), true))->inspect($index, new InspectOptions())->checks,
+            new PostgresInspector($this->connection, new PostgresSchemaGenerator(searchLog: true), true)->inspect($index, new InspectOptions())->checks,
             static fn(Check $c): bool => $c->name === 'Search log',
         ));
         $insert = fn(string $age) => $this->connection->execute(sprintf("INSERT INTO fuzzphony_search_log (at, index_name, query, query_norm, hits, took_ms, used_fuzzy, status) VALUES (now() - interval '%s', 'products', 'q', 'q', 0, 1, false, 'ok')", $age));

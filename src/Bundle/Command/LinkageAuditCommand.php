@@ -30,6 +30,7 @@ final class LinkageAuditCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -40,6 +41,7 @@ final class LinkageAuditCommand extends Command
             ->addOption('check-anchor', null, InputOption::VALUE_REQUIRED, 'Check an anchor kept elsewhere ("<seq>:<hash>"): the row is still there with that hash');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

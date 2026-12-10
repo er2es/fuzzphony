@@ -55,7 +55,7 @@ try {
                     $connection->execute((string) getenv('FZ_SQL'));
                     break;
                 case 'drain':
-                    (new Worker($engine))->runOnce([$index]);
+                    new Worker($engine)->runOnce([$index]);
                     usleep(20000);
                     break;
                 default:

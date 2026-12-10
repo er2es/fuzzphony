@@ -8,6 +8,7 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Tests\Fixtures\Indexes;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
+use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
@@ -20,34 +21,32 @@ final class CancelledConcurrentBuildTest extends TestCase
 {
     private Connection $c;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
         Harness::fixtures($this->c);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();
     }
 
-    /** @return array{0: resource, 1: resource} */
-    private function spawn(string $action, string $sql = ''): array
+    private function spawn(string $action, string $sql = ''): ChildProcess
     {
         $env = PostgresTestCase::childEnv();
         $env['FZ_GO_FILE'] = '';
         $env['FZ_SQL'] = $sql;
-        $process = proc_open([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, 'queue', 'public'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
-        self::assertIsResource($process);
 
-        return [$process, $pipes[1]];
+        return new ChildProcess([PHP_BINARY, __DIR__ . '/concurrent-child.php', $action, 'queue', 'public'], null, $env);
     }
 
-    /** @param array{0: resource, 1: resource} $child */
-    private function errorOf(array $child): string
+    private function errorOf(ChildProcess $child): string
     {
-        $text = trim((string) stream_get_contents($child[1]));
-        proc_close($child[0]);
+        $child->wait();
+        $text = trim($child->stdout());
         $decoded = json_decode($text, true);
         self::assertIsArray($decoded, 'child output: ' . $text);
 

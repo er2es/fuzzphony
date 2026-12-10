@@ -92,7 +92,7 @@ once these "piece of two words" queries are counted (precision, details below). 
 
 ### Korean
 
-- Particles and endings attached to a word are normal: `서울` finds `서울에`, `서울의`, `서울시청`; a query with a particle (`문법을`) finds only text that has it,
+- Particles and endings attached to a word are normal: `서울` finds `서울에`, `서울의`, `서울시청`; a query with a particle (`문법을`) finds only text that has it by an exact match (typo tolerance can still reach a close form, as the demo's Languages page shows),
   so search the stem (`문법`). A one-syllable query is a prefix (`서`).
 - Typo tolerance compares jamo, not syllables: in the typo path every syllable is split into its jamo (`서` is `ㅅㅓ`), so one wrong jamo is a small
   difference, not a wrong syllable. Measured trigram similarity (`word_similarity`, 1.0 is equal) typed against the intended text: `서욷` for `서울` 0.33
@@ -102,9 +102,23 @@ once these "piece of two words" queries are counted (precision, details below). 
 - A space separates words, so Hangul keeps its spaces (unlike Han and kana).
 - Measured (22 designed queries, 16 documents): every expected document found; 14 judged queries: recall 1.00, precision 0.82.
 
+### Japanese: what to expect (work in progress)
+
+Japanese search here is a first, honest version, and we are still working on it. `cjk` cuts an unspaced run into overlapping two-character tokens; it has **no word
+segmentation** (分かち書き), no dictionary and no morphology. What that means in practice:
+
+- Common words are found well, also inside longer runs; synonyms work and are the way to join kanji and kana spellings or different words for one thing.
+- Short words (one or two characters) and words that happen to share two characters with another word give weaker precision than a segmenter would.
+- Inflection and compounds are not dictionary based; a different form of a word can be missed, a glued neighbour can be matched.
+- Measured so far: 36 designed queries recall 1.00, precision 0.82 on a small corpus, and 4 of the 74 Japanese pairs of the [review kit](review-kits/cjk-review-kit.md) differ
+  from the ideal answer. No real-text corpus has been measured yet.
+
+Planned for 1.2.0: a measurement on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable segmenter (a Sudachi or MeCab style dictionary),
+off by default. Native-speaker review of the kit is under way; feedback is welcome.
+
 ### What is not verified
 
-No native speaker has reviewed the results. Open questions: whether bigram hits feel acceptable for product and person search, how Korean endings
+No native speaker has reviewed the results (a [review kit](review-kits/cjk-review-kit.md) is ready for one). Open questions: whether bigram hits feel acceptable for product and person search, how Korean endings
 (`-에서`, `-이다`) and compounds behave on real text, Chinese vocabulary differences between regions, and how highlights look. The numbers above are
 from small corpora written for the tests, not from real text. Supplementary-plane ideographs (rare kanji above U+FFFF), Hangul compatibility and
 extended jamo are not tokenised as CJK.

@@ -25,11 +25,13 @@ final class FreshInstallTopologyTest extends TestCase
 {
     private Connection $c;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->c = Harness::fresh();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Harness::cleanup();
@@ -68,7 +70,7 @@ final class FreshInstallTopologyTest extends TestCase
 
     private function follow(Fuzzphony $f, PostgresEngine $engine, IndexDefinition ...$indexes): void
     {
-        (new Worker($engine))->runOnce(array_values($indexes));
+        new Worker($engine)->runOnce(array_values($indexes));
     }
 
     /** @return list<int|string> */

@@ -54,7 +54,7 @@ final class SynonymExpanderMutationsTest extends TestCase
     public function testThePlainWordFastPathGivesWhatTheParserGives(string $text): void
     {
         $words = new \ReflectionMethod(SynonymExpander::class, 'words');
-        $viaParser = array_map(mb_strtolower(...), NodeInspector::positiveWords((new QueryParser())->parse($text)->root));
+        $viaParser = array_map(mb_strtolower(...), NodeInspector::positiveWords(new QueryParser()->parse($text)->root));
 
         self::assertSame($viaParser, $words->invoke(null, $text));
     }

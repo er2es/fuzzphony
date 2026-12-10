@@ -23,11 +23,12 @@ final class SearchLogStoreTest extends TestCase
     private Connection $connection;
     private \DateTimeImmutable $now;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->connection = PostgresTestCase::connect();
         $this->connection->execute('DROP TABLE IF EXISTS fuzzphony_search_log CASCADE');
-        (new PostgresEngine($this->connection, searchLog: true))->globalSchema()->apply($this->connection);
+        new PostgresEngine($this->connection, searchLog: true)->globalSchema()->apply($this->connection);
         $this->now = new \DateTimeImmutable('2026-10-12 10:00:00');
     }
 
@@ -97,7 +98,7 @@ final class SearchLogStoreTest extends TestCase
         self::assertEqualsWithDelta(12.25, Coerce::float($rows[0]['took_ms']), 0.001);
         self::assertTrue($rows[0]['used_fuzzy']);
         self::assertSame('ok', $rows[0]['status']);
-        self::assertSame($this->now->getTimestamp(), (new \DateTimeImmutable(Coerce::str($rows[0]['at'])))->getTimestamp());
+        self::assertSame($this->now->getTimestamp(), new \DateTimeImmutable(Coerce::str($rows[0]['at']))->getTimestamp());
         self::assertNull($rows[1]['tenant']);
         self::assertNull($rows[1]['actor_user']);
         self::assertFalse($rows[1]['used_fuzzy']);
@@ -224,7 +225,7 @@ final class SearchLogStoreTest extends TestCase
             $this->record($this->now, 'two b', tenant: 2, hits: 0),
             $this->record($this->now, 'nobody'),
         ]);
-        $analytics = (new Fuzzphony($engine, new IndexRegistry([$this->index()])))->analytics();
+        $analytics = new Fuzzphony($engine, new IndexRegistry([$this->index()]))->analytics();
         $from = $this->now->modify('-1 hour');
 
         self::assertSame(['one a', 'one b'], self::queries($analytics->topQueries('products', $from, tenant: 1)));
@@ -272,7 +273,7 @@ final class SearchLogStoreTest extends TestCase
     {
         $connection = new InterceptingConnection($this->connection);
 
-        self::assertSame(0, (new PostgresEngine($connection, searchLog: true))->writeSearchLog([]));
+        self::assertSame(0, new PostgresEngine($connection, searchLog: true)->writeSearchLog([]));
         self::assertSame([], $connection->statements('INSERT'));
     }
 
@@ -322,7 +323,7 @@ final class SearchLogStoreTest extends TestCase
     {
         $this->store()->writeSearchLog([$this->record($this->now, 'kept')]);
 
-        (new PostgresEngine($this->connection, searchLog: true))->globalSchema()->apply($this->connection);
+        new PostgresEngine($this->connection, searchLog: true)->globalSchema()->apply($this->connection);
 
         self::assertSame(1, $this->connection->fetchValue('SELECT count(*) FROM fuzzphony_search_log'));
     }
@@ -330,7 +331,7 @@ final class SearchLogStoreTest extends TestCase
     public function testTheTableIsOnlyCreatedWhenTheLogIsOn(): void
     {
         $this->connection->execute('DROP TABLE fuzzphony_search_log');
-        (new PostgresEngine($this->connection))->globalSchema()->apply($this->connection);
+        new PostgresEngine($this->connection)->globalSchema()->apply($this->connection);
 
         self::assertNull($this->connection->fetchValue("SELECT to_regclass('fuzzphony_search_log')"));
     }

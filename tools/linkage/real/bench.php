@@ -113,7 +113,7 @@ if (!$child) {
             $zip->extractTo($extract);
             $zip->close();
         } else {
-            (new PharData($archive))->extractTo($extract, null, true);
+            new PharData($archive)->extractTo($extract, null, true);
         }
     }
     $timings['download_extract_s'] = round(microtime(true) - $started, 1);
@@ -183,8 +183,8 @@ $weightsFile = $opt('weights', sys_get_temp_dir() . '/fz-real-bench-' . $dataset
 
 if ($child) { // a score worker: the model comes from the parent's file
     $model = WeightsStore::decode(1, (string) file_get_contents($weightsFile))->model;
-    $weights = (new InMemoryWeights())->set('bench', null, new Weights(1, $model));
-    (new DedupeRun($fuzzphony, $connection, $registry, $weights))->scorePart('bench', null, ScorePartition::parse($opt('score-part', '')), new DedupeOptions(batch: (int) $opt('batch', '20000')));
+    $weights = new InMemoryWeights()->set('bench', null, new Weights(1, $model));
+    new DedupeRun($fuzzphony, $connection, $registry, $weights)->scorePart('bench', null, ScorePartition::parse($opt('score-part', '')), new DedupeOptions(batch: (int) $opt('batch', '20000')));
     exit(0);
 }
 
@@ -196,15 +196,15 @@ $timings['index_s'] = round(microtime(true) - $started, 1);
 $n = (int) $pdo->query('SELECT count(*) FROM rb_data')->fetchColumn();
 
 $started = microtime(true);
-$result = (new Trainer($fuzzphony, $connection, $registry))->train('bench', null, new TrainOptions(sample: (int) $opt('sample', '20000'), randomPairs: (int) $opt('random-pairs', '200000')));
+$result = new Trainer($fuzzphony, $connection, $registry)->train('bench', null, new TrainOptions(sample: (int) $opt('sample', '20000'), randomPairs: (int) $opt('random-pairs', '200000')));
 $timings['train_s'] = round(microtime(true) - $started, 1);
 file_put_contents($weightsFile, json_encode(WeightsStore::encode($result->model, $result->hashes), \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
-$weights = (new InMemoryWeights())->set('bench', null, new Weights(1, $result->model));
+$weights = new InMemoryWeights()->set('bench', null, new Weights(1, $result->model));
 
 $started = microtime(true);
 $forward = ['--weights=' . $weightsFile, ...array_values(array_filter(array_slice($argv, 1), static fn(string $a): bool => preg_match('/^--(workers|score-part|weights|purge|file|out)/', $a) !== 1))];
 $worker = $workers > 1 ? static fn(int $p, int $of): array => [\PHP_BINARY, __FILE__, ...$forward, '--score-part=' . ($p + 1) . '/' . $of] : null;
-$run = (new DedupeRun($fuzzphony, $connection, $registry, $weights))->run('bench', null, new DedupeOptions(batch: 20000, restart: true, workers: $workers, workerCommand: $worker));
+$run = new DedupeRun($fuzzphony, $connection, $registry, $weights)->run('bench', null, new DedupeOptions(batch: 20000, restart: true, workers: $workers, workerCommand: $worker));
 $timings['dedupe_s'] = round(microtime(true) - $started, 1);
 $stats = $run->stats;
 @unlink($weightsFile);
@@ -265,7 +265,7 @@ unset($stored);
 
 // blocking: pairs completeness (true pairs that share a blocking key) and reduction ratio
 $candidates = Coerce::int($stats['candidates'] ?? 0);
-[$select, $columns, $alt] = (new Blocking($fuzzphony->definition('rb_data'), $names, $definition, PackLoader::load($definition->locales)))->select($definition->fields());
+[$select, $columns, $alt] = new Blocking($fuzzphony->definition('rb_data'), $names, $definition, PackLoader::load($definition->locales))->select($definition->fields());
 $keys = new BlockKeys($definition, PackLoader::load($definition->locales));
 $blocks = [];
 $text = static fn(mixed $v): ?string => $v === null || trim(Coerce::str($v)) === '' ? null : trim(Coerce::str($v));

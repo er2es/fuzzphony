@@ -14,7 +14,7 @@ final class ArrayDefinitionLoaderMutationsTest extends TestCase
     private static function logViolations(mixed $value): array
     {
         try {
-            (new ArrayDefinitionLoader())->load('things', ['fields' => ['name' => 'A'], 'log' => $value]);
+            new ArrayDefinitionLoader()->load('things', ['fields' => ['name' => 'A'], 'log' => $value]);
         } catch (InvalidDefinition $e) {
             return $e->violations;
         }

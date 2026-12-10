@@ -19,16 +19,18 @@ final class SingleManagerRegistry extends AbstractManagerRegistry
     {
         $arguments = ['ORM', ['default' => 'connection'], ['default' => 'manager'], 'default', 'default'];
         // persistence 3.x still takes the proxy interface name as a sixth argument, 4.x dropped it
-        if (6 === (new \ReflectionMethod(AbstractManagerRegistry::class, '__construct'))->getNumberOfParameters()) {
+        if (6 === new \ReflectionMethod(AbstractManagerRegistry::class, '__construct')->getNumberOfParameters()) {
             $arguments[] = 'Doctrine\Persistence\Proxy';
         }
         parent::__construct(...$arguments);
     }
 
+    #[\Override]
     protected function getService(string $name): object
     {
         return $this->manager;
     }
 
+    #[\Override]
     protected function resetService(string $name): void {}
 }

@@ -150,7 +150,7 @@ final class PublicApiTest extends TestCase
         $wrong = [];
         foreach (self::classes() as $class) {
             self::assertTrue(class_exists($class) || trait_exists($class) || interface_exists($class) || enum_exists($class), $class . ' does not autoload');
-            $internal = str_contains((string) (new \ReflectionClass($class))->getDocComment(), '@internal');
+            $internal = str_contains((string) new \ReflectionClass($class)->getDocComment(), '@internal');
             $public = in_array($class, self::PUBLIC, true);
             if ($internal === $public) {
                 $wrong[] = sprintf('%s: %s', $class, $public ? 'public API, but tagged @internal' : 'neither public API nor @internal');
@@ -159,14 +159,14 @@ final class PublicApiTest extends TestCase
 
         self::assertSame([], $wrong);
         self::assertCount(121, self::PUBLIC);
-        self::assertCount(444, self::classes());
+        self::assertCount(446, self::classes());
     }
 
     public function testEveryExceptionTheLinkQueryDocumentsIsPublicApi(): void
     {
         $source = (string) file_get_contents(__DIR__ . '/../../src/RecordLinkage/LinkQuery.php');
         preg_match_all('/@throws\s+([A-Za-z|\\\\]+)/', $source, $found);
-        $short = array_map(static fn(string $class): string => (new \ReflectionClass($class))->getShortName(), self::PUBLIC);
+        $short = array_map(static fn(string $class): string => new \ReflectionClass($class)->getShortName(), self::PUBLIC);
         $names = array_unique(array_merge(...array_map(static fn(string $list): array => explode('|', $list), $found[1])));
 
         self::assertNotEmpty($names);
@@ -204,7 +204,7 @@ final class PublicApiTest extends TestCase
         self::assertSame(['engine: Fuzzphony\Core\Engine\Engine'], self::internalTypes($method->getReturnType(), 'engine'), 'Engine is @internal');
         self::assertSame(
             ['x: Fuzzphony\Core\Support\Coerce'],
-            self::internalTypes((new \ReflectionFunction(static fn(\Fuzzphony\Core\Support\Coerce|int|null $c): null => null))->getParameters()[0]->getType(), 'x'),
+            self::internalTypes(new \ReflectionFunction(static fn(\Fuzzphony\Core\Support\Coerce|int|null $c): null => null)->getParameters()[0]->getType(), 'x'),
         );
     }
 

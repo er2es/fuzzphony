@@ -17,7 +17,7 @@ final class ConventionNamingStrategyMutationsTest extends TestCase
             public int $id = 1;
         };
 
-        self::assertSame(IdType::Int, (new ConventionNamingStrategy())->idType($class::class));
+        self::assertSame(IdType::Int, new ConventionNamingStrategy()->idType($class::class));
     }
 
     public function testAStringIdPropertyIsAStringId(): void
@@ -26,7 +26,7 @@ final class ConventionNamingStrategyMutationsTest extends TestCase
             public string $id = 'a';
         };
 
-        self::assertSame(IdType::String, (new ConventionNamingStrategy())->idType($class::class));
+        self::assertSame(IdType::String, new ConventionNamingStrategy()->idType($class::class));
     }
 
     public function testAUnionTypedIdPropertyIsAStringId(): void
@@ -35,11 +35,11 @@ final class ConventionNamingStrategyMutationsTest extends TestCase
             public int|string $id = 1;
         };
 
-        self::assertSame(IdType::String, (new ConventionNamingStrategy())->idType($class::class));
+        self::assertSame(IdType::String, new ConventionNamingStrategy()->idType($class::class));
     }
 
     public function testAClassWithoutAnIdPropertyDefaultsToAnIntId(): void
     {
-        self::assertSame(IdType::Int, (new ConventionNamingStrategy())->idType(\stdClass::class));
+        self::assertSame(IdType::Int, new ConventionNamingStrategy()->idType(\stdClass::class));
     }
 }

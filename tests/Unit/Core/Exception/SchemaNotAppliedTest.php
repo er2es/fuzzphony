@@ -13,7 +13,7 @@ final class SchemaNotAppliedTest extends TestCase
     {
         $e = new \PDOException($message);
         $e->errorInfo = [$state, 7, $message];
-        (new \ReflectionProperty(\PDOException::class, 'code'))->setValue($e, $state);
+        new \ReflectionProperty(\PDOException::class, 'code')->setValue($e, $state);
 
         return $e;
     }

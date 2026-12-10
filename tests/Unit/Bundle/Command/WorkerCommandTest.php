@@ -25,6 +25,7 @@ final class WorkerCommandTest extends TestCase
     public function testAMaintenanceJobThatThrowsMakesTheWorkerFail(): void
     {
         $job = new class implements \Fuzzphony\Core\Sync\MaintenanceJob {
+            #[\Override]
             public function run(): ?string
             {
                 throw new \RuntimeException('boom');
@@ -105,7 +106,7 @@ final class WorkerCommandTest extends TestCase
             self::markTestSkipped('The pcntl extension is not loaded: the command listens to no signal.');
         }
 
-        self::assertSame([\SIGTERM, \SIGINT, \SIGQUIT], (new WorkerCommand($this->fuzzphony($this->queue([]))))->getSubscribedSignals());
+        self::assertSame([\SIGTERM, \SIGINT, \SIGQUIT], new WorkerCommand($this->fuzzphony($this->queue([])))->getSubscribedSignals());
     }
 
     public function testASignalStopsTheRunningWorkerAfterTheCurrentBatchButTheConsoleKeepsRunning(): void
@@ -225,7 +226,7 @@ final class WorkerCommandTest extends TestCase
 
     public function testASignalBeforeAnyRunIsHarmless(): void
     {
-        self::assertFalse((new WorkerCommand($this->fuzzphony($this->queue([]))))->handleSignal(2));
+        self::assertFalse(new WorkerCommand($this->fuzzphony($this->queue([])))->handleSignal(2));
     }
 
     public function testAQueueThatCannotBeProcessedIsReportedAndFailsTheOnceRun(): void

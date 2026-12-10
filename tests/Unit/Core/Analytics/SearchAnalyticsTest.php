@@ -261,26 +261,31 @@ final class SearchAnalyticsTest extends TestCase
             /** @var list<mixed> */
             public array $seen = [];
 
+            #[\Override]
             public function writeSearchLog(array $records): int
             {
                 return 0;
             }
 
+            #[\Override]
             public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
             {
                 return 0;
             }
 
+            #[\Override]
             public function topQueries(IndexDefinition $i, \DateTimeInterface $a, ?\DateTimeInterface $b, int $c, int|string|null $d, bool $e): array
             {
                 return [];
             }
 
+            #[\Override]
             public function zeroResultQueries(IndexDefinition $i, \DateTimeInterface $a, ?\DateTimeInterface $b, int $c, int|string|null $d, bool $e): array
             {
                 return [];
             }
 
+            #[\Override]
             public function recentSearches(IndexDefinition $x1, \DateTimeInterface $x2, ?\DateTimeInterface $x3, int $x4, int|string|null $x5, bool $x6, ?string $x7, bool $x8, ?RecordStatus $x9): array
             {
                 $this->seen = [$x1->name, $x2, $x3, $x4, $x5, $x6, $x7, $x8, $x9];
@@ -291,7 +296,7 @@ final class SearchAnalyticsTest extends TestCase
         $from = new \DateTimeImmutable('-7 days');
         $to = new \DateTimeImmutable('-1 day');
 
-        (new SearchAnalytics($store, new IndexRegistry([Indexes::products()])))->recentSearches('products', $from, $to, 7, 'acme', false, 'ada', false, RecordStatus::Denied);
+        new SearchAnalytics($store, new IndexRegistry([Indexes::products()]))->recentSearches('products', $from, $to, 7, 'acme', false, 'ada', false, RecordStatus::Denied);
 
         self::assertSame(['products', $from, $to, 7, 'acme', false, 'ada', false, RecordStatus::Denied], $store->seen);
     }
@@ -309,7 +314,7 @@ final class SearchAnalyticsTest extends TestCase
     {
         $engine = self::createStub(Engine::class);
 
-        self::assertInstanceOf(SearchAnalytics::class, (new Fuzzphony($engine, new IndexRegistry([Indexes::products()])))->analytics());
+        self::assertInstanceOf(SearchAnalytics::class, new Fuzzphony($engine, new IndexRegistry([Indexes::products()]))->analytics());
     }
 }
 
@@ -329,11 +334,13 @@ final class FakeSearchLogStore extends UnusedEngine
         $this->logged = [new LoggedSearch(new \DateTimeImmutable('2026-10-01'), 'products', null, 'ada', null, 'mouse', 4, 1.5, false, RecordStatus::Ok)];
     }
 
+    #[\Override]
     public function writeSearchLog(array $records): int
     {
         return count($records);
     }
 
+    #[\Override]
     public function purgeSearchLog(\DateTimeInterface $before, bool $dryRun = false): int
     {
         $this->calls[] = ['purge', $before];
@@ -341,6 +348,7 @@ final class FakeSearchLogStore extends UnusedEngine
         return 7;
     }
 
+    #[\Override]
     public function topQueries(IndexDefinition $index, \DateTimeInterface $from, ?\DateTimeInterface $to, int $limit, int|string|null $tenant, bool $allTenants): array
     {
         $this->calls[] = ['top', $index->name, $from, $to, $limit, $tenant, $allTenants];
@@ -348,6 +356,7 @@ final class FakeSearchLogStore extends UnusedEngine
         return $this->stats;
     }
 
+    #[\Override]
     public function zeroResultQueries(IndexDefinition $index, \DateTimeInterface $from, ?\DateTimeInterface $to, int $limit, int|string|null $tenant, bool $allTenants): array
     {
         $this->calls[] = ['zero', $index->name, $from, $to, $limit, $tenant, $allTenants];
@@ -355,6 +364,7 @@ final class FakeSearchLogStore extends UnusedEngine
         return $this->stats;
     }
 
+    #[\Override]
     public function recentSearches(IndexDefinition $index, \DateTimeInterface $from, ?\DateTimeInterface $to, int $limit, int|string|null $tenant, bool $allTenants, ?string $user, bool $anonymousOnly, ?RecordStatus $status): array
     {
         $this->calls[] = ['recent', $index->name, $from, $to, $limit, $tenant, $allTenants, $user, $anonymousOnly, $status];
