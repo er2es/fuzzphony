@@ -93,13 +93,14 @@
             <button type="submit" class="button">Filter</button>
             {% if q %}<a class="button" href="{{ path('linkage_places', {locale: locale}) }}">Clear</a>{% endif %}
         </form>
-        <p class="muted">{{ matching }} of {{ total }} rows{{ q ? ' match' }}; page {{ page }} of {{ pages }}. <code>kind</code> is canonical, alias, historical or district; <code>parent</code> is the id of the containing place; <code>valid_to</code> is a year, information only.</p>
+        <div class="callout" role="note"><p><strong>How to read the table.</strong> One <code>id</code> is one place; every row is one <em>name</em> of it. Rows that share an id are the same place under different names (<em>Bratislava</em> and <em>Pozsony</em> are one place: the comparison says <code>exact</code>). <code>kind</code> says what the name is: the canonical name, an alias, a historical name or a district. <code>part of</code> is the containing place: a district and its city are not the same place, but they are in the same region, which the comparison reports as <code>same_region</code>. <code>valid_to</code> is a year, information only.</p></div>
+        <p class="muted">{{ matching }} of {{ total }} rows{{ q ? ' match' }}; page {{ page }} of {{ pages }}.</p>
         <div class="table-card"><table>
-            <thead><tr><th>#</th><th>id</th><th>name</th><th>kind</th><th>parent</th><th>valid_to</th>{% if allowed %}<th>Actions</th>{% endif %}</tr></thead>
+            <thead><tr><th>#</th><th>name</th><th>kind</th><th>the same place under</th><th>part of</th><th>id</th><th>valid_to</th>{% if allowed %}<th>Actions</th>{% endif %}</tr></thead>
             <tbody>
                 {% for line, r in rows %}
                     <tr>
-                        <td>{{ line }}</td><td><code>{{ r.id }}</code></td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% if r.parent %}<code>{{ r.parent }}</code>{% endif %}</td><td>{{ r.valid_to }}</td>
+                        <td>{{ line }}</td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% for o in also[line] %}<span class="chip">{{ o }}</span> {% else %}<span class="muted">no other name</span>{% endfor %}</td><td>{% if r.parent %}{{ canonical[r.parent] ?? r.parent }} <code>{{ r.parent }}</code>{% endif %}</td><td><code>{{ r.id }}</code></td><td>{{ r.valid_to }}</td>
                         {% if allowed %}
                         <td>
                             <a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page > 1 ? page : null, edit: line}) }}#pl-form">Edit</a>
