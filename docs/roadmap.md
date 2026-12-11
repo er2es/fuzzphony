@@ -51,7 +51,7 @@ What is done and what may come next; no dates are promised. Back to the [README]
 | **1.1.7** | A place gazetteer; the CJK analyzer (opt-in, experimental, Japanese, Chinese and Korean) is in. |
 | **1.1.8** | Done: preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), a bug review. |
 | **1.1.9** | The OpenSSF Scorecard items and bug fixes. |
-| **1.2.0** | An enterprise release in which **record linkage is under the backward-compatibility promise** and no longer experimental. Also planned: a measurement of the CJK analyzer on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable word segmenter (Sudachi or MeCab style), off by default. |
+| **1.2.0** | Japanese search quality: a measurement of the CJK analyzer on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable word segmenter (Sudachi or MeCab style), off by default; the demo's navigation without page reloads (Turbo); the findings of the native-speaker reviews. Record linkage **stays experimental and opt-in** in this release: it is not under the backward-compatibility promise yet, and the real-data measurement it waits for is not scheduled. |
 | **2.0** | A candidate only: splitting the package into several (a monorepo). Not part of the 1.x line. |
 
 ### 1.1.8: the backward-compatibility work that was deliberately deferred
