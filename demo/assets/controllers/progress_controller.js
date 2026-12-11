@@ -23,6 +23,10 @@ export default class extends Controller {
         document.addEventListener('click', this.onClick);
         document.addEventListener('submit', this.onSubmit);
         window.addEventListener('pageshow', this.onPageShow);
+        // Turbo Drive: the visit is over once the page is rendered (a morph keeps this body, a body swap makes a new controller), or failed
+        for (const name of ['turbo:load', 'turbo:render', 'turbo:fetch-request-error', 'turbo:visit-cancel']) {
+            document.addEventListener(name, this.onPageShow);
+        }
         this.observer = new MutationObserver(() => this.sync());
         this.observer.observe(document.body, { attributes: true, attributeFilter: ['aria-busy'], subtree: true });
         this.sync();
@@ -52,6 +56,9 @@ export default class extends Controller {
         document.removeEventListener('click', this.onClick);
         document.removeEventListener('submit', this.onSubmit);
         window.removeEventListener('pageshow', this.onPageShow);
+        for (const name of ['turbo:load', 'turbo:render', 'turbo:fetch-request-error', 'turbo:visit-cancel']) {
+            document.removeEventListener(name, this.onPageShow);
+        }
         this.observer?.disconnect();
         this.stop();
     }

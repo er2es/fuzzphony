@@ -52,6 +52,22 @@ final class LinkagePlacesController extends AbstractController
         $pages = max(1, (int) ceil(count($rows) / self::PER_PAGE));
         $page = min($pages, max(1, $request->query->getInt('page', 1)));
         $shown = array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true);
+        // what the bare rows hide: the other names of the same id (the same place) and the name of the containing place
+        $names = [];
+        foreach ($every as $line => $r) {
+            $names[$r['id']][$line] = $r['name'] . ' (' . $r['kind'] . ')';
+        }
+        $canonical = [];
+        foreach ($every as $r) {
+            $canonical[$r['id']] ??= $r['name'];
+            if ($r['kind'] === 'canonical') {
+                $canonical[$r['id']] = $r['name'];
+            }
+        }
+        $also = [];
+        foreach ($shown as $line => $r) {
+            $also[$line] = array_values(array_diff_key($names[$r['id']] ?? [], [$line => true]));
+        }
         $edit = $request->query->getInt('edit');
         $a = mb_substr(trim((string) $request->query->get('a', '')), 0, self::MAX_TEXT);
         $b = mb_substr(trim((string) $request->query->get('b', '')), 0, self::MAX_TEXT);
@@ -65,7 +81,7 @@ final class LinkagePlacesController extends AbstractController
 
         return $this->render('linkage_places.html.twig', [
             'allowed' => $store->allowed(), 'locales' => PlaceStore::LOCALES, 'locale' => $locale, 'q' => $q,
-            'rows' => $shown, 'total' => $total, 'matching' => count($rows), 'page' => $page, 'pages' => $pages,
+            'rows' => $shown, 'also' => $also, 'canonical' => $canonical, 'total' => $total, 'matching' => count($rows), 'page' => $page, 'pages' => $pages,
             'edit' => $edit > 0 && isset($every[$edit]) ? $every[$edit] + ['line' => $edit] : null,
             'kinds' => PlaceStore::KINDS,
             'warnings' => $gazetteer['warnings'] ?? [], 'problems' => $gazetteer['problems'] ?? [], 'fingerprint' => ($gazetteer['fingerprint'] ?? '') ?: null, 'fingerprints' => $all,
@@ -105,8 +121,8 @@ final class LinkagePlacesController extends AbstractController
         $store->seed();
         $before = $this->fingerprint($store);
         $problems = match ($action) {
-            'save' => $store->save($locale, $line > 0 ? $line : null, $request->request->all()),
-            'delete' => $line > 0 ? $store->delete($locale, $line) : ['There is no such row.'],
+            'save' => $store->save($locale, $line > 0 ? $line : null, $request->request->all(), $line > 0 ? (string) $request->request->get('expect', '') : null),
+            'delete' => $line > 0 ? $store->delete($locale, $line, (string) $request->request->get('expect', '')) : ['There is no such row.'],
             'reset' => $store->reset($locale),
             default => ['Unknown action.'],
         };

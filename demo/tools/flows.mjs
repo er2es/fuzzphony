@@ -19,6 +19,14 @@ const check = (name, ok, detail = '') => {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ': ' + detail}`);
 };
 
+// Turbo Drive swaps a page without a load event: after a click or a submit, wait until the visit is over (Turbo sets aria-busy on <html> while it runs)
+// and the demo's own navigation state is gone.
+const idle = async (pg) => {
+    await pg.waitForTimeout(200);
+    await pg.waitForFunction(() => !document.documentElement.hasAttribute('aria-busy') && !document.documentElement.hasAttribute('data-navigating'));
+    await pg.waitForLoadState('load');
+};
+
 // php -S serves one connection at a time and Chromium opens speculative sockets, which can stall a load for a while: retry once.
 const go = async (page, url) => {
     try {
@@ -127,7 +135,7 @@ check('combobox: Escape with the panel closed does not empty the field either', 
 await page.fill('input[type=search]', 'mouse');
 await page.waitForSelector('#results .facet a');
 await page.click('#results .facet a >> nth=0');
-await page.waitForLoadState('load');
+await idle(page);
 check('a facet narrows the search', /(category|stock)=/.test(page.url()), page.url());
 check('and shows the chosen filter as a token', (await page.locator('.token').count()) > 0);
 
@@ -365,6 +373,7 @@ check('tune: the candidate limit shows in the total ("100+")', /^100\+ hits/.tes
 await go(page, BASE + '/under-the-hood/wizard');
 check('wizard: a "Load the sample configuration" button is offered', (await page.getByRole('link', { name: 'Load the sample configuration' }).count()) === 1);
 await page.getByRole('link', { name: 'Load the sample configuration' }).click();
+await idle(page);
 await page.waitForSelector('#code');
 const sampleYaml = await page.locator('#code ~ details pre').first().innerText();
 check('wizard sample: the YAML has the fields, filters, profiles and grouped thresholds', /fields:/.test(sampleYaml) && /fuzzy: true/.test(sampleYaml) && /filters:/.test(sampleYaml) && /exact_bonus: 0\.8/.test(sampleYaml) && /popular:/.test(sampleYaml) && /candidates: 3000/.test(sampleYaml), sampleYaml.slice(0, 120));
@@ -475,14 +484,14 @@ check('tune: the "sample" chip fills the sliders too', (await sliderValue('Popul
     const facetHref = await page.getAttribute('#results .facet a >> nth=0', 'href');
     check('erp: a facet link is built from the whole state (created, best)', /created=2026/.test(facetHref) && /best=0/.test(facetHref) && /city=/.test(facetHref), facetHref);
     await page.click('#results .facet a >> nth=0');
-    await page.waitForLoadState('load');
+    await idle(page);
     check('erp: after the click every filter is still in force', /created=2026/.test(search()) && /best=0/.test(search()) && (await page.locator('#results .token').count()) === 3, search());
     const erpTokens = (await page.locator('#results .token').allInnerTexts()).map((t) => t.trim());
     check('erp: tokens like the other pages: "City: X", "Created in 2026", "Clear all"', /^City: /.test(erpTokens[0]) && erpTokens[1] === 'Created in 2026' && erpTokens[2] === 'Clear all', erpTokens.join('|'));
     const tokenHref = await page.getAttribute('#results .token >> nth=0', 'href');
     check('erp: a token lifts only itself', /created=2026/.test(tokenHref) && !/city=/.test(tokenHref), tokenHref);
     await page.click('#results .token-clear');
-    await page.waitForLoadState('load');
+    await idle(page);
     check('erp: "Clear all" lifts the filters; the text and the people options stay', search() === '?q=fo&best=0', search());
     await go(page, BASE + '/erp?q=fo');
     const erpEntries = await page.evaluate(() => history.length);
@@ -503,10 +512,10 @@ check('tune: the "sample" chip fills the sliders too', (await sliderValue('Popul
     const searchTokens = (await page.locator('#results .token').allInnerTexts()).map((t) => t.trim());
     check('search: the same wording as Tune and ERP', searchTokens[0] === 'Category: Computers' && searchTokens[1] === 'In stock' && searchTokens[2] === 'Clear all', searchTokens.join('|'));
     await page.click('#results .token-clear');
-    await page.waitForLoadState('load');
+    await idle(page);
     check('search: "Clear all" leaves only the text', search() === '?q=mouse', search());
     await page.click('#results .facet a >> text=In stock');
-    await page.waitForLoadState('load');
+    await idle(page);
     check('search: the stock value is `in` and the chosen facet value is current', search() === '?q=mouse&stock=in' && (await page.locator('#results .facet a[aria-current]').count()) === 1, search());
 
     await go(page, BASE + '/?q=mouse');
@@ -521,7 +530,7 @@ check('tune: the "sample" chip fills the sliders too', (await sliderValue('Popul
     // the wizard keeps the loaded sample, the security page has the clear button and the spinner, no link carries a default
     await go(page, BASE + '/under-the-hood/wizard?sample=1');
     await page.selectOption('select[name=language]', 'german');
-    await page.waitForLoadState('load');
+    await idle(page);
     check('wizard: changing the language keeps the sample loaded', /sample=1/.test(search()) && (await page.locator('#sample-title').innerText()).includes('is loaded'), search());
     await go(page, BASE + '/under-the-hood/security?as=ada&q=salary');
     check('security: the clear button and the busy spinner are there', (await page.locator('.search-field .clear').count()) === 1 && (await page.locator('.search-field .field-spinner').count()) === 1);
@@ -782,14 +791,14 @@ check('rescue: a text nothing can rescue ends in "Nothing found", not in "Search
 // Enter is a search the visitor means: a page load, rescued at once
 await page.fill('input[name=q]', 'kpttle');
 await Promise.all([page.waitForURL(/q=kpttle/), page.keyboard.press('Enter')]);
-await page.waitForLoadState('load');
+await idle(page);
 check('rescue: Enter shows the bar at once, with the results', (await page.locator('#results .corrected').count()) === 1 && (await page.locator('#results .hit-row').count()) > 0);
 
 // the link, with the keyboard: the focus and Enter
 await page.locator('#results .corrected a').focus();
 check('rescue: the link takes the keyboard focus', await page.evaluate(() => document.activeElement?.closest('.corrected') !== null));
 await Promise.all([page.waitForURL(/exact=1/), page.keyboard.press('Enter')]);
-await page.waitForLoadState('load');
+await idle(page);
 check('rescue: "search instead" keeps the typed text and adds exact=1', page.url().includes('q=kpttle') && page.url().includes('exact=1'), page.url());
 check('rescue: and shows no bar and no results', (await page.locator('.corrected').count()) === 0 && (await page.locator('#results .hit-row').count()) === 0);
 check('rescue: but says nothing was found for the typed text, with the suggestion', /Nothing found for “kpttle”/.test(await page.locator('#results .empty').innerText()) && (await page.locator('#results .did-you-mean a').count()) === 1);
@@ -1044,7 +1053,7 @@ for (const [path, keep] of [['/relevance?q=mouse', null], ['/languages?lang=fr&q
     await go(page, BASE + path);
     await page.fill('input[type=search]', '');
     await page.waitForFunction(() => !new URLSearchParams(location.search).has('q'));
-    await page.waitForLoadState('load');
+    await idle(page);
     check(`${path.split('?')[0]}: clearing the box removes q from the address${keep ? ' and keeps ' + keep : ''}`, !page.url().includes('q=') && (keep === null || page.url().includes(keep)) && (await page.inputValue('input[type=search]')) === '', page.url());
 }
 // observability always measures something: without q it is the default example, so the box refills but the address has no q
@@ -1449,6 +1458,7 @@ await secContext.close();
     // the wizard's ERP sample
     await go(erp, BASE + '/under-the-hood/wizard');
     await erp.getByRole('link', { name: 'Load the ERP sample' }).click();
+    await idle(erp);
     await erp.waitForSelector('#decisions');
     const erpYaml = await erp.locator('details pre').first().textContent();
     check('wizard ERP sample: many fields, a code field, returnable and column-aware watches are in the YAML', /many:/.test(erpYaml) && /code: true/.test(erpYaml) && /returnable:/.test(erpYaml) && /columns:/.test(erpYaml), erpYaml.slice(0, 100));
@@ -1684,7 +1694,7 @@ await secContext.close();
     const errors = [];
     lk.on('pageerror', (e) => errors.push(e.message));
     await go(lk, BASE + '/linkage');
-    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy|Processing|Live changes|Security' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
+    check('linkage: the menu has the Linkage dropdown last, after a separator, with Lookup marked as the current page', (await lk.locator('.nav > :last-child.menu-linkage').count()) === 1 && (await lk.locator('.nav > .nav-sep + .menu-linkage').count()) === 1 && (await lk.locator('.menu-linkage .menu-panel a').allTextContents()).map((t) => t.trim()).join('|') === 'Lookup|Clusters|Review|Quality|Privacy|Processing|Live changes|Places|Security' && (await lk.locator('.menu-linkage a[aria-current=page]').textContent()).trim() === 'Lookup');
     const chipCount = await lk.locator('.lk-examples .chip').count();
     check('linkage: the examples show the Hungarian chips first (a Hungarian | English switch, switch at the top beside Person | Company, above the form)', chipCount >= 5 && (await lk.evaluate(() => { const sw = document.querySelector('[aria-label="Language of the examples"]'); return sw.getBoundingClientRect().bottom <= document.querySelector('.lk-form').getBoundingClientRect().top; })) && (await lk.locator('.lk-examples .chip').filter({ hasText: 'no match' }).count()) === 1 && (await lk.locator('.lk-switches [aria-label="Language of the examples"] a[aria-current=page]').innerText()) === 'Hungarian' && !new URL(lk.url()).searchParams.has('lang'), String(chipCount));
     const huChips = (await lk.locator('.lk-examples .chip').allInnerTexts()).join('|');
@@ -1964,8 +1974,9 @@ await secContext.close();
         if ((await chips.count()) === 0) {
             console.log('skip linkage live: the seeded data has no small cluster to start from (a tiny data set)');
         } else {
-            const handled = async () => lv.waitForFunction(() => /Outcome\./.test(document.querySelector('[data-sync-target=panel]')?.innerText ?? ''), null, { timeout: 60000 });
+            const handled = async () => lv.waitForFunction(() => /Outcome\./.test(document.querySelector('[data-sync-target=panel]')?.innerText ?? ''), null, { timeout: 40000 }).catch(() => console.log('FAIL linkage live: the worker did not handle the change within 40 s (the check after it reads the page as it is)'));
             await chips.first().click();
+            await idle(lv);
             const rowId = (new URL(lv.url())).searchParams.get('row');
             check('linkage live: an example opens the edit form of a person of a cluster', Number(rowId) > 0 && /Edit person #/.test(await lv.locator('h2#live-form').innerText()));
             const ids = ['name', 'birth_date', 'birth_place', 'mother_name', 'tax_id'];
@@ -1973,6 +1984,7 @@ await secContext.close();
             for (const f of ids) before[f] = await lv.locator('#lc-' + f).inputValue();
             for (const [f, v] of Object.entries({ name: 'Zzyzx Qwertzuiop', birth_date: '1901-01-01', birth_place: 'Nowhere', mother_name: 'Qq Ww', tax_id: '' })) await lv.fill('#lc-' + f, v);
             await lv.locator('button[value=update]').click();
+            await idle(lv);
             await handled();
             let panel = await lv.locator('[data-sync-target=panel]').innerText();
             check('linkage live: after an edit the worker handles the event (ledger, backlog, watermark shown) and the outcome names the cluster', /handled/.test(panel) && /events waiting/.test(panel) && /watermark/.test(panel) && /Outcome\./.test(panel) && /Before the change/.test(panel));
@@ -1980,11 +1992,13 @@ await secContext.close();
             await go(lv, BASE + '/linkage/live?row=' + rowId);
             for (const f of ids) await lv.fill('#lc-' + f, before[f]);
             await lv.locator('button[value=update]').click();
+            await idle(lv);
             await handled();
             panel = await lv.locator('[data-sync-target=panel]').innerText();
             check('linkage live: putting the fields back returns the row to a cluster (membership log shown)', /Joined cluster #\d+|Moved from|Stayed in|Merged/.test(panel) && /Membership log/.test(panel) && /\bjoin|merge|split|leave|new/i.test(panel), panel.slice(0, 500));
             await go(lv, BASE + '/linkage/live?row=' + rowId);
             await lv.locator('button[value=insert]').click();
+            await idle(lv);
             await handled();
             panel = await lv.locator('[data-sync-target=panel]').innerText();
             check('linkage live: a copy of a clustered person joins its cluster', /^insert #\d+/m.test(panel) && /Joined cluster #\d+/.test(panel), panel.slice(0, 500));
@@ -1993,6 +2007,7 @@ await secContext.close();
             check('linkage live: a row added here can be deleted, a seeded row cannot', (await lv.locator('button[value=delete]').isEnabled()) && !(await (async () => { await go(lv, BASE + '/linkage/live?row=' + rowId); return lv.locator('button[value=delete]').isEnabled(); })()));
             await go(lv, BASE + '/linkage/live?row=' + newId);
             await lv.locator('button[value=delete]').click();
+            await idle(lv);
             await handled();
             panel = await lv.locator('[data-sync-target=panel]').innerText();
             check('linkage live: a delete leaves the cluster and the ledger', /left cluster #\d+|left the register/i.test(panel), panel.slice(0, 400));
@@ -2026,6 +2041,7 @@ await secContext.close();
     check('places: the doctor line of the gazetteer is shown', /gazetteer/i.test(await pl.locator('section[aria-labelledby=pl-what]').innerText()));
     await pl.fill('#pl-q', 'wien');
     await pl.locator('form[role=search] button').click();
+    await idle(pl);
     check('places: the filter narrows the rows (Wien)', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) <= 2 && /Wien/.test(await pl.locator('main').innerText()));
     await go(pl, BASE + '/linkage/places?locale=en&a=Vienna&b=Wien');
     const cmp = await pl.locator('section[aria-labelledby=pl-try] table').innerText();
@@ -2042,22 +2058,27 @@ await secContext.close();
         await pl.fill('#pf-id', 'hu:testville');
         await pl.fill('#pf-name', 'Tesztfalva');
         await pl.locator('button[value=save]').click();
+        await idle(pl);
         check('places: a new row is saved, the page says the fingerprint changed', /Row added/.test(await pl.locator('main').innerText()) && /fingerprint changed/.test(await pl.locator('main').innerText()));
         await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalva');
         check('places: the added row is listed', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === 1);
         await pl.locator('section[aria-labelledby=pl-rows] table tbody tr a.chip', { hasText: 'Edit' }).click();
+        await idle(pl);
         await pl.fill('#pf-name', 'Tesztfalu');
         await pl.locator('button[value=save]').click();
+        await idle(pl);
         await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalu');
         check('places: an edited row shows its new name', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === 1);
         await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalu');
         await pl.locator('section[aria-labelledby=pl-rows] table tbody tr button[value=delete]').click();
+        await idle(pl);
         await go(pl, BASE + '/linkage/places?locale=hu&q=teszt');
         check('places: a deleted row is gone', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr td[colspan]').count()) === 1);
         await go(pl, BASE + '/linkage/places?locale=hu&edit=1');
         await pl.fill('#pf-name', '');
         await pl.evaluate(() => document.querySelector('#pf-name').removeAttribute('required'));
         await pl.locator('button[value=save]').click();
+        await idle(pl);
         check('places: an invalid row is refused with the reason and nothing is written', /Not saved/.test(await pl.locator('main').innerText()));
         await go(pl, BASE + '/linkage/places?locale=hu');
         check('places: the row count is back to what it was', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === Math.min(rows, 40));

@@ -33,7 +33,7 @@ export default class extends Controller {
         }
         url.searchParams.delete(name);
         url.searchParams.delete('reset');
-        location.assign(url);
+        window.Turbo ? window.Turbo.visit(url, { action: 'replace' }) : location.assign(url);
     }
 
     disconnect() {

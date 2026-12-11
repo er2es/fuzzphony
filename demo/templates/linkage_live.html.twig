@@ -26,24 +26,24 @@
     {% elseif not allowed %}
         <div class="callout" role="status">{% include '_switch_off.html.twig' with {switch: 'LIVE', what: 'The Live changes form (it writes person rows)'} only %}<p class="muted">The panel below still shows the last change of the stack's database if one was made.</p></div>
     {% else %}
-        <section class="stack" aria-labelledby="live-form" data-controller="keep-scroll">
+        <section class="stack" aria-labelledby="live-form">
             <h2 id="live-form" class="list-title">{{ row ? 'Edit person #' ~ row.id : 'Add a person' }}</h2>
             <p class="muted">Demo data: a row added here is a new person of its own in the ground truth. Tips: open a person of a cluster, change the name to something else and save to watch it leave the cluster; or open one and press "Add as a new person" to add a copy of it and watch the copy join that cluster. {{ row and not row.live ? 'This is a seeded row: you can edit it but not delete it.' : '' }}</p>
             {% if examples %}
                 <p class="muted">Start from a person who is in a cluster:
-                    {% for e in examples %}<a class="chip" href="{{ path('linkage_live', {row: e.id}) }}" data-action="click->keep-scroll#save">#{{ e.id }} (cluster of {{ e.members|length }})</a> {% endfor %}
+                    {% for e in examples %}<a class="chip" href="{{ path('linkage_live', {row: e.id}) }}">#{{ e.id }} (cluster of {{ e.members|length }})</a> {% endfor %}
                 </p>
             {% endif %}
             {% if row %}
                 <p class="muted">Try, on this person:
-                    <a class="chip" href="{{ path('linkage_live', {row: row.id, try: 'copy'}) }}" data-action="click->keep-scroll#save">add a copy (it should join the cluster)</a>
-                    <a class="chip" href="{{ path('linkage_live', {row: row.id, try: 'leave'}) }}" data-action="click->keep-scroll#save">turn it into someone else (it should leave)</a>
+                    <a class="chip" href="{{ path('linkage_live', {row: row.id, try: 'copy'}) }}">add a copy (it should join the cluster)</a>
+                    <a class="chip" href="{{ path('linkage_live', {row: row.id, try: 'leave'}) }}">turn it into someone else (it should leave)</a>
                     Saving the same values again changes nothing: the worker reports "no event".
                 </p>
                 {% if try == 'copy' %}<p class="callout" role="status">Now press <strong>Add as a new person</strong>: the copy is a new row with the same values, and the worker puts it into this person's cluster.</p>{% endif %}
                 {% if try == 'leave' %}<p class="callout" role="status">The form now holds another person's values (nothing is saved yet). Press <strong>Save the change</strong>: the worker re-checks the row and it leaves the cluster.</p>{% endif %}
             {% endif %}
-            <form method="post" action="{{ path('linkage_live_change') }}" class="stack" data-action="submit->keep-scroll#save" data-loading-message="Writing the change…">
+            <form method="post" action="{{ path('linkage_live_change') }}" class="stack" data-turbo-action="replace" data-loading-message="Writing the change…">
                 <input type="hidden" name="_token" value="{{ csrf_token('live_change') }}">
                 <input type="hidden" name="id" value="{{ row ? row.id : '' }}">
                 <div class="lk-run">

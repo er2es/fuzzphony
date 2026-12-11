@@ -112,6 +112,21 @@ final class PlaceStoreTest extends TestCase
         self::assertSame($before, $store->gazetteer('en')['fingerprint'] ?? null);
     }
 
+    public function testAStaleFormChangesNothing(): void
+    {
+        $store = $this->store();
+        $store->seed();
+        $rows = $store->rows('en');
+        $second = PlaceStore::stamp($rows[1]);
+        $third = PlaceStore::stamp($rows[2]);
+
+        self::assertSame([], $store->delete('en', 2, $second));
+        // the third row is now the second: a form drawn before the delete still says "line 3 is row three"
+        self::assertCount(1, $store->delete('en', 3, $third));
+        self::assertCount(1, $store->save('en', 3, ['id' => 'at:x', 'name' => 'X', 'kind' => 'canonical'], $third));
+        self::assertCount(count($rows) - 1, $store->rows('en'));
+    }
+
     public function testInvalidInputIsRefusedAndTheFileStaysAsItWas(): void
     {
         $store = $this->store();

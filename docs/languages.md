@@ -113,7 +113,7 @@ segmentation** (分かち書き), no dictionary and no morphology. What that mea
 - Measured so far: 36 designed queries recall 1.00, precision 0.82 on a small corpus, and 4 of the 74 Japanese pairs of the [review kit](review-kits/cjk-review-kit.md) differ
   from the ideal answer. No real-text corpus has been measured yet.
 
-Planned for 1.2.0: a measurement on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable segmenter (a Sudachi or MeCab style dictionary),
+Planned for 1.3.0: a measurement on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable segmenter (a Sudachi or MeCab style dictionary),
 off by default. Native-speaker review of the kit is under way; feedback is welcome.
 
 ### What is not verified

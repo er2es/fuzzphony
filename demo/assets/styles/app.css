@@ -238,6 +238,9 @@
     }
     @keyframes bar-creep { to { transform: scaleX(.9); } }
     [data-navigating] main { opacity: .55; pointer-events: none; transition-delay: .15s; }
+    /* the demo has its own top bar and status pill; Turbo's progress bar would be a second one */
+    .turbo-progress-bar { display: none !important; }
+
     .nav-status {
         position: fixed; left: 50%; bottom: 1.25rem; z-index: 90; translate: -50% .5rem; display: flex; gap: .6rem; align-items: center;
         padding: .5rem 1rem; border-radius: 999px; background: var(--surface); border: .5px solid var(--hairline); box-shadow: var(--shadow-2);
@@ -787,3 +790,7 @@
 
     /* the polled fragments change height while they fill: reserve room so the page below does not jump */
     [data-sync-target="panel"] { min-height: 22rem; }
+
+    /* the Edit / Delete chips of a table row sit side by side with a gap, not on top of each other */
+    .row-actions { display: flex; flex-wrap: nowrap; gap: .4rem; align-items: center; white-space: nowrap; }
+    .row-actions form.inline { margin: 0; }

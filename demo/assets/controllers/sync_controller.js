@@ -15,13 +15,29 @@ export default class extends Controller {
 
     connect() {
         this.stopped = false;
-        if (this.activeValue) {
-            this.poll();
+        this.polling = false;
+        // a Turbo morph after a change (a POST that comes back to this page) leaves the controller connected: the panel may have turned active
+        this.onMorph = (e) => e.target === this.element && setTimeout(() => this.start(), 0);
+        this.element.addEventListener('turbo:morph-element', this.onMorph);
+        this.start();
+    }
+
+    start() {
+        if (this.activeValue && !this.polling && this.stopped === false) {
+            this.polling = true;
+            this.poll().finally(() => {
+                this.polling = false;
+            });
         }
+    }
+
+    activeValueChanged() {
+        this.start();
     }
 
     disconnect() {
         this.stopped = true;
+        this.element.removeEventListener('turbo:morph-element', this.onMorph);
     }
 
     async poll() {

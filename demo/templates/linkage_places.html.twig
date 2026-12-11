@@ -93,21 +93,22 @@
             <button type="submit" class="button">Filter</button>
             {% if q %}<a class="button" href="{{ path('linkage_places', {locale: locale}) }}">Clear</a>{% endif %}
         </form>
-        <p class="muted">{{ matching }} of {{ total }} rows{{ q ? ' match' }}; page {{ page }} of {{ pages }}. <code>kind</code> is canonical, alias, historical or district; <code>parent</code> is the id of the containing place; <code>valid_to</code> is a year, information only.</p>
+        <div class="callout" role="note"><p><strong>How to read the table.</strong> One <code>id</code> is one place; every row is one <em>name</em> of it. Rows that share an id are the same place under different names (<em>Bratislava</em> and <em>Pozsony</em> are one place: the comparison says <code>exact</code>). <code>kind</code> says what the name is: the canonical name, an alias, a historical name or a district. <code>part of</code> is the containing place: a district and its city are not the same place, but they are in the same region, which the comparison reports as <code>same_region</code>. <code>valid_to</code> is a year, information only.</p></div>
+        <p class="muted">{{ matching }} of {{ total }} rows{{ q ? ' match' }}; page {{ page }} of {{ pages }}.</p>
         <div class="table-card"><table>
-            <thead><tr><th>#</th><th>id</th><th>name</th><th>kind</th><th>parent</th><th>valid_to</th>{% if allowed %}<th>Actions</th>{% endif %}</tr></thead>
+            <thead><tr><th>#</th><th>name</th><th>kind</th><th>the same place under</th><th>part of</th><th>id</th><th>valid_to</th>{% if allowed %}<th>Actions</th>{% endif %}</tr></thead>
             <tbody>
                 {% for line, r in rows %}
                     <tr>
-                        <td>{{ line }}</td><td><code>{{ r.id }}</code></td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% if r.parent %}<code>{{ r.parent }}</code>{% endif %}</td><td>{{ r.valid_to }}</td>
+                        <td>{{ line }}</td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% for o in also[line] %}<span class="chip">{{ o }}</span> {% else %}<span class="muted">no other name</span>{% endfor %}</td><td>{% if r.parent %}{{ canonical[r.parent] ?? r.parent }} <code>{{ r.parent }}</code>{% endif %}</td><td><code>{{ r.id }}</code></td><td>{{ r.valid_to }}</td>
                         {% if allowed %}
-                        <td>
+                        <td><div class="row-actions">
                             <a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page > 1 ? page : null, edit: line}) }}#pl-form">Edit</a>
-                            <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-loading-message="Deleting…">
-                                <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}">
+                            <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-turbo-action="replace" data-loading-message="Deleting…">
+                                <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}"><input type="hidden" name="expect" value="{{ r.id }}|{{ r.name }}">
                                 <button type="submit" name="action" value="delete" class="chip" aria-label="Delete row {{ line }}: {{ r.name }}">Delete</button>
                             </form>
-                        </td>
+                        </div></td>
                         {% endif %}
                     </tr>
                 {% else %}
@@ -128,10 +129,10 @@
         {% if not allowed %}
             <div class="callout" role="status">{% include '_switch_off.html.twig' with {switch: 'PLACES', what: 'The place editor (it writes the demo\'s gazetteer files)'} only %}</div>
         {% else %}
-            <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-loading-message="Saving…">
+            <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-turbo-action="replace" data-loading-message="Saving…">
                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}">
                 <input type="hidden" name="locale" value="{{ locale }}">
-                <input type="hidden" name="line" value="{{ edit ? edit.line : '' }}">
+                <input type="hidden" name="line" value="{{ edit ? edit.line : '' }}">{% if edit %}<input type="hidden" name="expect" value="{{ edit.id }}|{{ edit.name }}">{% endif %}
                 <div class="lk-run">
                     <p><label for="pf-id">id</label><br><input id="pf-id" name="id" type="text" maxlength="120" required value="{{ edit ? edit.id : '' }}" placeholder="at:vienna"></p>
                     <p><label for="pf-name">name</label><br><input id="pf-name" name="name" type="text" maxlength="120" required value="{{ edit ? edit.name : '' }}" placeholder="Wien"></p>
@@ -145,7 +146,7 @@
                 </div>
                 <p class="muted">The file is checked by the library's own loader before it is written (a malformed row or a cycle in the hierarchy is refused); a name that two ids claim is dropped and listed above as a warning.</p>
             </form>
-            <form method="post" action="{{ path('linkage_places_edit') }}" data-loading-message="Restoring…">
+            <form method="post" action="{{ path('linkage_places_edit') }}" data-turbo-action="replace" data-loading-message="Restoring…">
                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}">
                 <button type="submit" name="action" value="reset" class="button">Put the shipped {{ locale }} sample back</button>
             </form>

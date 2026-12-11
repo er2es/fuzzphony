@@ -11,6 +11,19 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
+### Changed
+
+- **Demo: Turbo Drive on every page.** Links and forms (GET and POST) swap the page in place instead of reloading it; a filter, a page of results, a tab, an example chip or a save keeps the scroll position and the focus. It still works without JavaScript; downloads, external links and the "starting" page stay full loads. See the [demo README](demo/README.md).
+- **Demo: Places and Live changes are easier to read.** The Places table says which names are the same place and what a row is part of, with a how-to-read note; Edit and Delete sit side by side; a deleted row on Live changes is handled within seconds (`delete_every: 10` in the demo; the library default is unchanged).
+
+### Fixed
+
+- **Demo: a stale Places form changes nothing.** Rows were addressed by their position in the file, so a form drawn before a delete changed or deleted the wrong row; the form now carries the row it was drawn for and is refused when it no longer matches.
+- **A gazetteer file edited twice within one second, to the same size, was read from the cache** (the key was path, size and whole-second mtime): a long-running worker kept the old gazetteer. A file touched in the last three seconds is now keyed by its content too.
+- **Demo: the Live changes "no event" case and the IME and scroll fixes of 1.1.9 carry over to the Turbo navigation** (the history controller, the sync polling after a morph and the progress pill follow Turbo's events).
+
 ## [1.1.9] - 2026-12-09
 
 ### Added
@@ -1730,7 +1743,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.1.9...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/er2es/fuzzphony/compare/v1.1.9...v1.2.0
 [1.1.9]: https://github.com/er2es/fuzzphony/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/er2es/fuzzphony/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/er2es/fuzzphony/compare/v1.1.6...v1.1.7

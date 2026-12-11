@@ -105,7 +105,7 @@ export default class extends Controller {
                 return;
             }
             this.show(html);
-            history.replaceState(null, '', this.address(params, text));
+            history.replaceState(history.state, '', this.address(params, text));
             if (html.includes('data-rescue-pending')) {
                 // nothing matched while typing: the rescue is asked for at once (the busy state stays until it is answered)
                 const rescued = await this.fetchRegion(url, { ...headers, 'X-Rescue': '1' }, false);
@@ -210,7 +210,7 @@ export default class extends Controller {
         clearTimeout(this.timer);
         window.removeEventListener('pagehide', this.onLeave);
         document.removeEventListener('visibilitychange', this.onLeave);
-        this.cancelSettle();
+        this.flushSettle(); // a Turbo visit leaves no pagehide: the pending settle is sent now
         this.abort?.abort();
     }
 }
