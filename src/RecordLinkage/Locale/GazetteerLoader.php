@@ -48,7 +48,11 @@ final class GazetteerLoader
     /** @throws InvalidDefinition */
     public static function read(string $file): Gazetteer
     {
-        $key = $file . '|' . (int) @filesize($file) . '|' . (int) @filemtime($file);
+        $mtime = (int) @filemtime($file);
+        // mtime counts whole seconds: two edits in one second that leave the size alone would reuse the old parse, so a file touched in the last
+        // three seconds is keyed by its content as well
+        $fresh = time() - $mtime < 3 ? '|' . (string) @hash_file('xxh128', $file) : '';
+        $key = $file . '|' . (int) @filesize($file) . '|' . $mtime . $fresh;
 
         return self::$cache[$key] ??= self::parse($file);
     }

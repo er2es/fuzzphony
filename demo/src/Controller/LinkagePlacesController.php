@@ -121,8 +121,8 @@ final class LinkagePlacesController extends AbstractController
         $store->seed();
         $before = $this->fingerprint($store);
         $problems = match ($action) {
-            'save' => $store->save($locale, $line > 0 ? $line : null, $request->request->all()),
-            'delete' => $line > 0 ? $store->delete($locale, $line) : ['There is no such row.'],
+            'save' => $store->save($locale, $line > 0 ? $line : null, $request->request->all(), $line > 0 ? (string) $request->request->get('expect', '') : null),
+            'delete' => $line > 0 ? $store->delete($locale, $line, (string) $request->request->get('expect', '')) : ['There is no such row.'],
             'reset' => $store->reset($locale),
             default => ['Unknown action.'],
         };

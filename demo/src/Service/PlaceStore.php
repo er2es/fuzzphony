@@ -111,7 +111,7 @@ final readonly class PlaceStore
      *
      * @return list<string> what is wrong; empty when it was saved
      */
-    public function save(string $locale, ?int $line, array $input): array
+    public function save(string $locale, ?int $line, array $input, ?string $expect = null): array
     {
         $row = self::clean($input);
         if (is_string($row)) {
@@ -121,6 +121,9 @@ final readonly class PlaceStore
         if ($line === null) {
             $rows[] = $row;
         } elseif (isset($rows[$line - 1])) {
+            if (!self::is($rows[$line - 1], $expect)) {
+                return [self::STALE];
+            }
             $rows[$line - 1] = $row;
         } else {
             return ['There is no such row.'];
@@ -130,15 +133,32 @@ final readonly class PlaceStore
     }
 
     /** @return list<string> */
-    public function delete(string $locale, int $line): array
+    public function delete(string $locale, int $line, ?string $expect = null): array
     {
         $rows = $this->rows($locale);
         if (!isset($rows[$line - 1])) {
             return ['There is no such row.'];
         }
+        if (!self::is($rows[$line - 1], $expect)) {
+            return [self::STALE];
+        }
         unset($rows[$line - 1]);
 
         return $this->write($locale, array_values($rows));
+    }
+
+    private const string STALE = 'The file changed since this page was drawn (another tab or a delete moved the rows): reload the page and try again.';
+
+    /** The row at a line is the one the form was drawn for (rows are addressed by position, which moves when a row is deleted). @param array<string, string> $row */
+    private static function is(array $row, ?string $expect): bool
+    {
+        return $expect === null || $expect === self::stamp($row);
+    }
+
+    /** What a form carries to say which row it means. @param array<string, string> $row */
+    public static function stamp(array $row): string
+    {
+        return $row['id'] . '|' . $row['name'];
     }
 
     /** Puts the shipped sample back (the same atomic write). @return list<string> */

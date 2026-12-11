@@ -102,13 +102,13 @@
                     <tr>
                         <td>{{ line }}</td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% for o in also[line] %}<span class="chip">{{ o }}</span> {% else %}<span class="muted">no other name</span>{% endfor %}</td><td>{% if r.parent %}{{ canonical[r.parent] ?? r.parent }} <code>{{ r.parent }}</code>{% endif %}</td><td><code>{{ r.id }}</code></td><td>{{ r.valid_to }}</td>
                         {% if allowed %}
-                        <td class="row-actions">
+                        <td><div class="row-actions">
                             <a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page > 1 ? page : null, edit: line}) }}#pl-form">Edit</a>
                             <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-turbo-action="replace" data-loading-message="Deleting…">
-                                <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}"><input type="hidden" name="expect" value="{{ r.id }}|{{ r.name }}">
                                 <button type="submit" name="action" value="delete" class="chip" aria-label="Delete row {{ line }}: {{ r.name }}">Delete</button>
                             </form>
-                        </td>
+                        </div></td>
                         {% endif %}
                     </tr>
                 {% else %}
@@ -132,7 +132,7 @@
             <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-turbo-action="replace" data-loading-message="Saving…">
                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}">
                 <input type="hidden" name="locale" value="{{ locale }}">
-                <input type="hidden" name="line" value="{{ edit ? edit.line : '' }}">
+                <input type="hidden" name="line" value="{{ edit ? edit.line : '' }}">{% if edit %}<input type="hidden" name="expect" value="{{ edit.id }}|{{ edit.name }}">{% endif %}
                 <div class="lk-run">
                     <p><label for="pf-id">id</label><br><input id="pf-id" name="id" type="text" maxlength="120" required value="{{ edit ? edit.id : '' }}" placeholder="at:vienna"></p>
                     <p><label for="pf-name">name</label><br><input id="pf-name" name="name" type="text" maxlength="120" required value="{{ edit ? edit.name : '' }}" placeholder="Wien"></p>

@@ -280,4 +280,18 @@ final class GazetteerTest extends TestCase
 
         self::assertSame(['hu'], array_intersect($g->ancestors('a'), $g->ancestors('b')), 'documented: every in-country pair shares the country root, keep the top level at region size');
     }
+
+    public function testAFileEditedTwiceInOneSecondWithTheSameSizeIsReadAgain(): void
+    {
+        $file = sys_get_temp_dir() . '/fz-gz-' . bin2hex(random_bytes(4)) . '/hu.places.csv';
+        mkdir(dirname($file));
+        file_put_contents($file, "id,name,kind,parent,valid_to\nsk:bratislava,Bratislava,canonical,,\nsk:bratislava,Pozsony,historical,,\n");
+        $first = GazetteerLoader::read($file)->fingerprint();
+        file_put_contents($file, "id,name,kind,parent,valid_to\nsk:bratislava,Bratislava,canonical,,\nsk:bratislava,Pozsonx,historical,,\n");
+        touch($file, time()); // the same size, the same second
+
+        self::assertNotSame($first, GazetteerLoader::read($file)->fingerprint());
+        unlink($file);
+        rmdir(dirname($file));
+    }
 }
