@@ -363,7 +363,7 @@ final class SchemaGeneratorTest extends TestCase
         // (it takes the live table's lock first, like the swap): a document the live index never had
         // writes nothing there, so the change log trigger alone would miss it
         self::assertStringContainsString(<<<'SQL'
-                  AND NOT EXISTS (SELECT 1 FROM (%s) AS doc WHERE doc.fz_id = s.id);
+                  AND NOT EXISTS (SELECT 1 FROM (%s) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
                 IF to_regclass('"public"."fuzzphony_products__changes"') IS NOT NULL THEN
                     INSERT INTO "public"."fuzzphony_products__changes" (id) SELECT DISTINCT u.id FROM unnest(p_ids) AS u(id) WHERE u.id IS NOT NULL ORDER BY u.id ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;

@@ -46,41 +46,31 @@ final class CommonWordWindowTest extends TestCase
         $this->fuzzphony->reindex('cw_docs');
     }
 
-    /** @return array<string, array{\Closure(Fuzzphony): array{list<int|string>, int}, string}> */
-    public static function scenarios(): array
-    {
-        $run = static fn(callable $q): \Closure => static function (Fuzzphony $f) use ($q): array {
-            $r = $q($f->in('cw_docs'))->get();
-
-            return [$r->ids(), $r->total];
-        };
-
-        return [
-            'common word, first page' => [$run(static fn($i) => $i->query('common')->limit(20)), ''],
-            'common word, third page' => [$run(static fn($i) => $i->query('common')->limit(20, 40)), ''],
-            'two common words' => [$run(static fn($i) => $i->query('common notes')->limit(25)), ''],
-            'common word and a colour' => [$run(static fn($i) => $i->query('common amber')->limit(25)), ''],
-            'common word filtered' => [$run(static fn($i) => $i->query('common')->where('cat', 3)->limit(20)), ''],
-            'a page deep in the window' => [$run(static fn($i) => $i->query('common')->limit(20, 1960)), ''],
-            'rare word (fewer matches than the window)' => [$run(static fn($i) => $i->query('rareword')->limit(15)), ''],
-            'rare word filtered' => [$run(static fn($i) => $i->query('rareword')->where('cat', 2)->limit(15)), ''],
-        ];
-    }
+    /** @var array<string, array{string, int|null, int, int}> name => text, cat filter, limit, offset */
+    private const array SCENARIOS = [
+        'common word, first page' => ['common', null, 20, 0],
+        'common word, third page' => ['common', null, 20, 40],
+        'two common words' => ['common notes', null, 25, 0],
+        'common word and a colour' => ['common amber', null, 25, 0],
+        'common word filtered' => ['common', 3, 20, 0],
+        'a page deep in the window' => ['common', null, 20, 1960],
+        'rare word (fewer matches than the window)' => ['rareword', null, 15, 0],
+        'rare word filtered' => ['rareword', 2, 15, 0],
+    ];
 
     public function testASingleScanReturnsTheSamePagesAsTheTwoScanStatementDid(): void
     {
         $digests = [];
-        foreach (self::scenarios() as $name => [$run]) {
-            [$ids, $total] = $run($this->fuzzphony);
-            self::assertNotSame([], $ids, $name);
-            $digests[$name] = md5(implode(',', $ids)) . ':' . $total;
-        }
-        if (getenv('FZ_DUMP_DIGESTS') !== false) {
-            fwrite(STDERR, var_export($digests, true));
+        foreach (self::SCENARIOS as $name => [$text, $cat, $limit, $offset]) {
+            $query = $this->fuzzphony->in('cw_docs')->query($text);
+            $result = ($cat === null ? $query : $query->where('cat', $cat))->limit($limit, $offset)->get();
+            self::assertNotSame([], $result->ids(), $name);
+            $digests[$name] = md5(implode(',', $result->ids())) . ':' . $result->total;
         }
         self::assertSame(self::EXPECTED, $digests);
     }
 
+    /** @var array<string, string> name => md5 of the ids in order : total, recorded on the two-scan statement */
     private const array EXPECTED = [
         'common word, first page' => '0ba0e6acea8f46c23092d78e1ed6c6b1:2000',
         'common word, third page' => '0afab8eb69843a975a8a7d8eb532b86b:2000',

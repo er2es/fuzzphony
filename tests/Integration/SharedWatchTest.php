@@ -165,10 +165,10 @@ final class SharedWatchTest extends TestCase
         foreach ([0, 1, 2] as $n) {
             $this->connection->execute(
                 "INSERT INTO fuzzphony_watch_log (tbl, xid, op, key_column, key) SELECT :t, txid_current(), 'I', :c, (:o + g)::text FROM generate_series(1, :n) AS g",
-                ['t' => $row[0]['tbl'], 'c' => $row[0]['key_column'], 'o' => 100000 * ($n + 1), 'n' => $per],
+                ['t' => Coerce::str($row[0]['tbl']), 'c' => Coerce::str($row[0]['key_column']), 'o' => 100000 * ($n + 1), 'n' => $per],
             );
         }
-        $function = $this->connection->fetchValue(sprintf("SELECT p.oid::regproc::text FROM pg_proc p WHERE p.proname LIKE 'fuzzphony_drain%%' AND p.proname LIKE '%%sw_a%%'"));
+        $function = Coerce::str($this->connection->fetchValue("SELECT p.oid::regproc::text FROM pg_proc p WHERE p.proname LIKE 'fuzzphony_drain%sw_a%'"));
         $first = Coerce::int($this->connection->fetchValue(sprintf('SELECT %s()', $function)));
         self::assertGreaterThan(0, $first);
         self::assertLessThanOrEqual($cap, $first, 'one call stays within the cap');
