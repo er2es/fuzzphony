@@ -42,6 +42,7 @@ $fuzzphony->complete('notes', 'sal', system: true);
 `asSystem()` runs no guard: every field is searched and shown, nothing is rate limited. The search log records the search with the user `(system)` (no IP).
 A tenant-scoped index still needs `forTenant()`. The last of `asActor()` and `asSystem()` wins. `fuzzphony.authorization.allow_system: false` (plain PHP:
 `Fuzzphony::postgres(allowSystem: false)`) refuses it with `AccessDenied` (recorded as a denied search). Do not put it in a controller that answers a visitor.
+The `granted` fields (and every voter) follow the current Security token, not the actor passed to `asActor()`: an admin who searches `->asActor($someUser)` still gets the admin's `granted` fields. The tenant check and the rate limit use the actor.
 
 ### A `granted` field needs its guard
 

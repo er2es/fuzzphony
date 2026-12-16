@@ -10,8 +10,10 @@ use App\Service\SynonymStore;
 use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -37,8 +39,12 @@ final class SynonymsController extends AbstractController
     ];
 
     #[Route('/under-the-hood/synonyms', name: 'synonyms', methods: ['GET', 'POST'])]
-    public function __invoke(Request $request, Fuzzphony $fuzzphony, SynonymStore $store, Catalog $catalog, Languages $languages): Response
-    {
+    public function __invoke(Request $request, Fuzzphony $fuzzphony, SynonymStore $store, Catalog $catalog, Languages $languages,
+        #[Autowire(service: 'limiter.fuzzphony_synonyms')]
+        RateLimiterFactoryInterface $limiter,
+        // the editor rewrites the search behaviour of every visitor: it follows the editing switch of the demo (DEMO_ALLOW_PLACES; auto = on for a loopback bind)
+        #[Autowire('%env(demoflag:DEMO_ALLOW_PLACES)%')] bool $editable = false,
+    ): Response {
         $indexes = ['catalog' => 'Catalogue (English)'];
         $codes = [];
         foreach (Languages::LANGUAGES as $code => $language) {
@@ -56,6 +62,17 @@ final class SynonymsController extends AbstractController
         $text = null;
         $flash = $request->hasSession() ? $request->getSession()->getFlashBag() : null;
         if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('synonyms', (string) $request->request->get('_token'))) {
+                throw $this->createAccessDeniedException('Invalid token.');
+            }
+            if (!$editable) {
+                return new Response('Editing synonyms is off in this demo (DEMO_ALLOW_PLACES=1 enables it).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
+            }
+            if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
+                $flash?->add('synonyms', ['text' => (string) $request->request->get('body', ''), 'problems' => ['Too many saves: the demo allows a few a minute. Wait a moment and try again.']]);
+
+                return $this->redirectToRoute('synonyms', ['index' => $index === 'catalog' ? null : $index, 'q' => $q !== '' ? $q : null], Response::HTTP_SEE_OTHER);
+            }
             // Post / redirect / get: the answer to a form is a redirect (Turbo Drive renders no other); the outcome rides in the session for one request
             $text = str_replace("\r\n", "\n", (string) $request->request->get('body', ''));
             $problems = $store->save($fuzzphony, $index, $text);
@@ -99,6 +116,7 @@ final class SynonymsController extends AbstractController
             'names' => $names,
             'error' => $error,
             'examples' => self::EXAMPLES[$index] ?? [],
+            'editable' => $editable,
         ]);
     }
 }

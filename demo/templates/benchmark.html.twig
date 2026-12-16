@@ -17,8 +17,8 @@
             <a class="button" href="{{ path('benchmark') }}" data-sequence-target="done" hidden>Run again</a>
         </div>
         <div class="table-card" tabindex="0" role="region" aria-label="Benchmark results">
-            <table>
-                <thead><tr><th>Query</th><th class="num">ILIKE cold</th><th class="num">ILIKE warm</th><th class="num">hits</th><th class="num">Fuzzphony cold</th><th class="num">Fuzzphony warm</th><th class="num">hits</th></tr></thead>
+            <table><caption class="sr-only">Benchmark results</caption>
+                <thead><tr><th scope="col">Query</th><th scope="col" class="num">ILIKE cold</th><th scope="col" class="num">ILIKE warm</th><th scope="col" class="num">hits</th><th scope="col" class="num">Fuzzphony cold</th><th scope="col" class="num">Fuzzphony warm</th><th scope="col" class="num">hits</th></tr></thead>
                 <tbody>
                 {% for label, q in queries %}
                     <tr class="pending-row" data-src="{{ path('benchmark_row', {index: loop.index0}) }}" data-label="{{ label }}">

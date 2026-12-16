@@ -33,6 +33,24 @@ framework:
             limit: 12
             interval: '1 minute'
             cache_pool: app.rate_limit_cache
+        # The synonym editor (/under-the-hood/synonyms): a save rewrites the synonym list of an index for every visitor, twelve a minute for each client address.
+        fuzzphony_synonyms:
+            policy: fixed_window
+            limit: 12
+            interval: '1 minute'
+            cache_pool: app.rate_limit_cache
+        # The Speed view's ILIKE bars (/speed/ilike): one request is a cold run plus five warm runs of two searches over the whole table; twenty a minute for each client address.
+        fuzzphony_heavy:
+            policy: fixed_window
+            limit: 20
+            interval: '1 minute'
+            cache_pool: app.rate_limit_cache
+        # The public search routes (/, /suggest, /relevance) search as the system, which has no guard of its own: a hundred requests in ten seconds for each client address.
+        fuzzphony_public:
+            policy: fixed_window
+            limit: 100
+            interval: '10 seconds'
+            cache_pool: app.rate_limit_cache
         # The header's search box (/magic) searches six indexes at once on every keystroke: sixty requests in ten seconds for each client address.
         fuzzphony_magic:
             policy: fixed_window

@@ -15,6 +15,7 @@ export default class extends Controller {
 
     connect() {
         this.stopped = false;
+        this.abort = new AbortController();
         this.polling = false;
         // a Turbo morph after a change (a POST that comes back to this page) leaves the controller connected: the panel may have turned active
         this.onMorph = (e) => e.target === this.element && setTimeout(() => this.start(), 0);
@@ -37,6 +38,7 @@ export default class extends Controller {
 
     disconnect() {
         this.stopped = true;
+        this.abort?.abort(); // an in-flight poll must not write into a detached panel
         this.element.removeEventListener('turbo:morph-element', this.onMorph);
     }
 
@@ -48,7 +50,7 @@ export default class extends Controller {
                 continue; // a background tab does not poll; the next round checks again
             }
             try {
-                const response = await fetch(this.urlValue, { headers: { 'X-Requested-With': 'fetch' } });
+                const response = await fetch(this.urlValue, { signal: this.abort.signal, headers: { 'X-Requested-With': 'fetch' } });
                 if (!response.ok) {
                     continue;
                 }
