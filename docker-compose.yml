@@ -5,13 +5,13 @@
 # else, because they drop and recreate tables (see CONTRIBUTING.md).
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17 # pinned by major; a digest is better for anything shared
     environment:
       POSTGRES_DB: fuzzphony_test
       POSTGRES_USER: fuzzphony
       POSTGRES_PASSWORD: fuzzphony
     ports:
-      - "${FUZZPHONY_TEST_PORT:-5432}:5432"
+      - "127.0.0.1:${FUZZPHONY_TEST_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fuzzphony"]
       interval: 2s

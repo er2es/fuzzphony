@@ -67,7 +67,7 @@ final class SearchGateMutationsTest extends TestCase
         }
 
         self::assertSame(
-            [['warning', ['message' => 'Too many searches: try again in 5 seconds.', 'index' => 'products']]],
+            [['notice', ['message' => 'Too many searches: try again in 5 seconds.', 'index' => 'products']]],
             $logger->calls,
             'only the counted access logs the refusal, with the exception message and the index name as context',
         );

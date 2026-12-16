@@ -110,6 +110,8 @@ psql -q -v ON_ERROR_STOP=1 -v role="$APP_ROLE" -v password="$PGPASSWORD" -v time
 SELECT format('CREATE ROLE %I LOGIN', :'role') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role') \gexec
 ALTER ROLE :"role" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'password';
 ALTER ROLE :"role" SET statement_timeout = :'timeout';
+ALTER ROLE :"role" SET log_parameter_max_length = 0;
+ALTER ROLE :"role" SET log_parameter_max_length_on_error = 0;
 SQL
 
 step seed

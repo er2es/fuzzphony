@@ -149,10 +149,18 @@ final class SchemaCommandTest extends TestCase
             self::assertSame(2, substr_count($contents, $upsert));
             self::assertStringContainsString("VALUES (\\'*\\', 2, ", $contents);
             // the last statement of up() records the index's layout and definition (var_export escapes the quotes)
-            $last = substr($contents, (int) strrpos($contents, '$this->addSql('));
+            $last = substr($contents, (int) strrpos($contents, $upsert));
             self::assertStringStartsWith($upsert, $last);
             self::assertStringContainsString("VALUES (\\'products\\', 2, ", $last);
             self::assertStringContainsString('ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version', $last);
+            // not transactional: the safety statements are session-level, and the session is given back at the end
+            self::assertStringContainsString("SELECT pg_advisory_lock(hashtextextended(\\'fuzzphony:schema-apply\\', 0))", $contents);
+            self::assertStringNotContainsString('pg_advisory_xact_lock', $contents);
+            self::assertStringNotContainsString('SET LOCAL', $contents);
+            self::assertStringContainsString("SET lock_timeout = ", $contents);
+            self::assertStringContainsString(", false)", $contents);
+            self::assertStringContainsString("SELECT pg_advisory_unlock(hashtextextended(\\'fuzzphony:schema-apply\\', 0))", $contents);
+            self::assertStringContainsString("addSql('RESET lock_timeout')", $contents);
             self::assertNull($this->context->connection->fetchValue("SELECT to_regclass('fuzzphony_products')"), 'dumping a migration must not apply anything');
         } finally {
             $leftover = glob($directory . '/*.php');

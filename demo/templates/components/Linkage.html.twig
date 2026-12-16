@@ -135,7 +135,7 @@
                 {% if weights %}
                     <p class="muted">The active weights of the <strong>{{ active }}</strong> profile: version {{ weights.version }}, trained {{ weights.trained_at|replace({'T': ' ', 'Z': ' UTC'}) }} on {{ weights.rows|number_format }} rows, lambda (prior share of true matches among candidates) {{ weights.lambda|number_format(4) }}, {{ weights.iterations }} EM iterations{{ weights.converged ? ', converged' : ', not converged' }}{% if weights.fallbacks %}, sanity fallbacks: {{ weights.fallbacks|keys|join(', ') }}{% else %}, no sanity fallbacks{% endif %}. m = P(level | same entity), u = P(level | different entities), weight = log2(m / u).</p>
                     <div class="table-scroll">
-                    <table class="erp-table lk-weights">
+                    <table class="erp-table lk-weights"><caption class="sr-only">Trained weights by comparator level</caption>
                         <thead><tr><th scope="col">Comparator</th><th scope="col">Level</th><th scope="col">m</th><th scope="col">u</th><th scope="col">Weight (bits)</th></tr></thead>
                         <tbody>
                             {% for field, levels in weights.comparators %}

@@ -50,8 +50,8 @@
             {% for pair in examples %}<a class="chip" href="{{ path('linkage_places', {locale: locale, a: pair[0], b: pair[1]}) }}"><code>{{ pair[0] }}</code> / <code>{{ pair[1] }}</code></a>{% endfor %}
         </div>
         {% if compared %}
-            <div class="table-card"><table>
-                <thead><tr><th></th><th>level</th><th>similarity</th></tr></thead>
+            <div class="table-card"><table><caption class="sr-only">The same two places compared with and without the gazetteer</caption>
+                <thead><tr><th scope="col"></th><th scope="col">level</th><th scope="col">similarity</th></tr></thead>
                 <tbody>
                     <tr><th scope="row">Without the gazetteer</th><td>{{ m.level(compared.without.level) }}</td><td>{{ compared.without.similarity }}</td></tr>
                     <tr><th scope="row">With the gazetteer</th><td>{{ m.level(compared.with.level) }}</td><td>{{ compared.with.similarity }}</td></tr>
@@ -73,8 +73,8 @@
         <h2 id="pl-effect" class="list-title">The effect on real duplicates</h2>
         <p class="muted">People the demo's ground truth says are one person, whose records spell the birth place differently. Without the gazetteer such a pair is judged by spelling alone (<code>Pozsony</code> and <code>Bratislava</code> look nothing alike: <code>disagree</code>); with it they are the same place. In a cluster that is a field that agrees instead of one that contradicts, which is the difference between a pair in the review queue and a match. Open the records on the <a href="{{ path('linkage') }}">Lookup</a> page to see the evidence of every field.</p>
         {% if effects %}
-            <div class="table-card"><table>
-                <thead><tr><th>Person (truth)</th><th>Record spellings</th><th>Without</th><th>With</th></tr></thead>
+            <div class="table-card"><table><caption class="sr-only">What the gazetteer changes</caption>
+                <thead><tr><th scope="col">Person (truth)</th><th scope="col">Record spellings</th><th scope="col">Without</th><th scope="col">With</th></tr></thead>
                 <tbody>
                     {% for e in effects %}<tr><td>#{{ e.entity }}</td><td>{{ e.a }} (row {{ e.idA }}) / {{ e.b }} (row {{ e.idB }})</td><td>{{ m.level(e.without) }}</td><td>{{ m.level(e.with) }}</td></tr>{% endfor %}
                 </tbody>
@@ -95,8 +95,8 @@
         </form>
         <div class="callout" role="note"><p><strong>How to read the table.</strong> One <code>id</code> is one place; every row is one <em>name</em> of it. Rows that share an id are the same place under different names (<em>Bratislava</em> and <em>Pozsony</em> are one place: the comparison says <code>exact</code>). <code>kind</code> says what the name is: the canonical name, an alias, a historical name or a district. <code>part of</code> is the containing place: a district and its city are not the same place, but they are in the same region, which the comparison reports as <code>same_region</code>. <code>valid_to</code> is a year, information only.</p></div>
         <p class="muted">{{ matching }} of {{ total }} rows{{ q ? ' match' }}; page {{ page }} of {{ pages }}.</p>
-        <div class="table-card"><table>
-            <thead><tr><th>#</th><th>name</th><th>kind</th><th>the same place under</th><th>part of</th><th>id</th><th>valid_to</th>{% if allowed %}<th>Actions</th>{% endif %}</tr></thead>
+        <div class="table-card"><table><caption class="sr-only">The rows of the place gazetteer</caption>
+            <thead><tr><th scope="col">#</th><th scope="col">name</th><th scope="col">kind</th><th scope="col">the same place under</th><th scope="col">part of</th><th scope="col">id</th><th scope="col">valid_to</th>{% if allowed %}<th scope="col">Actions</th>{% endif %}</tr></thead>
             <tbody>
                 {% for line, r in rows %}
                     <tr>

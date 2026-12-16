@@ -180,7 +180,8 @@ final class ReleaseReviewTest extends TestCase
         $this->connection->execute("DELETE FROM fuzzphony_queue WHERE index_name = 'rr_a'");
         $this->connection->execute("UPDATE rr_x SET name = name || 'x'");
         $this->connection->execute("INSERT INTO fuzzphony_watch_log (tbl, xid, op, key_column, key) VALUES ('\"rr_x\"', pg_current_xact_id()::text::bigint, 'I', 'id', 'zz'), ('\"rr_x\"', pg_current_xact_id()::text::bigint, 'I', 'id', '99999999999')");
-        $forged = $this->xidsConsumedBy('SELECT fuzzphony_drain_rr_a()');
+        // a drain call moves a bounded stretch of the log (here the transaction of the update; the forged rows are a later one): call it until the log is read
+        $forged = $this->xidsConsumedBy('SELECT fuzzphony_drain_rr_a()') + $this->xidsConsumedBy('SELECT fuzzphony_drain_rr_a()');
         self::assertSame(100000, $this->int("SELECT count(*) FROM fuzzphony_queue WHERE index_name = 'rr_a'"), 'every legitimate key is queued');
         self::assertSame(2, $this->int("SELECT bad_rows FROM fuzzphony_watches WHERE index_name = 'rr_a'"));
         // counted, not timed: a subtransaction per key (the key-by-key retry) would take one transaction id per key, 100000 here, a bisecting retry a few hundred

@@ -18,8 +18,8 @@
     <section aria-labelledby="reported">
         <h2 id="reported" class="list-title">What this search reported · <code>{{ query }}</code> · {{ total }} hits</h2>
         <div class="table-card" tabindex="0" role="region" aria-label="Metrics this search reported">
-            <table>
-                <thead><tr><th>Metric</th><th>Kind</th><th>This run</th></tr></thead>
+            <table><caption class="sr-only">Metrics this search reported</caption>
+                <thead><tr><th scope="col">Metric</th><th scope="col">Kind</th><th scope="col">This run</th></tr></thead>
                 <tbody>
                     <tr><td><code>fuzzphony.search.took_ms</code></td><td>histogram</td><td>{{ took_ms|number_format(1) }} ms</td></tr>
                     <tr><td><code>fuzzphony.search.fallback</code></td><td>counter</td><td>{{ fallback ? '+1 (typo tolerance ran)' : 'not incremented (exact match was enough)' }}</td></tr>
@@ -36,8 +36,8 @@
         <h2 id="linkage-metrics" class="list-title">Linkage <span class="badge">opt-in</span></h2>
         <p class="muted">Record linkage reports through the same <code>MetricsCollector</code>; a lookup on the <a href="{{ path('linkage') }}">Linkage page</a> is counted here and logged on the Analytics page under <a href="{{ path('analytics', {index: 'linkage', _fragment: 'who'}) }}">Linkage</a>. Profile and outcome are labels; no key or value is ever one.</p>
         <div class="table-card" tabindex="0" role="region" aria-label="Metrics linkage reports">
-            <table>
-                <thead><tr><th>Metric</th><th>Kind</th><th>Labels</th></tr></thead>
+            <table><caption class="sr-only">Metrics linkage reports</caption>
+                <thead><tr><th scope="col">Metric</th><th scope="col">Kind</th><th scope="col">Labels</th></tr></thead>
                 <tbody>
                     <tr><td><code>fuzzphony.linkage.lookup</code></td><td>counter</td><td>profile, outcome</td></tr>
                     <tr><td><code>fuzzphony.linkage.lookup.duration_ms</code></td><td>histogram</td><td>profile</td></tr>
@@ -73,8 +73,8 @@ fuzzphony.metric {"event":"fuzzphony.search.rescued","by":1,"index":"catalog"}{%
     <details class="disclosure">
         <summary>Everything Fuzzphony can report<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
         <div class="table-card" tabindex="0" role="region" aria-label="Every metric Fuzzphony can report">
-            <table>
-                <thead><tr><th>Metric</th><th>Kind</th><th>From</th></tr></thead>
+            <table><caption class="sr-only">Every metric Fuzzphony can report</caption>
+                <thead><tr><th scope="col">Metric</th><th scope="col">Kind</th><th scope="col">From</th></tr></thead>
                 <tbody>
                     <tr><td><code>fuzzphony.search.took_ms</code></td><td>histogram</td><td>every search</td></tr>
                     <tr><td><code>fuzzphony.search.fallback</code></td><td>counter</td><td>searches that needed typo tolerance</td></tr>

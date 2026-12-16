@@ -22,7 +22,7 @@
 
             <h3>Measured against the truth <small class="muted">(the generator's <code>entity_id</code>, read by this page only)</small></h3>
             <div class="table-scroll">
-            <table class="erp-table lk-weights">
+            <table class="erp-table lk-weights"><caption class="sr-only">Trained weights by comparator level</caption>
                 <thead><tr><th scope="col"></th><th scope="col" title="Of the pairs called the same entity, the share that really are">Precision</th><th scope="col" title="Of the pairs that really are the same entity, the share found">Recall</th><th scope="col" title="The harmonic mean of precision and recall">F1</th></tr></thead>
                 <tbody>
                     <tr><th scope="row">Pairwise <small class="muted">(pairs inside a cluster)</small></th><td>{{ (mt.pair_precision * 100)|number_format(2) }} %</td><td>{{ (mt.pair_recall * 100)|number_format(2) }} %</td><td>{{ (mt.pair_f1 * 100)|number_format(2) }} %</td></tr>
@@ -63,7 +63,7 @@
                             {% if not c.wrong and not c.split %}<span class="badge truth">exact</span>{% endif %}
                         </button>
                         {% if c.id == this.cluster %}
-                            <div class="table-scroll"><table class="erp-table lk-members">
+                            <div class="table-scroll"><table class="erp-table lk-members"><caption class="sr-only">Members of the cluster</caption>
                                 <thead><tr><th scope="col">#</th><th scope="col">Entity</th>{% for f, control in this.controls %}<th scope="col">{{ control.label }}</th>{% endfor %}</tr></thead>
                                 <tbody>{% for m in c.members %}<tr><td>{{ m.id }}</td><td>{{ m.entity_id }}</td>{% for f, control in this.controls %}<td>{{ m[f] ?? '' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
                             </table></div>
@@ -74,7 +74,7 @@
                                     {% if g is null %}
                                         <p class="muted">No golden record for this cluster.</p>
                                     {% else %}
-                                        <div class="table-scroll"><table class="erp-table lk-golden-table">
+                                        <div class="table-scroll"><table class="erp-table lk-golden-table"><caption class="sr-only">The golden record of the cluster</caption>
                                             <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source row</th><th scope="col">Rule</th><th scope="col">Candidates</th>{% if this.decideAllowed %}<th scope="col">Action</th>{% endif %}</tr></thead>
                                             <tbody>{% for name, f in g.fields %}<tr>
                                                 <th scope="row">{{ name }}</th><td>{{ f.value }}</td><td>{{ f.sourceKey }}</td><td><span class="badge {{ f.rule == 'manual' ? 'truth' : 'other' }}">{{ f.rule }}</span></td><td>{{ f.candidates }}</td>
@@ -253,7 +253,7 @@
             {% else %}
                 {% set adv = al.advice %}
                 <div class="table-scroll">
-                <table class="erp-table lk-weights">
+                <table class="erp-table lk-weights"><caption class="sr-only">Weights by comparator level</caption>
                     <thead><tr><th scope="col"></th><th scope="col">Match threshold</th><th scope="col">Review threshold</th></tr></thead>
                     <tbody>
                         <tr><th scope="row">Current (the profile)</th><td>{{ adv.current.match }}</td><td>{{ adv.current.review }}</td></tr>
@@ -290,7 +290,7 @@
             <p class="callout" role="note"><strong>Read this first:</strong> these headline numbers come from a <em>balanced</em> sample (about half of the pairs are the same entity), which is nothing like a real register, so precision looks lower than it does in a real run. The real dedupe run of this register is on the Clusters tab. All records are generated, and the truth is the generator's, so the figures show the method, not your data.</p>
             <p class="muted">{{ q.pairs.same|number_format }} pairs of the same entity and {{ q.pairs.different|number_format }} of different entities (half of them sharing a {{ active == 'person' ? 'birth date' : 'city' }}, so they are not trivial), built from the generator's truth and scored with weights v{{ q.weights }} in {{ q.ms|number_format(0) }} ms by <code>LinkQuery::evaluate()</code>. This is what <code>fuzzphony:linkage:evaluate {{ active }} pairs.csv</code> does on your own labelled pairs.</p>
             <div class="table-scroll">
-            <table class="erp-table lk-weights">
+            <table class="erp-table lk-weights"><caption class="sr-only">Weights by comparator level</caption>
                 <thead><tr><th scope="col">Threshold (P)</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
                 <tbody>
                     {% for row in q.sweep %}

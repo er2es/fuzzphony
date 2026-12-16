@@ -95,7 +95,7 @@ final class Linker
         }
         $this->engine = $engine;
         // the gate Fuzzphony's searches pass through (null: Fuzzphony was built without one, a plain gate then behaves the same)
-        $gate = self::gateOf($fuzzphony, 'gate');
+        $gate = $fuzzphony->searchGate();
         $this->gate = $gate ?? new SearchGate($metrics);
     }
 
@@ -108,8 +108,8 @@ final class Linker
      * @param list<string> $gazetteerPaths directories with `<locale>.places.csv` place gazetteers (opt-in, docs/linkage.md)
      * @param Connection|null $connection the connection of the dedupe reads and decisions (clusterOf(), reviewQueue(), decide())
      * @param string          $pepper     an application secret kept outside the database, mixed into the erasure digests (forget());
-     *                                    never change it once keys are erased (the doctor warns without one; the bundle's default is the kernel secret, so rotating APP_SECRET changes it: pin
-     *                                    fuzzphony.linkage.pepper to its own secret first)
+     *                                    never change it once keys are erased (the doctor warns without one; the bundle requires
+     *                                    fuzzphony.linkage.pepper since 1.1.8)
      */
     public static function postgres(Fuzzphony $fuzzphony, array $profiles, ?WeightsProvider $weights = null, array $localePaths = [], ?MetricsCollector $metrics = null, ?LinkAuthorizer $authorizer = null, ?Connection $connection = null, #[\SensitiveParameter] string $pepper = '', array $gazetteerPaths = []): self
     {
@@ -172,19 +172,6 @@ final class Linker
     public function resetCaches(): void
     {
         $this->built = [];
-    }
-
-    /** the gate of Fuzzphony's private property (the one its searches pass through); a renamed property fails here, not silently as a lookup without guards, rate limit and log */
-    private static function gateOf(Fuzzphony $fuzzphony, string $property): ?SearchGate
-    {
-        if (!property_exists($fuzzphony, $property)) {
-            throw new \LogicException(sprintf('%s has no "%s" property any more: the Linker cannot read its search gate, a lookup would run without guards, rate limit and search log.', $fuzzphony::class, $property));
-        }
-
-        $gate = new \ReflectionProperty($fuzzphony, $property)->getValue($fuzzphony);
-        \assert($gate === null || $gate instanceof SearchGate);
-
-        return $gate;
     }
 
     /** @internal the read-only advise and the refit dry run of LinkQuery */

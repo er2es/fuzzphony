@@ -103,6 +103,11 @@ services:
       - wal_compression=on
       - -c
       - log_min_duration_statement=1000
+      # a slow statement is logged without its bound values (the pepper key, subject keys and what visitors typed would otherwise sit in the log, outside the search log's retention)
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
       - -c
       - jit=off
     # No `cpus:` limits anywhere: a hard cap fails on hosts with fewer cores than the cap, and the database (the

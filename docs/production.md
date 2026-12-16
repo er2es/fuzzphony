@@ -24,17 +24,46 @@ ALTER ROLE app_search SET jit = off;     -- the role PHP-FPM and the worker conn
 
 ## Persistent connections and PgBouncer
 
-The search path keeps no session state: tenant and hidden-field predicates are SQL parameters, changed settings are transaction-local (`set_config(..., true)`), prepared statements are emulated client-side and temporary views live inside one transaction. So both are safe:
+The search path keeps no session state: tenant and hidden-field predicates are SQL parameters, changed settings are transaction-local (`set_config(..., true)`) and temporary views live inside one transaction. Prepared statements depend on the connection class: the plain-PHP `PdoConnection` emulates them client-side (`ATTR_DISABLE_PREPARES`), while the bundle's `DbalConnection` uses whatever DBAL's `pdo_pgsql` does, which is **named server-side prepared statements**. So both are safe, with one setting for the pooler case below:
 
 - **Persistent PDO connections** (`doctrine.dbal.persistent: true`, which DBAL's `pdo_pgsql` driver maps to `PDO::ATTR_PERSISTENT`): one
   idle connection per FPM child, so keep `pm.max_children` below `max_connections`. PDO rolls an open transaction back when the handle
   is reused. Do not use it for the worker or for `fuzzphony:reindex`, which hold session advisory locks (CLI processes do not benefit anyway).
-- **PgBouncer in transaction mode** for the search. Keep the worker and the rebuild commands on a direct connection (or session pooling):
+- **PgBouncer in transaction mode** for the search. With the bundle (DBAL) the server-side prepared statements need either PgBouncer 1.21 or newer with
+  `max_prepared_statements` set above 0, or the driver told not to use them; otherwise you get intermittent `prepared statement "pdo_stmt_..." does not exist`
+  errors. The doctrine option (PHP 8.4, `Pdo\Pgsql`; on older PHP use `PDO::PGSQL_ATTR_DISABLE_PREPARES`):
+
+  ```yaml
+  doctrine:
+      dbal:
+          connections:
+              default:
+                  options:
+                      !php/const Pdo\Pgsql::ATTR_DISABLE_PREPARES: true
+  ```
+
+  The plain-PHP `PdoConnection` already sets it. Supported: transaction pooling for searches in both cases once this is set; not supported: the worker, `fuzzphony:reindex`
+  and the linkage commands (session advisory locks), see below. Keep the worker and the rebuild commands on a direct connection (or session pooling):
   an advisory lock must stay on one server connection, see [Keeping the index in sync](sync.md). The same holds for the record-linkage commands
   `fuzzphony:linkage:dedupe` and `fuzzphony:linkage:train` (and the worker's retrain job): they take a session-level advisory lock per profile and tenant
   (`pg_try_advisory_lock`) and release it with `pg_advisory_unlock`. Behind a transaction pooler the lock and the unlock can run on different server
   connections, so a second run is not excluded and a lock can stay held on a pooled connection; give these commands a direct (or session-pooled) connection.
   `fuzzphony:doctor` probes the same lock to tell a running dedupe from a dead one, so run it on a direct connection too.
+
+## Timeouts and the database locale
+
+Set these on the application roles; Fuzzphony does not set them for you, except the 3 s `lock_timeout` of `fuzzphony:schema --apply`:
+
+```sql
+ALTER ROLE app_search SET statement_timeout = '5s';                 -- a runaway search ends instead of piling up
+ALTER ROLE app_search SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE app_worker SET lock_timeout = '10s';                     -- the worker and the rebuild wait for a lock this long at most
+```
+
+The normaliser (`lower(unaccent(...))` and the `[[:alnum:]]` class) follows the database's `LC_CTYPE`. In a database created with `C`/`POSIX` (for example
+`initdb --no-locale`, or some managed and CI defaults) only ASCII letters count: Cyrillic, Greek or CJK text turns into blanks in the trigram and exact
+columns, silently. Create the database with a UTF-8 locale (`en_US.UTF-8`, `C.UTF-8`, or on PostgreSQL 17 and newer the builtin `C.UTF-8` provider), and keep
+the same locale on replicas and restore targets. `fuzzphony:doctor` warns about it ("Database locale").
 
 ## The drain horizon is cluster-wide
 

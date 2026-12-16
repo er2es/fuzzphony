@@ -6,7 +6,7 @@ What to set when the indexed texts are long. Back to the [README](../README.md);
 
 A search ranks at most `limits.candidates` documents per branch (default 2000, max 10 000). Ranking one candidate costs the size of the text it reads, so the limit is a time budget:
 
-- **Short texts** (names, titles, a few hundred characters): about 1 microsecond per scanned match for the strict branch and about
+- **Short texts** (names, titles, a few hundred characters): about 1 to 3 microseconds per scanned match for the strict branch (the larger figure with the index lookup of a very common word included) and about
   10 microseconds per typo candidate. The default is right; a common word on 200 000 products costs 35 to 45 ms
   ([Benchmarks](benchmarks.md#common-words)).
 - **Long texts in a typo-tolerant field** (a description, an article body, a manual: thousands of words): every candidate that holds

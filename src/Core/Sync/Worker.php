@@ -18,6 +18,8 @@ use Fuzzphony\Core\Support\ErrorSummary;
 final class Worker
 {
     /** Seconds before a failed rebuild job is tried again by the same worker; doubles per failure in a row, up to BACKOFF_MAX. */
+    /** The queue and log gauges (they count rows) are sampled at most this often per index, in seconds. */
+    private const int GAUGE_INTERVAL = 15;
     private const int BACKOFF = 60;
     private const int BACKOFF_MAX = 3_600;
 
@@ -38,6 +40,8 @@ final class Worker
 
     /** @var array<string, array{int, float}> the back-off (seconds) and when to process this queue again, by index name */
     private array $queueBackoff = [];
+    /** @var array<string, float> when the gauges of an index were last sampled */
+    private array $gaugedAt = [];
 
     /** @var array<string, \Throwable> */
     private array $queueFailures = [];
@@ -47,15 +51,23 @@ final class Worker
 
     private bool $jobFailed = false;
 
+    /** @var int connection-class queue failures in a row (no batch got through in between) */
+    private int $connectionFailures = 0;
+
+    private bool $connectionLost = false;
+
     /**
      * @param (\Closure(): float)|null $clock seconds, for the rebuild back-off (default microtime(true))
      * @param list<MaintenanceJob>     $jobs  the job registry: run after each cycle (and once after runOnce()); empty unless an optional feature (record linkage's retraining) adds one
+     * @param int                      $maxConnectionFailures after this many connection-class failures in a row (SQLSTATE class 08, 57P01-03: the server went away) run() stops and
+     *                                                        connectionLost() is true, so the command exits non-zero and a supervisor restarts the process with a fresh connection
      */
     public function __construct(
         private readonly Engine $engine,
         ?\Closure $clock = null,
         private readonly MetricsCollector $metrics = new NullMetricsCollector(),
         private readonly array $jobs = [],
+        private readonly int $maxConnectionFailures = 5,
     ) {
         $this->reindexer = new Reindexer($engine);
         $this->clock = $clock ?? static fn(): float => microtime(true);
@@ -140,9 +152,12 @@ final class Worker
                 break;
             }
             $total += $this->rebuildIfRequested($index);
-            $this->metrics->gauge('fuzzphony.queue.depth', (float) $this->engine->queueSize($index), ['index' => $index->name]);
-            foreach ($this->engine->operationalStats($index) as $gauge => $value) {
-                $this->metrics->gauge($gauge, $value, ['index' => $index->name]);
+            if (($this->gaugedAt[$index->name] ?? -INF) + self::GAUGE_INTERVAL <= ($this->clock)()) {
+                $this->gaugedAt[$index->name] = ($this->clock)();
+                $this->metrics->gauge('fuzzphony.queue.depth', (float) $this->engine->queueSize($index), ['index' => $index->name]);
+                foreach ($this->engine->operationalStats($index) as $gauge => $value) {
+                    $this->metrics->gauge($gauge, $value, ['index' => $index->name]);
+                }
             }
             if (($this->queueBackoff[$index->name][1] ?? 0.0) > ($this->clock)()) {
                 continue; // its queue failed a moment ago: the other indexes go on, this one is tried again after the back-off
@@ -193,6 +208,7 @@ final class Worker
 
                 break;
             }
+            $this->connectionFailures = 0; // the connection works
             if ($processed <= 0) {
                 unset($busy[$index->name]);
 
@@ -217,8 +233,28 @@ final class Worker
     private function queueFailed(IndexDefinition $index, \Throwable $e): void
     {
         $this->queueFailures[$index->name] = $e;
+        if (self::connectionClass($e) && ++$this->connectionFailures >= $this->maxConnectionFailures) {
+            $this->connectionLost = true;
+            $this->stop();
+        } elseif (!self::connectionClass($e)) {
+            $this->connectionFailures = 0;
+        }
         $this->metrics->increment('fuzzphony.worker.queue_failures', ['index' => $index->name]);
         $this->backOff($this->queueBackoff, $index->name);
+    }
+
+    /** Whether run() stopped because the database connection kept failing (the process should be restarted). */
+    public function connectionLost(): bool
+    {
+        return $this->connectionLost;
+    }
+
+    /** The server went away: connection exception (class 08), or shutdown / crash / "cannot connect now" (57P01-57P03). */
+    private static function connectionClass(\Throwable $e): bool
+    {
+        $state = ErrorSummary::sqlState($e);
+
+        return $state !== null && (str_starts_with($state, '08') || in_array($state, ['57P01', '57P02', '57P03'], true));
     }
 
     /**
@@ -324,6 +360,8 @@ final class Worker
         $deadline = $timeLimitSeconds === null ? null : ($this->clock)() + $timeLimitSeconds;
         $total = 0;
         $this->stop = false;
+        $this->connectionLost = false;
+        $this->connectionFailures = 0;
         while ($this->keepRunning()) {
             $processed = $this->drain($indexes, $batchSize, $deadline, false);
             $total += $processed;

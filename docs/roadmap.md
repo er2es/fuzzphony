@@ -52,15 +52,15 @@ What is done and what may come next; no dates are promised. Back to the [README]
 | **1.1.8** | Done: preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), a bug review. |
 | **1.1.9** | The OpenSSF Scorecard items and bug fixes. |
 | **1.2.0** | The demo without page reloads (Turbo Drive on every page), clearer Places and Live changes pages, and bug fixes found in a review of 1.1.9. No new library feature. |
-| **1.3.0** | Japanese search quality: a measurement of the CJK analyzer on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable word segmenter (Sudachi or MeCab style), off by default; the findings of the native-speaker reviews (the review kits are ready, no reviewer has been found yet). Record linkage **stays experimental and opt-in**: it is not under the backward-compatibility promise yet, and the real-data measurement it waits for is not scheduled. |
+| **1.3.0** | Demo content-security policy without `'unsafe-inline'` (a per-request nonce for the importmap); Japanese search quality: a measurement of the CJK analyzer on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable word segmenter (Sudachi or MeCab style), off by default; the findings of the native-speaker reviews (the review kits are ready, no reviewer has been found yet); from the 1.2.1 review: an index for browse with boost and recency, dedupe memory and SQL clustering, one scan for facets, `@deprecated` markers, `logSearch` options precedence, smaller `SearchSqlBuilder` and bundle-extension functions. Record linkage **stays experimental and opt-in**: it is not under the backward-compatibility promise yet, and the real-data measurement it waits for is not scheduled. |
 | **2.0** | A candidate only: splitting the package into several (a monorepo). Not part of the 1.x line. |
 
-### 1.1.8: the backward-compatibility work that was deliberately deferred
+### 1.1.8: the backward-compatibility work that was deliberately deferred (done)
 
-Found in the public-API review; each item changes a name or an option, so it waits for the 1.1.8 round (before record linkage enters the promise in 1.2.0), not for a patch:
+Found in the public-API review; each item changed a name or an option and was done in 1.1.8. Record linkage did not enter the promise in 1.2.0 as first planned: it stays experimental (see the 1.3.0 row):
 
 - **Console options, one vocabulary (done in 1.1.8, see [commands](commands.md#one-option-vocabulary)).** `--format` against `--json` (one of them everywhere a command prints structured output), `--force` against `--yes` (what confirms a destructive change), `--all` (its meaning differs between commands), `--p` of `linkage:decide-where` (a descriptive name); the old spelling keeps working for a release.
-- **An explicit pepper before 1.2.0.** The bundle's default pepper is the kernel secret, so rotating `APP_SECRET` changes it (see [the pepper](linkage-privacy.md#the-pepper)): make `fuzzphony.linkage.pepper` required (or default to an error) when linkage is configured, and document the migration.
+- **An explicit pepper (done in 1.1.8).** The bundle's default pepper is the kernel secret, so rotating `APP_SECRET` changes it (see [the pepper](linkage-privacy.md#the-pepper)): make `fuzzphony.linkage.pepper` required (or default to an error) when linkage is configured, and document the migration.
 - **Named arguments.** Which optional parameters of `logSearch()`, `complete()`, `decideWhere()` and `forget()` are by-name only (enforced, not only documented).
 
 ## Planned for 1.1.x and later (the details)

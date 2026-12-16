@@ -77,6 +77,7 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Sync\ImmediateRefreshDispatcher;
 use Fuzzphony\Core\Sync\RefreshDispatcher;
 use Fuzzphony\Core\Wizard\SourceIntrospector;
+use Fuzzphony\Engine\Postgres\Inspection\DatabaseLocaleCheck;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
 use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
@@ -901,7 +902,7 @@ final class FuzzphonyBundle extends AbstractBundle
                 inline_service(Grants::class)->args([inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]), $settings->searchLogEnabled, ...($linkage ? [true, inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles')]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), true]), inline_service(DedupeProfiles::class)->args([service('fuzzphony.linkage.profiles'), false, true])] : [])]),
                 // the roles in use: the application's, the worker's, and the admin's only when it is a user of its own (an admin that is the application user is not asked for DDL)
                 ['search' => service('fuzzphony.connection'), 'worker' => service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.connection.worker', 'fuzzphony.connection')), ...($settings->hasSeparateAdmin() ? ['admin' => service('fuzzphony.connection.admin')] : [])],
-            ]), null, inline_service(ServerBuildCheck::class)->args([service($adminConnection)])],
+            ]), null, inline_service(ServerBuildCheck::class)->args([service($adminConnection)]), inline_service(DatabaseLocaleCheck::class)->args([service($adminConnection)])],
             ReindexCommand::class => [service($admin), service('fuzzphony.metrics')],
             VocabularyPruneCommand::class => [service($admin)],
             WorkerCommand::class => [service(self::roleService($settings->hasSeparateWorker(), 'fuzzphony.worker', 'fuzzphony')), $settings->workerBatchSize, $settings->workerIdleSleep, service('fuzzphony.metrics'), ...($linkage ? [array_values(array_filter([$retrain ? service('fuzzphony.linkage.retrain') : null, $purge ? service('fuzzphony.linkage.purge') : null, service('fuzzphony.linkage.incremental_job')]))] : [])],

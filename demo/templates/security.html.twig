@@ -150,7 +150,7 @@
             {% if q != '' %}<a class="button small" href="{{ path('security', {as: viewerId, q: q, compare: 1}) }}" data-loading-message="Comparing the calls…">Compare the calls for “{{ q }}”</a>{% else %}<p class="muted">Search for a word above, then compare the calls.</p>{% endif %}
         {% else %}
             <div class="table-card" tabindex="0" role="region" aria-label="The same search made four ways">
-                <table>
+                <table><caption class="sr-only">The same search made four ways</caption>
                     <thead><tr><th scope="col">Call</th><th scope="col">Ran as</th><th scope="col">Notes found</th><th scope="col">Matched the confidential field</th></tr></thead>
                     <tbody>
                     {% for c in compare %}

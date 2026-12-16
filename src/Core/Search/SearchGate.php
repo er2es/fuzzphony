@@ -390,7 +390,7 @@ final readonly class SearchGate
             default => ['fuzzphony.search.denied', ['index' => $index->name, 'reason' => 'actor_required']],
         };
         $this->metrics->increment($event, $labels);
-        $this->logger?->warning('Fuzzphony refused a search: {message}', ['message' => $e->getMessage(), 'index' => $index->name]);
+        $this->logger?->notice('Fuzzphony refused a search: {message}', ['message' => $e->getMessage(), 'index' => $index->name]);
     }
 
     /**

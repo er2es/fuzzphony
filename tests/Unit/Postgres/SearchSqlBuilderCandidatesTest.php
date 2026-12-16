@@ -45,15 +45,17 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
     {
         $sql = self::statement(new Thresholds(limits: new LimitThresholds(candidates: 500)), 20, 0);
 
-        // the fast CTE is the statement of the limit, only named
-        self::assertStringContainsString("fts_fast AS (\n    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text\n    FROM \"public\".\"fuzzphony_products\" AS s CROSS JOIN q\n    WHERE s.tsv @@ q.tsq AND TRUE\n    LIMIT 500\n)", $sql);
-        // the fast rows when they did not hit the limit ...
-        self::assertStringContainsString('SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 500', $sql);
-        // ... else the best of the first matches by the key of the page (relevance, the bonuses, then the id), as many as the window
+        // one scan of the first matches (the scan budget), ranked once, feeds both selections
+        self::assertStringContainsString("fts_scan AS MATERIALIZED (\n    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, ", $sql);
+        self::assertStringContainsString("    WHERE s.tsv @@ q.tsq AND TRUE\n    LIMIT 100000\n),", $sql, 'the scan budget');
+        // the cheap selection: the first window of the scan, only counted
+        self::assertStringContainsString("fts_fast AS (\n    SELECT id FROM fts_scan LIMIT 500\n)", $sql);
+        // the scanned rows when they did not fill the window ...
+        self::assertStringContainsString('SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 500', $sql);
+        // ... else the best of them by the key of the page (relevance, the bonuses, then the id), as many as the window
         self::assertStringContainsString('WHERE (SELECT count(*) FROM fts_fast) >= 500', $sql);
         self::assertStringContainsString('ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id', $sql);
         self::assertStringContainsString("        LIMIT 500\n    ) AS o", $sql);
-        self::assertStringContainsString("            LIMIT 100000\n        ) AS w", $sql, 'the scan budget');
         // the page orders by the same sum
         self::assertStringContainsString('relevance + exact_bonus + prefix_bonus + boost_bonus + recency_bonus AS score', $sql);
         // whether the matches were cut off is the fast selection's count, not the ordered one's
@@ -78,9 +80,9 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
         $conditions = new SearchQuery()->where('price', '<', 500)->where('in_stock', true)->conditions;
         $statement = new SearchSqlBuilder(Indexes::products())->ranked("'mouse'", 'mouse', null, $conditions, new RankingProfile(), new Thresholds(), 20, 0);
 
-        // the filters are compiled twice: in the fast CTE and in the ordered select
-        self::assertSame(2, substr_count($statement['sql'], 's."f_price" < :p2'));
-        self::assertSame(2, substr_count($statement['sql'], 's."f_in_stock" = :p3'));
+        // the filters are compiled once: in the scan both selections read
+        self::assertSame(1, substr_count($statement['sql'], 's."f_price" < :p2'));
+        self::assertSame(1, substr_count($statement['sql'], 's."f_in_stock" = :p3'));
         $ordered = [self::orderedSelect($statement['sql'])];
         self::assertStringContainsString('s.tsv @@ q.tsq', $ordered[0]);
         self::assertStringContainsString('s."f_price" < :p2 AND s."f_in_stock" = :p3', $ordered[0]);
@@ -153,7 +155,7 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
     {
         $sql = new SearchSqlBuilder(Indexes::products(), new Names(), [], null, false, 250_000)->ranked("'mouse'", 'mouse', null, [], new RankingProfile(), new Thresholds(), 20, 0)['sql'];
 
-        self::assertStringContainsString("            LIMIT 250000\n        ) AS w", $sql);
+        self::assertStringContainsString("    LIMIT 250000\n),\nfts_fast", $sql);
     }
 
     /** @return iterable<string, array{int, int, int, int}> budget, words, window, expected */
@@ -178,12 +180,12 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
         $builder = new SearchSqlBuilder(Indexes::products(), new Names(), [], null, false, 400_000);
         $statement = static fn(string $tsquery): string => $builder->ranked($tsquery, 'mouse', null, [], new RankingProfile(), new Thresholds(limits: new LimitThresholds(candidates: 100)), 20, 0)['sql'];
 
-        self::assertStringContainsString("            LIMIT 400000\n        ) AS w", $statement("'mouse'"));
-        self::assertStringContainsString("            LIMIT 100000\n        ) AS w", $statement("('mouse' | 'cable' | 'usb' | 'hub')"));
-        self::assertStringContainsString("            LIMIT 25000\n        ) AS w", $statement("('mouse' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' | 'n' | 'o')"));
+        self::assertStringContainsString("    LIMIT 400000\n),\nfts_fast", $statement("'mouse'"));
+        self::assertStringContainsString("    LIMIT 100000\n),\nfts_fast", $statement("('mouse' | 'cable' | 'usb' | 'hub')"));
+        self::assertStringContainsString("    LIMIT 25000\n),\nfts_fast", $statement("('mouse' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' | 'n' | 'o')"));
         // the words that are excluded are not looked up for the rank: they do not count, and the rank reads the query without them
         $excluded = $statement("('mouse' & !'a' & !'b' & !'c' & !'d' & !'e')");
-        self::assertStringContainsString("            LIMIT 400000\n        ) AS w", $excluded);
+        self::assertStringContainsString("    LIMIT 400000\n),\nfts_fast", $excluded);
         self::assertStringContainsString('AS tsr', $excluded);
         self::assertStringContainsString('s.tsv @@ q.tsq', $excluded, 'the match is still the whole query');
     }
@@ -222,7 +224,7 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
     {
         $sql = self::statement(new Thresholds(limits: new LimitThresholds(candidates: 100)), 20, 380);
 
-        self::assertStringContainsString("WHERE s.tsv @@ q.tsq AND TRUE\n    LIMIT 400\n)", $sql);
+        self::assertStringContainsString("WHERE s.tsv @@ q.tsq AND TRUE\n    LIMIT 100000\n),\nfts_fast AS (\n    SELECT id FROM fts_scan LIMIT 400\n)", $sql);
         self::assertStringContainsString('(SELECT count(*) FROM fts_fast) >= 400', $sql);
         self::assertStringContainsString("        LIMIT 400\n    ) AS o", $sql);
         self::assertStringContainsString('LIMIT 20 OFFSET 380', $sql);
@@ -231,7 +233,7 @@ final class SearchSqlBuilderCandidatesTest extends TestCase
     /** The `fts` CTE: the guarded fast rows and the ordered select. */
     private static function orderedSelect(string $sql): string
     {
-        self::assertSame(1, preg_match('/fts AS \(.*?\n\)/s', $sql, $match));
+        self::assertSame(1, preg_match('/fts_scan AS MATERIALIZED \(.*?\n\),/s', $sql, $match));
 
         return $match[0] ?? '';
     }

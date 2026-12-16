@@ -62,12 +62,12 @@ final class Sweep
         return $this->thresholds;
     }
 
-    /** @throws \InvalidArgumentException a threshold the sweep was not built with */
+    /** @throws \Fuzzphony\Core\Exception\InvalidArgument a threshold the sweep was not built with */
     public function at(float $threshold): Confusion
     {
         $i = array_search($threshold, $this->thresholds, true);
         if ($i === false) {
-            throw new \InvalidArgumentException('The sweep has no such threshold.');
+            throw new \Fuzzphony\Core\Exception\InvalidArgument('The sweep has no such threshold.');
         }
         $tp = array_sum(array_slice($this->same, $i + 1));
         $fp = array_sum(array_slice($this->different, $i + 1));

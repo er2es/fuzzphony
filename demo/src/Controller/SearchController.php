@@ -15,6 +15,8 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
@@ -129,7 +131,7 @@ final class SearchController extends AbstractController
      * (`ay`: as you type or the finished text), without its facets: what a search box waits for.
      */
     #[Route('/speed/ilike', name: 'search_ilike')]
-    public function ilike(Request $request, Fuzzphony $fuzzphony, Catalog $catalog, Facets $facets, #[Autowire(service: 'app.catalog_cache')] CacheInterface $cache): Response
+    public function ilike(Request $request, Fuzzphony $fuzzphony, Catalog $catalog, Facets $facets, #[Autowire(service: 'app.catalog_cache')] CacheInterface $cache, #[Autowire(service: 'limiter.fuzzphony_heavy')] RateLimiterFactoryInterface $limiter): Response
     {
         $q = self::normalizeQuery($request);
         [$category, $stock] = self::filters($request);
@@ -138,13 +140,22 @@ final class SearchController extends AbstractController
         if ($q !== '') {
             try {
                 // the bars of one text are kept for 30 seconds: every call is a cold run plus five warm ones of a full-table ILIKE
-                [$with, $without] = $cache->get('ilike_' . hash('xxh3', $q . '|' . $category . '|' . var_export($stock, true) . '|' . (int) $asYouType), function (ItemInterface $item) use ($fuzzphony, $catalog, $facets, $q, $category, $stock, $asYouType): array {
+                [$with, $without] = $cache->get('ilike_' . hash('xxh3', $q . '|' . $category . '|' . var_export($stock, true) . '|' . (int) $asYouType), function (ItemInterface $item) use ($fuzzphony, $catalog, $facets, $q, $category, $stock, $asYouType, $limiter, $request): array {
+                    // only a measurement that has to run is counted: a repeat inside the 30 seconds is served from the cache
+                    $limit = $limiter->create($request->getClientIp() ?? 'unknown')->consume();
+                    if (!$limit->isAccepted()) {
+                        throw new TooManyRequestsHttpException(max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+                    }
                     $item->expiresAfter(30);
 
                     return [Measure::median(static fn () => $facets->narrow($fuzzphony->in('catalog')->asSystem()->query($q)->asYouType($asYouType)->limit(20)->unlogged(), $category, $stock)->get()), Measure::median(static fn (): array => $catalog->ilike($q))];
                 });
             } catch (FuzzphonyException) {
                 // the page above has shown the error; the bars stay empty
+            } catch (TooManyRequestsHttpException $e) {
+                $retry = (int) ($e->getHeaders()['Retry-After'] ?? 60);
+
+                return new Response(sprintf('<p class="muted">Too many measurements: the demo runs a few a minute. Try again in %d s.</p>', $retry), Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) $retry]);
             }
         }
 

@@ -15,7 +15,7 @@ export default class extends Controller {
         this.abort = new AbortController();
         try {
             const response = await fetch(this.element.dataset.src, { signal: this.abort.signal, headers: { 'X-Requested-With': 'fetch' } });
-            if (!response.ok) {
+            if (!response.ok && response.status !== 429) { // a 429 carries its own friendly fragment
                 throw new Error(`HTTP ${response.status}`);
             }
             this.regionTarget.innerHTML = await response.text();

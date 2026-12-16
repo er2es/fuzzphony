@@ -290,7 +290,7 @@ interests. Treat it like any other personal data:
 - **Collect little.** Leave `ip` off unless you use it; prefer `masked` to `full`; add `redact` patterns for what your users paste into a search box
   (the [redaction](#redaction) removes what you can describe, not names or free text).
 - **Keep it short.** Set `retention_days` to what you really use and run the [purge](#retention) from cron: it deletes whole rows, the user and the IP with
-  them. If a person asks to be erased, delete their rows (`DELETE FROM fuzzphony_search_log WHERE actor_user = :user`); the table has no other copy.
+  them. If a person asks to be erased, delete their rows (`DELETE FROM fuzzphony_search_log WHERE actor_user = :user`); the table has no other copy in the library. A database that logs slow statements with their bound values (PostgreSQL's `log_parameter_max_length`, default unlimited) does keep one: set `log_parameter_max_length = 0` and `log_parameter_max_length_on_error = 0` (the demo does).
 - **Limit who may read.** `recentSearches()` and `--recent` show who searched what; the table needs `SELECT` for the reader and nothing for the role that
   only searches (it needs `INSERT`). Put the report behind an operator role, never behind a tenant's own page without a tenant filter that you control, and
   do not pass a tenant or a user from request input without checking that the requester may see it.

@@ -32,7 +32,7 @@ final class AnalyticsController extends AbstractController
     private const int CAP = 2000;
 
     #[Route('/under-the-hood/analytics', name: 'analytics')]
-    public function analytics(Request $request, Fuzzphony $fuzzphony, #[Autowire('%app.linkage%')] bool $linkage): Response
+    public function analytics(Request $request, Fuzzphony $fuzzphony, #[Autowire('%app.linkage%')] bool $linkage, #[Autowire('%env(demoflag:DEMO_ALLOW_EXPORT)%')] bool $recentAllowed = false): Response
     {
         $from = new \DateTimeImmutable('-7 days');
         $top = $zero = [];
@@ -55,7 +55,8 @@ final class AnalyticsController extends AbstractController
 
         $recent = [];
         $recentError = false;
-        if (!$error) {
+        // the list shows every visitor's text and masked address: on a public bind it follows DEMO_ALLOW_EXPORT (off), like the other downloads of data
+        if (!$error && $recentAllowed) {
             try {
                 $recent = $this->recent($fuzzphony, $from, $index, $who, $status, $linkage);
             } catch (FuzzphonyException $e) {
@@ -70,6 +71,7 @@ final class AnalyticsController extends AbstractController
             'error' => $error,
             'recent' => $recent,
             'recentError' => $recentError,
+            'recentAllowed' => $recentAllowed,
             'filters' => [
                 'index' => ['all' => 'All', 'catalog' => 'Catalogue', 'intranet' => 'Intranet'] + ($linkage ? ['linkage' => 'Linkage'] : []),
                 'who' => ['all' => 'Everyone'] + $viewers,

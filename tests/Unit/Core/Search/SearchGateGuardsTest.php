@@ -154,7 +154,7 @@ final class SearchGateGuardsTest extends TestCase
     public function testARefusalIsLoggedToThePsrLogger(): void
     {
         $logger = $this->createMock(\Psr\Log\LoggerInterface::class);
-        $logger->expects(self::once())->method('warning')->with(self::stringContains('refused a search'), self::anything());
+        $logger->expects(self::once())->method('notice')->with(self::stringContains('refused a search'), self::anything());
         $gate = new SearchGate(logger: $logger, guards: [new ThrowingGuard(new RateLimited(5))]);
 
         try {

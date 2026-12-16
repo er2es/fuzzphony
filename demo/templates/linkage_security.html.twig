@@ -30,8 +30,8 @@
         <section aria-labelledby="setup">
             <h2 id="setup" class="list-title">The setup</h2>
             <div class="table-card" tabindex="0" role="region" aria-label="The two companies">
-                <table>
-                    <thead><tr><th>Company (tenant)</th><th class="num">Rows</th><th>Person used below</th><th>Viewer</th></tr></thead>
+                <table><caption class="sr-only">The two companies</caption>
+                    <thead><tr><th scope="col">Company (tenant)</th><th scope="col" class="num">Rows</th><th scope="col">Person used below</th><th scope="col">Viewer</th></tr></thead>
                     <tbody>
                     {% for id, name in companies %}
                         <tr><td>{{ name }} <small class="muted">tenant {{ id }}</small></td><td class="num">{{ operators[id].rows|number_format }}</td><td>{% if viewer and viewer.company == id %}{{ subjects[id].name }} <small class="muted">#{{ subjects[id].key }}</small>{% else %}<span class="muted">not shown</span>{% endif %}</td><td>{{ id == 1 ? 'Ada, Hana (HR), Eve' : 'Bob' }}</td></tr>
@@ -86,8 +86,8 @@
             <h2 id="operators" class="list-title">As each company's operator</h2>
             <p class="muted">A system actor scoped with <code>forTenant()</code>: every field, no roles, no rate limit, nothing logged. It shows the dedupe output of each company and that the other company's keys are not found there either.</p>
             <div class="table-card" tabindex="0" role="region" aria-label="The dedupe output of each company">
-                <table>
-                    <thead><tr><th>Read</th>{% for id, name in companies %}<th>{{ name }} (tenant {{ id }})</th>{% endfor %}</tr></thead>
+                <table><caption class="sr-only">The dedupe output of each company</caption>
+                    <thead><tr><th scope="col">Read</th>{% for id, name in companies %}<th scope="col">{{ name }} (tenant {{ id }})</th>{% endfor %}</tr></thead>
                     <tbody>
                         <tr><th scope="row">Review queue, first 10</th>{% for id in companies|keys %}{% set r = operators[id].review %}<td>{% if r.ok %}{{ r.pairs }} pairs, {{ t.verdict(r.foreign, 'the queue') }}{% else %}{{ r.error }}: {{ r.message }}{% endif %}</td>{% endfor %}</tr>
                         <tr><th scope="row">Cluster of the company's own person</th>{% for id in companies|keys %}{% set r = operators[id].cluster %}<td>{% if r.ok %}{{ r.size }} members, {{ t.verdict(r.foreign, 'the cluster') }}{% else %}{{ r.error }}{% endif %}</td>{% endfor %}</tr>

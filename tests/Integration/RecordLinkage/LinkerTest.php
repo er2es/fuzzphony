@@ -360,13 +360,12 @@ final class LinkerTest extends TestCase
         }
     }
 
-    public function testTheLinkerFailsLoudlyWhenFuzzphonysGateProperyIsGone(): void
+    public function testTheLinkerRunsItsLookupsThroughTheGateOfFuzzphony(): void
     {
-        $read = new \ReflectionMethod(Linker::class, 'gateOf');
-        self::assertInstanceOf(SearchGate::class, $read->invoke(null, $this->fuzzphony($this->gate()), 'gate'));
-        $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('cannot read its search gate');
-        $read->invoke(null, $this->fuzzphony(), 'renamed');
+        $gate = $this->gate();
+        $fuzzphony = $this->fuzzphony($gate);
+        self::assertSame($gate, $fuzzphony->searchGate());
+        self::assertNull($this->fuzzphony()->searchGate(), 'built without a gate: none');
     }
 
     public function testAnotherTenantsIdenticalRowNeverAppears(): void

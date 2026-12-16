@@ -26,12 +26,14 @@
             </div>
         {% endif %}
         <form method="post" action="{{ path('synonyms', {index: index == 'catalog' ? null : index, q: q ?: null}) }}" class="editor" data-turbo-action="replace" data-loading-message="Saving…">
-            <textarea name="body" rows="10" spellcheck="false" aria-label="Synonyms of {{ indexes[index] }}">{{ text }}</textarea>
+            <input type="hidden" name="_token" value="{{ csrf_token('synonyms') }}">
+            <textarea name="body" rows="10" spellcheck="false" aria-label="Synonyms of {{ indexes[index] }}"{% if not editable %} readonly{% endif %}>{{ text }}</textarea>
             <div class="editor-bar">
                 <span class="muted">One entry per line. <code>tv, television</code> is a group, <code>drill =&gt; screwdriver</code> a one-way rule, <code>#</code> a comment.</span>
-                <button type="submit" class="primary">Save</button>
+                {% if editable %}<button type="submit" class="primary">Save</button>{% endif %}
             </div>
         </form>
+        {% if not editable %}<div class="callout" role="status">{% include '_switch_off.html.twig' with {switch: 'PLACES', what: 'The synonym editor (it changes the search of every visitor)'} only %}</div>{% endif %}
     </section>
 
     <details class="disclosure">

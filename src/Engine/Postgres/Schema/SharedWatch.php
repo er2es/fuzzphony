@@ -30,6 +30,13 @@ final readonly class SharedWatch
 {
     private const string TAG = DefinitionValidator::DOLLAR_QUOTE_TAG;
 
+    /**
+     * The log entries one drain call moves at most (it stops before the transaction that would pass it; a single transaction is never
+     * split, so one that logged more is moved whole). The drain is called again until the log is empty: a bulk change becomes several
+     * short transactions instead of one that holds the registry row and the xmin back.
+     */
+    public const int DRAIN_LOG_ROWS = 20000;
+
     public function __construct(private Names $names) {}
 
     /**
@@ -210,7 +217,7 @@ final readonly class SharedWatch
                 . "WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}\$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END "
                 . "WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\$' ELSE true END)";
             $affected = (string) preg_replace('/:id\b/', 'k.' . Ident::quote($watch->keyColumn), $watch->affectedIds, 1);
-            $range = sprintf('tbl = %s AND op = \'T\' AND xid >= v_lo AND xid < v_hi', Sql::string($tbl));
+            $range = sprintf('tbl = %s AND op = \'T\' AND xid >= v_lo AND xid < v_top', Sql::string($tbl));
             $kind = $index->isMultiSource() ? $watch->source : null;
             $resync = sprintf("INSERT INTO %s (index_name, doc_id, queued_at) VALUES (%s, %s, clock_timestamp())\n                    ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();", $queue, $name, $kind === null ? "'*'" : Sql::string(IndexSource::rebuildRequestKey($kind)));
             $ownTable = $index->sourceOf($watch)->table;
@@ -240,20 +247,29 @@ final readonly class SharedWatch
             }
             $body[] = sprintf(
                 <<<'SQL'
-                        SELECT cur_xid INTO v_lo FROM %1$s WHERE index_name = %2$s AND watch_no = %3$d FOR UPDATE SKIP LOCKED;
+                        -- nothing logged past the cursor: no row lock, so an idle drain writes nothing and spends no transaction id
+                        SELECT w.cur_xid INTO v_lo FROM %1$s AS w WHERE w.index_name = %2$s AND w.watch_no = %3$d
+                           AND EXISTS (SELECT 1 FROM %4$s AS e WHERE e.tbl = %11$s AND e.xid >= w.cur_xid AND e.xid < v_hi) FOR UPDATE OF w SKIP LOCKED;
                         IF FOUND AND v_lo < v_hi THEN
                             v_bad := 0;
+                            -- one drain moves a bounded stretch of the log (whole transactions, at least the oldest one), the next call the rest
+                            v_top := v_hi;
+                            SELECT min(c.xid) INTO v_first FROM %4$s AS c WHERE c.tbl = %11$s AND c.xid >= v_lo AND c.xid < v_hi;
+                            SELECT c.xid INTO v_cap FROM %4$s AS c WHERE c.tbl = %11$s AND c.xid >= v_lo AND c.xid < v_hi ORDER BY c.xid OFFSET %15$d LIMIT 1;
+                            IF FOUND THEN
+                                v_top := CASE WHEN v_cap > v_first THEN v_cap ELSE v_first + 1 END;
+                            END IF;
                             -- the key of a log row is text that any role with INSERT on the log can write. The keys that cannot be cast to the key's type are
                             -- found once, set-based (anchored regexes by type), skipped and counted (they can never succeed, so never retried). A key type
                             -- without such a check, or a surprise, falls back to retrying the batch key by key.
                             v_kind := NULL;
                             SELECT CASE a.atttypid WHEN 'int2'::regtype THEN 1 WHEN 'int4'::regtype THEN 2 WHEN 'int8'::regtype THEN 3 WHEN 'uuid'::regtype THEN 4 ELSE 0 END INTO v_kind
                               FROM pg_attribute AS a WHERE a.attrelid = to_regclass(%11$s) AND a.attname = %9$s AND NOT a.attisdropped;
-                            SELECT count(*) INTO v_bad FROM %4$s AS r WHERE r.tbl = %11$s AND r.key_column = %9$s AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND %12$s AND NOT %13$s;
+                            SELECT count(*) INTO v_bad FROM %4$s AS r WHERE r.tbl = %11$s AND r.key_column = %9$s AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND %12$s AND NOT %13$s;
                             BEGIN
                                 INSERT INTO %7$s (index_name, doc_id)
                                 WITH g AS MATERIALIZED (
-                                    SELECT DISTINCT r.key FROM %4$s AS r WHERE r.tbl = %11$s AND r.key_column = %9$s AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND %12$s AND %13$s
+                                    SELECT DISTINCT r.key FROM %4$s AS r WHERE r.tbl = %11$s AND r.key_column = %9$s AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND %12$s AND %13$s
                                 )
                                 SELECT DISTINCT %2$s, %14$s
                                   FROM g AS r
@@ -264,7 +280,7 @@ final readonly class SharedWatch
                                 GET DIAGNOSTICS v_m = ROW_COUNT;
                             EXCEPTION WHEN data_exception THEN
                                 v_m := 0;
-                                FOR v_key, v_cnt IN SELECT r.key, count(*) FROM %4$s AS r WHERE r.tbl = %11$s AND r.key_column = %9$s AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND r.key IS NOT NULL AND %12$s AND %13$s GROUP BY r.key LOOP
+                                FOR v_key, v_cnt IN SELECT r.key, count(*) FROM %4$s AS r WHERE r.tbl = %11$s AND r.key_column = %9$s AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND r.key IS NOT NULL AND %12$s AND %13$s GROUP BY r.key LOOP
                                     BEGIN
                                         INSERT INTO %7$s (index_name, doc_id)
                                         SELECT DISTINCT %2$s, %14$s
@@ -283,7 +299,7 @@ final readonly class SharedWatch
                             IF EXISTS (SELECT 1 FROM %4$s WHERE %5$s) THEN
                     %6$s
                             END IF;
-                            UPDATE %1$s SET cur_xid = v_hi, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = %2$s AND watch_no = %3$d;
+                            UPDATE %1$s SET cur_xid = v_top, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = %2$s AND watch_no = %3$d;
                             v_done := true;
                         END IF;
                     SQL,
@@ -301,6 +317,7 @@ final readonly class SharedWatch
                 $relevant,
                 $usable,
                 $kind === null ? 'a.doc_id::text' : sprintf('%s || a.doc_id::text', Sql::string($kind . ':')),
+                self::DRAIN_LOG_ROWS,
             );
         }
         $prune = [];
@@ -315,7 +332,7 @@ final readonly class SharedWatch
         }
 
         return sprintf(
-            "CREATE OR REPLACE FUNCTION %1\$s() RETURNS integer\nLANGUAGE plpgsql SET search_path FROM CURRENT AS %2\$s\nDECLARE\n    v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;\n    v_lo bigint;\n    v_n integer := 0;\n    v_m integer;\n    v_m2 integer;\n    v_bad integer := 0;\n    v_kind integer;\n    v_cnt bigint;\n    v_key text;\n    v_done boolean := false;\nBEGIN\n%3\$s\n    IF v_done THEN\n        %4\$s\n    END IF;\n    RETURN v_n;\nEND\n%2\$s",
+            "CREATE OR REPLACE FUNCTION %1\$s() RETURNS integer\nLANGUAGE plpgsql SET search_path FROM CURRENT AS %2\$s\nDECLARE\n    v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;\n    v_lo bigint;\n    v_top bigint;\n    v_first bigint;\n    v_cap bigint;\n    v_n integer := 0;\n    v_m integer;\n    v_m2 integer;\n    v_bad integer := 0;\n    v_kind integer;\n    v_cnt bigint;\n    v_key text;\n    v_done boolean := false;\nBEGIN\n%3\$s\n    IF v_done THEN\n        %4\$s\n    END IF;\n    RETURN v_n;\nEND\n%2\$s",
             $this->names->drainFunction($index),
             self::TAG,
             implode("\n", $body),

@@ -81,11 +81,18 @@ final readonly class SearchLogRepository
             ));
         }
 
-        return $this->connection->execute(
-            sprintf('DELETE FROM %s WHERE at < CAST(:before AS timestamptz)', $this->names->searchLog()),
-            ['before' => $before->format(self::TIMESTAMP)],
-        );
+        // in batches of their own statements: a first purge after months is not one long transaction (and one WAL spike)
+        $sql = sprintf('DELETE FROM %1$s WHERE id IN (SELECT id FROM %1$s WHERE at < CAST(:before AS timestamptz) LIMIT %2$d)', $this->names->searchLog(), self::PURGE_BATCH);
+        $deleted = 0;
+        do {
+            $batch = $this->connection->execute($sql, ['before' => $before->format(self::TIMESTAMP)]);
+            $deleted += $batch;
+        } while ($batch === self::PURGE_BATCH);
+
+        return $deleted;
     }
+
+    private const int PURGE_BATCH = 10_000;
 
     /**
      * Deletes the rows that match every given filter (a query text matches its raw or its normalised form); with $dryRun only counts them.

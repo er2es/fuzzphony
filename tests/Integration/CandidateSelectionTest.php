@@ -133,8 +133,8 @@ final class CandidateSelectionTest extends TestCase
         self::assertFalse($explained->result->totalIsLowerBound);
         self::assertSame(5, $explained->result->total);
         $statement = $explained->statements[0]['sql'];
-        // the fast selection is the statement of the limit, unchanged but for its name
-        self::assertMatchesRegularExpression('/fts_fast AS \(\n    SELECT s\.id, ts_rank_cd\(\'\{0\.1,0\.2,0\.4,1\}\'::real\[\], s\.tsv, q\.tsq, 32\)::double precision AS r_text\n    FROM .* AS s CROSS JOIN q\n    WHERE s\.tsv @@ q\.tsq AND TRUE\n    LIMIT ' . self::LIMIT . '\n\)/', $statement);
+        // one scan of the first matches feeds the cheap selection (the first window, counted) and the ordered one
+        self::assertMatchesRegularExpression('/fts_scan AS MATERIALIZED \(\n    SELECT s\.id, ts_rank_cd\(\'\{0\.1,0\.2,0\.4,1\}\'::real\[\], s\.tsv, q\.tsq, 32\)::double precision AS r_text, .*\n    FROM .* AS s CROSS JOIN q\n    WHERE s\.tsv @@ q\.tsq AND TRUE\n    LIMIT \d+\n\),\nfts_fast AS \(\n    SELECT id FROM fts_scan LIMIT ' . self::LIMIT . '\n\)/', $statement);
         self::assertStringContainsString('(SELECT count(*) FROM fts_fast) < ' . self::LIMIT, $statement);
         $plan = implode("\n", $explained->plan);
         self::assertStringContainsString('never executed', $plan, 'the ordered selection is not run');

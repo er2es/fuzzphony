@@ -155,7 +155,7 @@ final class ManyBestRankTest extends TestCase
         $sql = implode("\n", array_column(self::strict($f->in('bcust')->query('fo utca'))->restrictedToFields('name', 'address')->explain()->statements, 'sql'));
         self::assertStringContainsString('fts_scan AS MATERIALIZED', $sql, 'a viewer of the granted field: the one scan');
         $sql = implode("\n", array_column(self::strict($f->in('bcust')->query('fo utca'))->restrictedToFields('name')->explain()->statements, 'sql'));
-        self::assertStringNotContainsString('fts_scan', $sql, 'a viewer without the field: the whole-field statement');
+        self::assertStringContainsString('fts_scan AS MATERIALIZED', $sql, 'a viewer without the field: the whole-field rank, from the same one scan');
     }
 
     public function testTheBestValueCountsNotTheSumOfSeveralMatchingValues(): void
