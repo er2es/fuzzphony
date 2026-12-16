@@ -108,8 +108,8 @@ final class Linker
      * @param list<string> $gazetteerPaths directories with `<locale>.places.csv` place gazetteers (opt-in, docs/linkage.md)
      * @param Connection|null $connection the connection of the dedupe reads and decisions (clusterOf(), reviewQueue(), decide())
      * @param string          $pepper     an application secret kept outside the database, mixed into the erasure digests (forget());
-     *                                    never change it once keys are erased (the doctor warns without one; the bundle's default is the kernel secret, so rotating APP_SECRET changes it: pin
-     *                                    fuzzphony.linkage.pepper to its own secret first)
+     *                                    never change it once keys are erased (the doctor warns without one; the bundle requires
+     *                                    fuzzphony.linkage.pepper since 1.1.8)
      */
     public static function postgres(Fuzzphony $fuzzphony, array $profiles, ?WeightsProvider $weights = null, array $localePaths = [], ?MetricsCollector $metrics = null, ?LinkAuthorizer $authorizer = null, ?Connection $connection = null, #[\SensitiveParameter] string $pepper = '', array $gazetteerPaths = []): self
     {

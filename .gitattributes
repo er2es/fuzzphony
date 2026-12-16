@@ -30,3 +30,4 @@
 /.gitignore export-ignore
 /codecov.yml export-ignore
 /.bestpractices.json export-ignore
+/bc-allowed.json export-ignore

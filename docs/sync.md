@@ -74,7 +74,7 @@ apply is one transaction), so the doctor reports every object as missing. Either
 ## The worker
 
 The worker moves the shared change log into the index queue, takes a batch and refreshes it in one statement, so a failure never loses queued ids. `SKIP
-LOCKED` lets several workers run side by side. Without long-running processes, run `fuzzphony:worker --once` from cron.
+LOCKED` lets several workers run side by side. Without long-running processes, run `fuzzphony:worker --once` from cron. Under a supervisor (systemd, Supervisor, a container restart policy) add `--time-limit` (for example 3600) so the process is replaced regularly, and expect it to exit with code 1 when the database connection kept failing (five failures in a row of SQLSTATE class 08 or 57P01-03: a restart or failover of PostgreSQL): the supervisor must restart it. The plain-PHP `PdoConnection` holds one connection and does not reconnect by itself.
 
 **A document that cannot be built.** When a batch fails on the data (a cast that fails on one row, a value too big for the index: SQLSTATE class 22, 23, 54
 or a raised error), the worker retries it in halves down to single ids, refreshes everything that can be refreshed and keeps only the failing ids queued,

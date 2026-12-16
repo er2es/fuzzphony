@@ -13,7 +13,7 @@ use Fuzzphony\RecordLinkage\Dedupe\RowFingerprints;
 
 /**
  * @internal (experimental) The application secret mixed into the erasure digest (GDPR review M3): sha256(salt || pepper || tenant ||
- * 0x1f || key). The salt lives in the database; the pepper does not (bundle: `fuzzphony.linkage.pepper`, default the kernel secret),
+ * 0x1f || key). The salt lives in the database; the pepper does not (bundle: `fuzzphony.linkage.pepper`, required since 1.1.8),
  * so a copy of the database alone cannot brute-force small integer keys from the block list. The database keeps a check value
  * (meta row `pepper_check`, written by the admin side on first use): a changed pepper would silently stop matching the block list and
  * bring erased people back, so it is refused instead. Without a pepper (plain PHP that passes none) the digest is the salted one and
