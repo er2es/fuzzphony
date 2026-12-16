@@ -22,7 +22,7 @@ final readonly class DatabaseLocaleCheck
     public function check(): Check
     {
         $row = Coerce::str($this->probe->fetchValue(
-            "SELECT d.datlocprovider || '|' || d.datctype || '|' || coalesce(to_jsonb(d)->>'datlocale', '') FROM pg_database AS d WHERE d.datname = current_database()",
+            "SELECT d.datlocprovider::text || '|' || d.datctype || '|' || coalesce(to_jsonb(d)->>'datlocale', '') FROM pg_database AS d WHERE d.datname = current_database()",
         ));
         [$provider, $ctype, $locale] = [...explode('|', $row, 3), '', '', ''];
         $ascii = match ($provider) {
