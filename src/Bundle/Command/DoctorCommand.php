@@ -13,6 +13,7 @@ use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
+use Fuzzphony\Engine\Postgres\Inspection\DatabaseLocaleCheck;
 use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -44,6 +45,8 @@ final class DoctorCommand extends Command
         private readonly ?LinkageDoctor $linkage = null,
         /** The musl-build hint (docs/benchmarks.md); null = not checked. */
         private readonly ?ServerBuildCheck $serverBuild = null,
+        /** The database-locale warning (docs/production.md); null = not checked. */
+        private readonly ?DatabaseLocaleCheck $databaseLocale = null,
     ) {
         parent::__construct();
     }
@@ -97,13 +100,16 @@ final class DoctorCommand extends Command
             if ($linkage !== []) {
                 $report = new InspectionReport($report->index, [...$report->checks, ...$linkage]);
             }
+            if ($this->databaseLocale !== null) {
+                $report = new InspectionReport($report->index, [...$report->checks, $this->databaseLocale->check()]);
+            }
             if ($this->serverBuild !== null) {
                 $report = new InspectionReport($report->index, [...$report->checks, $this->serverBuild->check()]);
             }
             if ($format === 'prometheus') {
                 $queueCheckOk = true;
                 foreach ($report->checks as $check) {
-                    $promLines[] = sprintf('fuzzphony_doctor_check{index="%s",check="%s"} %d', $index->name, $check->name, $check->status === CheckStatus::Ok ? 1 : 0);
+                    $promLines[] = sprintf('fuzzphony_doctor_check{index="%s",check="%s"} %d', self::label($index->name), self::label($check->name), $check->status === CheckStatus::Ok ? 1 : 0);
                     if ($check->name === 'Sync queue' && $check->status === CheckStatus::Error) {
                         $queueCheckOk = false;
                     }
@@ -111,7 +117,7 @@ final class DoctorCommand extends Command
                 // Skip it rather than call queueSize() against a table the check just reported
                 // missing: the snapshot exists to surface that outage, not crash reporting it.
                 if ($index->sync === SyncMode::Queue && $queueCheckOk) {
-                    $promLines[] = sprintf('fuzzphony_queue_depth{index="%s"} %d', $index->name, $this->fuzzphony->engine()->queueSize($index));
+                    $promLines[] = sprintf('fuzzphony_queue_depth{index="%s"} %d', self::label($index->name), $this->fuzzphony->engine()->queueSize($index));
                 }
             } else {
                 $origin = $this->fuzzphony->registry()->origin($index->name);
@@ -154,7 +160,7 @@ final class DoctorCommand extends Command
         }
 
         if ($format === 'prometheus') {
-            $output->writeln($promLines);
+            $output->writeln($promLines, OutputInterface::OUTPUT_RAW);
 
             return $worst === CheckStatus::Error || ($failOnWarning && $worst === CheckStatus::Warning) ? Command::FAILURE : Command::SUCCESS;
         }
@@ -174,5 +180,11 @@ final class DoctorCommand extends Command
         if ($input->mustSuggestArgumentValuesFor('index')) {
             $suggestions->suggestValues(IndexArgument::names($this->fuzzphony));
         }
+    }
+
+    /** A label value in the Prometheus text format: backslash, double quote and newline are escaped. */
+    private static function label(string $value): string
+    {
+        return str_replace(['\\', '"', "\n"], ['\\\\', '\\"', '\\n'], $value);
     }
 }

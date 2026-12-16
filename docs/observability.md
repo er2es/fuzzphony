@@ -119,7 +119,9 @@ APCu's cache is private to each process (with `mod_php`/FPM, shared only within 
 `bin/console fuzzphony:doctor --format=prometheus` prints `fuzzphony_doctor_check{index=…, check=…}` (1 = ok, 0 = not ok) and `fuzzphony_queue_depth{index=…}` for queue-mode indexes instead of the usual table ([Console commands](commands.md)). The checks are the doctor's own, `Server build` included (0 on a musl-built PostgreSQL, the `-alpine` images: [why it is slow](benchmarks.md#use-a-glibc-postgresql-image-not--alpine)). A cron or systemd timer can write it to node_exporter's textfile collector directory:
 
 ```
-*/5 * * * * bin/console fuzzphony:doctor --format=prometheus --strict > /var/lib/node_exporter/textfile/fuzzphony.prom
+*/5 * * * * bin/console fuzzphony:doctor --format=prometheus --strict > /var/lib/node_exporter/textfile/fuzzphony.prom.$$ ; mv /var/lib/node_exporter/textfile/fuzzphony.prom.$$ /var/lib/node_exporter/textfile/fuzzphony.prom
 ```
+
+Write to a temporary file in the same directory and `mv` it over the target (an atomic rename): a plain `>` lets the collector read a half-written file. The collector only reads `*.prom`, so the `.prom.$$` name is ignored while it is written. Label values (index and check names, which can contain quotes) are escaped as the Prometheus text format requires.
 
 The exit code still reflects `--fail-on` (or `--strict`); the Prometheus output goes to stdout either way, so a monitoring system can alert on both.
