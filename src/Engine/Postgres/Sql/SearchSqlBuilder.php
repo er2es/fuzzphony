@@ -364,12 +364,11 @@ final readonly class SearchSqlBuilder
                 $selection = $this->wideSelection($wide, $strict, $rank, $bonuses, $table, $where, $conditions, $filters, $params, $profile, $thresholds, $n, self::scanLimit($this->scanBudget, $operands, $n), $min);
                 array_push($ctes, ...$selection['ctes']);
                 $wideFacet = $selection['facet'];
-            } elseif ($ordered && $best !== null) {
-                // With a rank: best field (whose rank is the costly part of a row) every match is ranked once: one scan of the first
-                // matches (`fts_scan`, the scan the ordered selection reads) feeds both the fast selection (its first `window` ids,
-                // counted only) and the ordered one. When the matches are fewer than the window that scan holds them all, as the
-                // fast selection did; when they are more, the fast selection's own ranks were thrown away anyway. A rank: whole
-                // index keeps the two scans below (its statement is unchanged).
+            } elseif ($ordered) {
+                // Every match is ranked once: one scan of the first matches (`fts_scan`, the scan the ordered selection reads) feeds both
+                // the fast selection (its first `window` ids, counted only) and the ordered one. When the matches are fewer than the
+                // window that scan holds them all, as the fast selection did; when they are more, the fast selection's own ranks were
+                // thrown away anyway (the index's bitmap, the costly part of a common word, is built once instead of twice).
                 $ctes[] = sprintf(
                     "fts_scan AS MATERIALIZED (
     SELECT s.id, %2\$s AS r_text, %3\$s AS exact_bonus, %4\$s AS prefix_bonus, %5\$s AS boost_bonus, %6\$s AS recency_bonus
@@ -404,52 +403,16 @@ fts AS (
                 );
             } else {
                 $ctes[] = sprintf(
-                    "%s AS (
+                    "fts AS (
     SELECT s.id, %s AS r_text
     FROM %s AS s CROSS JOIN q
     WHERE %s%s
 )",
-                    $fast,
                     $rank,
                     $table,
                     $where,
-                    $ordered ? "
-    LIMIT " . $window : $cap,
+                    $cap,
                 );
-                if ($ordered) {
-                    $n = (int) $window;
-                    // a minimum relevance keeps the documents under it out of the slots; with typo tolerance in the same statement a
-                    // document may pass on its typo similarity, so the fast selection's rule (no cut here) stands
-                    $min = $fuzzy === null && $thresholds->relevance->minScore > 0.0 ? sprintf(' AND %s * w.r_text >= %s', Sql::float($profile->text), Sql::float($thresholds->relevance->minScore)) : '';
-                    $ctes[] = sprintf(
-                        "fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < %1\$d
-    UNION ALL
-    SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, %2\$s AS r_text, %3\$s AS exact_bonus, %4\$s AS prefix_bonus, %5\$s AS boost_bonus, %6\$s AS recency_bonus
-            FROM %7\$s AS s CROSS JOIN q
-            WHERE %8\$s
-            LIMIT %9\$d
-        ) AS w
-        WHERE (SELECT count(*) FROM fts_fast) >= %1\$d%10\$s
-        ORDER BY %11\$s * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
-        LIMIT %1\$d
-    ) AS o
-)",
-                        $n,
-                        $rank,
-                        $bonuses[0],
-                        $bonuses[1],
-                        $bonuses[2],
-                        $bonuses[3],
-                        $table,
-                        $where,
-                        self::scanLimit($this->scanBudget, $operands, $n),
-                        $min,
-                        Sql::float($profile->text),
-                    );
-                }
             }
         }
         $fuzzyFast = 'fuzzy';
