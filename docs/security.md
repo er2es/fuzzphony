@@ -122,7 +122,7 @@ fuzzphony:
   ```
 
   It is deliberately loose: it stops a script that hammers the endpoint, not a person. To change the numbers, define your own entry and name it (`rate_limit: { limiter: public_search, per: ip }`), or define an entry called `fuzzphony_ip` yourself (the bundle then prepends none). Naming a `limiter` always wins.
-- **A refusal** is a `RateLimited` like any other: HTTP 429 with `Retry-After`, a `rate_limited` row in the search log, the `fuzzphony.search.rate_limited` counter and the warning log line. None carries the address (the row only when `search_log.ip` says so).
+- **A refusal** is a `RateLimited` like any other: HTTP 429 with `Retry-After`, a `rate_limited` row in the search log, the `fuzzphony.search.rate_limited` counter and a notice log line. None carries the address (the row only when `search_log.ip` says so).
 - **With authorization** the order does not change: authorization first, then the rate limit. Authorization still refuses a request without a Security token, so with both settings an anonymous visitor is refused (`AccessDenied`) before the limit is looked at: `per: ip` alone is the setting for a public search box. On a tenant-scoped index an anonymous visitor is refused with `ActorRequired` before any guard.
 
 What the limit by IP cannot do:
@@ -308,7 +308,7 @@ Every refusal is recorded, and none is silent:
 
 - **Metrics** ([Observability](observability.md)): `fuzzphony.search.denied` with the labels `index` and `reason` (`actor_required`: no tenant on a
   tenant-scoped index; `authorization`: the index is not granted), and `fuzzphony.search.rate_limited` with the label `index`.
-- **A log line** on the `fuzzphony` channel at warning level ("Fuzzphony refused a search: ..."), with the index and the message.
+- **A log line** on the `fuzzphony` channel at notice level (an expected outcome, not a fault) ("Fuzzphony refused a search: ..."), with the index and the message.
 - **The search log** ([Search log and analytics](analytics.md)), when enabled: a row with the status `denied` or `rate_limited`, with the text that was
   typed (redacted like any other), the tenant and the user. It is written **always, also for an unlogged search** (`unlogged()` or `log: false`). A
   refused `complete()` is counted and logged, but writes no row (there is no text).

@@ -33,11 +33,11 @@ final readonly class EntityLoader
      *
      * @return list<object>
      *
-     * @throws \LogicException when the loader was built without a Fuzzphony service
+     * @throws \Fuzzphony\Core\Exception\InvalidConfiguration when the loader was built without a Fuzzphony service
      */
     public function loadHits(iterable|SearchResult|FederatedResult $hits): array
     {
-        $fuzzphony = $this->fuzzphony ?? throw new \LogicException('EntityLoader::loadHits() needs the Fuzzphony service: new EntityLoader($entityManager, $fuzzphony).');
+        $fuzzphony = $this->fuzzphony ?? throw new \Fuzzphony\Core\Exception\InvalidConfiguration('EntityLoader::loadHits() needs the Fuzzphony service: new EntityLoader($entityManager, $fuzzphony).');
         $list = $hits instanceof SearchResult || $hits instanceof FederatedResult ? $hits->hits : array_values([...$hits]);
         $classes = [];
         $idsOf = [];

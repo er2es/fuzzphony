@@ -244,7 +244,7 @@ final class IpLimitTest extends TestCase
         self::assertSame(429, $refused->getStatusCode());
         self::assertStringNotContainsString('203.0.113.45', (string) $refused->getContent());
         self::assertStringNotContainsString('203.0.113.45', (string) $refused->headers);
-        self::assertNotSame([], RecordingLogger::$lines, 'the refusal is logged (a warning) and counted');
+        self::assertNotSame([], RecordingLogger::$lines, 'the refusal is logged (a notice) and counted');
         self::assertNotEmpty(array_filter(RecordingLogger::$lines, static fn(string $l): bool => str_contains($l, 'rate_limited') || str_contains($l, 'refused a search')));
         foreach (RecordingLogger::$lines as $line) {
             self::assertStringNotContainsString('203.0.113', $line);

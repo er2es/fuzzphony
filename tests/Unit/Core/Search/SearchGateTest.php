@@ -132,7 +132,7 @@ final class SearchGateTest extends TestCase
     public function testTheRefusalIsLogged(): void
     {
         $logger = $this->createMock(\Psr\Log\LoggerInterface::class);
-        $logger->expects(self::once())->method('warning')->with(self::stringContains('refused'), self::callback(static fn(array $c): bool => $c['index'] === 'products'));
+        $logger->expects(self::once())->method('notice')->with(self::stringContains('refused'), self::callback(static fn(array $c): bool => $c['index'] === 'products'));
         $builder = new SearchBuilder(self::createStub(Engine::class), Indexes::products(tenant: true), gate: new SearchGate(logger: $logger));
 
         $this->expectException(ActorRequired::class);

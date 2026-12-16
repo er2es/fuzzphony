@@ -40,6 +40,13 @@ final class EvaluateMetricsTest extends TestCase
         self::assertSame(['threshold' => 0.9, 'tp' => 0, 'fp' => 0, 'fn' => 0, 'tn' => 0, 'precision' => null, 'recall' => null, 'f1' => null], new Confusion(0.9, 0, 0, 0, 0)->toArray());
     }
 
+    public function testAThresholdTheSweepWasNotBuiltWithIsAFuzzphonyInvalidArgument(): void
+    {
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidArgument::class);
+        $this->expectExceptionMessage('The sweep has no such threshold.');
+        new Sweep([0.5])->at(0.7);
+    }
+
     public function testASweepCountsAtEveryThresholdAndATieIsPositive(): void
     {
         $sweep = new Sweep([0.9, 0.5, 0.5]);
