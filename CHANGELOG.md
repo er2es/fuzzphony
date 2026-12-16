@@ -11,6 +11,39 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-16
+
+Fixes from an analytical security, performance, standards and operations review. No new feature, no schema change; run `fuzzphony:schema --apply` once to install the new drain function.
+
+### Security
+
+- **Demo: the database no longer logs bound parameters of slow statements** (`log_parameter_max_length=0`), so visitors' search text stays out of the log. Affects demo stacks published beyond localhost. See [analytics](docs/analytics.md).
+- **Demo: the synonym editor needs a CSRF token, follows `DEMO_ALLOW_PLACES` and is rate limited;** `/`, `/suggest`, `/relevance` and `/speed/ilike` have per-address limiters; the latest-searches list follows `DEMO_ALLOW_EXPORT`. The root test database binds 127.0.0.1 only.
+
+### Fixed
+
+- **`fuzzphony:schema --dump-migration` writes the safety statements at session level** (`lock_timeout`, pinned `search_path`, advisory lock): the migration is not transactional, so the `LOCAL` forms did nothing. `--apply` is unchanged.
+- **`fuzzphony:doctor --format=prometheus` escapes label values;** check names containing a double quote made the file invalid. See [production](docs/production.md).
+- **The worker exits with code 1 after five connection failures in a row,** so a supervisor restarts it; before, it kept running and processed nothing after a PostgreSQL restart.
+- **A source written as GROUP BY / DISTINCT ON no longer aggregates the whole source** for every refresh or prune batch (single-column ids, single-source indexes).
+- Refused and rate-limited searches are logged at `notice`; `Sweep::at()`, `EntityLoader::loadHits()` and `linkage:golden-export` throw Fuzzphony exception types (the old SPL base classes still match).
+- Demo accessibility: focus ring contrast, scroll padding under the sticky header, table captions and header scopes.
+
+### Changed
+
+- **An idle queue worker no longer takes a row lock or spends a transaction id** when the shared change log has nothing new; a drain moves at most 20 000 entries (whole transactions) and repeats until the log is empty. Queue gauges are read at most every 15 s.
+- **An ordered search for a word matching more documents than the candidate window reads the index once;** same ids, order and total. The search-log purge deletes in batches of 10 000.
+- Record linkage reads the search gate through an `@internal` accessor instead of reflection.
+
+### Added
+
+- `fuzzphony:doctor` check **Database locale:** a warning when LC_CTYPE is C/POSIX, where the normaliser only knows ASCII letters. See [production](docs/production.md).
+- CODE_OF_CONDUCT.md; `symfony/yaml` in `suggest`.
+
+### Documentation
+
+- PgBouncer and prepared statements, timeouts and database locale ([production](docs/production.md)); what the tenant costs ([multi-tenancy](docs/multi-tenancy.md)); the scan budget bounds the ranking, not the index lookup, and about 3 µs per match; the policy line that breaking changes come only in a minor (1.1.8 broke it); `granted` follows the Security token.
+
 ## [1.2.0] - 2026-12-11
 
 ### Changed
@@ -1743,7 +1776,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/er2es/fuzzphony/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/er2es/fuzzphony/compare/v1.1.9...v1.2.0
 [1.1.9]: https://github.com/er2es/fuzzphony/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/er2es/fuzzphony/compare/v1.1.7...v1.1.8

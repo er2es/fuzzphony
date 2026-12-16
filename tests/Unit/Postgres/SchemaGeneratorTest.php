@@ -225,7 +225,7 @@ final class SchemaGeneratorTest extends TestCase
                     }
                     self::assertSame(1, preg_match("/\\ABEGIN\n    IF TG_OP = 'TRUNCATE' THEN\n(.*?)\n    END IF;/ms", substr($statement->sql, (int) strpos($statement->sql, "BEGIN\n")), $branch), $statement->sql);
                     self::assertStringEndsWith('RETURN NULL;', $branch[1] ?? '');
-                    self::assertDoesNotMatchRegularExpression('/\b(NEW|OLD|fz_new|fz_old)\b/', $branch[1] ?? '');
+                    self::assertDoesNotMatchRegularExpression('/\b(NEW|OLD|fz_new|fz_old)\b/', $branch[1]);
                 }
             }
         }
