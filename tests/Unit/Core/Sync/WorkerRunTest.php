@@ -6,6 +6,8 @@ namespace Fuzzphony\Tests\Unit\Core\Sync;
 
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Engine\Engine;
+use Fuzzphony\Core\Exception\EngineFailure;
+use Fuzzphony\Core\Support\SanitizedError;
 use Fuzzphony\Core\Sync\Worker;
 use Fuzzphony\Tests\Fixtures\Indexes;
 use PHPUnit\Framework\TestCase;
@@ -216,5 +218,61 @@ final class WorkerRunTest extends TestCase
         self::assertSame(array_fill(0, 10, 'products'), array_slice($order, 0, 10), 'a turn is ten batches');
         self::assertSame(array_fill(0, 10, 'b'), array_slice($order, 10, 10));
         self::assertSame(array_fill(0, 10, 'products'), array_slice($order, 20, 10), 'then products again');
+    }
+
+    public function testFiveConnectionFailuresInARowStopTheWorkerWithConnectionLost(): void
+    {
+        $engine = self::createStub(Engine::class);
+        $engine->method('processQueue')->willThrowException(self::failure('08006'));
+        $worker = new Worker($engine, self::clock());
+        $cycles = 0;
+
+        $worker->run([Indexes::products()], 10, 0.0, null, static function () use (&$cycles): void {
+            ++$cycles;
+        });
+
+        self::assertTrue($worker->connectionLost());
+        self::assertSame(5, $cycles);
+    }
+
+    public function testASuccessfulBatchOrAnotherKindOfFailureResetsTheCount(): void
+    {
+        $engine = self::createStub(Engine::class);
+        // four lost, one empty batch (the connection works), four lost, a data error, four lost, then empty batches
+        $script = ['57P01', '57P01', '57P01', '08006', 0, '57P03', '57P03', '57P02', '08006', '22P02', '08006', '08006', '08006', '08006'];
+        $engine->method('processQueue')->willReturnCallback(static function () use (&$script): int {
+            $next = array_shift($script) ?? 0;
+            if (is_string($next)) {
+                throw self::failure($next);
+            }
+
+            return $next;
+        });
+        $worker = new Worker($engine, self::clock());
+        $cycles = 0;
+
+        $worker->run([Indexes::products()], 10, 0.0, null, static function () use (&$cycles, $worker): void {
+            if (++$cycles === 16) {
+                $worker->stop();
+            }
+        });
+
+        self::assertFalse($worker->connectionLost());
+        self::assertSame(16, $cycles);
+    }
+
+    private static function failure(string $sqlState): EngineFailure
+    {
+        return new EngineFailure('queue', 0, new SanitizedError(\PDOException::class, $sqlState));
+    }
+
+    /** @return \Closure(): float every back-off is over by the next cycle */
+    private static function clock(): \Closure
+    {
+        $now = 0.0;
+
+        return static function () use (&$now): float {
+            return $now += 10_000.0;
+        };
     }
 }
