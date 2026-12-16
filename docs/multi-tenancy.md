@@ -88,6 +88,10 @@ The tenant scope decides *whose rows* a search sees. Who may search, how often, 
 
 A tenant-scoped index never suggests a spelling: its vocabulary is the words of every tenant, so a suggestion (or the lack of one) would tell one customer which words another's documents have. `SearchResult::$didYouMean` and `SearchResult::$correctedFrom` stay `null`: the [zero-result rescue](searching.md#zero-result-rescue) uses the same vocabulary and never runs on a tenant-scoped index. (The transposition tolerance of `mosue` needs no vocabulary and works there, inside the tenant's own rows.)
 
+## What the tenant costs
+
+The tenant condition is a filter next to the full-text and trigram lookups, not part of their index: the lookup of a word in the shared index reads the matches of **every** tenant and the tenant filter is applied to them. A small tenant that searches a word that is common across the whole table pays for all tenants' matches of that word (the ranking work is still bounded by the scan budget, the index lookup is not). It is invisible at a few hundred thousand rows; on a table of millions of rows shared by many tenants, measure a common word of a small tenant before you rely on a per-tenant latency. A separate index (or a table partitioned by the tenant) per large tenant keeps its lookups to its own rows.
+
 ## What it guarantees
 
 This is an application-layer guarantee, enforced by Fuzzphony's API, not by the database. For defense in depth against raw SQL that bypasses the library, add your own PostgreSQL row-level security policy on the sidecar table; Fuzzphony's filter stays correct alongside it.

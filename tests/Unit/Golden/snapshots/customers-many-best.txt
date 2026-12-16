@@ -148,7 +148,7 @@ FROM (SELECT * FROM "customer") AS d) AS doc
     DELETE FROM "public"."fuzzphony_customers_best" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."street"::text AS v, c."address_id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."address_id" LIMIT 50) AS m) AS "fld_street", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."street"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_street"
-FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     IF to_regclass('"public"."fuzzphony_customers_best__changes"') IS NOT NULL THEN
         INSERT INTO "public"."fuzzphony_customers_best__changes" (id) SELECT DISTINCT u.id FROM unnest(p_ids) AS u(id) WHERE u.id IS NOT NULL ORDER BY u.id ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
@@ -226,7 +226,7 @@ FROM (SELECT * FROM "customer") AS d) AS doc
     DELETE FROM "public"."fuzzphony_customers_best__next" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."street"::text AS v, c."address_id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."address_id" LIMIT 50) AS m) AS "fld_street", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."street"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_street"
-FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     DELETE FROM "public"."fuzzphony_customers_best__values" WHERE doc = ANY(p_ids);
     INSERT INTO "public"."fuzzphony_customers_best__values" (doc, field, ord, v, t, z, "fr_street_a4bbfd44")
@@ -321,6 +321,9 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
 DECLARE
     v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;
     v_lo bigint;
+    v_top bigint;
+    v_first bigint;
+    v_cap bigint;
     v_n integer := 0;
     v_m integer;
     v_m2 integer;
@@ -330,20 +333,29 @@ DECLARE
     v_key text;
     v_done boolean := false;
 BEGIN
-    SELECT cur_xid INTO v_lo FROM "public"."fuzzphony_watches" WHERE index_name = 'customers_best' AND watch_no = 0 FOR UPDATE SKIP LOCKED;
+    -- nothing logged past the cursor: no row lock, so an idle drain writes nothing and spends no transaction id
+    SELECT w.cur_xid INTO v_lo FROM "public"."fuzzphony_watches" AS w WHERE w.index_name = 'customers_best' AND w.watch_no = 0
+       AND EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" AS e WHERE e.tbl = '"customer"' AND e.xid >= w.cur_xid AND e.xid < v_hi) FOR UPDATE OF w SKIP LOCKED;
     IF FOUND AND v_lo < v_hi THEN
         v_bad := 0;
+        -- one drain moves a bounded stretch of the log (whole transactions, at least the oldest one), the next call the rest
+        v_top := v_hi;
+        SELECT min(c.xid) INTO v_first FROM "public"."fuzzphony_watch_log" AS c WHERE c.tbl = '"customer"' AND c.xid >= v_lo AND c.xid < v_hi;
+        SELECT c.xid INTO v_cap FROM "public"."fuzzphony_watch_log" AS c WHERE c.tbl = '"customer"' AND c.xid >= v_lo AND c.xid < v_hi ORDER BY c.xid OFFSET 20000 LIMIT 1;
+        IF FOUND THEN
+            v_top := CASE WHEN v_cap > v_first THEN v_cap ELSE v_first + 1 END;
+        END IF;
         -- the key of a log row is text that any role with INSERT on the log can write. The keys that cannot be cast to the key's type are
         -- found once, set-based (anchored regexes by type), skipped and counted (they can never succeed, so never retried). A key type
         -- without such a check, or a surprise, falls back to retrying the batch key by key.
         v_kind := NULL;
         SELECT CASE a.atttypid WHEN 'int2'::regtype THEN 1 WHEN 'int4'::regtype THEN 2 WHEN 'int8'::regtype THEN 3 WHEN 'uuid'::regtype THEN 4 ELSE 0 END INTO v_kind
           FROM pg_attribute AS a WHERE a.attrelid = to_regclass('"customer"') AND a.attname = 'id' AND NOT a.attisdropped;
-        SELECT count(*) INTO v_bad FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
+        SELECT count(*) INTO v_bad FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
         BEGIN
             INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
             WITH g AS MATERIALIZED (
-                SELECT DISTINCT r.key FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
+                SELECT DISTINCT r.key FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
             )
             SELECT DISTINCT 'customers_best', a.doc_id::text
               FROM g AS r
@@ -354,7 +366,7 @@ BEGIN
             GET DIAGNOSTICS v_m = ROW_COUNT;
         EXCEPTION WHEN data_exception THEN
             v_m := 0;
-            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
+            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
                 BEGIN
                     INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
                     SELECT DISTINCT 'customers_best', a.doc_id::text
@@ -370,7 +382,7 @@ BEGIN
             END LOOP;
         END;
         v_n := v_n + v_m;
-        IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" WHERE tbl = '"customer"' AND op = 'T' AND xid >= v_lo AND xid < v_hi) THEN
+        IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" WHERE tbl = '"customer"' AND op = 'T' AND xid >= v_lo AND xid < v_top) THEN
     IF NOT EXISTS (SELECT 1 FROM "customer") THEN
         DELETE FROM "public"."fuzzphony_customers_best";
         IF to_regclass('"public"."fuzzphony_customers_best__changes"') IS NULL THEN
@@ -381,23 +393,32 @@ BEGIN
                     ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();
     END IF;
         END IF;
-        UPDATE "public"."fuzzphony_watches" SET cur_xid = v_hi, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 0;
+        UPDATE "public"."fuzzphony_watches" SET cur_xid = v_top, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 0;
         v_done := true;
     END IF;
-    SELECT cur_xid INTO v_lo FROM "public"."fuzzphony_watches" WHERE index_name = 'customers_best' AND watch_no = 1 FOR UPDATE SKIP LOCKED;
+    -- nothing logged past the cursor: no row lock, so an idle drain writes nothing and spends no transaction id
+    SELECT w.cur_xid INTO v_lo FROM "public"."fuzzphony_watches" AS w WHERE w.index_name = 'customers_best' AND w.watch_no = 1
+       AND EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" AS e WHERE e.tbl = '"address"' AND e.xid >= w.cur_xid AND e.xid < v_hi) FOR UPDATE OF w SKIP LOCKED;
     IF FOUND AND v_lo < v_hi THEN
         v_bad := 0;
+        -- one drain moves a bounded stretch of the log (whole transactions, at least the oldest one), the next call the rest
+        v_top := v_hi;
+        SELECT min(c.xid) INTO v_first FROM "public"."fuzzphony_watch_log" AS c WHERE c.tbl = '"address"' AND c.xid >= v_lo AND c.xid < v_hi;
+        SELECT c.xid INTO v_cap FROM "public"."fuzzphony_watch_log" AS c WHERE c.tbl = '"address"' AND c.xid >= v_lo AND c.xid < v_hi ORDER BY c.xid OFFSET 20000 LIMIT 1;
+        IF FOUND THEN
+            v_top := CASE WHEN v_cap > v_first THEN v_cap ELSE v_first + 1 END;
+        END IF;
         -- the key of a log row is text that any role with INSERT on the log can write. The keys that cannot be cast to the key's type are
         -- found once, set-based (anchored regexes by type), skipped and counted (they can never succeed, so never retried). A key type
         -- without such a check, or a surprise, falls back to retrying the batch key by key.
         v_kind := NULL;
         SELECT CASE a.atttypid WHEN 'int2'::regtype THEN 1 WHEN 'int4'::regtype THEN 2 WHEN 'int8'::regtype THEN 3 WHEN 'uuid'::regtype THEN 4 ELSE 0 END INTO v_kind
           FROM pg_attribute AS a WHERE a.attrelid = to_regclass('"address"') AND a.attname = 'customer_id' AND NOT a.attisdropped;
-        SELECT count(*) INTO v_bad FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
+        SELECT count(*) INTO v_bad FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
         BEGIN
             INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
             WITH g AS MATERIALIZED (
-                SELECT DISTINCT r.key FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
+                SELECT DISTINCT r.key FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
             )
             SELECT DISTINCT 'customers_best', a.doc_id::text
               FROM g AS r
@@ -408,7 +429,7 @@ BEGIN
             GET DIAGNOSTICS v_m = ROW_COUNT;
         EXCEPTION WHEN data_exception THEN
             v_m := 0;
-            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
+            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
                 BEGIN
                     INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
                     SELECT DISTINCT 'customers_best', a.doc_id::text
@@ -424,11 +445,11 @@ BEGIN
             END LOOP;
         END;
         v_n := v_n + v_m;
-        IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" WHERE tbl = '"address"' AND op = 'T' AND xid >= v_lo AND xid < v_hi) THEN
+        IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" WHERE tbl = '"address"' AND op = 'T' AND xid >= v_lo AND xid < v_top) THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id, queued_at) VALUES ('customers_best', '*', clock_timestamp())
                     ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();
         END IF;
-        UPDATE "public"."fuzzphony_watches" SET cur_xid = v_hi, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 1;
+        UPDATE "public"."fuzzphony_watches" SET cur_xid = v_top, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 1;
         v_done := true;
     END IF;
     IF v_done THEN
@@ -670,7 +691,7 @@ FROM (SELECT * FROM "customer") AS d) AS doc
     DELETE FROM "fz"."fuzzphony_customers_best" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."street"::text AS v, c."address_id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."address_id" LIMIT 50) AS m) AS "fld_street", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."street"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_street"
-FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     IF to_regclass('"fz"."fuzzphony_customers_best__changes"') IS NOT NULL THEN
         INSERT INTO "fz"."fuzzphony_customers_best__changes" (id) SELECT DISTINCT u.id FROM unnest(p_ids) AS u(id) WHERE u.id IS NOT NULL ORDER BY u.id ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
@@ -748,7 +769,7 @@ FROM (SELECT * FROM "customer") AS d) AS doc
     DELETE FROM "fz"."fuzzphony_customers_best__next" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."street"::text AS v, c."address_id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."address_id" LIMIT 50) AS m) AS "fld_street", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."street"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_street"
-FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     DELETE FROM "fz"."fuzzphony_customers_best__values" WHERE doc = ANY(p_ids);
     INSERT INTO "fz"."fuzzphony_customers_best__values" (doc, field, ord, v, t, z, "fr_street_a4bbfd44")
@@ -843,6 +864,9 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
 DECLARE
     v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;
     v_lo bigint;
+    v_top bigint;
+    v_first bigint;
+    v_cap bigint;
     v_n integer := 0;
     v_m integer;
     v_m2 integer;
@@ -852,20 +876,29 @@ DECLARE
     v_key text;
     v_done boolean := false;
 BEGIN
-    SELECT cur_xid INTO v_lo FROM "fz"."fuzzphony_watches" WHERE index_name = 'customers_best' AND watch_no = 0 FOR UPDATE SKIP LOCKED;
+    -- nothing logged past the cursor: no row lock, so an idle drain writes nothing and spends no transaction id
+    SELECT w.cur_xid INTO v_lo FROM "fz"."fuzzphony_watches" AS w WHERE w.index_name = 'customers_best' AND w.watch_no = 0
+       AND EXISTS (SELECT 1 FROM "fz"."fuzzphony_watch_log" AS e WHERE e.tbl = '"customer"' AND e.xid >= w.cur_xid AND e.xid < v_hi) FOR UPDATE OF w SKIP LOCKED;
     IF FOUND AND v_lo < v_hi THEN
         v_bad := 0;
+        -- one drain moves a bounded stretch of the log (whole transactions, at least the oldest one), the next call the rest
+        v_top := v_hi;
+        SELECT min(c.xid) INTO v_first FROM "fz"."fuzzphony_watch_log" AS c WHERE c.tbl = '"customer"' AND c.xid >= v_lo AND c.xid < v_hi;
+        SELECT c.xid INTO v_cap FROM "fz"."fuzzphony_watch_log" AS c WHERE c.tbl = '"customer"' AND c.xid >= v_lo AND c.xid < v_hi ORDER BY c.xid OFFSET 20000 LIMIT 1;
+        IF FOUND THEN
+            v_top := CASE WHEN v_cap > v_first THEN v_cap ELSE v_first + 1 END;
+        END IF;
         -- the key of a log row is text that any role with INSERT on the log can write. The keys that cannot be cast to the key's type are
         -- found once, set-based (anchored regexes by type), skipped and counted (they can never succeed, so never retried). A key type
         -- without such a check, or a surprise, falls back to retrying the batch key by key.
         v_kind := NULL;
         SELECT CASE a.atttypid WHEN 'int2'::regtype THEN 1 WHEN 'int4'::regtype THEN 2 WHEN 'int8'::regtype THEN 3 WHEN 'uuid'::regtype THEN 4 ELSE 0 END INTO v_kind
           FROM pg_attribute AS a WHERE a.attrelid = to_regclass('"customer"') AND a.attname = 'id' AND NOT a.attisdropped;
-        SELECT count(*) INTO v_bad FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
+        SELECT count(*) INTO v_bad FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
         BEGIN
             INSERT INTO "fz"."fuzzphony_queue" (index_name, doc_id)
             WITH g AS MATERIALIZED (
-                SELECT DISTINCT r.key FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
+                SELECT DISTINCT r.key FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
             )
             SELECT DISTINCT 'customers_best', a.doc_id::text
               FROM g AS r
@@ -876,7 +909,7 @@ BEGIN
             GET DIAGNOSTICS v_m = ROW_COUNT;
         EXCEPTION WHEN data_exception THEN
             v_m := 0;
-            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
+            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"customer"' AND r.key_column = 'id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'name', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
                 BEGIN
                     INSERT INTO "fz"."fuzzphony_queue" (index_name, doc_id)
                     SELECT DISTINCT 'customers_best', a.doc_id::text
@@ -892,7 +925,7 @@ BEGIN
             END LOOP;
         END;
         v_n := v_n + v_m;
-        IF EXISTS (SELECT 1 FROM "fz"."fuzzphony_watch_log" WHERE tbl = '"customer"' AND op = 'T' AND xid >= v_lo AND xid < v_hi) THEN
+        IF EXISTS (SELECT 1 FROM "fz"."fuzzphony_watch_log" WHERE tbl = '"customer"' AND op = 'T' AND xid >= v_lo AND xid < v_top) THEN
     IF NOT EXISTS (SELECT 1 FROM "customer") THEN
         DELETE FROM "fz"."fuzzphony_customers_best";
         IF to_regclass('"fz"."fuzzphony_customers_best__changes"') IS NULL THEN
@@ -903,23 +936,32 @@ BEGIN
                     ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();
     END IF;
         END IF;
-        UPDATE "fz"."fuzzphony_watches" SET cur_xid = v_hi, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 0;
+        UPDATE "fz"."fuzzphony_watches" SET cur_xid = v_top, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 0;
         v_done := true;
     END IF;
-    SELECT cur_xid INTO v_lo FROM "fz"."fuzzphony_watches" WHERE index_name = 'customers_best' AND watch_no = 1 FOR UPDATE SKIP LOCKED;
+    -- nothing logged past the cursor: no row lock, so an idle drain writes nothing and spends no transaction id
+    SELECT w.cur_xid INTO v_lo FROM "fz"."fuzzphony_watches" AS w WHERE w.index_name = 'customers_best' AND w.watch_no = 1
+       AND EXISTS (SELECT 1 FROM "fz"."fuzzphony_watch_log" AS e WHERE e.tbl = '"address"' AND e.xid >= w.cur_xid AND e.xid < v_hi) FOR UPDATE OF w SKIP LOCKED;
     IF FOUND AND v_lo < v_hi THEN
         v_bad := 0;
+        -- one drain moves a bounded stretch of the log (whole transactions, at least the oldest one), the next call the rest
+        v_top := v_hi;
+        SELECT min(c.xid) INTO v_first FROM "fz"."fuzzphony_watch_log" AS c WHERE c.tbl = '"address"' AND c.xid >= v_lo AND c.xid < v_hi;
+        SELECT c.xid INTO v_cap FROM "fz"."fuzzphony_watch_log" AS c WHERE c.tbl = '"address"' AND c.xid >= v_lo AND c.xid < v_hi ORDER BY c.xid OFFSET 20000 LIMIT 1;
+        IF FOUND THEN
+            v_top := CASE WHEN v_cap > v_first THEN v_cap ELSE v_first + 1 END;
+        END IF;
         -- the key of a log row is text that any role with INSERT on the log can write. The keys that cannot be cast to the key's type are
         -- found once, set-based (anchored regexes by type), skipped and counted (they can never succeed, so never retried). A key type
         -- without such a check, or a surprise, falls back to retrying the batch key by key.
         v_kind := NULL;
         SELECT CASE a.atttypid WHEN 'int2'::regtype THEN 1 WHEN 'int4'::regtype THEN 2 WHEN 'int8'::regtype THEN 3 WHEN 'uuid'::regtype THEN 4 ELSE 0 END INTO v_kind
           FROM pg_attribute AS a WHERE a.attrelid = to_regclass('"address"') AND a.attname = 'customer_id' AND NOT a.attisdropped;
-        SELECT count(*) INTO v_bad FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
+        SELECT count(*) INTO v_bad FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
         BEGIN
             INSERT INTO "fz"."fuzzphony_queue" (index_name, doc_id)
             WITH g AS MATERIALIZED (
-                SELECT DISTINCT r.key FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
+                SELECT DISTINCT r.key FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
             )
             SELECT DISTINCT 'customers_best', a.doc_id::text
               FROM g AS r
@@ -930,7 +972,7 @@ BEGIN
             GET DIAGNOSTICS v_m = ROW_COUNT;
         EXCEPTION WHEN data_exception THEN
             v_m := 0;
-            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
+            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "fz"."fuzzphony_watch_log" AS r WHERE r.tbl = '"address"' AND r.key_column = 'customer_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'city', 'street']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
                 BEGIN
                     INSERT INTO "fz"."fuzzphony_queue" (index_name, doc_id)
                     SELECT DISTINCT 'customers_best', a.doc_id::text
@@ -946,11 +988,11 @@ BEGIN
             END LOOP;
         END;
         v_n := v_n + v_m;
-        IF EXISTS (SELECT 1 FROM "fz"."fuzzphony_watch_log" WHERE tbl = '"address"' AND op = 'T' AND xid >= v_lo AND xid < v_hi) THEN
+        IF EXISTS (SELECT 1 FROM "fz"."fuzzphony_watch_log" WHERE tbl = '"address"' AND op = 'T' AND xid >= v_lo AND xid < v_top) THEN
         INSERT INTO "fz"."fuzzphony_queue" (index_name, doc_id, queued_at) VALUES ('customers_best', '*', clock_timestamp())
                     ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();
         END IF;
-        UPDATE "fz"."fuzzphony_watches" SET cur_xid = v_hi, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 1;
+        UPDATE "fz"."fuzzphony_watches" SET cur_xid = v_top, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'customers_best' AND watch_no = 1;
         v_done := true;
     END IF;
     IF v_done THEN
@@ -1281,7 +1323,7 @@ WITH batch AS (
     USING batch AS b
     WHERE s.id = b.id
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."street"::text AS v, c."address_id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."address_id" LIMIT 50) AS m) AS "fld_street", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."street"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_street"
-FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = b.id)
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = ANY(ARRAY(SELECT x.id FROM batch AS x)) AND doc.fz_id = b.id)
     RETURNING 1
 )
 SELECT (SELECT count(*) FROM batch) AS scanned,
@@ -1296,7 +1338,7 @@ WITH batch AS (
     USING batch AS b
     WHERE s.id = b.id
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 20) AS m) AS "fld_city", (SELECT string_agg(m.v, ' ' ORDER BY m.v, m.pk) FROM (SELECT c."street"::text AS v, c."address_id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."address_id" LIMIT 50) AS m) AS "fld_street", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."city"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."city" IS NOT NULL ORDER BY c."city"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_city", coalesce((SELECT array_agg(m.v ORDER BY m.v) FROM (SELECT DISTINCT x.v FROM (SELECT c."street"::text AS v, c."id" AS pk FROM "address" AS c WHERE c."customer_id" = d."id" AND c."street" IS NOT NULL ORDER BY c."street"::text, c."id" LIMIT 50) AS x) AS m), '{}'::text[]) AS "flt_street"
-FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = b.id)
+FROM (SELECT * FROM "customer") AS d) AS doc WHERE doc.fz_id = ANY(ARRAY(SELECT x.id FROM batch AS x)) AND doc.fz_id = b.id)
     RETURNING 1
 )
 SELECT (SELECT count(*) FROM batch) AS scanned,
@@ -1314,12 +1356,14 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THE
 -- result: null
 
 ### drainChanges
-SELECT "public"."fuzzphony_drain_customers_best"()
+SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)
+-- params: {"index":"customers_best"}
 
 -- result: 0
 
 ### processQueue
-SELECT "public"."fuzzphony_drain_customers_best"()
+SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)
+-- params: {"index":"customers_best"}
 
 BEGIN
 

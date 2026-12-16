@@ -96,8 +96,9 @@ final readonly class SearchSqlBuilder
 
     /**
      * The most matches the ordered selection of a capped full-text branch scores: the full relevance is computed for the first
-     * this many matches in index order and the best of those are the candidates, so the work of one search stays bounded
-     * however many documents a word matches. Exact up to this many matches, approximate beyond (docs/limitations.md). Not
+     * this many matches in index order and the best of those are the candidates, so the ranking work of one search stays
+     * bounded however many documents a word matches. The index lookup of the word is not bounded (it reads every match of it,
+     * about 3 microseconds per scanned match measured at 100 000 matches). Exact up to this many matches, approximate beyond (docs/limitations.md). Not
      * configurable: it is a cost bound, and every setting would be one more way to slow a search down.
      */
     private const int SCAN_BUDGET = 100_000;

@@ -129,7 +129,7 @@ FROM (SELECT * FROM "product") AS d) AS doc
     DELETE FROM "public"."fuzzphony_products" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."description" AS "fld_description", d."price" AS "flt_price", d."in_stock" AS "flt_in_stock", d."published_at" AS "flt_published_at", d."popularity" AS fz_boost, d."publishedAt" AS fz_recency
-FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     IF to_regclass('"public"."fuzzphony_products__changes"') IS NOT NULL THEN
         INSERT INTO "public"."fuzzphony_products__changes" (id) SELECT DISTINCT u.id FROM unnest(p_ids) AS u(id) WHERE u.id IS NOT NULL ORDER BY u.id ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
@@ -193,7 +193,7 @@ FROM (SELECT * FROM "product") AS d) AS doc
     DELETE FROM "public"."fuzzphony_products__next" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."description" AS "fld_description", d."price" AS "flt_price", d."in_stock" AS "flt_in_stock", d."published_at" AS "flt_published_at", d."popularity" AS fz_boost, d."publishedAt" AS fz_recency
-FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     RETURN written;
 END
@@ -544,7 +544,7 @@ WITH batch AS (
     USING batch AS b
     WHERE s.id = b.id
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."description" AS "fld_description", d."price" AS "flt_price", d."in_stock" AS "flt_in_stock", d."published_at" AS "flt_published_at", d."popularity" AS fz_boost, d."publishedAt" AS fz_recency
-FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = b.id)
+FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = ANY(ARRAY(SELECT x.id FROM batch AS x)) AND doc.fz_id = b.id)
     RETURNING 1
 )
 SELECT (SELECT count(*) FROM batch) AS scanned,
@@ -559,7 +559,7 @@ WITH batch AS (
     USING batch AS b
     WHERE s.id = b.id
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."id" AS fz_id, d."name" AS "fld_name", d."description" AS "fld_description", d."price" AS "flt_price", d."in_stock" AS "flt_in_stock", d."published_at" AS "flt_published_at", d."popularity" AS fz_boost, d."publishedAt" AS fz_recency
-FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = b.id)
+FROM (SELECT * FROM "product") AS d) AS doc WHERE doc.fz_id = ANY(ARRAY(SELECT x.id FROM batch AS x)) AND doc.fz_id = b.id)
     RETURNING 1
 )
 SELECT (SELECT count(*) FROM batch) AS scanned,
@@ -741,22 +741,20 @@ FROM (SELECT * FROM "product") AS d) AS d WHERE d.fz_id = ANY(CAST(:p6 AS bigint
 
 ### search (plain)
 WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
-fts_fast AS (
-    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+fts_scan AS MATERIALIZED (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
     FROM "public"."fuzzphony_products" AS s CROSS JOIN q
     WHERE s.tsv @@ q.tsq AND TRUE
-    LIMIT 2000
+    LIMIT 100000
+),
+fts_fast AS (
+    SELECT id FROM fts_scan LIMIT 2000
 ),
 fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 2000
     UNION ALL
     SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
-            FROM "public"."fuzzphony_products" AS s CROSS JOIN q
-            WHERE s.tsv @@ q.tsq AND TRUE
-            LIMIT 100000
-        ) AS w
+        SELECT w.id, w.r_text FROM fts_scan AS w
         WHERE (SELECT count(*) FROM fts_fast) >= 2000
         ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
         LIMIT 2000
@@ -808,22 +806,20 @@ LIMIT 2001
 -- params: {"p0":"mouse","p1":"'omuse' | 'muose' | 'mosue' | 'moues'","p2":"'omuse' | 'muose' | 'mosue' | 'moues'"}
 
 WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm, to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p2) AS ft0, "public"."fuzzphony_norm"(:p3) AS fn1, (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END) AS th2, CAST(:p5 AS bigint[]) AS id3, to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p6) AS tv4),
-fts_fast AS (
-    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+fts_scan AS MATERIALIZED (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
     FROM "public"."fuzzphony_products" AS s CROSS JOIN q
     WHERE s.tsv @@ q.tsq AND TRUE
-    LIMIT 2000
+    LIMIT 100000
+),
+fts_fast AS (
+    SELECT id FROM fts_scan LIMIT 2000
 ),
 fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 2000
     UNION ALL
     SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
-            FROM "public"."fuzzphony_products" AS s CROSS JOIN q
-            WHERE s.tsv @@ q.tsq AND TRUE
-            LIMIT 100000
-        ) AS w
+        SELECT w.id, w.r_text FROM fts_scan AS w
         WHERE (SELECT count(*) FROM fts_fast) >= 2000
         ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
         LIMIT 2000
@@ -869,22 +865,20 @@ COMMIT
 
 ### search (typo, facets, highlight)
 WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
-fts_fast AS (
-    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+fts_scan AS MATERIALIZED (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
     FROM "public"."fuzzphony_products" AS s CROSS JOIN q
     WHERE s.tsv @@ q.tsq AND TRUE
-    LIMIT 2000
+    LIMIT 100000
+),
+fts_fast AS (
+    SELECT id FROM fts_scan LIMIT 2000
 ),
 fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 2000
     UNION ALL
     SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
-            FROM "public"."fuzzphony_products" AS s CROSS JOIN q
-            WHERE s.tsv @@ q.tsq AND TRUE
-            LIMIT 100000
-        ) AS w
+        SELECT w.id, w.r_text FROM fts_scan AS w
         WHERE (SELECT count(*) FROM fts_fast) >= 2000
         ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
         LIMIT 2000
@@ -936,22 +930,20 @@ LIMIT 2001
 -- params: {"p0":"mouze","p1":"'omuze' | 'muoze' | 'mozue' | 'mouez'","p2":"'omuze' | 'muoze' | 'mozue' | 'mouez'"}
 
 WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm, to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p2) AS ft0, "public"."fuzzphony_norm"(:p3) AS fn1, (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END) AS th2, CAST(:p5 AS bigint[]) AS id3, to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p6) AS tv4),
-fts_fast AS (
-    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+fts_scan AS MATERIALIZED (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
     FROM "public"."fuzzphony_products" AS s CROSS JOIN q
     WHERE s.tsv @@ q.tsq AND TRUE
-    LIMIT 2000
+    LIMIT 100000
+),
+fts_fast AS (
+    SELECT id FROM fts_scan LIMIT 2000
 ),
 fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 2000
     UNION ALL
     SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
-            FROM "public"."fuzzphony_products" AS s CROSS JOIN q
-            WHERE s.tsv @@ q.tsq AND TRUE
-            LIMIT 100000
-        ) AS w
+        SELECT w.id, w.r_text FROM fts_scan AS w
         WHERE (SELECT count(*) FROM fts_fast) >= 2000
         ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
         LIMIT 2000
@@ -992,22 +984,20 @@ ORDER BY page.score DESC NULLS LAST, page.id
 -- params: {"p0":"'mouze'","p1":"mouze","p2":"'mouze'","p3":"mouze","p4":"mouze","p5":"{}","p6":"'omuze' | 'muoze' | 'mozue' | 'mouez'"}
 
 WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm, to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p2) AS ft0, "public"."fuzzphony_norm"(:p3) AS fn1, (CASE WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 8 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 6)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 6) + 0.03 WHEN char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) >= 4 THEN (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 - 3)::float8 / (char_length(replace("public"."fuzzphony_norm"(:p4), ' ', '')) + 1 + 3) + 0.03 ELSE 0.6 END) AS th2, CAST(:p5 AS bigint[]) AS id3, to_tsquery('"public"."fuzzphony_hungarian"'::regconfig, :p6) AS tv4),
-fts_fast AS (
-    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+fts_scan AS MATERIALIZED (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
     FROM "public"."fuzzphony_products" AS s CROSS JOIN q
     WHERE s.tsv @@ q.tsq AND TRUE
-    LIMIT 2000
+    LIMIT 100000
+),
+fts_fast AS (
+    SELECT id FROM fts_scan LIMIT 2000
 ),
 fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 2000
     UNION ALL
     SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
-            FROM "public"."fuzzphony_products" AS s CROSS JOIN q
-            WHERE s.tsv @@ q.tsq AND TRUE
-            LIMIT 100000
-        ) AS w
+        SELECT w.id, w.r_text FROM fts_scan AS w
         WHERE (SELECT count(*) FROM fts_fast) >= 2000
         ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
         LIMIT 2000

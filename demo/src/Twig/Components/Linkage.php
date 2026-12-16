@@ -206,7 +206,7 @@ final class Linkage
 
     public function getRows(): int
     {
-        return $this->rowMemo[$this->getActiveProfile()] ??= $this->records->rows($this->getActiveProfile());
+        return $this->rowMemo[$this->getActiveProfile()] ??= $this->records->estimatedRows($this->getActiveProfile());
     }
 
     /** @return array<string, mixed>|null */
