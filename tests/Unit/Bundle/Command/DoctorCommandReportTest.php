@@ -123,6 +123,18 @@ final class DoctorCommandReportTest extends TestCase
         self::assertStringNotContainsString($message, $tester->getDisplay(true), 'no prose in the snapshot');
     }
 
+    public function testPrometheusLabelValuesAreEscapedAndNotTreatedAsConsoleMarkup(): void
+    {
+        $tester = $this->tester([Check::ok('Linkage "a\\b" <info>x</info>' . "\n" . 'second', 'x')]);
+
+        $tester->execute(['--format' => 'prometheus'], ['interactive' => false]);
+
+        self::assertStringContainsString(
+            'fuzzphony_doctor_check{index="products",check="Linkage \\"a\\\\b\\" <info>x</info>\\nsecond"} 1',
+            $tester->getDisplay(),
+        );
+    }
+
     public function testThePrometheusSnapshotIsOneIfTheCheckIsOkAndZeroOtherwise(): void
     {
         $tester = $this->tester([Check::ok('Table', 'x'), Check::warning('Coverage', 'x'), Check::error('Trigger', 'x'), Check::skipped('Queue', 'x')]);

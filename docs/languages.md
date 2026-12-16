@@ -68,7 +68,7 @@ a quoted phrase `"東京 タワー"` matches `東京タワー`.
 
 **No word segmentation.** A query that is a piece of two words matches both (`京都` is also inside `東京都`, `京大` inside `北京大学`, Korean `울시` inside
 `서울시청`). On the test corpora, queries that are words found every relevant document (recall 1.00) and 0.82 to 0.84 of what they returned was relevant
-once these "piece of two words" queries are counted (precision, details below). A real segmenter (MeCab, Sudachi) is on the roadmap's "After 1.0" list.
+once these "piece of two words" queries are counted (precision, details below). An optional, pluggable segmenter (MeCab, Sudachi) is planned for 1.3.0 (see the roadmap).
 
 ### Japanese
 

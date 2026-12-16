@@ -45,7 +45,7 @@ final readonly class PrivacyDoctor
             return [Check::error($label . ': pepper', $problem, 'set fuzzphony.linkage.pepper back to the secret the block list was made with')];
         }
         if (!$this->pepper->isSet()) {
-            $checks[] = Check::warning($label . ': pepper', 'no application secret in the erasure digests: with a copy of the database, integer keys can be guessed back from the block list', 'pass a secret kept outside the database (the bundle uses fuzzphony.linkage.pepper, by default the kernel secret)');
+            $checks[] = Check::warning($label . ': pepper', 'no application secret in the erasure digests: with a copy of the database, integer keys can be guessed back from the block list', 'pass a secret kept outside the database (the bundle requires fuzzphony.linkage.pepper)');
         }
         $counts = $this->connection->fetchAll(sprintf("SELECT count(*) FILTER (WHERE reason = 'erasure') AS erasure, count(*) FILTER (WHERE reason = 'objection') AS objection FROM %s", $erased))[0];
         $indexed = $this->stillIndexed($profile, $index, $erased);

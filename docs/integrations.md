@@ -24,7 +24,7 @@ $entities = $loader->loadHits($result);                       // list<object>: P
 
 ## Doctrine Migrations
 
-`bin/console fuzzphony:schema --dump-migration=migrations` writes the schema as a Doctrine migration class (needs `doctrine/migrations`). Every statement is idempotent (`IF NOT EXISTS`, `CREATE OR REPLACE`), so it is safe to commit and rerun. Each part records itself in `fuzzphony_meta` once its objects exist, so the migration ends with the last index's record. It is not transactional (indexes are built `CONCURRENTLY`), and `down()` is irreversible (use `fuzzphony:schema --drop --apply`).
+`bin/console fuzzphony:schema --dump-migration=migrations` writes the schema as a Doctrine migration class (needs `doctrine/migrations`). Every statement is idempotent (`IF NOT EXISTS`, `CREATE OR REPLACE`), so it is safe to commit and rerun. Each part records itself in `fuzzphony_meta` once its objects exist, so the migration ends with the last index's record. It is not transactional (indexes are built `CONCURRENTLY`), so the apply's transaction-scoped safety statements are written session-level: `SET lock_timeout`, the pinned `search_path` and `pg_advisory_lock` (all reset or released at the end of `up()`). `down()` is irreversible (use `fuzzphony:schema --drop --apply`).
 
 Doctrine's schema tools must not see Fuzzphony's tables, or `doctrine:migrations:diff` proposes dropping them. With DoctrineBundle, the bundle sets the connection's `schema_filter`: `~^(?!(public\.)?fuzzphony_)~`, or `~^(?!fuzzphony\.)~` with `schema: fuzzphony`. If your connection already has a `schema_filter`, the bundle leaves it alone and `fuzzphony:doctor` warns, with the regex to merge, until your filter hides Fuzzphony's tables; for example:
 

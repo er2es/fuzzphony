@@ -104,6 +104,12 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
         });
         $io->writeln(sprintf('Stopped after %d item(s).', $total));
 
+        if ($worker->connectionLost()) {
+            $errors->writeln('<error>The database connection kept failing; exiting so that a supervisor restarts the worker.</error>');
+
+            return Command::FAILURE;
+        }
+
         return $jobFailed ? Command::FAILURE : Command::SUCCESS;
     }
 

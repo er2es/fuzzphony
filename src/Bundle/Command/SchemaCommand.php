@@ -271,14 +271,39 @@ final class SchemaCommand extends Command
         return (bool) $io->askQuestion(new ConfirmationQuestion('Drop these Fuzzphony objects? (yes/no) [no]:', false));
     }
 
+    /**
+     * The apply runs in one transaction with transaction-scoped settings and lock; a dumped migration is not transactional, where
+     * SET LOCAL / set_config(..., true) only warn and the transaction lock is released at once. Same statements, session-level.
+     */
+    private static function sessionLevel(string $sql): string
+    {
+        if (str_starts_with($sql, 'SELECT pg_advisory_xact_lock(')) {
+            return 'SELECT pg_advisory_lock(' . substr($sql, strlen('SELECT pg_advisory_xact_lock('));
+        }
+        if (str_starts_with($sql, 'SET LOCAL lock_timeout')) {
+            return 'SET lock_timeout' . substr($sql, strlen('SET LOCAL lock_timeout'));
+        }
+        if (str_starts_with($sql, "SELECT set_config('search_path',") && str_ends_with($sql, ", true)")) {
+            return substr($sql, 0, -strlen(', true)')) . ', false)';
+        }
+
+        return $sql;
+    }
+
     private function writeMigration(SchemaPlan $plan, string $directory, string $namespace): ?string
     {
         $class = 'Version' . date('YmdHis');
         $up = implode("\n", array_map(
-            static fn(Statement $s): string => sprintf("        // %s\n        \$this->addSql(%s);", $s->description, var_export($s->sql, true)),
+            static fn(Statement $s): string => sprintf("        // %s\n        \$this->addSql(%s);", $s->description, var_export(self::sessionLevel($s->sql), true)),
             // a statement that needs the database's answer to know what to run (dropping stale indexes) is for --apply, the doctor reports what is left
             array_filter($plan->statements, static fn(Statement $s): bool => $s->forEach === null && $s->params === []),
         ));
+        // the migration is not transactional (CREATE INDEX CONCURRENTLY), so the transaction-scoped safety statements of the apply
+        // are session-level here; put the session back when done
+        $up .= "\n        // Give the session back: the apply lock, the lock timeout and the pinned search path\n"
+            . "        \$this->addSql('RESET lock_timeout');\n"
+            . "        \$this->addSql('RESET search_path');\n"
+            . "        \$this->addSql(" . var_export("SELECT pg_advisory_unlock(hashtextextended('fuzzphony:schema-apply', 0))", true) . ');';
         $code = <<<PHP
             <?php
 
