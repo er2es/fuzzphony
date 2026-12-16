@@ -355,6 +355,29 @@ final class WorkerTest extends TestCase
         self::assertSame([['gauge', 'fuzzphony.queue.depth', 5.0, ['index' => 'products']]], $gauges);
     }
 
+    public function testTheGaugesCountingRowsAreSampledAtMostEveryFifteenSecondsPerIndex(): void
+    {
+        $products = Indexes::products();
+        $metrics = new RecordingMetricsCollector();
+        $now = 100.0;
+        $engine = self::createStub(Engine::class);
+        $engine->method('rebuildRequested')->willReturn(false);
+        $engine->method('queueSize')->willReturn(5);
+        $engine->method('processQueue')->willReturn(0);
+        $worker = new Worker($engine, metrics: $metrics, clock: static function () use (&$now): float {
+            return $now;
+        });
+
+        $count = static fn(): int => count(array_filter($metrics->calls, static fn(array $c): bool => $c[1] === 'fuzzphony.queue.depth'));
+        $worker->runOnce([$products]);
+        $now = 114.0;
+        $worker->runOnce([$products]);
+        self::assertSame(1, $count(), 'a second cycle within 15 s reads no counts');
+        $now = 115.0;
+        $worker->runOnce([$products]);
+        self::assertSame(2, $count());
+    }
+
     public function testRunOnceIncrementsProcessedByTheTotalDrained(): void
     {
         $products = Indexes::products();

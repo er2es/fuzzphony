@@ -371,9 +371,27 @@ final readonly class IndexMaintenance
             return 0;
         }
 
-        return $this->guard->run('queue processing', fn(): int => Coerce::int($this->connection->fetchValue(
-            sprintf('SELECT %s()', $this->names->drainFunction($index)),
-        )), Hints::SCHEMA_AND_DOCTOR);
+        return $this->guard->run('queue processing', function () use ($index): int {
+            $moved = 0;
+            // each call moves a bounded stretch of the log; the next one starts where it ended (an empty log costs one read-only probe)
+            for ($round = 0; $round < self::DRAIN_ROUNDS && $this->logHasEntries($index); ++$round) {
+                $moved += Coerce::int($this->connection->fetchValue(sprintf('SELECT %s()', $this->names->drainFunction($index))));
+            }
+
+            return $moved;
+        }, Hints::SCHEMA_AND_DOCTOR);
+    }
+
+    /** A drain call per cycle is bounded: a backlog of many stretches is finished by the following calls. */
+    private const int DRAIN_ROUNDS = 25;
+
+    /** Whether the shared log holds an entry past the index's cursor (a read-only probe: no lock, no transaction id). */
+    private function logHasEntries(IndexDefinition $index): bool
+    {
+        return (bool) $this->connection->fetchValue(
+            sprintf('SELECT EXISTS (SELECT 1 FROM %s AS w JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)', $this->names->watches(), $this->names->watchLog()),
+            ['index' => $index->name],
+        );
     }
 
     public function processQueue(IndexDefinition $index, int $limit): int
