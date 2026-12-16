@@ -904,9 +904,13 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         }
 
         return sprintf(
-            "DELETE FROM %s AS s\n    WHERE s.id = ANY(p_ids)\n      AND NOT EXISTS (SELECT 1 FROM (%s) AS doc WHERE doc.fz_id = s.id)",
+            "DELETE FROM %s AS s\n    WHERE s.id = ANY(p_ids)\n      AND NOT EXISTS (SELECT 1 FROM (%s) AS doc WHERE %sdoc.fz_id = s.id)",
             $table,
             $index->hasCompositeKey() ? DocumentSql::select($index, 'ARRAY[s.id COLLATE "default"]') : $document,
+            // the join qual `doc.fz_id = s.id` is not pushed into a source the planner cannot flatten (GROUP BY, DISTINCT ON, a window
+            // function, LIMIT): the restriction to p_ids is (it is implied by s.id = ANY(p_ids), so the result is the same) and a
+            // refresh batch no longer aggregates the whole source
+            $index->hasCompositeKey() || $index->isMultiSource() ? '' : 'doc.fz_id = ANY(p_ids) AND ',
         );
     }
 

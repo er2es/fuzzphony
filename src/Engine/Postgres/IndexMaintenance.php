@@ -291,7 +291,7 @@ final readonly class IndexMaintenance
                     DELETE FROM %1$s AS s
                     USING batch AS b
                     WHERE s.id = b.id
-                      AND NOT EXISTS (SELECT 1 FROM (%3$s) AS doc WHERE doc.fz_id = b.id)
+                      AND NOT EXISTS (SELECT 1 FROM (%3$s) AS doc WHERE %4$sdoc.fz_id = b.id)
                     RETURNING 1
                 )
                 SELECT (SELECT count(*) FROM batch) AS scanned,
@@ -301,6 +301,8 @@ final readonly class IndexMaintenance
             $sidecar,
             self::where($first ? null : 's.id > CAST(:after AS ' . $idType . ')', $kind === null ? null : 's.kind = ' . Sql::string($kind)),
             $documents,
+            // see PostgresSchemaGenerator::orphanDelete(): restricts a source that is not flattened (GROUP BY ...) to the batch
+            $multi || $index->hasCompositeKey() ? '' : 'doc.fz_id = ANY(ARRAY(SELECT x.id FROM batch AS x)) AND ',
         );
 
         $removed = $this->pruneBatches($index, $sql, $batchSize);
