@@ -381,6 +381,12 @@ final readonly class Fuzzphony
         return $this->registry;
     }
 
+    /** @internal the gate this instance's searches pass through (guards, rate limit, search log); null when it was built without one. Read by the record linkage, which must run its lookups through the same gate. */
+    public function searchGate(): ?SearchGate
+    {
+        return $this->gate;
+    }
+
     /** @internal */
     public function engine(): Engine
     {

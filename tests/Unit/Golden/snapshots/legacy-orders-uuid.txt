@@ -89,7 +89,7 @@ FROM (SELECT * FROM "legacy_order") AS d) AS doc
     DELETE FROM "public"."fuzzphony_legacy_orders" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."order_id" AS fz_id, d."customer" AS "fld_customer", d."note" AS "fld_note"
-FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     IF to_regclass('"public"."fuzzphony_legacy_orders__changes"') IS NOT NULL THEN
         INSERT INTO "public"."fuzzphony_legacy_orders__changes" (id) SELECT DISTINCT u.id FROM unnest(p_ids) AS u(id) WHERE u.id IS NOT NULL ORDER BY u.id ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;
@@ -140,7 +140,7 @@ FROM (SELECT * FROM "legacy_order") AS d) AS doc
     DELETE FROM "public"."fuzzphony_legacy_orders__next" AS s
     WHERE s.id = ANY(p_ids)
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."order_id" AS fz_id, d."customer" AS "fld_customer", d."note" AS "fld_note"
-FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = s.id);
+FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = ANY(p_ids) AND doc.fz_id = s.id);
 
     RETURN written;
 END
@@ -194,6 +194,9 @@ LANGUAGE plpgsql SET search_path FROM CURRENT AS $fuzzphony$
 DECLARE
     v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;
     v_lo bigint;
+    v_top bigint;
+    v_first bigint;
+    v_cap bigint;
     v_n integer := 0;
     v_m integer;
     v_m2 integer;
@@ -203,20 +206,29 @@ DECLARE
     v_key text;
     v_done boolean := false;
 BEGIN
-    SELECT cur_xid INTO v_lo FROM "public"."fuzzphony_watches" WHERE index_name = 'legacy_orders' AND watch_no = 0 FOR UPDATE SKIP LOCKED;
+    -- nothing logged past the cursor: no row lock, so an idle drain writes nothing and spends no transaction id
+    SELECT w.cur_xid INTO v_lo FROM "public"."fuzzphony_watches" AS w WHERE w.index_name = 'legacy_orders' AND w.watch_no = 0
+       AND EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" AS e WHERE e.tbl = '"legacy_order"' AND e.xid >= w.cur_xid AND e.xid < v_hi) FOR UPDATE OF w SKIP LOCKED;
     IF FOUND AND v_lo < v_hi THEN
         v_bad := 0;
+        -- one drain moves a bounded stretch of the log (whole transactions, at least the oldest one), the next call the rest
+        v_top := v_hi;
+        SELECT min(c.xid) INTO v_first FROM "public"."fuzzphony_watch_log" AS c WHERE c.tbl = '"legacy_order"' AND c.xid >= v_lo AND c.xid < v_hi;
+        SELECT c.xid INTO v_cap FROM "public"."fuzzphony_watch_log" AS c WHERE c.tbl = '"legacy_order"' AND c.xid >= v_lo AND c.xid < v_hi ORDER BY c.xid OFFSET 20000 LIMIT 1;
+        IF FOUND THEN
+            v_top := CASE WHEN v_cap > v_first THEN v_cap ELSE v_first + 1 END;
+        END IF;
         -- the key of a log row is text that any role with INSERT on the log can write. The keys that cannot be cast to the key's type are
         -- found once, set-based (anchored regexes by type), skipped and counted (they can never succeed, so never retried). A key type
         -- without such a check, or a surprise, falls back to retrying the batch key by key.
         v_kind := NULL;
         SELECT CASE a.atttypid WHEN 'int2'::regtype THEN 1 WHEN 'int4'::regtype THEN 2 WHEN 'int8'::regtype THEN 3 WHEN 'uuid'::regtype THEN 4 ELSE 0 END INTO v_kind
           FROM pg_attribute AS a WHERE a.attrelid = to_regclass('"legacy_order"') AND a.attname = 'order_id' AND NOT a.attisdropped;
-        SELECT count(*) INTO v_bad FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"legacy_order"' AND r.key_column = 'order_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'customer', 'note']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
+        SELECT count(*) INTO v_bad FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"legacy_order"' AND r.key_column = 'order_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'customer', 'note']::text[])) AND NOT (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END);
         BEGIN
             INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
             WITH g AS MATERIALIZED (
-                SELECT DISTINCT r.key FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"legacy_order"' AND r.key_column = 'order_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'customer', 'note']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
+                SELECT DISTINCT r.key FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"legacy_order"' AND r.key_column = 'order_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'customer', 'note']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END)
             )
             SELECT DISTINCT 'legacy_orders', a.doc_id::text
               FROM g AS r
@@ -227,7 +239,7 @@ BEGIN
             GET DIAGNOSTICS v_m = ROW_COUNT;
         EXCEPTION WHEN data_exception THEN
             v_m := 0;
-            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"legacy_order"' AND r.key_column = 'order_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_hi AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'customer', 'note']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
+            FOR v_key, v_cnt IN SELECT r.key, count(*) FROM "public"."fuzzphony_watch_log" AS r WHERE r.tbl = '"legacy_order"' AND r.key_column = 'order_id' AND r.op <> 'T' AND r.xid >= v_lo AND r.xid < v_top AND r.key IS NOT NULL AND (r.op <> 'U' OR jsonb_exists_any(r.chg, ARRAY['*', 'customer', 'note']::text[])) AND (r.key IS NULL OR CASE v_kind WHEN 1 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -32768 AND 32767 ELSE false END WHEN 2 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -2147483648 AND 2147483647 ELSE false END WHEN 3 THEN CASE WHEN r.key ~ '^-?[0-9]{1,30}$' THEN r.key::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 ELSE false END WHEN 4 THEN r.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ELSE true END) GROUP BY r.key LOOP
                 BEGIN
                     INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
                     SELECT DISTINCT 'legacy_orders', a.doc_id::text
@@ -243,7 +255,7 @@ BEGIN
             END LOOP;
         END;
         v_n := v_n + v_m;
-        IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" WHERE tbl = '"legacy_order"' AND op = 'T' AND xid >= v_lo AND xid < v_hi) THEN
+        IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" WHERE tbl = '"legacy_order"' AND op = 'T' AND xid >= v_lo AND xid < v_top) THEN
     IF NOT EXISTS (SELECT 1 FROM "legacy_order") THEN
         DELETE FROM "public"."fuzzphony_legacy_orders";
         IF to_regclass('"public"."fuzzphony_legacy_orders__changes"') IS NULL THEN
@@ -254,7 +266,7 @@ BEGIN
                     ON CONFLICT (index_name, doc_id) DO UPDATE SET queued_at = clock_timestamp();
     END IF;
         END IF;
-        UPDATE "public"."fuzzphony_watches" SET cur_xid = v_hi, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'legacy_orders' AND watch_no = 0;
+        UPDATE "public"."fuzzphony_watches" SET cur_xid = v_top, bad_rows = bad_rows + v_bad, bad_at = CASE WHEN v_bad > 0 THEN now() ELSE bad_at END WHERE index_name = 'legacy_orders' AND watch_no = 0;
         v_done := true;
     END IF;
     IF v_done THEN
@@ -486,7 +498,7 @@ WITH batch AS (
     USING batch AS b
     WHERE s.id = b.id
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."order_id" AS fz_id, d."customer" AS "fld_customer", d."note" AS "fld_note"
-FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = b.id)
+FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = ANY(ARRAY(SELECT x.id FROM batch AS x)) AND doc.fz_id = b.id)
     RETURNING 1
 )
 SELECT (SELECT count(*) FROM batch) AS scanned,
@@ -501,7 +513,7 @@ WITH batch AS (
     USING batch AS b
     WHERE s.id = b.id
       AND NOT EXISTS (SELECT 1 FROM (SELECT d."order_id" AS fz_id, d."customer" AS "fld_customer", d."note" AS "fld_note"
-FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = b.id)
+FROM (SELECT * FROM "legacy_order") AS d) AS doc WHERE doc.fz_id = ANY(ARRAY(SELECT x.id FROM batch AS x)) AND doc.fz_id = b.id)
     RETURNING 1
 )
 SELECT (SELECT count(*) FROM batch) AS scanned,
@@ -517,12 +529,14 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THE
 -- result: null
 
 ### drainChanges
-SELECT "public"."fuzzphony_drain_legacy_orders"()
+SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)
+-- params: {"index":"legacy_orders"}
 
 -- result: 0
 
 ### processQueue
-SELECT "public"."fuzzphony_drain_legacy_orders"()
+SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)
+-- params: {"index":"legacy_orders"}
 
 BEGIN
 
@@ -689,22 +703,20 @@ FROM (SELECT * FROM "legacy_order") AS d) AS d WHERE d.fz_id = ANY(CAST(:p12 AS 
 
 ### search (plain)
 WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
-fts_fast AS (
-    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+fts_scan AS MATERIALIZED (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
     FROM "public"."fuzzphony_legacy_orders" AS s CROSS JOIN q
     WHERE s.tsv @@ q.tsq AND TRUE
-    LIMIT 2000
+    LIMIT 100000
+),
+fts_fast AS (
+    SELECT id FROM fts_scan LIMIT 2000
 ),
 fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 2000
     UNION ALL
     SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
-            FROM "public"."fuzzphony_legacy_orders" AS s CROSS JOIN q
-            WHERE s.tsv @@ q.tsq AND TRUE
-            LIMIT 100000
-        ) AS w
+        SELECT w.id, w.r_text FROM fts_scan AS w
         WHERE (SELECT count(*) FROM fts_fast) >= 2000
         ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
         LIMIT 2000
@@ -742,22 +754,20 @@ ORDER BY page.score DESC NULLS LAST, page.id
 
 ### search (typo, facets, highlight)
 WITH q AS MATERIALIZED (SELECT to_tsquery('"public"."fuzzphony_english"'::regconfig, :p0) AS tsq, "public"."fuzzphony_norm"(:p1) AS norm),
-fts_fast AS (
-    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text
+fts_scan AS MATERIALIZED (
+    SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
     FROM "public"."fuzzphony_legacy_orders" AS s CROSS JOIN q
     WHERE s.tsv @@ q.tsq AND TRUE
-    LIMIT 2000
+    LIMIT 100000
+),
+fts_fast AS (
+    SELECT id FROM fts_scan LIMIT 2000
 ),
 fts AS (
-    SELECT id, r_text FROM fts_fast WHERE (SELECT count(*) FROM fts_fast) < 2000
+    SELECT id, r_text FROM fts_scan WHERE (SELECT count(*) FROM fts_fast) < 2000
     UNION ALL
     SELECT id, r_text FROM (
-        SELECT w.id, w.r_text FROM (
-            SELECT s.id, ts_rank_cd('{0.1,0.2,0.4,1}'::real[], s.tsv, q.tsq, 32)::double precision AS r_text, CASE WHEN q.norm <> '' AND s.exact = q.norm THEN 0.5 ELSE 0 END::double precision AS exact_bonus, CASE WHEN q.norm <> '' AND s.exact <> q.norm AND left(s.exact, length(q.norm)) = q.norm THEN 0.2 ELSE 0 END::double precision AS prefix_bonus, 0::double precision AS boost_bonus, 0::double precision AS recency_bonus
-            FROM "public"."fuzzphony_legacy_orders" AS s CROSS JOIN q
-            WHERE s.tsv @@ q.tsq AND TRUE
-            LIMIT 100000
-        ) AS w
+        SELECT w.id, w.r_text FROM fts_scan AS w
         WHERE (SELECT count(*) FROM fts_fast) >= 2000
         ORDER BY 1 * w.r_text + w.exact_bonus + w.prefix_bonus + w.boost_bonus + w.recency_bonus DESC, w.id
         LIMIT 2000

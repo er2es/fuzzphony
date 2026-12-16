@@ -135,6 +135,50 @@ final class SharedWatchTest extends TestCase
         self::assertSame(0, $this->int('SELECT count(*) FROM fuzzphony_watch_log'), 'read by both: pruned');
     }
 
+    public function testAnIdleDrainTakesNoRowLockAndSpendsNoTransactionId(): void
+    {
+        $a = $this->index('sw_a', 'name');
+        $this->install([$a]);
+        $xmax = fn(): int => $this->int('SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint');
+
+        $this->engine->processQueue($a, 0);
+        $before = $xmax();
+        for ($i = 0; $i < 5; ++$i) {
+            self::assertSame(0, $this->engine->processQueue($a, 0));
+        }
+        // before the probe every drain took the registry row lock and so spent one transaction id; others (autovacuum) may take one
+        self::assertLessThanOrEqual(2, $xmax() - $before);
+    }
+
+    public function testADrainMovesABoundedStretchOfTheLogAndTheNextCallTheRest(): void
+    {
+        $a = $this->index('sw_a', 'name');
+        $this->install([$a]);
+        $this->connection->execute("UPDATE fz_product SET name = 'Quokkaname' WHERE id = 1");
+        $row = $this->connection->fetchAll('SELECT tbl, key_column, op FROM fuzzphony_watch_log LIMIT 1');
+        $this->engine->processQueue($a, 0);
+        $this->connection->execute('DELETE FROM fuzzphony_queue');
+        $this->connection->execute('DELETE FROM fuzzphony_watch_log');
+        $cap = \Fuzzphony\Engine\Postgres\Schema\SharedWatch::DRAIN_LOG_ROWS;
+        $per = intdiv($cap, 2) + 1;
+        // three committed transactions of (about) half the cap each: no two fit in one drain call together with the third
+        foreach ([0, 1, 2] as $n) {
+            $this->connection->execute(
+                "INSERT INTO fuzzphony_watch_log (tbl, xid, op, key_column, key) SELECT :t, txid_current(), 'I', :c, (:o + g)::text FROM generate_series(1, :n) AS g",
+                ['t' => Coerce::str($row[0]['tbl']), 'c' => Coerce::str($row[0]['key_column']), 'o' => 100000 * ($n + 1), 'n' => $per],
+            );
+        }
+        $function = Coerce::str($this->connection->fetchValue("SELECT p.oid::regproc::text FROM pg_proc p WHERE p.proname LIKE 'fuzzphony_drain%sw_a%'"));
+        $first = Coerce::int($this->connection->fetchValue(sprintf('SELECT %s()', $function)));
+        self::assertGreaterThan(0, $first);
+        self::assertLessThanOrEqual($cap, $first, 'one call stays within the cap');
+        self::assertSame($first, $this->int('SELECT count(*) FROM fuzzphony_queue'));
+        self::assertLessThan(3 * $per, $first, 'not the whole backlog in one call');
+
+        $this->engine->processQueue($a, 0);
+        self::assertSame(3 * $per, $this->int('SELECT count(*) FROM fuzzphony_queue'), 'the following calls move the rest: no change is lost');
+    }
+
     public function testAChangeIsNotReadWhileAnOlderWritingTransactionIsStillOpen(): void
     {
         $a = $this->index('sw_a', 'name');

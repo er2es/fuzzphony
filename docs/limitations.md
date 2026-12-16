@@ -107,8 +107,8 @@ candidates or in which order ([Security](security.md)). A search whose word has 
   matches in index order; a word with more matches is ranked among those only, so the document that would rank first can be missing (`wireless` has 100 005
   matches on the 1 000 000-row benchmark catalogue and the five beyond the budget are not found). The budget counts
   work, not rows: it is divided by the number of words of the query (16 words scan the first 6 250 matches, never fewer than the candidates asked for), and
-  excluded words are not looked up for the rank. A one-word query costs about 1 microsecond per scanned match, 290 ms for `wireless` (100 005 matches) at 1 000 000 rows ([Benchmarks](benchmarks.md#common-words)).
-- **A word under the limit costs what it did**; a word over it costs one more pass over its matches.
+  excluded words are not looked up for the rank. The budget bounds the ranking, not the index lookup (which reads every match of the word): measured, a one-word query costs about 3 microseconds per scanned match, 290 ms for `wireless` (100 005 matches) at 1 000 000 rows ([Benchmarks](benchmarks.md#common-words)).
+- **A word under the limit costs what it did**; a word over it costs the ordering of the scanned matches (one scan of its matches feeds the first page and the ordering).
 - `relevance.min_score` keeps documents under it out of the candidate slots, so a query that needs it still finds its best documents.
 
 **Typo-tolerant branch: the first matches of the trigram index; exact only while a word has no more matches than the limit.** For each typo-tolerant
@@ -133,7 +133,7 @@ the filters, not by the table's physical order; for everyone else's typo branch 
 at, and the sort key only orders them. `exactCounts()` counts everything the query matches, for the total and the facets, but the page of hits is still
 the ranked candidates ([Facets](searching.md#facets)).
 
-Why: it keeps the latency of a search bounded however common its words are ([ADR 0005](adr/0005-candidate-limit.md)). What to do: make the query more
+Why: it keeps the ranking work of a search bounded however common its words are (the index lookup of a word still grows with its matches; [ADR 0005](adr/0005-candidate-limit.md)). What to do: make the query more
 specific (more words, a filter, a field scope), or raise `limits.candidates` (per index or per query, up to 10 000). Use `exactCounts()` only on queries
 you control (never wire it to request input): it can take seconds on a large index.
 

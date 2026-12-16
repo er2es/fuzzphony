@@ -112,8 +112,8 @@ in a container with the default `shared_buffers`; the catalogue is the benchmark
 | 4 common words OR | 48 ms | 110 ms |
 
 What is left is mostly the index scan that finds the matches, which the budget does not shorten, plus the ranking of up to 100 000 matches. The scan
-budget is what bounds the 1 000 000-row column (without it `ideal` costs about 950 ms there); the cost is about 1 microsecond per scanned match for one
-word. A restricted viewer's search of a word that is common in a field the viewer cannot see is slow for a different reason
+budget is what bounds the 1 000 000-row column (without it `ideal` costs about 950 ms there); the cost is about 3 microseconds per scanned match for one
+word (290 ms for the 100 005 matches of `wireless`; the budget bounds the ranking, the index lookup of the word grows with its matches). A restricted viewer's search of a word that is common in a field the viewer cannot see is slow for a different reason
 ([Known limitations](limitations.md#a-restricted-viewers-very-common-word-in-a-hidden-typo-tolerant-field)). The figures are warm; the first run after a
 restart reads the table from disk.
 

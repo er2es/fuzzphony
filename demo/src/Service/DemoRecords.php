@@ -17,6 +17,18 @@ final readonly class DemoRecords
     }
 
     /**
+     * The row count a page shows: the planner's estimate (`pg_class.reltuples`), a catalog read; the exact count only while the table
+     * has never been analysed (right after seeding), because `count(*)` of a million-row table on every render is tens of milliseconds.
+     */
+    public function estimatedRows(string $profile): int
+    {
+        $table = Linkage::PROFILES[$profile]['table'];
+        $estimate = (int) $this->dbal->fetchOne('SELECT reltuples::bigint FROM pg_class WHERE oid = to_regclass(:t)', ['t' => $table]);
+
+        return $estimate > 0 ? $estimate : $this->rows($profile);
+    }
+
+    /**
      * @param list<int> $ids
      *
      * @return array<int, array<string, mixed>>

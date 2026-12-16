@@ -269,6 +269,19 @@ final class SearchLogStoreTest extends TestCase
         self::assertSame(0, $store->purgeSearchLog($cut));
     }
 
+    public function testAPurgeOfMoreRowsThanOneBatchDeletesThemAllAndOnlyThem(): void
+    {
+        $store = $this->store();
+        $store->writeSearchLog([$this->record($this->now->modify('+1 day'), 'new')]);
+        $this->connection->execute(
+            "INSERT INTO fuzzphony_search_log (at, index_name, query, query_norm, hits, took_ms, used_fuzzy, status) SELECT :at::timestamptz - make_interval(secs => g), 'products', 'old ' || g, 'old ' || g, 1, 1.0, false, 'ok' FROM generate_series(1, 25005) AS g",
+            ['at' => $this->now->format('Y-m-d H:i:s.uP')],
+        );
+
+        self::assertSame(25005, $store->purgeSearchLog($this->now), 'two full batches and a part');
+        self::assertSame(['new'], array_column($this->connection->fetchAll('SELECT query FROM fuzzphony_search_log'), 'query'));
+    }
+
     public function testWritingNothingIsANoOp(): void
     {
         $connection = new InterceptingConnection($this->connection);

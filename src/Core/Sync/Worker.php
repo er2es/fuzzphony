@@ -18,6 +18,8 @@ use Fuzzphony\Core\Support\ErrorSummary;
 final class Worker
 {
     /** Seconds before a failed rebuild job is tried again by the same worker; doubles per failure in a row, up to BACKOFF_MAX. */
+    /** The queue and log gauges (they count rows) are sampled at most this often per index, in seconds. */
+    private const int GAUGE_INTERVAL = 15;
     private const int BACKOFF = 60;
     private const int BACKOFF_MAX = 3_600;
 
@@ -38,6 +40,8 @@ final class Worker
 
     /** @var array<string, array{int, float}> the back-off (seconds) and when to process this queue again, by index name */
     private array $queueBackoff = [];
+    /** @var array<string, float> when the gauges of an index were last sampled */
+    private array $gaugedAt = [];
 
     /** @var array<string, \Throwable> */
     private array $queueFailures = [];
@@ -148,9 +152,12 @@ final class Worker
                 break;
             }
             $total += $this->rebuildIfRequested($index);
-            $this->metrics->gauge('fuzzphony.queue.depth', (float) $this->engine->queueSize($index), ['index' => $index->name]);
-            foreach ($this->engine->operationalStats($index) as $gauge => $value) {
-                $this->metrics->gauge($gauge, $value, ['index' => $index->name]);
+            if (($this->gaugedAt[$index->name] ?? -INF) + self::GAUGE_INTERVAL <= ($this->clock)()) {
+                $this->gaugedAt[$index->name] = ($this->clock)();
+                $this->metrics->gauge('fuzzphony.queue.depth', (float) $this->engine->queueSize($index), ['index' => $index->name]);
+                foreach ($this->engine->operationalStats($index) as $gauge => $value) {
+                    $this->metrics->gauge($gauge, $value, ['index' => $index->name]);
+                }
             }
             if (($this->queueBackoff[$index->name][1] ?? 0.0) > ($this->clock)()) {
                 continue; // its queue failed a moment ago: the other indexes go on, this one is tried again after the back-off
