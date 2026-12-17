@@ -608,11 +608,11 @@
         },
         {
             "name": "fuzzphony/fuzzphony",
-            "version": "121.x-dev",
+            "version": "dev-deps-update",
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "543dffe64a35a7a085e1e4e9b2665023cd63db76"
+                "reference": "28f5774be0a8dbca56af7168fffe0301987ed7e9"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -5129,16 +5129,16 @@
         },
         {
             "name": "symfony/ux-live-component",
-            "version": "v3.9.0",
+            "version": "v3.9.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/ux-live-component.git",
-                "reference": "285fe90e9a95f6c5c8a9601d57115d1bc242a04e"
+                "reference": "b43ee29b1f5b34435216b2e65f7049b9efcfe07e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/ux-live-component/zipball/285fe90e9a95f6c5c8a9601d57115d1bc242a04e",
-                "reference": "285fe90e9a95f6c5c8a9601d57115d1bc242a04e",
+                "url": "https://api.github.com/repos/symfony/ux-live-component/zipball/b43ee29b1f5b34435216b2e65f7049b9efcfe07e",
+                "reference": "b43ee29b1f5b34435216b2e65f7049b9efcfe07e",
                 "shasum": ""
             },
             "require": {
@@ -5148,7 +5148,7 @@
                 "symfony/property-info": "^7.4|^8.0",
                 "symfony/stimulus-bundle": "^2.9|^3.0",
                 "symfony/type-info": "^7.4|^8.0",
-                "symfony/ux-twig-component": "^2.33.0|^3.0",
+                "symfony/ux-twig-component": "^2.36.5|^3.9.1",
                 "twig/twig": "^3.10.3|^4.0"
             },
             "conflict": {
@@ -5207,7 +5207,7 @@
                 "twig"
             ],
             "support": {
-                "source": "https://github.com/symfony/ux-live-component/tree/v3.9.0"
+                "source": "https://github.com/symfony/ux-live-component/tree/v3.9.1"
             },
             "funding": [
                 {
@@ -5227,21 +5227,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-11T10:40:37+00:00",
-            "published-time": "2026-12-11T10:41:08+00:00"
+            "time": "2026-12-16T10:24:25+00:00",
+            "published-time": "2026-12-16T10:25:10+00:00"
         },
         {
             "name": "symfony/ux-turbo",
-            "version": "v3.9.0",
+            "version": "v3.9.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/ux-turbo.git",
-                "reference": "2122d1f76775c1a948e9938c139890219effbed5"
+                "reference": "56c01d9a854dfbb039f73f8f78e5757eae2ae586"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/ux-turbo/zipball/2122d1f76775c1a948e9938c139890219effbed5",
-                "reference": "2122d1f76775c1a948e9938c139890219effbed5",
+                "url": "https://api.github.com/repos/symfony/ux-turbo/zipball/56c01d9a854dfbb039f73f8f78e5757eae2ae586",
+                "reference": "56c01d9a854dfbb039f73f8f78e5757eae2ae586",
                 "shasum": ""
             },
             "require": {
@@ -5312,7 +5312,7 @@
                 "turbo-stream"
             ],
             "support": {
-                "source": "https://github.com/symfony/ux-turbo/tree/v3.9.0"
+                "source": "https://github.com/symfony/ux-turbo/tree/v3.9.1"
             },
             "funding": [
                 {
@@ -5332,21 +5332,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-11T10:40:37+00:00",
-            "published-time": "2026-12-11T10:41:00+00:00"
+            "time": "2026-12-16T10:24:25+00:00",
+            "published-time": "2026-12-16T10:25:04+00:00"
         },
         {
             "name": "symfony/ux-twig-component",
-            "version": "v3.9.0",
+            "version": "v3.9.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/ux-twig-component.git",
-                "reference": "5307c52d0d36c0f8386db73a28af578eed16601f"
+                "reference": "cd13bd7435516b9ba782ea50ec32278e7d2db757"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/ux-twig-component/zipball/5307c52d0d36c0f8386db73a28af578eed16601f",
-                "reference": "5307c52d0d36c0f8386db73a28af578eed16601f",
+                "url": "https://api.github.com/repos/symfony/ux-twig-component/zipball/cd13bd7435516b9ba782ea50ec32278e7d2db757",
+                "reference": "cd13bd7435516b9ba782ea50ec32278e7d2db757",
                 "shasum": ""
             },
             "require": {
@@ -5402,7 +5402,7 @@
                 "twig"
             ],
             "support": {
-                "source": "https://github.com/symfony/ux-twig-component/tree/v3.9.0"
+                "source": "https://github.com/symfony/ux-twig-component/tree/v3.9.1"
             },
             "funding": [
                 {
@@ -5422,8 +5422,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T17:01:02+00:00",
-            "published-time": "2026-12-11T10:41:04+00:00"
+            "time": "2026-12-15T18:30:06+00:00",
+            "published-time": "2026-12-16T10:25:00+00:00"
         },
         {
             "name": "symfony/var-dumper",
