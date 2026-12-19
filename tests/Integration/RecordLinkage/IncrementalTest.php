@@ -657,6 +657,8 @@ final class IncrementalTest extends TestCase
         self::assertStringContainsString((string) $member, $why->getDisplay());
         self::assertSame(0, $why->execute(["profile" => "inp", "key" => "900005", "--json" => true]));
         $json = json_decode($why->getDisplay(), true);
+        self::assertIsArray($json);
+        self::assertIsArray($json[0]);
         self::assertSame("join", $json[0]["action"]);
         self::assertSame(0, $why->execute(["profile" => "inp", "key" => "999999"]));
         self::assertStringContainsString("No incremental step: the row only ever was in batch clusters", $why->getDisplay());
@@ -690,7 +692,7 @@ final class IncrementalTest extends TestCase
             #[\Override]
             public function log(mixed $level, string|\Stringable $message, array $context = []): void
             {
-                $this->logged[] = $level . ": " . $message;
+                $this->logged[] = (is_string($level) ? $level : "?") . ": " . $message;
             }
         };
         try {

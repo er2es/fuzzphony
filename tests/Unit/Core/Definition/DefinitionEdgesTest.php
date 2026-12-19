@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\Core\Definition;
 
+use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\ArrayDefinitionLoader;
 use Fuzzphony\Core\Definition\CompositeKey;
 use Fuzzphony\Core\Definition\DefinitionValidator;
 use Fuzzphony\Core\Definition\FieldDefinition;
 use Fuzzphony\Core\Definition\IdType;
-use Fuzzphony\Core\Definition\IndexBuilder;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Definition\IndexSource;
 use Fuzzphony\Core\Definition\ManyValues;
@@ -23,7 +23,6 @@ use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Sync\ReindexOptions;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
-use Fuzzphony\Core\Database\Connection;
 use PHPUnit\Framework\TestCase;
 
 /** The edges of the definition layer: refusals that a malformed definition meets, each with its exact message. */
@@ -54,7 +53,7 @@ final class DefinitionEdgesTest extends TestCase
 
     public function testAKeyLongerThanAnyKeyMayBeIsRefusedBeforeItIsValidated(): void
     {
-        $key = CompositeKey::of(['a', 'b'], [IdType::String, IdType::Int]);
+        $key = CompositeKey::of(['a', 'b'], ['a' => IdType::String, 'b' => IdType::Int]);
         $this->expectException(InvalidArgument::class);
         $this->expectExceptionMessage(sprintf('the key is longer than %d bytes', CompositeKey::MAX_BYTES));
         $key->parts(['a' => str_repeat('x', CompositeKey::MAX_BYTES + 1), 'b' => 1]);

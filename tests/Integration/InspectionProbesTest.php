@@ -8,12 +8,12 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Fuzzphony;
-use Fuzzphony\Core\Registry\IndexRegistry;
-use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Core\Inspection\CheckStatus;
+use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Engine\Postgres\Inspection\ManyProbe;
 use Fuzzphony\Engine\Postgres\Inspection\SourceProbe;
 use Fuzzphony\Engine\Postgres\Inspection\WatchCoverage;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use PHPUnit\Framework\TestCase;
 
 /** The zero-row probes of the doctor: what they say when a source or a child table cannot be read, and that a failing clean-up never hides the answer. */

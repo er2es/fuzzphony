@@ -284,7 +284,7 @@ final class WorkerRunTest extends TestCase
             public function __construct(private array &$ran, private ?Worker &$worker) {}
 
             #[\Override]
-            public function run(): ?string
+            public function run(): string
             {
                 $this->ran[] = "first";
                 $this->worker?->stop(); // SIGTERM arrives while the first job runs
@@ -297,7 +297,7 @@ final class WorkerRunTest extends TestCase
             public function __construct(private array &$ran) {}
 
             #[\Override]
-            public function run(): ?string
+            public function run(): string
             {
                 $this->ran[] = "second";
 

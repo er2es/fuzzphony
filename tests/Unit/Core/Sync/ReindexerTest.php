@@ -259,11 +259,6 @@ final class ReindexerTest extends TestCase
         new Reindexer($engine)->run(Indexes::products(), new ReindexOptions());
     }
 
-    /**
-     * @param list<list<int>> $batches what sourceIds() returns, call by call
-     *
-     * @return Engine&MockObject
-     */
     public function testASourceRunInPlaceDiscardsALeftoverRebuildFirstButAResumedOneKeepsIt(): void
     {
         $index = Indexes::products()->withOnlySource("item");
@@ -291,6 +286,11 @@ final class ReindexerTest extends TestCase
         new Reindexer($resumed)->run($index, new ReindexOptions(inPlace: true, resumeAfter: 3));
     }
 
+    /**
+     * @param list<list<int>> $batches what sourceIds() returns, call by call
+     *
+     * @return Engine&MockObject
+     */
     private function engine(array $batches): Engine
     {
         $engine = $this->createMock(Engine::class);
