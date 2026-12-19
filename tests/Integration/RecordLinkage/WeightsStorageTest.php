@@ -100,12 +100,13 @@ final class WeightsStorageTest extends TestCase
         return new Trainer($this->fuzzphony, $this->connection, $this->profiles);
     }
 
-    private function trained(string $profile = 'person', string $tenant = '', float $lambda = 0.1): TrainingResult
+    /** @param array<string, string> $fallbacks */
+    private function trained(string $profile = 'person', string $tenant = '', float $lambda = 0.1, array $fallbacks = []): TrainingResult
     {
         $definition = $this->profiles->get($profile);
         $comparators = ComparatorFactory::build($definition, PackLoader::load($definition->locales));
 
-        return new TrainingResult($profile, $definition->index, $tenant, Model::fromPriors($comparators, $lambda), Weights::hashes($definition, $comparators), 1200, 42, self::stats());
+        return new TrainingResult($profile, $definition->index, $tenant, Model::fromPriors($comparators, $lambda), Weights::hashes($definition, $comparators), 1200, 42, self::stats(fallbacks: $fallbacks));
     }
 
     /**
@@ -608,5 +609,20 @@ x,Aa,canonical
         self::assertStringContainsString('-- ALTER TABLE "public"."fuzzphony_linkage_weights" OWNER TO "fuzzphony_admin";', $with->getDisplay());
         $plain->execute(['--dump-grants' => true]);
         self::assertStringNotContainsString('linkage_weights', $plain->getDisplay());
+    }
+    public function testTheActiveWeightsSkipInactiveVersionsShowTheFallbacksAndAreNullWithoutTheTable(): void
+    {
+        $linker = new \Fuzzphony\RecordLinkage\Linker($this->fuzzphony, $this->profiles);
+        $this->store->save($this->trained(fallbacks: ["name" => "the best level does not favour matches"]));
+        $this->store->save($this->trained(lambda: 0.2, fallbacks: ["name" => "no level favours matches"]));
+        $this->store->save($this->trained(lambda: 0.3), false);
+        $weights = $this->weightsOf($linker);
+
+        self::assertNotNull($weights);
+        self::assertSame(2, $weights->version, "the active one, not the newest or the oldest");
+        self::assertSame(["name" => "no level favours matches"], $weights->fallbacks);
+
+        $this->connection->execute(sprintf("DROP TABLE %s", $this->names->linkageWeights()));
+        self::assertNull($linker->activeWeights("person"), "a missing table is no weights, not an error");
     }
 }
