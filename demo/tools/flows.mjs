@@ -914,17 +914,17 @@ onceRows = rowOf(await listRows(''), onceWord);
 check('a search that found something is logged once, with its hits', onceRows.length === 1 && onceRows[0][5] !== '0', onceRows.map((r) => r.join(' | ')).join(' / '));
 
 // a total at the candidate cap is "2,000+", not "2,000.0" (the table of the most searched) or a bare 2,000 (the list)
-await go(page, `${BASE}/?q=wireless`);
+await go(page, `${BASE}/?q=office`); // "office" matches about a third of the catalogue (the usage "the office" and the category Office), so it is capped from about 6,000 rows up
 await page.waitForTimeout(2000);
 await go(page, `${BASE}/under-the-hood/analytics`);
 const analyticsText = await page.locator('main').innerText();
-// the cap is only reachable when a search matches 2,000 or more rows: read the average hits of the "wireless" row; a smaller stack cannot show the case
-const wirelessAvg = await page.locator('main tr').evaluateAll((trs) => {
-    const tr = trs.find((r) => /^\s*wireless\b/i.test(r.innerText));
+// the cap is only reachable when a search matches 2,000 or more rows: read the average hits of the "office" row; a smaller stack cannot show the case
+const officeAvg = await page.locator('main tr').evaluateAll((trs) => {
+    const tr = trs.find((r) => /^\s*office\b/i.test(r.innerText));
     const cells = tr ? [...tr.querySelectorAll('td.num')].map((c) => parseFloat(c.innerText.replace(/,/g, ''))).filter((n) => !Number.isNaN(n)) : [];
     return cells.length ? Math.max(...cells) : null;
 });
-if (wirelessAvg !== null && wirelessAvg < 2000 && !/2,000/.test(analyticsText)) skip('analytics: a capped total is shown as 2,000+', `"wireless" matches only ${wirelessAvg} rows on this data size (the cap is 2,000)`);
+if (officeAvg !== null && officeAvg < 2000 && !/2,000/.test(analyticsText)) skip('analytics: a capped total is shown as 2,000+', `"office" matches only ${officeAvg} rows on this data size (the cap is 2,000)`);
 else check('analytics: a capped total is shown as 2,000+',/2,000\+/.test(analyticsText) && !/2,000\.0|2,000(?!\+)/.test(analyticsText), (analyticsText.match(/.{20}2,000.{10}/g) ?? []).join(' / '));
 
 // small things the accessibility check found
@@ -1117,10 +1117,9 @@ await go(page, `${BASE}/relevance?q=tv`);
 const flatColumn = page.locator('.two-up > div').nth(1);
 const flatRows = await flatColumn.locator('.hit-row').evaluateAll((rows) => rows.map((r) => ({ why: r.querySelector('.row-why')?.innerText ?? '', marked: [...r.querySelectorAll('.row-sub mark')].map((m) => m.textContent), only: r.querySelector('.flag')?.textContent ?? '' })));
 check('relevance: every row has a Why text, as real text', flatRows.length > 0 && (await page.locator('.two-up .hit-row').evaluateAll((rows) => rows.every((r) => /^Why:\s+\S/.test(r.querySelector('.row-why')?.innerText ?? '')))), JSON.stringify(flatRows.slice(0, 2)));
-// the Flat 0.3 column has "only here" rows only when fewer than eight rows match "tv" exactly, so the typo rows fit into its top eight: that depends on the data
-if (!flatRows.some((r) => r.only === 'only here')) skip('relevance: the "only here" rows of Flat 0.3 name the brand and the similarity', 'no row of the Flat 0.3 column is "only here" for "tv" on this data (the exact matches fill the top eight)');
-else check('relevance: the "only here" rows of Flat 0.3 say they matched in the brand by typo tolerance (tefal ~ tv, a similarity and one shared trigram) and the brand is marked',
-    flatRows.some((r) => r.only === 'only here' && /brand by typo tolerance: “tefal” ~ “tv”, similarity 0\.33 \(they share one trigram\)/i.test(r.why) && r.marked.join() === 'Tefal'), JSON.stringify(flatRows.filter((r) => r.only).slice(0, 1)));
+// "tv" has only the three televisions as exact matches (the demo additions), and typo tolerance is forced on, so the rest of the Flat 0.3 top eight are brand-only typo rows of any brand ("tefal" on the seed), which the by-length column does not have: on every data size
+check('relevance: the "only here" rows of Flat 0.3 say they matched in the brand by typo tolerance (a brand ~ tv, a similarity and one shared trigram) and the brand is marked',
+    flatRows.some((r) => r.only === 'only here' && (/brand by typo tolerance: “([^”]+)” ~ “tv”, similarity 0\.\d\d \(they share one trigram\)/i.exec(r.why)?.[1] ?? '').toLowerCase() === r.marked.join().toLowerCase() && r.marked.length > 0), JSON.stringify(flatRows.slice(0, 8)));
 check('relevance: a row found by the word says so, and a synonym row says synonym', /Matched in name \(“tv”\): the word itself/.test(await page.locator('.two-up .row-why').first().innerText()) && /synonym/.test(await page.locator('.two-up').innerText()));
 check('relevance: the caption explains the flat threshold', /single shared trigram/.test(await page.locator('#typos').locator('xpath=..').innerText()));
 
@@ -1836,20 +1835,31 @@ await secContext.close();
         await bulk.locator('[data-live-action-param=bulkDry]').click();
         await lk.waitForSelector('.lk-bulk .s-error');
         check('linkage: a bulk decision without a probability bound is refused', /probability bound/.test(await bulk.locator('.s-error').innerText()));
-        await live('[data-model=bulkMin]', '0.999');
-        await live('[data-model=bulkPairs]', '1');
-        await bulk.locator('[data-live-action-param=bulkDry]').click();
-        await lk.waitForSelector('.lk-bulk .callout');
-        const sel = Number((await bulk.locator('.callout strong').first().evaluate((e) => e.parentElement.innerText)).match(/([\d,]+) review pair/)?.[1].replace(/,/g, ''));
-        if (sel > 1) check('linkage: above max pairs the dry run says so and the apply button stays locked', /more than max pairs/.test(await bulk.innerText()) && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()), String(sel));
-        await live('[data-model=bulkPairs]', '1000');
-        await bulk.locator('[data-live-action-param=bulkDry]').click();
-        await lk.waitForFunction(() => !/more than max pairs/.test(document.querySelector('.lk-bulk')?.innerText ?? ''));
-        if (sel <= 1) skip('linkage: bulk dry run, apply and undo', `only ${sel} review pair(s) with P >= 0.999 on this data size`);
-        else if (sel <= 1000) {
+        // the dry run is asked for ever lower probability bounds until it selects at least ten review pairs, so the check runs on every data size
+        const dry = async (bound, pairs) => {
+            await live('[data-model=bulkMin]', bound);
+            await live('[data-model=bulkPairs]', pairs);
+            await bulk.locator('[data-live-action-param=bulkDry]').click();
+            await lk.waitForFunction(() => /review pair/.test(document.querySelector('.lk-bulk .callout')?.innerText ?? ''));
+            await lk.waitForTimeout(1200);
+            return Number((await bulk.locator('.callout strong').first().evaluate((e) => e.parentElement.innerText)).match(/([\d,]+) review pair/)?.[1].replace(/,/g, ''));
+        };
+        let bound = '0.999';
+        let sel = 0;
+        for (bound of ['0.999', '0.99', '0.9', '0.5', '0.2', '0.05', '0.01']) {
+            sel = await dry(bound, '1000');
+            if (sel >= 10) break;
+        }
+        if (sel >= 10 && sel <= 1000) {
+            const one = await dry(bound, '1');
+            check('linkage: above max pairs the dry run says so and the apply button stays locked', one > 1 && /more than max pairs/.test(await bulk.innerText()) && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()), `${one} pairs at P >= ${bound}`);
+            await dry(bound, '1000');
+        }
+        if (sel < 10) skip('linkage: bulk dry run, apply and undo', `only ${sel} review pair(s) even with P >= ${bound} on this data size`);
+        else if (sel > 1000) skip('linkage: bulk dry run, apply and undo', `${sel} review pairs even with P >= ${bound}: more than the 1000 max pairs`);
+        else {
             await lk.waitForFunction(() => !document.querySelector('.lk-bulk [data-live-action-param=bulkApply]').disabled);
-            if (sel < 10) skip('linkage: a dry run lists ten pairs and unlocks the apply button', `only ${sel} review pairs with P >= 0.999 on this data size (the sample shows up to ten)`);
-            else check('linkage: a dry run lists ten pairs and unlocks the apply button',(await bulk.locator('.lk-bulk-sample li').count()) === 10 && /Nothing was changed/.test(await bulk.innerText()));
+            check('linkage: a dry run lists ten pairs and unlocks the apply button', (await bulk.locator('.lk-bulk-sample li').count()) === 10 && /Nothing was changed/.test(await bulk.innerText()), `${sel} pairs at P >= ${bound}`);
             await bulk.locator('[data-live-action-param=bulkApply]').click();
             await lk.waitForSelector('.lk-bulk .callout strong:text("Done:")');
             check('linkage: the apply reports the changed pairs and offers the undo', /changed/.test(await bulk.locator('.callout').innerText()) && (await bulk.locator('[data-live-action-param=bulkUndoDry]').count()) === 1);
