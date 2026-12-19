@@ -11,6 +11,26 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-19
+
+Fixes and tidying after 1.2.1; no library behaviour change, no schema change.
+
+### Fixed
+
+- **`fuzzphony:doctor --format=prometheus` prints one `# HELP` and `# TYPE` line per metric** and groups each metric's samples, as the Prometheus text format asks. See [observability](docs/observability.md).
+- Test suite: the killed-rebuild test waits for the dead session, the parallel dedupe tests cannot hang, the schema-filter test no longer depends on other tests' leftover tables.
+- Demo flows: checks that need a large catalogue (the `2,000+` total, the ten-pair dry run, the Flat 0.3 rows) skip with the reason on a small stack; a real failure on a large one still fails.
+
+### Changed
+
+- **Demo: the latest-searches list on Analytics has its own switch, `DEMO_ALLOW_ANALYTICS`** (auto: loopback only); `DEMO_ALLOW_EXPORT` covers the golden-record download only. See the [demo README](demo/README.md).
+- `WorkerCommand` takes an `@internal` trailing `?\Closure $clock`, so the exit after repeated connection failures is tested.
+
+### Documentation
+
+- The place gazetteer samples say where they come from: written in this repository with an AI assistant, nothing imported, not yet proofread by native speakers ([linkage](docs/linkage.md), NOTICE).
+- The mutation score claim is the last measured run: 92% on 1.1.2 (2026-12-01).
+
 ## [1.2.1] - 2026-12-16
 
 Fixes from an analytical security, performance, standards and operations review. No new feature, no schema change; run `fuzzphony:schema --apply` once to install the new drain function.
@@ -1776,7 +1796,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/er2es/fuzzphony/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/er2es/fuzzphony/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/er2es/fuzzphony/compare/v1.1.9...v1.2.0
 [1.1.9]: https://github.com/er2es/fuzzphony/compare/v1.1.8...v1.1.9
