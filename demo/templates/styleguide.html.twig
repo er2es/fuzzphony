@@ -33,7 +33,7 @@
         </div>
     </section>
     <section aria-label="Form">
-        <form class="stack" action="#" onsubmit="return false">
+        <form class="stack" action="#" data-controller="prevent" data-action="submit->prevent#submit">
             <label>A text field<input type="text" placeholder="Placeholder text" value=""></label>
             <label>A select<select><option>One</option><option>Two</option></select></label>
             <label>A text area<textarea rows="2">Some text</textarea></label>
