@@ -27,6 +27,23 @@ parameters:
     env(DEMO_ALLOW_EXACT): ''
     # Minimum level of the metric lines below; the worker container sets it to 'error' (an idle worker would log every second).
     env(DEMO_METRICS_LOG_LEVEL): 'debug'
+    # Rate limits (config/packages/framework.yaml): requests per window for each client address; the demo README lists them. Override with DEMO_RATE_<NAME>_LIMIT / _INTERVAL.
+    env(DEMO_RATE_SEARCH_LIMIT): '8'
+    env(DEMO_RATE_SEARCH_INTERVAL): '10 seconds'
+    env(DEMO_RATE_ERP_SYNC_LIMIT): '5'
+    env(DEMO_RATE_ERP_SYNC_INTERVAL): '1 minute'
+    env(DEMO_RATE_LIVE_LIMIT): '12'
+    env(DEMO_RATE_LIVE_INTERVAL): '1 minute'
+    env(DEMO_RATE_PLACES_LIMIT): '12'
+    env(DEMO_RATE_PLACES_INTERVAL): '1 minute'
+    env(DEMO_RATE_SYNONYMS_LIMIT): '12'
+    env(DEMO_RATE_SYNONYMS_INTERVAL): '1 minute'
+    env(DEMO_RATE_HEAVY_LIMIT): '20'
+    env(DEMO_RATE_HEAVY_INTERVAL): '1 minute'
+    env(DEMO_RATE_PUBLIC_LIMIT): '100'
+    env(DEMO_RATE_PUBLIC_INTERVAL): '10 seconds'
+    env(DEMO_RATE_MAGIC_LIMIT): '60'
+    env(DEMO_RATE_MAGIC_INTERVAL): '10 seconds'
 
 services:
     _defaults:

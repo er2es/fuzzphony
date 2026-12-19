@@ -166,11 +166,11 @@
                             {% set row = rows[hit.id] ?? null %}
                             {% set below %}
                                     <div class="bar" role="img" aria-label="Score {{ hit.score|number_format(3) }}: text {{ (b.textRank * text)|number_format(3) }}, fuzzy {{ (b.fuzzySimilarity * fuzzy)|number_format(3) }}, bonus {{ (b.exactBonus + b.prefixBonus)|number_format(2) }}, boost {{ b.boostBonus|number_format(3) }}, recency {{ b.recencyBonus|number_format(3) }}" title="text {{ (b.textRank * text)|number_format(3) }} · fuzzy {{ (b.fuzzySimilarity * fuzzy)|number_format(3) }} · bonus {{ (b.exactBonus + b.prefixBonus)|number_format(2) }} · boost {{ b.boostBonus|number_format(3) }} · recency {{ b.recencyBonus|number_format(3) }}">
-                                        <span class="b-text" style="width: {{ 100 * b.textRank * text / max(top, 0.001) }}%"></span>
-                                        <span class="b-fuzzy" style="width: {{ 100 * b.fuzzySimilarity * fuzzy / max(top, 0.001) }}%"></span>
-                                        <span class="b-bonus" style="width: {{ 100 * (b.exactBonus + b.prefixBonus) / max(top, 0.001) }}%"></span>
-                                        <span class="b-boost" style="width: {{ 100 * b.boostBonus / max(top, 0.001) }}%"></span>
-                                        <span class="b-recency" style="width: {{ 100 * b.recencyBonus / max(top, 0.001) }}%"></span>
+                                        <span class="b-text" data-controller="bar" data-bar-w-value="{{ 100 * b.textRank * text / max(top, 0.001) }}"></span>
+                                        <span class="b-fuzzy" data-controller="bar" data-bar-w-value="{{ 100 * b.fuzzySimilarity * fuzzy / max(top, 0.001) }}"></span>
+                                        <span class="b-bonus" data-controller="bar" data-bar-w-value="{{ 100 * (b.exactBonus + b.prefixBonus) / max(top, 0.001) }}"></span>
+                                        <span class="b-boost" data-controller="bar" data-bar-w-value="{{ 100 * b.boostBonus / max(top, 0.001) }}"></span>
+                                        <span class="b-recency" data-controller="bar" data-bar-w-value="{{ 100 * b.recencyBonus / max(top, 0.001) }}"></span>
                                     </div>
                             {% endset %}
                             {% set aside %}<div class="row-trailing">{{ hit.score|number_format(3) }}</div>{% endset %}

@@ -43,12 +43,12 @@
             <h2 id="contrast" class="sr-only">ILIKE compared with Fuzzphony</h2>
             <div class="speed-row">
                 <span>ILIKE</span>
-                <span class="speed-bar"><span style="width: {{ max(1, (ilike|length / scale * 100)|round) }}%"></span></span>
+                <span class="speed-bar"><span data-controller="bar" data-bar-w-value="{{ max(1, (ilike|length / scale * 100)|round) }}"></span></span>
                 <span class="speed-value">{{ ilike|length }}</span>
             </div>
             <div class="speed-row">
                 <span>Fuzzphony</span>
-                <span class="speed-bar"><span class="is-fuzzphony" style="width: {{ max(1, (found / scale * 100)|round) }}%"></span></span>
+                <span class="speed-bar"><span class="is-fuzzphony" data-controller="bar" data-bar-w-value="{{ max(1, (found / scale * 100)|round) }}"></span></span>
                 <span class="speed-value">{{ found }}</span>
             </div>
             <p class="muted">of {{ total }} {{ language.name }} products. {% if language.cjk ?? false %}ILIKE looks for the exact characters, in the order typed; Fuzzphony folds width forms and kana, matches the two-character tokens of an unspaced run and tolerates typos.{% else %}ILIKE looks for the exact letters; Fuzzphony matches word stems, ignores accents and stop words and tolerates typos.{% endif %}</p>

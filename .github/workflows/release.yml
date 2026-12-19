@@ -1,8 +1,8 @@
 name: Release assets
 
-# On a version tag: a source tarball, its SHA256SUMS and a signed build provenance attestation (Sigstore, keyless), attached to the
+# On a version tag: a source tarball, a CycloneDX SBOM (fuzzphony-<version>.sbom.cdx.json: the composer.lock files of the library and the demo), their SHA256SUMS and a signed build provenance attestation (Sigstore, keyless), attached to the
 # GitHub release that .superpowers/release.sh creates. Only GITHUB_TOKEN is used; no secret, no personal token.
-# Verify a download with:  gh attestation verify fuzzphony-<version>.tar.gz --repo er2es/fuzzphony
+# Verify a download with:  gh attestation verify fuzzphony-<version>.tar.gz (the SBOM the same way) --repo er2es/fuzzphony
 on:
   push:
     tags: ['v*']
@@ -26,11 +26,27 @@ jobs:
         run: |
           name="fuzzphony-${TAG#v}"
           git archive --format=tar.gz --prefix="${name}/" -o "${name}.tar.gz" "$TAG"
-          sha256sum "${name}.tar.gz" > SHA256SUMS
+      - name: Generate the SBOM (CycloneDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Name the SBOM and write the checksums
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          name="fuzzphony-${TAG#v}"
+          mv sbom.cdx.json "${name}.sbom.cdx.json"
+          sha256sum "${name}.tar.gz" "${name}.sbom.cdx.json" > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: fuzzphony-*.tar.gz
+          subject-path: |
+            fuzzphony-*.tar.gz
+            fuzzphony-*.sbom.cdx.json
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -41,4 +57,4 @@ jobs:
             gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
             sleep 10
           done
-          gh release upload "$TAG" fuzzphony-*.tar.gz SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" fuzzphony-*.tar.gz fuzzphony-*.sbom.cdx.json SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

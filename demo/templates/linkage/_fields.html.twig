@@ -6,7 +6,7 @@
         <li class="{{ rule ? 'is-rule' : (missing ? 'is-missing' : (f.weight >= 0 ? 'is-pos' : 'is-neg')) }}">
             <span class="lk-f-name">{% if rule %}<span class="badge rule" title="A scoring rule of the profile (config: linkage.profiles.*.rules)">rule</span> {{ f.name|slice(5)|replace({'_': ' '}) }}{% else %}{{ f.name|replace({'_': ' '}) }}<small class="muted"> {{ (comparators ?? {})[f.name]|default('') }}</small>{% endif %}</span>
             <span class="lk-f-level">{{ f.level }}{% if f.note %} <small class="muted">{{ f.note|replace({'_': ' '}) }}</small>{% endif %}</span>
-            <span class="lk-f-bar" role="img" aria-label="{{ missing ? 'no evidence' : f.weight|number_format(1) ~ ' bits' }}"><i style="width: {{ missing ? 0 : min(100, f.weight|abs / 14 * 100) }}%"></i></span>
+            <span class="lk-f-bar" role="img" aria-label="{{ missing ? 'no evidence' : f.weight|number_format(1) ~ ' bits' }}"><i data-controller="bar" data-bar-w-value="{{ missing ? 0 : min(100, f.weight|abs / 14 * 100) }}"></i></span>
             <span class="lk-f-bits">{{ missing ? '–' : (f.weight >= 0 ? '+' : '') ~ f.weight|number_format(1) }}</span>
         </li>
     {% endfor %}

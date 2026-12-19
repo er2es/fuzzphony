@@ -36,8 +36,8 @@
                 {% for l, h in an.histogram %}
                     <li><span class="lk-h-label">{{ l }}</span>
                         <span class="lk-h-bars">
-                            <span class="lk-h-bar"><i class="found" style="width: {{ h.predicted_pct }}%"></i><b>{{ h.predicted|number_format }}</b></span>
-                            <span class="lk-h-bar"><i class="truth" style="width: {{ h.truth_pct }}%"></i><b>{{ h.truth|number_format }}</b></span>
+                            <span class="lk-h-bar"><i class="found" data-controller="bar" data-bar-w-value="{{ h.predicted_pct }}"></i><b>{{ h.predicted|number_format }}</b></span>
+                            <span class="lk-h-bar"><i class="truth" data-controller="bar" data-bar-w-value="{{ h.truth_pct }}"></i><b>{{ h.truth|number_format }}</b></span>
                         </span></li>
                 {% endfor %}
             </ul>
