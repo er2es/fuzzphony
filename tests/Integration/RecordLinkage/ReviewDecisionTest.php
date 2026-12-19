@@ -44,6 +44,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -919,5 +920,37 @@ final class ReviewDecisionTest extends TestCase
         self::assertSame([true, true, $open], [$json['applied'], $json['undo'], $json['changed']]);
         self::assertSame($before, self::decided());
         self::dedupe('rvp', 'a');
+    }
+    public function testTheReviewAndDecideCommandsSayRemovedAndConflictAndCompleteProfiles(): void
+    {
+        $linker = self::linker(self::$connection);
+        $review = new CommandTester(new LinkageReviewCommand($linker));
+        self::assertSame(0, $review->execute(["profile" => "rvp", "--tenant" => "nobody"]));
+        self::assertStringContainsString("No open review pair.", $review->getDisplay());
+        self::assertContains("rvp", new CommandCompletionTester(new LinkageReviewCommand($linker))->complete([""]));
+
+        $decide = new CommandTester(new LinkageDecideCommand($linker));
+        $base = ["profile" => "rvp", "--tenant" => "a"];
+        self::assertSame(0, $decide->execute($base + ["a" => "5", "b" => "6", "decision" => "same"]));
+        self::assertSame(0, $decide->execute($base + ["a" => "6", "b" => "7", "decision" => "same"]));
+        self::assertSame(0, $decide->execute($base + ["a" => "5", "b" => "7", "decision" => "different"]));
+        self::assertStringContainsString("Conflict: ", $decide->getDisplay());
+        self::assertStringContainsString("5 ~ 6, 6 ~ 7", $decide->getDisplay());
+        self::assertSame(0, $decide->execute($base + ["a" => "5", "b" => "7", "decision" => "same"]));
+        self::assertStringContainsString("5 ~ 7: decided same (was different)", $decide->getDisplay());
+        foreach ([[5, 6], [6, 7], [5, 7]] as [$a, $b]) {
+            self::assertSame(0, $decide->execute($base + ["a" => (string) $a, "b" => (string) $b, "--undo" => true]));
+        }
+        self::assertStringContainsString("5 ~ 7: the \"same\" decision is removed; the next dedupe run applies it.", $decide->getDisplay());
+        $completion = new CommandCompletionTester(new LinkageDecideCommand($linker));
+        self::assertContains("rvp", $completion->complete([""]));
+        self::assertSame(["same", "different"], $completion->complete(["rvp", "1", "2", ""]));
+
+        $where = new CommandTester(new LinkageDecideWhereCommand($linker));
+        self::assertSame(0, $where->execute($base + ["--decision" => "same", "--p" => [">=0"], "--undo" => true]));
+        self::assertStringContainsString("(including decisions made by hand)", $where->getDisplay());
+        $whereCompletion = new CommandCompletionTester(new LinkageDecideWhereCommand($linker));
+        self::assertContains("rvp", $whereCompletion->complete([""]));
+        self::assertSame(["same", "different"], $whereCompletion->complete(["rvp", "--decision", ""]));
     }
 }
