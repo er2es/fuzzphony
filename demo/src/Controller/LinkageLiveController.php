@@ -61,7 +61,7 @@ final class LinkageLiveController extends AbstractController
      * carries `id: done`: the reconnect that follows (Last-Event-ID) is answered 204, which makes the browser stop.
      */
     #[Route('/linkage/live/stream', name: 'linkage_live_stream', methods: ['GET'])]
-    public function stream(
+    public function pushStream(
         Request $request,
         LiveChanges $live,
         Environment $twig,
