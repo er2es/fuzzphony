@@ -32,8 +32,8 @@ export default class extends Controller {
 
             return;
         }
+        const undo = undoFields(answer.json); // before `committed`: the undo of a synonyms save is the text the page had until now
         this.committed(form, data);
-        const undo = undoFields(answer.json);
         toast(this.message(data), { action: { label: t('undo'), run: () => this.undo(form.getAttribute('action'), undo) } });
         this.refresh(form, data);
     }

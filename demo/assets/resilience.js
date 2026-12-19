@@ -79,6 +79,9 @@ function offer(frameId, url) {
     } catch {
         // the visit is over already
     }
+    // the cancelled visit leaves Turbo's busy state and the demo's progress bar (progress_controller.js stops on this event) behind
+    document.documentElement.removeAttribute('aria-busy');
+    document.dispatchEvent(new Event('turbo:visit-cancel'));
     banner(t('offline'), { retry: () => window.Turbo?.visit(url.href) ?? location.assign(url.href) });
 }
 

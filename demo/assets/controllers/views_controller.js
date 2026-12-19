@@ -74,14 +74,19 @@ export default class extends Controller {
         }
     }
 
-    /** The menu shows the list when it opens; it is also redrawn after every change. */
-    toggled() {
-        this.renaming = null;
-        this.render();
+    /** The menu shows the list when it opens (the toggle event comes after the click that opened it: a rename already started is not redrawn away). */
+    toggled(event) {
+        if (!event.target.open) {
+            this.renaming = null;
+        } else if (this.renaming === null) {
+            this.render();
+        }
     }
 
+    // The handlers below redraw the list: the click is stopped here, or the menu (menu_controller.js, a click outside it closes it) would see a button that is no longer in the page.
     save(event) {
         event.preventDefault();
+        event.stopPropagation();
         const input = this.element.querySelector('[data-views-field=name]');
         const name = (input?.value ?? '').trim().slice(0, 60) || document.title.replace(/ · Fuzzphony$/, '').trim() || t('view_untitled');
         const url = location.pathname + location.search;
@@ -93,6 +98,7 @@ export default class extends Controller {
     }
 
     rename(event) {
+        event.stopPropagation();
         this.renaming = event.params.id;
         this.render();
         this.element.querySelector('[data-views-field=rename]')?.focus();
@@ -100,6 +106,7 @@ export default class extends Controller {
 
     commit(event) {
         event.preventDefault();
+        event.stopPropagation();
         const input = this.element.querySelector('[data-views-field=rename]');
         const name = (input?.value ?? '').trim().slice(0, 60);
         const list = read();
@@ -114,6 +121,7 @@ export default class extends Controller {
     }
 
     remove(event) {
+        event.stopPropagation();
         write(read().filter((v) => v.id !== event.params.id));
         toast(t('view_deleted'));
         this.render();

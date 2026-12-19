@@ -117,7 +117,7 @@
             </tbody>
         </table></div>
         {% if pages > 1 %}
-            <nav class="chips" aria-label="Pages">
+            <nav class="chips" aria-label="Pages of the table">
                 {% if page > 1 %}<a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page - 1}) }}">Previous</a>{% endif %}
                 {% if page < pages %}<a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page + 1}) }}">Next</a>{% endif %}
             </nav>
