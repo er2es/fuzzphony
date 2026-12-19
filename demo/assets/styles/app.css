@@ -616,6 +616,7 @@
     .callout > p { margin: 0; flex-basis: 100%; }
     .callout .chips { flex-basis: 100%; }
     .callout a:not(.button) { text-decoration: underline; } /* a link inside a sentence must not rely on its colour alone */
+    .sg-prose > a { text-decoration: underline; } /* a link inside a sentence must not rely on its colour alone */
     .callout.is-ok { color: var(--ok); } .callout.is-bad { color: var(--bad); }
     .callout .icon { width: 1.25rem; height: 1.25rem; }
     .callout .callout-body { display: grid; flex: 1 1 16rem; gap: .15rem; min-width: 0; }

@@ -1,0 +1,64 @@
+name: Demo quality
+
+# Not part of ci-ok and not on pull requests: run by hand or weekly. Starts the demo stack (20 000 rows), then the contract test, the axe sweep
+# (every page, en + hu, light + dark) and the k6 smoke profile. Results are uploaded as artifacts. See demo/README.md, "Quality tools".
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-quality
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      COMPOSE_PROJECT_NAME: demoquality
+      DEMO_PORT: '8015'
+      DEMO_DB_PORT: '5447'
+      DEMO_ROWS: '20000'
+      DEMO_LINKAGE_ROWS: '10000'
+      DEMO_METRICS: '1'
+      BASE_HOST: http://localhost:8015
+      BASE_DOCKER: http://host.docker.internal:8015
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the demo stack
+        working-directory: demo
+        run: docker compose up -d --build
+      - name: Wait until the stack is ready
+        run: |
+          for i in $(seq 1 120); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' $BASE_HOST/readyz)" = 200 ] && exit 0
+            sleep 5
+          done
+          docker compose -f demo/docker-compose.yml logs --tail 60 || true
+          exit 1
+      - name: Contract test
+        run: mkdir -p build/quality && BASE=$BASE_HOST node demo/tools/contract.mjs | tee build/quality/contract.txt
+      - name: Axe sweep (WCAG 2.1 AA, every page, en + hu, light + dark)
+        run: |
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            -v "$PWD/demo/tools:/work" -v "$PWD/build/quality:/out" -e BASE=$BASE_DOCKER \
+            mcr.microsoft.com/playwright:v1.55.0-noble \
+            sh -c "cd /work && npm i --no-save --no-audit --no-fund playwright@1.55.0 @axe-core/playwright >/dev/null 2>&1 && node axe.mjs" | tee build/quality/axe.txt
+      - name: k6 smoke
+        run: |
+          docker run --rm -i --add-host=host.docker.internal:host-gateway \
+            -v "$PWD/demo/tools/k6:/k6" -v "$PWD/build/quality:/out" -e BASE=$BASE_DOCKER \
+            grafana/k6:1.4.2 run --summary-export=/out/k6-summary.json /k6/smoke.js | tee build/quality/k6.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: demo-quality-${{ github.run_id }}
+          path: build/quality
+          if-no-files-found: warn
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f demo/docker-compose.yml down -v

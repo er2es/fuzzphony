@@ -51,6 +51,7 @@ export const visit = async (p, base, page, hl) => {
     await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     await p.waitForFunction(() => ![...document.querySelectorAll('turbo-frame[loading=lazy][src]')].some((f) => !f.hasAttribute('complete')), null, { timeout: 15000 }).catch(() => {});
     if (page.open === 'shortcuts') {
+        await p.evaluate(() => document.activeElement?.blur());
         await p.keyboard.press('Shift+Slash');
         await p.waitForSelector('dialog.help[open]');
     } else if (page.open === 'menu') {
