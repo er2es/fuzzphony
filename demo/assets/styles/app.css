@@ -216,6 +216,8 @@
     }
     .menu-panel a { display: flex; align-items: center; min-height: 2.5rem; padding: .55rem .8rem; border-radius: .55rem; color: var(--label); font-size: var(--text-base); }
     /* the divider between the plain search pages and the opt-in Linkage dropdown */
+    /* the row between 641 and 960 px: labels do not wrap, so the items give up some padding to fit */
+    @media (max-width: 60rem) { .nav > a, .nav > .menu > summary { padding-inline: .4rem; } }
     .nav-sep { align-self: stretch; width: 1px; margin: .35rem .5rem; background: var(--hairline); }
     .lk-global-title { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0; }
     .lk-global[hidden], .lk-form[hidden], .lk-pane > fieldset[hidden] { display: none; }

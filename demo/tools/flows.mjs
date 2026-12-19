@@ -2192,6 +2192,7 @@ await secContext.close();
         await pg.keyboard.press('Tab');
     }
     check('help: Tab stays inside the dialog (focus trap)', await pg.evaluate(() => document.querySelector('dialog.help').contains(document.activeElement)));
+    await pg.waitForTimeout(600); // the dialog fades in
     const axeHelp = await new AxeBuilder({ page: pg }).withTags(axeTags).analyze();
     check('help: the open dialog has no axe violation', axeHelp.violations.length === 0, axeHelp.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
     await pg.keyboard.press('Escape');
