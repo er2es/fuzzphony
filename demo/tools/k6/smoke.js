@@ -8,6 +8,7 @@ import http from 'k6/http';
 import { check } from 'k6';
 import { Rate } from 'k6/metrics';
 
+http.setResponseCallback(http.expectedStatuses(200, 429)); // a refused request is expected under load
 const BASE = __ENV.BASE || 'http://localhost:8000';
 const rateLimited = new Rate('rate_limited');
 const errors = new Rate('errors');
