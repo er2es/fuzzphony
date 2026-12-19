@@ -185,4 +185,30 @@ final class ActiveLearningTest extends TestCase
         self::assertEqualsWithDelta(0.0, NextLabels::distance(0.99, 0.99, 0.5), 1e-9);
         self::assertSame(12.0, NextLabels::logit(1.0));
     }
+    public function testALevelTheModelHasNoParametersForIsNoPatternAndIsLeftOutOfTheCounts(): void
+    {
+        $names = ["name" => ["exact", "weird"], "place" => ["exact", "other", "missing"]];
+        self::assertNull(Posterior::probability(self::model(), $names, [1, 0]), "the level \"weird\" is not in the model");
+
+        $base = self::model();
+        $fit = Refit::fit($base, $names, [new Label(1, [1, 0], true, 1), new Label(2, [9, 0], false, 1)], 50);
+        self::assertEqualsWithDelta($base->params["name"]["exact"][0], $fit->params["name"]["exact"][0], 1e-9, "no label counted for the name field: the prior stays");
+        self::assertNotSame($base->params["place"]["exact"], $fit->params["place"]["exact"], "the place level of the labels moved");
+    }
+
+    public function testAdviceCountsUnusableLabelsAndSaysWhenNoThresholdKeepsTheSamePairs(): void
+    {
+        $labels = [];
+        for ($i = 1; $i <= 30; ++$i) {
+            $labels[] = new Label($i, $i <= 6 ? [2, 1] : [0, 0], true, 1);
+            $labels[] = new Label(100 + $i, [2, 1], false, 1);
+        }
+        $labels[] = new Label(999, [9, 9], false, 1);
+        $advice = Advisor::advise(self::model(), self::NAMES, $labels, 0, new MatchThresholds(0.99, 0.5), 0.99, 0.95, 5);
+
+        self::assertSame(1, $advice->labels["unusable"], "the undecodable label");
+        self::assertSame(60, $advice->labels["used"]);
+        self::assertNull($advice->recommended["review"]);
+        self::assertContains("No threshold keeps 95% of the labelled same pairs: no review threshold is recommended.", $advice->notes);
+    }
 }
