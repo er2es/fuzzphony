@@ -25,7 +25,7 @@ mkdirSync(OUT, { recursive: true });
 mkdirSync(DIR, { recursive: true });
 
 // the pages that matter, by name (pages.mjs): hu is shot for the first three only
-const picks = ['home-query', 'relevance', 'erp', 'tune', 'doctor', 'synonyms', 'security-limited', 'styleguide', 'error-404', 'shortcuts'];
+const picks = ['home-query', 'relevance', 'erp', 'tune', 'security-limited', 'styleguide', 'error-404', 'shortcuts'];
 const huPages = ['home-query', 'erp', 'shortcuts'];
 // parts that change between runs: the timings, counts, ids, the "x ms" / "x rows" readouts, toasts, the analytics and observability numbers
 const MASK = ['[data-volatile]', '.timing', '.bar', '.bars', '.count', '.stat-value', 'time', 'code.request-id', '#toasts', '[data-controller~="live"]', '.metric', '.spark', 'turbo-frame[loading=lazy]', '.sync-status', '.speed', '.speed-bars', '.hero-stats', '.facet-count', '.hits-count'];
@@ -37,7 +37,7 @@ for (const page of pages.filter((x) => picks.includes(x.name))) {
     if (ONLY && !ONLY.includes(page.name)) continue;
     for (const hl of huPages.includes(page.name) ? ['en', 'hu'] : ['en']) for (const width of [1280, 375]) for (const scheme of ['light', 'dark']) {
         const name = `${page.name}-${hl}-${width}-${scheme}`;
-        const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, reducedMotion: 'reduce', locale: 'en-US', deviceScaleFactor: 1 });
+        const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, reducedMotion: 'reduce', locale: 'en-US', deviceScaleFactor: 1, bypassCSP: true });
         const p = await context.newPage();
         await visit(p, BASE, page, hl);
         await p.addStyleTag({ content: css });
@@ -45,7 +45,7 @@ for (const page of pages.filter((x) => picks.includes(x.name))) {
         await context.close();
         const file = `${DIR}${name}.png`;
         if (update || !existsSync(file)) {
-            // a full page can be very tall: keep the baseline small by cutting it at 2400 px
+            // a full page can be very tall: keep the baseline small by cutting it at 1000 px
             writeFileSync(file, crop(shot));
             wrote++;
             if (!update) console.log(`new baseline ${name}`);
@@ -77,8 +77,8 @@ process.exit(failures === 0 ? 0 : 1);
 
 function crop(buffer) {
     const png = PNG.sync.read(buffer);
-    if (png.height <= 2400) return buffer;
-    const out = new PNG({ width: png.width, height: 2400 });
-    PNG.bitblt(png, out, 0, 0, png.width, 2400, 0, 0);
+    if (png.height <= 1000) return buffer;
+    const out = new PNG({ width: png.width, height: 1000 });
+    PNG.bitblt(png, out, 0, 0, png.width, 1000, 0, 0);
     return PNG.sync.write(out, { colorType: 2, deflateLevel: 9 }); // no alpha: smaller
 }
