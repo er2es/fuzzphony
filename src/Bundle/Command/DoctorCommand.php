@@ -82,7 +82,8 @@ final class DoctorCommand extends Command
         $options = new InspectOptions(deep: $input->getOption('deep') === true);
         $worst = CheckStatus::Ok;
         $format = $input->getOption('format');
-        $promLines = [];
+        $checkLines = [];
+        $queueLines = [];
 
         foreach (IndexArgument::resolve($this->fuzzphony, $input) as $index) {
             $report = $this->fuzzphony->engine()->inspect($index, $options);
@@ -109,7 +110,7 @@ final class DoctorCommand extends Command
             if ($format === 'prometheus') {
                 $queueCheckOk = true;
                 foreach ($report->checks as $check) {
-                    $promLines[] = sprintf('fuzzphony_doctor_check{index="%s",check="%s"} %d', self::label($index->name), self::label($check->name), $check->status === CheckStatus::Ok ? 1 : 0);
+                    $checkLines[] = sprintf('fuzzphony_doctor_check{index="%s",check="%s"} %d', self::label($index->name), self::label($check->name), $check->status === CheckStatus::Ok ? 1 : 0);
                     if ($check->name === 'Sync queue' && $check->status === CheckStatus::Error) {
                         $queueCheckOk = false;
                     }
@@ -117,7 +118,7 @@ final class DoctorCommand extends Command
                 // Skip it rather than call queueSize() against a table the check just reported
                 // missing: the snapshot exists to surface that outage, not crash reporting it.
                 if ($index->sync === SyncMode::Queue && $queueCheckOk) {
-                    $promLines[] = sprintf('fuzzphony_queue_depth{index="%s"} %d', self::label($index->name), $this->fuzzphony->engine()->queueSize($index));
+                    $queueLines[] = sprintf('fuzzphony_queue_depth{index="%s"} %d', self::label($index->name), $this->fuzzphony->engine()->queueSize($index));
                 }
             } else {
                 $origin = $this->fuzzphony->registry()->origin($index->name);
@@ -160,7 +161,15 @@ final class DoctorCommand extends Command
         }
 
         if ($format === 'prometheus') {
-            $output->writeln($promLines, OutputInterface::OUTPUT_RAW);
+            // Each metric family once, HELP and TYPE first, all its samples together (Prometheus text format).
+            $lines = [];
+            if ($checkLines !== []) {
+                $lines = ['# HELP fuzzphony_doctor_check Doctor check result per index: 1 = ok, 0 = not ok.', '# TYPE fuzzphony_doctor_check gauge', ...$checkLines];
+            }
+            if ($queueLines !== []) {
+                $lines = [...$lines, '# HELP fuzzphony_queue_depth Pending jobs in the sync queue per queue-mode index.', '# TYPE fuzzphony_queue_depth gauge', ...$queueLines];
+            }
+            $output->writeln($lines, OutputInterface::OUTPUT_RAW);
 
             return $worst === CheckStatus::Error || ($failOnWarning && $worst === CheckStatus::Warning) ? Command::FAILURE : Command::SUCCESS;
         }
