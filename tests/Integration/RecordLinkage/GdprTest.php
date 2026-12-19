@@ -475,8 +475,8 @@ final class GdprTest extends TestCase
         self::assertSame(1, $capped['audit'], 'max_rows caps a purge');
         self::assertSame(1, $capped['orphans_marked'], 'the orphan is marked, deleted only 30 days later');
         self::assertSame(0, $capped['orphan_decisions']);
-        $purged = $privacy->purge('gdp');
-        self::assertSame(2, $purged[0]['counts']['audit']);
+        $job = new PurgeJob($privacy, new RetrainSchedule(60, 1, '02:00-05:00', 'fuzzphony.linkage.retention'), null, static fn(): float => (float) mktime(3, 0, 0, 1, 1, 2027));
+        self::assertSame('Linkage retention purge: 2 audit.', $job->run(), 'the worker job reports the totals of what it purged');
         self::assertNull(AuditChain::verify(self::$connection, $log, 'string:a')['broken'], 'the rest of the chain verifies from its first row');
         self::assertSame('purge', self::$connection->fetchValue(sprintf("SELECT action FROM %s WHERE tenant = 'string:a' ORDER BY seq DESC LIMIT 1", $log)));
         self::$connection->execute(sprintf("UPDATE %s SET orphan_since = now() - interval '31 days' WHERE tenant = 'string:a' AND b = 11", self::t('decisions')));
