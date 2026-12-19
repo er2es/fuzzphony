@@ -59,6 +59,15 @@ x-app-env: &app-env
   # Record linkage is opt-in: 0 = no Linkage menu, pages, tables or doctor lines (src/Kernel.php reads it in every container, init in the seeding).
   DEMO_LINKAGE: ${DEMO_LINKAGE:-1}
   # The rate limits (config/packages/framework.yaml), per client address: DEMO_RATE_<NAME>_LIMIT requests per DEMO_RATE_<NAME>_INTERVAL (README: Rate limits).
+  # Observability (README: Observability). All off or harmless by default: /metrics follows the DEMO_ALLOW_* rule (off on a public bind), the request log is one
+  # JSON line without query text or address, tracing exists only while OTEL_EXPORTER_OTLP_ENDPOINT is set, Live changes pushes only with DEMO_LIVE_PUSH=1.
+  DEMO_METRICS: ${DEMO_METRICS:-}
+  DEMO_METRICS_TOKEN: ${DEMO_METRICS_TOKEN:-}
+  DEMO_REQUEST_LOG: ${DEMO_REQUEST_LOG:-1}
+  DEMO_LIVE_PUSH: ${DEMO_LIVE_PUSH:-0}
+  DEMO_LIVE_PUSH_MAX: ${DEMO_LIVE_PUSH_MAX:-8}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-fuzzphony-demo}
   DEMO_RATE_SEARCH_LIMIT: ${DEMO_RATE_SEARCH_LIMIT:-8}
   DEMO_RATE_SEARCH_INTERVAL: ${DEMO_RATE_SEARCH_INTERVAL:-10 seconds}
   DEMO_RATE_ERP_SYNC_LIMIT: ${DEMO_RATE_ERP_SYNC_LIMIT:-5}
@@ -224,6 +233,20 @@ services:
       resources:
         limits: { memory: 256m }
         reservations: { memory: 32m }
+
+  # Optional (docker compose --profile observability up): a Jaeger all-in-one that takes the demo's traces. Start the stack with
+  # OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 and open http://127.0.0.1:16686 (DEMO_JAEGER_PORT). Nothing of it runs without the profile.
+  jaeger:
+    profiles: [observability]
+    image: jaegertracing/all-in-one:1.76.0
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "127.0.0.1:${DEMO_JAEGER_PORT:-16686}:16686"
+    networks: [backend]
+    deploy:
+      resources:
+        limits: { memory: 256m }
 
   web:
     <<: *hardened

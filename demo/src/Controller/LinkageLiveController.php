@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Observability\StreamGate;
 use App\Service\LiveChanges;
 use Doctrine\DBAL\Exception as DbalException;
 use Fuzzphony\Core\Exception\FuzzphonyException;
@@ -11,8 +12,10 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Twig\Environment;
 
 /**
  * Live changes (experimental, opt-in): change a demo person row and watch the worker's incremental cycle pick it up. The writes follow
@@ -22,8 +25,14 @@ use Symfony\Component\Routing\Attribute\Route;
 final class LinkageLiveController extends AbstractController
 {
     #[Route('/linkage/live', name: 'linkage_live', methods: ['GET'])]
-    public function __invoke(Request $request, LiveChanges $live): Response
-    {
+    public function __invoke(
+        Request $request,
+        LiveChanges $live,
+        #[Autowire('%env(bool:DEMO_LIVE_PUSH)%')]
+        bool $push,
+        #[Autowire('%env(int:DEMO_LIVE_PUSH_MAX)%')]
+        int $pushMax,
+    ): Response {
         $session = $request->getSession();
         $state = $session->get('live_change');
         $from = $request->query->getInt('row');
@@ -38,7 +47,78 @@ final class LinkageLiveController extends AbstractController
         return $this->render('linkage_live.html.twig', [
             'allowed' => $live->allowed(), 'ready' => $live->ready(), 'examples' => $live->examples(), 'fields' => LiveChanges::FIELDS, 'row' => $row, 'try' => $try, 'rowId' => $from > 0 ? $from : null,
             'status' => is_array($state) ? $live->status($state) : null, 'flash' => $flash[0] ?? null,
+            'push' => $push, 'pushMax' => $pushMax, 'streamKey' => is_array($state) ? substr(md5($state['t0'] . '|' . $state['id']), 0, 12) : '',
         ]);
+    }
+
+    /** How long one stream lives: shorter than FPM's request_terminate_timeout (60 s), so a worker is never killed in the middle of a write. */
+    public const int STREAM_SECONDS = 55;
+
+    /**
+     * Push mode (DEMO_LIVE_PUSH=1): the same panel as the poll, sent as Turbo Streams over Server-Sent Events once a second until the worker has
+     * handled the change. A stream lives at most STREAM_SECONDS (the browser reconnects by itself), only DEMO_LIVE_PUSH_MAX streams run at the
+     * same time (the rest are told to retry in 5 s, no PHP-FPM child is held for them), and once the final panel is sent the stream's last event
+     * carries `id: done`: the reconnect that follows (Last-Event-ID) is answered 204, which makes the browser stop.
+     */
+    #[Route('/linkage/live/stream', name: 'linkage_live_stream', methods: ['GET'])]
+    public function stream(
+        Request $request,
+        LiveChanges $live,
+        Environment $twig,
+        #[Autowire('%env(bool:DEMO_LIVE_PUSH)%')]
+        bool $push,
+        #[Autowire(service: 'app.stream_gate')]
+        StreamGate $gate,
+    ): Response {
+        if (!$push) {
+            return new Response('Push mode is off (DEMO_LIVE_PUSH=1 switches it on).', Response::HTTP_NOT_FOUND, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        $session = $request->getSession();
+        $state = $session->get('live_change');
+        $session->save(); // the session file lock is released before the stream starts: the visitor's other requests are not held up for a minute
+        if (!is_array($state) || $request->headers->get('Last-Event-ID') === 'done') {
+            return new Response('', Response::HTTP_NO_CONTENT);
+        }
+        $slot = $gate->acquire();
+        $headers = ['Content-Type' => 'text/event-stream; charset=utf-8', 'Cache-Control' => 'no-cache, no-store', 'X-Accel-Buffering' => 'no'];
+        if ($slot === null) {
+            return new Response("retry: 5000\n: every stream is taken\n\n", Response::HTTP_OK, $headers);
+        }
+
+        return new StreamedResponse(function () use ($live, $twig, $state, $gate, $slot): void {
+            try {
+                ignore_user_abort(false);
+                $deadline = microtime(true) + self::STREAM_SECONDS;
+                $first = true;
+                while (true) {
+                    $status = $live->status($state);
+                    $text = $status['done'] ? 'Done: the worker handled the change.' : 'Waiting for the worker.';
+                    $message = ($first ? "retry: 2000\n" : '')
+                        . self::event('live-panel', $twig->render('linkage_live/_status.html.twig', ['status' => $status]))
+                        . self::event('live-announce', $text, $status['done'] ? 'done' : null);
+                    $first = false;
+                    echo $message . "\n";
+                    if (ob_get_level() > 0) {
+                        ob_flush();
+                    }
+                    flush();
+                    if ($status['done'] || connection_aborted() === 1 || microtime(true) >= $deadline) {
+                        return;
+                    }
+                    sleep(1);
+                }
+            } finally {
+                $gate->release($slot);
+            }
+        }, Response::HTTP_OK, $headers);
+    }
+
+    /** One Turbo Stream "update" as the data lines of a Server-Sent Event (the blank line that ends the event is added by the caller; an id line goes first). */
+    private static function event(string $target, string $html, ?string $id = null): string
+    {
+        $lines = explode("\n", '<turbo-stream action="update" target="' . $target . '"><template>' . $html . '</template></turbo-stream>');
+
+        return ($id === null ? '' : 'id: ' . $id . "\n") . 'data: ' . implode("\ndata: ", $lines) . "\n";
     }
 
     /** The panel only (polled by sync_controller.js until the worker has handled the change). */

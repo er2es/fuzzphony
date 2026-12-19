@@ -11,7 +11,7 @@
         <div class="results-head">
             {% if result and not pending %}
                 {% set took = result.tookMs %}
-                <div class="stat">
+                <div class="stat" title="{{ server_cost() }}">
                     <span class="stat-value">{{ took < 10 ? took|number_format(1) : took|number_format(0) }}</span><span class="stat-unit">ms</span>
                     <span class="stat-caption">
                         {{ result.total|number_format }}{{ result.totalIsLowerBound ? '+' }} {{ result.total == 1 ? 'product' : 'products' }}{% if result.usedFuzzy %} · typo tolerant{% endif %}

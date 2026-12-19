@@ -9,6 +9,12 @@ parameters:
         - tools
     scanFiles:
         - demo/src/Service/DemoFlags.php
+        - demo/src/Observability/RequestId.php
+        - demo/src/Observability/AccessPolicy.php
+        - demo/src/Observability/Health.php
+        - demo/src/Observability/Metrics.php
+        - demo/src/Observability/StreamGate.php
+        - demo/src/Observability/Tracer.php
         - demo/src/Service/TuneDefaults.php
         - demo/src/Service/SettingHelp.php
         - demo/src/Service/Examples.php
