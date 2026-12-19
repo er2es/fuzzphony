@@ -20,7 +20,7 @@ final class UiLocaleListener
         }
         $request = $event->getRequest();
         $param = $request->query->get('hl');
-        $request->setLocale(UiLocale::resolve(\is_string($param) ? $param : null, $request->headers->get('Accept-Language')));
+        $request->setLocale(UiLocale::resolve(\is_string($param) ? $param : null, $request->headers->get(UiLocale::HEADER)));
     }
 
     #[AsEventListener]
@@ -30,7 +30,7 @@ final class UiLocaleListener
             return;
         }
         $response = $event->getResponse();
-        $response->headers->set('Vary', 'Accept-Language', false);
+        $response->headers->set('Vary', UiLocale::HEADER, false);
         $response->headers->set('Content-Language', $event->getRequest()->getLocale());
     }
 }

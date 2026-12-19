@@ -26,6 +26,31 @@ const write = (list) => {
         // storage is full or off: the list stays as it was
     }
 };
+/** A readable name from the page and its state: "Search: tv, category Mice" on the search page, else the page's title and the time. At most 40 characters. */
+const defaultName = () => {
+    const params = new URLSearchParams(location.search);
+    let name;
+    if (location.pathname === '/') {
+        const bits = [params.get('q'), params.get('category') ? t('view_category') + ' ' + params.get('category') : '', params.get('stock'), params.get('view') === 'speed' ? 'speed' : ''].filter(Boolean);
+        name = t('view_search') + (bits.length ? ': ' + bits.join(', ') : '');
+    } else {
+        const title = document.title.split(' · ')[0].trim() || t('view_untitled');
+        const bits = ['q', 'index', 'locale', 'view', 'who', 'status'].map((key) => params.get(key)).filter(Boolean);
+        name = bits.length ? title + ': ' + bits.join(', ') : title + ' ' + new Date().toTimeString().slice(0, 5);
+    }
+
+    return name.length > 40 ? name.slice(0, 39) + '…' : name;
+};
+/** A name no other view has: " (2)", " (3)" ... is added. Saving never replaces a view; renaming is the way to change one. */
+const unique = (name, list) => {
+    const taken = new Set(list.map((v) => v.name));
+    let candidate = name;
+    for (let n = 2; taken.has(candidate); n++) {
+        candidate = `${name} (${n})`;
+    }
+
+    return candidate;
+};
 const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) {
@@ -88,12 +113,14 @@ export default class extends Controller {
         event.preventDefault();
         event.stopPropagation();
         const input = this.element.querySelector('[data-views-field=name]');
-        const name = (input?.value ?? '').trim().slice(0, 60) || document.title.replace(/ · Fuzzphony$/, '').trim() || t('view_untitled');
-        const url = location.pathname + location.search;
-        const list = read().filter((v) => v.url !== url);
-        list.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, url });
+        const list = read();
+        const name = unique((input?.value ?? '').trim().slice(0, 60) || defaultName(), list);
+        list.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, url: location.pathname + location.search });
         write(list);
-        toast(t('view_saved'));
+        if (input) {
+            input.value = '';
+        }
+        toast(t('view_saved') + ' ' + name);
         this.render();
     }
 
@@ -112,7 +139,7 @@ export default class extends Controller {
         const list = read();
         const view = list.find((v) => v.id === this.renaming);
         if (view && name) {
-            view.name = name;
+            view.name = unique(name, list.filter((v) => v !== view));
             write(list);
             toast(t('view_renamed'));
         }
@@ -168,11 +195,13 @@ export default class extends Controller {
             rename.dataset.action = 'views#rename';
             rename.dataset.viewsIdParam = view.id;
             rename.setAttribute('aria-label', t('view_rename') + ': ' + view.name);
+            rename.title = t('view_rename') + ': ' + view.name;
             const del = el('button', 'small', t('view_delete'));
             del.type = 'button';
             del.dataset.action = 'views#remove';
             del.dataset.viewsIdParam = view.id;
             del.setAttribute('aria-label', t('view_delete') + ': ' + view.name);
+            del.title = t('view_delete') + ': ' + view.name;
             li.append(link, rename, del);
 
             return li;

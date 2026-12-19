@@ -8,7 +8,7 @@
        Inline on purpose: an external file would be a request the first paint waits for; the Content-Security-Policy (App\EventListener\ContentSecurityPolicy) allows it by this request's nonce. #}
     <meta name="csp-nonce" content="{{ csp_nonce() }}">
     <script nonce="{{ csp_nonce() }}">try{var t=localStorage.getItem('fuzzphony-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t}}catch(e){}</script>
-    {# The interface language (App\Service\UiLocale): an address with ?hl= names it and is remembered; a saved choice that differs from the language of this page reloads once with it. No cookie: assets/resilience.js sends the choice as Accept-Language on every request. #}
+    {# The interface language (App\Service\UiLocale): an address with ?hl= names it and is remembered; a saved choice that differs from the language of this page reloads once with it. No cookie: assets/resilience.js sends the choice as X-Fuzzphony-Lang on every request. #}
     <script nonce="{{ csp_nonce() }}">try{var q=new URL(location.href).searchParams.get('hl'),k='fuzzphony-lang',s=localStorage.getItem(k);if(q==='en'||q==='hu'){localStorage.setItem(k,q)}else if((s==='en'||s==='hu')&&s!==document.documentElement.lang){var u=new URL(location.href);u.searchParams.set('hl',s);location.replace(u.href)}}catch(e){}</script>
     {# Turbo Drive (assets/app.js): a visit to the same page morphs into it and keeps the scroll position; the snapshot of a page is not shown as a preview (live panels) #}
     <meta name="turbo-refresh-method" content="morph">
@@ -109,19 +109,21 @@
             <a href="https://github.com/er2es/fuzzphony/blob/main/LICENSE">{{ 'footer.licence'|trans }}</a>
         </nav>
         {# Tools of the page: the address of a view (every filter and tab is in it), the views saved in this browser (localStorage only), the keyboard help, the language #}
+        <span id="copy-help" class="sr-only">{{ 'footer.copy_link_title'|trans }}</span>
         <div class="footer-tools" role="group" aria-label="{{ 'footer.tools'|trans }}">
-            <button type="button" class="small" data-action="views#copy"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>{{ 'footer.copy_link'|trans }}</button>
+            <button type="button" class="small" title="{{ 'footer.copy_link_title'|trans }}" aria-describedby="copy-help" data-action="views#copy"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>{{ 'footer.copy_link'|trans }}</button>
             <details class="menu views-menu" data-controller="menu" data-action="toggle->views#toggled">
-                <summary><svg class="icon nav-icon" aria-hidden="true"><use href="#i-bookmark"/></svg>{{ 'footer.views'|trans }}<svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+                <summary title="{{ 'footer.views_title'|trans }}"><svg class="icon nav-icon" aria-hidden="true"><use href="#i-bookmark"/></svg>{{ 'footer.views'|trans }}<svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
                 <div class="menu-panel views-panel">
+                    <p class="muted views-help" id="views-help">{{ 'footer.views_help'|trans }}</p>
                     <ul class="view-list" data-views-target="list"></ul>
                     <div class="view-save">
                         <input type="text" maxlength="60" data-views-field="name" aria-label="{{ 'js.view_name'|trans }}" placeholder="{{ 'js.view_name'|trans }}" data-action="keydown->views#key">
-                        <button type="button" class="small primary" data-action="views#save">{{ 'js.view_save'|trans }}</button>
+                        <button type="button" class="small primary" title="{{ 'footer.views_help'|trans }}" aria-describedby="views-help" data-action="views#save">{{ 'js.view_save'|trans }}</button>
                     </div>
                 </div>
             </details>
-            <button type="button" class="small" aria-keyshortcuts="?" aria-haspopup="dialog" data-action="help#open"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>{{ 'footer.shortcuts'|trans }} <kbd aria-hidden="true">?</kbd></button>
+            <button type="button" class="small" title="{{ 'footer.shortcuts_title'|trans }}" aria-keyshortcuts="?" aria-haspopup="dialog" data-action="help#open"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>{{ 'footer.shortcuts'|trans }} <kbd aria-hidden="true">?</kbd></button>
             <div class="lang-switch" role="group" aria-label="{{ 'lang.switch'|trans }}">
                 {% for code, name in ui_locales() %}
                     <a href="{{ with_lang(app.request.requestUri, code) }}" lang="{{ code }}" hreflang="{{ code }}"{% if code == app.request.locale %} aria-current="true"{% endif %} data-action="lang#choose" data-lang-code-param="{{ code }}">{{ name }}</a>

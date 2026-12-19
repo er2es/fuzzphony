@@ -10,7 +10,7 @@ import AxeBuilder from '@axe-core/playwright';
 
 const BASE = process.env.BASE ?? 'http://host.docker.internal:8099';
 const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
-// the interface follows Accept-Language (a Hungarian machine would get the Hungarian page): the flows read English unless a check asks for Hungarian
+// a fixed browser language (the interface ignores Accept-Language anyway): the flows read English unless a check asks for Hungarian
 const openContext = browser.newContext.bind(browser);
 browser.newContext = (options = {}) => openContext({ locale: 'en-US', ...options });
 // a locally installed browser (PW_CHANNEL=msedge) needs the page's CSP out of the way for the injected axe script
@@ -2246,7 +2246,7 @@ await secContext.close();
     await pg.locator('.lang-switch a[lang=hu]').click();
     await idle(pg);
     await pg.waitForFunction(() => document.documentElement.lang === 'hu');
-    check('lang: Magyar switches the page in place: html lang=hu, the menu, the title and the filters are Hungarian', /Keresés/.test(await pg.locator('.nav a[aria-current=page]').innerText()) && /termék között/.test(await pg.locator('h1').innerText()) && (await pg.locator('.footer-tools button', { hasText: 'Hivatkozás másolása' }).count()) === 1);
+    check('lang: Magyar switches the page in place: html lang=hu, the menu, the title and the filters are Hungarian', /Keresés/.test(await pg.locator('.nav a[aria-current=page]').innerText()) && /termék között/.test(await pg.locator('h1').innerText()) && (await pg.locator('.footer-tools button', { hasText: 'Link másolása' }).count()) === 1);
     check('lang: the choice is in localStorage, not in a cookie', (await pg.evaluate(() => localStorage.getItem('fuzzphony-lang'))) === 'hu' && (await ctx.cookies()).every((c) => !/lang/i.test(c.name)));
     await pg.fill('input[type=search]', 'mouse');
     await pg.waitForSelector('#results .hit-row');
@@ -2264,9 +2264,11 @@ await secContext.close();
     const axeHu = await new AxeBuilder({ page: pg }).withTags(axeTags).analyze();
     check('lang: the Hungarian page with the help open has no axe violation', axeHu.violations.length === 0, axeHu.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
     await pg.keyboard.press('Escape');
-    const noParam = await ctx.request.get(BASE + '/', { headers: { 'Accept-Language': 'hu-HU,hu;q=0.9' } });
-    check('lang: Accept-Language alone picks the language and the answer varies on it', /<html lang="hu">/.test(await noParam.text()) && /Accept-Language/i.test(noParam.headers()['vary'] ?? ''));
-    const byParam = await ctx.request.get(BASE + '/?hl=en', { headers: { 'Accept-Language': 'hu' } });
+    const browserHu = await ctx.request.get(BASE + '/', { headers: { 'Accept-Language': 'hu-HU,hu;q=0.9' } });
+    check('lang: a browser that asks for Hungarian still gets English (the default is English, Hungarian only by choice)', /<html lang="en">/.test(await browserHu.text()));
+    const noParam = await ctx.request.get(BASE + '/', { headers: { 'X-Fuzzphony-Lang': 'hu' } });
+    check('lang: the saved choice (X-Fuzzphony-Lang) picks the language and the answer varies on it', /<html lang="hu">/.test(await noParam.text()) && /X-Fuzzphony-Lang/i.test(noParam.headers()['vary'] ?? ''));
+    const byParam = await ctx.request.get(BASE + '/?hl=en', { headers: { 'X-Fuzzphony-Lang': 'hu' } });
     check('lang: ?hl= wins over the header', /<html lang="en">/.test(await byParam.text()));
     await pg.evaluate(() => localStorage.removeItem('fuzzphony-lang'));
     await go(pg, BASE + '/?hl=en');
@@ -2385,6 +2387,46 @@ await secContext.close();
             check('places: no axe violation with the optimistic controls', axePl.violations.length === 0, axePl.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
         }
     }
+
+    // saved views: a generated name, never an overwrite, tooltips; the toast never covers the footer; the menu never wraps (en and hu, three widths)
+    await go(pg, BASE + '/?q=tv&category=Computers');
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-views'));
+    await pg.locator('.views-menu summary').click();
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    const names = await pg.locator('.view-row .view-link').allInnerTexts();
+    check('views: two saves with an empty name keep both, with a readable generated name and (2)', names.length === 2 && names[0].length > 0 && names[0].length <= 40 && /Search: tv, category Computers/.test(names[1]) && /\(2\)$/.test(names[0]), JSON.stringify(names));
+    await pg.fill('[data-views-field=name]', 'Same');
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    await pg.fill('[data-views-field=name]', 'Same');
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    check('views: a name that exists is never overwritten (Same, Same (2))', (await pg.locator('.view-row .view-link', { hasText: /^Same( \(2\))?$/ }).count()) === 2);
+    check('views: the menu has a help line, and the buttons have tooltips', /in this browser only/.test(await pg.locator('.views-help').innerText()) && !!(await pg.locator('.views-panel button.primary').getAttribute('title')) && !!(await pg.locator('.view-row button').first().getAttribute('title')) && !!(await pg.locator('.footer-tools button').first().getAttribute('title')));
+    await pg.locator('.footer-tools button').first().click();
+    const toastBox = await pg.locator('#toasts .toast').first().boundingBox();
+    const footBox = await pg.locator('.footer-tools').boundingBox();
+    check('toast: it sits under the toolbar and does not cover the footer tools (1280 px)', !!toastBox && !!footBox && (toastBox.y + toastBox.height <= footBox.y || toastBox.y >= footBox.y + footBox.height));
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-views'));
+    for (const lang of ['en', 'hu']) {
+        for (const width of [1280, 1024, 768]) {
+            await pg.setViewportSize({ width, height: 800 });
+            await go(pg, BASE + '/?hl=' + lang);
+            const rows = await pg.evaluate(() => [...document.querySelectorAll('.nav > a, .nav > .menu > summary')].map((e) => Math.round(e.getBoundingClientRect().height)));
+            check(`menu (${lang}, ${width} px): no item is taller than the others (nothing wraps) and the page does not scroll sideways`, rows.length >= 6 && Math.max(...rows) === Math.min(...rows) && (await pg.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)), JSON.stringify(rows));
+            await pg.locator('.menu summary').first().click();
+            const panel = await pg.evaluate(() => [...document.querySelectorAll('.menu[open] .menu-panel a')].map((e) => Math.round(e.getBoundingClientRect().height)));
+            check(`menu (${lang}, ${width} px): the dropdown items are one line each`, panel.length > 0 && Math.max(...panel) === Math.min(...panel), JSON.stringify(panel));
+            await pg.keyboard.press('Escape');
+        }
+    }
+    await pg.setViewportSize({ width: 375, height: 800 });
+    await go(pg, BASE + '/?q=mouse&hl=en');
+    await pg.locator('.footer-tools button').first().click();
+    const phoneToast = await pg.locator('#toasts .toast').first().boundingBox();
+    const phoneFoot = await pg.locator('.footer-tools').boundingBox();
+    check('toast: at 375 px it does not cover the footer tools either', !!phoneToast && !!phoneFoot && (phoneToast.y + phoneToast.height <= phoneFoot.y || phoneToast.y >= phoneFoot.y + phoneFoot.height));
+    await pg.setViewportSize({ width: 1280, height: 900 });
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-lang'));
     await ctx.close();
 }
 

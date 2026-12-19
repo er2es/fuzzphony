@@ -15,24 +15,26 @@ final class UiLocaleTest extends TestCase
     /** @return iterable<string, array{?string, ?string, string}> */
     public static function resolutions(): iterable
     {
-        yield 'the parameter wins over the header' => ['hu', 'en-US,en;q=0.9', 'hu'];
-        yield 'an unknown parameter falls to the header' => ['de', 'hu;q=0.8,en;q=0.5', 'hu'];
-        yield 'no header, no parameter' => [null, null, 'en'];
-        yield 'an empty header' => [null, '', 'en'];
-        yield 'a Hungarian browser' => [null, 'hu-HU,hu;q=0.9,en-US;q=0.8,en;q=0.7', 'hu'];
-        yield 'English first' => [null, 'en-GB,hu;q=0.5', 'en'];
-        yield 'the higher q wins, not the first' => [null, 'en;q=0.3, hu;q=0.9', 'hu'];
-        yield 'equal q: the first' => [null, 'hu, en', 'hu'];
-        yield 'an unsupported language only' => [null, 'de-DE,de;q=0.9', 'en'];
-        yield 'upper case' => [null, 'HU-hu', 'hu'];
-        yield 'q=0 is not wanted' => [null, 'hu;q=0, en;q=0.1', 'en'];
-        yield 'garbage' => [null, ';;,,q=', 'en'];
+        yield 'the parameter wins over the header' => ['en', 'hu', 'en'];
+        yield 'the parameter' => ['hu', null, 'hu'];
+        yield 'the saved choice sent by the page' => [null, 'hu', 'hu'];
+        yield 'an unknown parameter falls to the header' => ['de', 'hu', 'hu'];
+        yield 'nothing: English' => [null, null, 'en'];
+        yield 'an unknown header: English' => [null, 'de', 'en'];
+        yield 'an empty header: English' => [null, '', 'en'];
     }
 
     #[DataProvider('resolutions')]
     public function testResolve(?string $param, ?string $header, string $expected): void
     {
         self::assertSame($expected, \App\Service\UiLocale::resolve($param, $header));
+    }
+
+    public function testTheBrowsersAcceptLanguageIsNotAnInput(): void
+    {
+        self::assertSame('en', \App\Service\UiLocale::DEFAULT);
+        self::assertSame('X-Fuzzphony-Lang', \App\Service\UiLocale::HEADER);
+        self::assertStringNotContainsString("Accept-Language')", (string) file_get_contents(__DIR__ . '/../../../demo/src/EventListener/UiLocaleListener.php'));
     }
 
     public function testWithLangSetsOrReplacesTheParameterAndKeepsTheRest(): void

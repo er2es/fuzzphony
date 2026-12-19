@@ -524,16 +524,19 @@
     .help-list dd { margin: 0; }
     @media (max-width: 36rem) { .help-list > div { grid-template-columns: 1fr; gap: .15rem; } }
 
-    .toasts { position: fixed; z-index: 90; left: 50%; translate: -50% 0; bottom: calc(1rem + env(safe-area-inset-bottom)); display: grid; gap: .5rem; width: min(30rem, calc(100vw - 1.5rem)); pointer-events: none; }
+    /* top right, under the toolbar: a toast at the bottom would cover the footer (the language switch, the page tools) */
+    .toasts { position: fixed; z-index: 90; top: 3.75rem; right: .75rem; display: grid; gap: .5rem; width: min(26rem, calc(100vw - 1.5rem)); pointer-events: none; }
     .toast { pointer-events: auto; display: flex; align-items: center; gap: var(--space-2); padding: .6rem .75rem .6rem 1rem; border-radius: var(--r-group); background: var(--surface); color: var(--label); box-shadow: var(--shadow-2), var(--ring); border-left: 4px solid var(--ok); animation: panel-in var(--t-base) var(--ease); }
     .toast.is-bad { border-left-color: var(--bad); }
     .toast-text { flex: 1; min-width: 0; }
     .toast-x { min-width: 2rem; padding: 0; background: none; font-size: var(--text-lg); color: var(--label-2); }
-    @media (max-width: 60rem) { .toasts { bottom: calc(5rem + env(safe-area-inset-bottom)); } }
 
     .retry-banner { position: sticky; top: 3.25rem; z-index: 65; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); max-width: 70rem; margin: .5rem auto 0; padding: .6rem 1rem; border-radius: var(--r-group); background: var(--surface); color: var(--label); box-shadow: var(--shadow-2), var(--ring); border-left: 4px solid var(--bad); }
     .retry-banner[hidden] { display: none; }
     .retry-text { flex: 1 1 14rem; margin: 0; }
+    .views-help { margin: 0; font-size: var(--text-sm); }
+    /* a label of the menu never wraps, in any language: a row that is too wide hands over to the phone layout, it does not break words */
+    .nav > a, .nav > .menu > summary, .menu-panel a, .nav-tag, .nav .long, .nav .short { white-space: nowrap; }
     tr[hidden] { display: none; }
     tr.is-pending { opacity: .55; }
 }

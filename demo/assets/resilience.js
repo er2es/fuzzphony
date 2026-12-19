@@ -3,8 +3,8 @@ import { banner, hideBanner, t } from './ui.js';
 /*
  * Fault tolerance of every request the page makes, in one place (imported by app.js):
  *
- *  - The visitor's interface language (localStorage `fuzzphony-lang`, see templates/base.html.twig) goes to the server as Accept-Language on every request
- *    of this origin, Turbo's and the fragments' alike: no cookie, and the answer says `Vary: Accept-Language` (App\EventListener\UiLocaleListener).
+ *  - The visitor's interface language (localStorage `fuzzphony-lang`, see templates/base.html.twig) goes to the server as X-Fuzzphony-Lang on every request
+ *    of this origin, Turbo's and the fragments' alike: no cookie, and the answer says `Vary: X-Fuzzphony-Lang` (App\EventListener\UiLocaleListener).
  *  - A GET that fails on the network (or answers 502/503/504) is repeated ONCE after 400 ms. Nothing else is repeated by itself: no loop.
  *  - A Turbo visit or frame that still fails shows a banner with a Retry button instead of Turbo's fallback (a full load of the browser's error page).
  *  - A form that Turbo submits and the server answers with 429 or 5xx, or that cannot be sent, shows the same banner and stays as it is: the input is kept.
@@ -31,8 +31,8 @@ window.fetch = async (input, init) => {
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     const headers = new Headers(init?.headers ?? request?.headers);
     const lang = stored();
-    if (lang && !headers.has('Accept-Language')) {
-        headers.set('Accept-Language', lang);
+    if (lang && !headers.has('X-Fuzzphony-Lang')) {
+        headers.set('X-Fuzzphony-Lang', lang);
     }
     const options = { ...init, headers };
     if (method !== 'GET' && method !== 'HEAD') {

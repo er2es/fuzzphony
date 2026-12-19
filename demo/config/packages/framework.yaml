@@ -1,7 +1,7 @@
 framework:
     secret: '%env(APP_SECRET)%'
     http_method_override: false
-    # The interface language (en, hu): demo/translations, chosen per request by App\Service\UiLocale (the `lang` parameter or Accept-Language, no cookie).
+    # The interface language (en, hu): demo/translations, chosen per request by App\Service\UiLocale (the `hl` parameter or the X-Fuzzphony-Lang header the page sends from the visitor's saved choice; English otherwise, the browser's Accept-Language is ignored; no cookie).
     default_locale: en
     enabled_locales: [en, hu]
     translator:

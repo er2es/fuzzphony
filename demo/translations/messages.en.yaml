@@ -52,6 +52,10 @@ footer:
   copy_link: Copy link
   notifications: Notifications
   views: Views
+  copy_link_title: Copies the address of this page, with all its filters, to the clipboard
+  views_title: The views saved in this browser
+  views_help: Saves the current page with its filters in this browser only (not on the server); open it later from this list. Rename changes the name, Delete removes the view.
+  shortcuts_title: The list of keyboard shortcuts (?)
   shortcuts: Keyboard shortcuts
 magic:
   title: Search every index
@@ -180,3 +184,5 @@ js:
   view_rename: Rename
   view_delete: Delete
   view_untitled: View
+  view_search: Search
+  view_category: category

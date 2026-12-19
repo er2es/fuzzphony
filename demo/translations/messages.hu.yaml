@@ -9,10 +9,10 @@ nav:
   relevance: Relevancia
   languages: Nyelvek
   erp: ERP
-  tune: Hangolás
+  tune: Hangol
   more: Még
-  under: A motorháztető alatt
-  linkage: Összekapcsolás
+  under: Motorháztető
+  linkage: Párosítás
   linkage_note: "Kísérleti és opcionális: nyilvános és dokumentált, de kisebb kiadásban változhat."
   experimental: kísérleti
   opening: "%page% megnyitása…"
@@ -23,20 +23,20 @@ nav:
   light: Világos
   dark: Sötét
   pages_under:
-    wizard: Beállítási varázsló
-    benchmark: Teljesítménymérés
+    wizard: Varázsló
+    benchmark: Mérés
     doctor: Doktor
-    observability: Megfigyelhetőség
+    observability: Megfigyelés
     synonyms: Szinonimák
     analytics: Elemzés
     security: Biztonság
     styleguide: Stíluskalauz
   pages_linkage:
-    lookup: Keresés
+    lookup: Kereső
     clusters: Csoportok
     review: Átnézés
     quality: Minőség
-    privacy: Adatvédelem
+    privacy: Védelem
     processing: Feldolgozás
     live: Élő változások
     places: Helyek
@@ -45,12 +45,16 @@ footer:
   project_links: Projekt hivatkozások
   documentation: Dokumentáció
   github: GitHub
-  changelog: Változásnapló
+  changelog: Változások
   licence: MIT licenc
   tools: Oldaleszközök
-  copy_link: Hivatkozás másolása
+  copy_link: Link másolása
   notifications: Értesítések
   views: Nézetek
+  copy_link_title: A lap címének (a szűrőkkel együtt) másolása a vágólapra
+  views_title: Ennek a böngészőnek a mentett nézetei
+  views_help: A jelenlegi lapot a szűrőivel együtt menti, csak ebben a böngészőben (nem a szerveren); később ebből a listából nyithatod meg. Az Átnevezés a nevet változtatja, a Törlés eltávolítja a nézetet.
+  shortcuts_title: A billentyűparancsok listája (?)
   shortcuts: Billentyűparancsok
 magic:
   title: Keresés az összes indexben
@@ -179,3 +183,5 @@ js:
   view_rename: Átnevezés
   view_delete: Törlés
   view_untitled: Nézet
+  view_search: Keresés
+  view_category: kategória
