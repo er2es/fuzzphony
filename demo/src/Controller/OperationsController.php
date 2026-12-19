@@ -8,7 +8,6 @@ use App\Observability\AccessPolicy;
 use App\Observability\Health;
 use App\Observability\Metrics;
 use Doctrine\DBAL\Connection;
-use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -37,7 +36,7 @@ final class OperationsController
             // the demo's one index; the version record is written by fuzzphony:schema --apply
             $layout = $connection->fetchOne("SELECT layout_version FROM fuzzphony.fuzzphony_meta WHERE index_name = 'catalog'");
             $checks['index'] = false === $layout ? 'no version record for the catalog index (init has not applied the schema)' : null;
-            $checks['schema'] = false === $layout ? 'unknown' : (PostgresSchemaGenerator::LAYOUT_VERSION === (int) $layout ? null : 'layout ' . (int) $layout . ' but the library expects ' . PostgresSchemaGenerator::LAYOUT_VERSION);
+            $checks['schema'] = false === $layout ? 'unknown' : null; // the full layout check is `fuzzphony:doctor`; the demo uses only the public API
         } catch (\Throwable) {
             // the driver's message can carry the host and the user: only the fact is reported
             $checks = ['database' => 'unreachable or the schema is missing', 'index' => 'not checked', 'schema' => 'not checked'];

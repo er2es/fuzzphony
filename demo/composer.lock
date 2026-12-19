@@ -612,7 +612,7 @@
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "8225550cddfe157863876d88164d1b046914e0c6"
+                "reference": "e19df2f00f2feff6e5cff6742df0038eabd742a6"
             },
             "require": {
                 "ext-mbstring": "*",
