@@ -50,6 +50,7 @@ x-app-env: &app-env
   DEMO_ALLOW_DECIDE: ${DEMO_ALLOW_DECIDE:-}
   DEMO_ALLOW_FORGET: ${DEMO_ALLOW_FORGET:-}
   DEMO_ALLOW_EXPORT: ${DEMO_ALLOW_EXPORT:-}
+  DEMO_ALLOW_ANALYTICS: ${DEMO_ALLOW_ANALYTICS:-}
   # LIVE writes one table of the demo: the person rows of the /linkage/live page (init grants the writes only when it is on).
   DEMO_ALLOW_LIVE: ${DEMO_ALLOW_LIVE:-}
   # PLACES edits the place gazetteer files of the /linkage/places page (the volume `places`, which init seeds and the worker reads).

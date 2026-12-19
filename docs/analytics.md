@@ -260,7 +260,7 @@ prints `No searches in the last 7d.` (table) or `[]` (json). A bad option, or an
 
 The [demo](../demo/README.md) enables the log (30 days, `redact: [email]`) and has an **Analytics** page under "Under the hood"
 (`/under-the-hood/analytics`): the most searched and the zero-result texts of the last seven days. On a publicly hosted demo anyone can plant text that other
-visitors then see on that page: only e-mail addresses are redacted, so treat what it lists as public input, or keep a page like this behind a login.
+visitors then see on that page: only e-mail addresses are redacted, so treat what it lists as public input, or keep a page like this behind a login. The demo's list of the latest searches (every visitor's text and masked address) has its own switch, `DEMO_ALLOW_ANALYTICS` (on for a loopback bind, off on a public one).
 
 ## Tenant rules for reports
 

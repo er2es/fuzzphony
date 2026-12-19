@@ -918,7 +918,14 @@ await go(page, `${BASE}/?q=wireless`);
 await page.waitForTimeout(2000);
 await go(page, `${BASE}/under-the-hood/analytics`);
 const analyticsText = await page.locator('main').innerText();
-check('analytics: a capped total is shown as 2,000+', /2,000\+/.test(analyticsText) && !/2,000\.0|2,000(?!\+)/.test(analyticsText), (analyticsText.match(/.{20}2,000.{10}/g) ?? []).join(' / '));
+// the cap is only reachable when a search matches 2,000 or more rows: read the average hits of the "wireless" row; a smaller stack cannot show the case
+const wirelessAvg = await page.locator('main tr').evaluateAll((trs) => {
+    const tr = trs.find((r) => /^\s*wireless\b/i.test(r.innerText));
+    const cells = tr ? [...tr.querySelectorAll('td.num')].map((c) => parseFloat(c.innerText.replace(/,/g, ''))).filter((n) => !Number.isNaN(n)) : [];
+    return cells.length ? Math.max(...cells) : null;
+});
+if (wirelessAvg !== null && wirelessAvg < 2000 && !/2,000/.test(analyticsText)) skip('analytics: a capped total is shown as 2,000+', `"wireless" matches only ${wirelessAvg} rows on this data size (the cap is 2,000)`);
+else check('analytics: a capped total is shown as 2,000+',/2,000\+/.test(analyticsText) && !/2,000\.0|2,000(?!\+)/.test(analyticsText), (analyticsText.match(/.{20}2,000.{10}/g) ?? []).join(' / '));
 
 // small things the accessibility check found
 await go(page, `${BASE}/relevance?q=tv`);
@@ -1839,7 +1846,8 @@ await secContext.close();
         if (sel <= 1) skip('linkage: bulk dry run, apply and undo', `only ${sel} review pair(s) with P >= 0.999 on this data size`);
         else if (sel <= 1000) {
             await lk.waitForFunction(() => !document.querySelector('.lk-bulk [data-live-action-param=bulkApply]').disabled);
-            check('linkage: a dry run lists ten pairs and unlocks the apply button', (await bulk.locator('.lk-bulk-sample li').count()) === 10 && /Nothing was changed/.test(await bulk.innerText()));
+            if (sel < 10) skip('linkage: a dry run lists ten pairs and unlocks the apply button', `only ${sel} review pairs with P >= 0.999 on this data size (the sample shows up to ten)`);
+            else check('linkage: a dry run lists ten pairs and unlocks the apply button',(await bulk.locator('.lk-bulk-sample li').count()) === 10 && /Nothing was changed/.test(await bulk.innerText()));
             await bulk.locator('[data-live-action-param=bulkApply]').click();
             await lk.waitForSelector('.lk-bulk .callout strong:text("Done:")');
             check('linkage: the apply reports the changed pairs and offers the undo', /changed/.test(await bulk.locator('.callout').innerText()) && (await bulk.locator('[data-live-action-param=bulkUndoDry]').count()) === 1);

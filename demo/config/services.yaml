@@ -11,6 +11,8 @@ parameters:
     env(DEMO_ALLOW_FORGET): ''
     # The golden-record download streams the whole register: DEMO_ALLOW_EXPORT, same rule (off on a public bind).
     env(DEMO_ALLOW_EXPORT): ''
+    # The list of the latest searches on the Analytics page shows every visitor's text and masked address: DEMO_ALLOW_ANALYTICS, same rule.
+    env(DEMO_ALLOW_ANALYTICS): ''
     # The Live changes page (/linkage/live) inserts, edits and deletes demo person rows (DEMO_ALLOW_LIVE=0 switches it off).
     env(DEMO_ALLOW_LIVE): ''
     # The Places page (/linkage/places) edits the demo's own place gazetteer files (DEMO_ALLOW_PLACES=0 switches the edits off). They live in DEMO_PLACES_DIR (the
