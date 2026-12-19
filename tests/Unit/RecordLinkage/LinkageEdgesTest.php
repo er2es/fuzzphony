@@ -76,6 +76,7 @@ final class LinkageEdgesTest extends TestCase
         foreach ([
             static fn() => new DedupeRun($fuzzphony, $connection, $profiles, new InMemoryWeights()),
             static fn() => new LinkagePrivacy($fuzzphony, $connection, $profiles),
+            static fn() => new \Fuzzphony\RecordLinkage\Training\Trainer($fuzzphony, $connection, $profiles),
         ] as $build) {
             try {
                 $build();
@@ -166,5 +167,11 @@ final class LinkageEdgesTest extends TestCase
         );
 
         self::assertSame(4, $report->scored());
+    }
+    public function testAChangedProfileIsTheFirstReasonToTrainAgain(): void
+    {
+        $assessment = new \Fuzzphony\RecordLinkage\Weights\Assessment([], ["t"], ["t" => "a comparator was added"], [], []);
+
+        self::assertSame("the profile changed since the training: a comparator was added", $assessment->reason("t"), "before it says the weights are missing");
     }
 }
