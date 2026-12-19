@@ -258,7 +258,7 @@ final readonly class ArrayDefinitionLoader
     private static function map(mixed $value): array
     {
         if (!is_array($value)) {
-            return [];
+            return []; // @codeCoverageIgnore the validator has already refused a non-map "thresholds"/"profiles", so only a map arrives here
         }
         /** @var array<string, mixed> $value */
         return $value;
