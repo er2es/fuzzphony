@@ -134,4 +134,37 @@ final class LinkageEdgesTest extends TestCase
             self::assertContains("agree", $outcomes, $type);
         }
     }
+    public function testAFrequencyRatioMustBePositive(): void
+    {
+        foreach ([0.0, -1.0, NAN, INF] as $ratio) {
+            try {
+                new \Fuzzphony\RecordLinkage\Scoring\Model(0.05, ["name" => ["exact" => [0.9, 0.1]]], ["name" => ["smith" => $ratio]]);
+                self::fail("a ratio of " . $ratio . " must be refused");
+            } catch (\Fuzzphony\Core\Exception\InvalidDefinition $e) {
+                self::assertSame(["field \"name\" term \"smith\": the frequency ratio must be a positive number"], $e->violations);
+            }
+        }
+    }
+
+    public function testTheEvaluationReportKnowsHowManyPairsItScored(): void
+    {
+        $at = ["match" => [], "review" => [], "band" => ["size" => 0, "same" => 0, "different" => 0]];
+        $report = new \Fuzzphony\RecordLinkage\Evaluate\EvaluationReport(
+            "p",
+            1,
+            ["lines" => 5, "labelled_same" => 2, "labelled_different" => 2, "scored" => 4, "scored_same" => 2, "scored_different" => 2, "skipped" => ["malformed" => 1, "same_key" => 0, "unavailable" => 0, "tenant_mismatch" => 0]],
+            [],
+            ["match" => 0.9, "review" => 0.5],
+            $at,
+            null,
+            null,
+            [],
+            null,
+            [],
+            [],
+            1.5,
+        );
+
+        self::assertSame(4, $report->scored());
+    }
 }
