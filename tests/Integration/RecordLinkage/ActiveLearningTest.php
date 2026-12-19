@@ -26,6 +26,7 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -329,5 +330,28 @@ final class ActiveLearningTest extends TestCase
             self::$connection->execute(sprintf("DELETE FROM %s WHERE version > 3 AND profile = 'alp'", $weights));
             self::$connection->execute(sprintf("UPDATE %s SET stats = '{}' WHERE profile = 'alp' AND tenant = 'string:a' AND version = 3", $weights));
         }
+    }
+    public function testTheActiveLearningCommandsCompleteProfilesAndSayWhyTheyRefuse(): void
+    {
+        [$store, $trainer, $profiles] = self::tuning();
+        $labels = new CommandTester(new LinkageNextLabelsCommand(self::linker()));
+        self::assertSame(0, $labels->execute(["profile" => "alp", "--tenant" => "nobody"]));
+        self::assertStringContainsString("No undecided pair to label", $labels->getDisplay());
+        self::assertContains("alp", new CommandCompletionTester(new LinkageNextLabelsCommand(self::linker()))->complete([""]));
+
+        $advise = new CommandTester(new LinkageAdviseCommand(self::linker(), $store, $trainer, $profiles));
+        self::assertSame(1, $advise->execute(["profile" => "alp", "--tenant" => "a", "--min-per-class" => "0"]));
+        self::assertStringContainsString("--min-per-class takes a number of at least 1.", $advise->getDisplay());
+        self::assertSame(1, $advise->execute(["profile" => "nope"]));
+        self::assertStringContainsString("unknown profile \"nope\"", $advise->getDisplay());
+        self::assertContains("alp", new CommandCompletionTester(new LinkageAdviseCommand(self::linker(), $store, $trainer, $profiles))->complete([""]));
+
+        $refit = new CommandTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles));
+        self::assertSame(2, $refit->execute(["profile" => "alp", "--tenant" => "a", "--prior-weight" => "0"]));
+        self::assertSame(2, $refit->execute(["profile" => "alp", "--tenant" => "a", "--min-per-class" => "x"]));
+        self::assertStringContainsString("--prior-weight and --min-per-class take a number of at least 1.", $refit->getDisplay());
+        self::assertSame(1, $refit->execute(["profile" => "nope"]));
+        self::assertStringContainsString("unknown profile \"nope\"", $refit->getDisplay());
+        self::assertContains("alp", new CommandCompletionTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles))->complete([""]));
     }
 }
