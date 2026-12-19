@@ -7,6 +7,9 @@ namespace Fuzzphony\Tests\Integration;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidDefinition;
+use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Engine\Postgres\Inspection\ManyProbe;
 use Fuzzphony\Engine\Postgres\Inspection\SourceProbe;
@@ -30,7 +33,7 @@ final class InspectionProbesTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        $this->connection->execute('DROP TABLE IF EXISTS ip_owner, ip_child CASCADE');
+        $this->connection->execute('DROP TABLE IF EXISTS ip_owner, ip_other, ip_child, fuzzphony_ipm, fuzzphony_ipm__next, fuzzphony_ipm__changes, fuzzphony_ipm__vocab CASCADE');
     }
 
     private function throwingDropView(): InterceptingConnection
@@ -111,5 +114,24 @@ final class InspectionProbesTest extends TestCase
             self::assertSame(['Field "city": the child table "ip_child" has no column "town" (many.column).'], $e->violations);
         }
         ManyProbe::assertColumns($this->connection, $many('ip_child', 'city'));
+    }
+    public function testEverySourceOfAMultiSourceIndexCarriesTheBoostAndTheRecencyColumn(): void
+    {
+        $this->connection->execute("CREATE TABLE ip_other (id bigint PRIMARY KEY, name text NOT NULL, created timestamptz, weight double precision)");
+        $this->connection->execute("INSERT INTO ip_owner VALUES (1, \x27alpha owner\x27, \x272026-01-01\x27, 1.0)");
+        $this->connection->execute("INSERT INTO ip_other VALUES (1, \x27alpha other\x27, \x272026-06-01\x27, 5.0)");
+        $index = IndexDefinition::builder("ipm")
+            ->sourceFromTable("owner", "ip_owner")
+            ->sourceFromTable("other", "ip_other")
+            ->field("name", "A")
+            ->boostBy("weight")
+            ->recencyBy("created")
+            ->sync("manual")
+            ->build();
+        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]));
+        $fuzzphony->schema()->apply($this->connection);
+
+        self::assertSame(2, $fuzzphony->reindex("ipm")->written);
+        self::assertSame(["other:1", "owner:1"], array_values(array_map(static fn($hit): string => $hit->kind . ":" . $hit->id, $fuzzphony->in("ipm")->query("alpha")->get()->hits)));
     }
 }
