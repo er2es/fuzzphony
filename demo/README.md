@@ -336,6 +336,15 @@ set `DEMO_BIND` (and a real `DEMO_APP_SECRET`) and keeps the writes off unless y
 `DEMO_ALLOW_DECIDE` (the Review buttons) writes decisions and `DEMO_ALLOW_FORGET` ("Erase for real") erases
 data; never turn them on for a stack strangers can reach** (`docker compose down -v` resets the data).
 
+
+### Rate limits, secrets and the Content-Security-Policy
+
+**Rate limits.** The eight limiters of `config/packages/framework.yaml` read their limit and window from `DEMO_RATE_<NAME>_LIMIT` and `DEMO_RATE_<NAME>_INTERVAL` (names and defaults in the table above; `docker.env` or the environment; compose passes them to `php`, `worker` and `init`). The defaults are the values of 1.2.1; set a limit high to relax it, never to `0`.
+
+**Secrets.** No secret is in the code or the image: `APP_SECRET` (`DEMO_APP_SECRET`), the database password and the linkage pepper (`DEMO_LINKAGE_PEPPER`, empty = the app secret) come from the environment at run time (compose passes them from `docker.env`; for a real deployment use Docker or Compose secrets, an env file outside the repository, or your orchestrator's secret store). The image build uses a throwaway `build-only` value that is not persisted. Containers: `php`, `worker` and `init` run as the unprivileged user `app` (uid 10001), `web` as nginx-unprivileged (uid 101); every service has `read_only: true`, `tmpfs` for `/tmp` (sessions, limiter and synonym cache), `cap_drop: [ALL]` and `no-new-privileges`.
+
+**Content-Security-Policy (1.2.2).** `default-src 'self'; script-src 'self' 'nonce-<random>' data:; style-src 'self' 'nonce-<random>'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`: **no `'unsafe-inline'`**. The header is set by PHP ([`ContentSecurityPolicy`](src/EventListener/ContentSecurityPolicy.php)) because the nonce is new for every request; the nonce is on the importmap and the theme script, and in the `csp-nonce` meta tag Turbo reads for the scripts and styles it adds. Bar widths and tile hues are data attributes applied by the `bar` Stimulus controller (no `style=""` attribute). `data:` stays in `script-src` only for AssetMapper's importmap (each imported stylesheet is a generated `data:` no-op module) and in `img-src` for the inline favicon.
+
 ## Settings
 
 Every setting has a default; override with environment variables or a file:
@@ -359,6 +368,7 @@ Several stacks side by side (a second checkout, a test run): `docker compose -p 
 | `DEMO_ALLOW_LIVE` | auto | the form of the Linkage Live changes page (`/linkage/live`): it **writes** person rows of the linkage data (insert, edit, delete of rows added there); `init` grants the database role those writes only when the switch is on at start and **revokes** them when it is off (also on a restart of a stack that had it on), so a public stack has no write path; a POST while it is off answers 403 |
 | `DEMO_ALLOW_PLACES` | auto | also the **synonym editor** (`/under-the-hood/synonyms`: a save changes the search of every visitor; CSRF token, 12 saves a minute for each address, read-only with a switch-off line when off); the editor of the Linkage Places page (`/linkage/places`): it **writes** the demo's place gazetteer files (the `places` volume, `DEMO_PLACES_DIR=/places`; `init` seeds them from the shipped `hu` and `en` samples and the worker reads them); an edit changes the gazetteer fingerprint, so the person, tenant person and company weights are stale until re-trained (the worker does it by itself, or `fuzzphony:linkage:train <profile>`); the page lists, filters, adds, edits and deletes rows, and compares two places with and without the gazetteer. `docker compose down -v` resets the files |
 | `DEMO_ALLOW_FORGET` | auto | "Erase for real" on the Privacy tab (`LinkQuery::forget`): it **erases data**; `docker compose down -v` resets it |
+| `DEMO_RATE_<NAME>_LIMIT` / `DEMO_RATE_<NAME>_INTERVAL` | see [Rate limits](#rate-limits-secrets-and-the-content-security-policy) | the per-address limiter windows: `SEARCH` 8 per `10 seconds`, `ERP_SYNC` 5 per `1 minute`, `LIVE` 12 per `1 minute`, `PLACES` 12 per `1 minute`, `SYNONYMS` 12 per `1 minute`, `HEAVY` 20 per `1 minute`, `PUBLIC` 100 per `10 seconds`, `MAGIC` 60 per `10 seconds` (the interval is a PHP relative-time string) |
 | `DEMO_ROWS` | `500000` | catalogue size, used when the database is empty |
 | `DEMO_REINDEX` | `auto` | `always` reindexes on every start, `never` skips it |
 | `DEMO_ERP` | `1` | `0` creates the ERP tables empty instead of seeding about 520 000 rows (a faster first start; the ERP indexes stay valid and are empty) |

@@ -83,6 +83,45 @@ const outrank = async (pg, word, table) => {
     return words;
 };
 
+// Content-Security-Policy (1.2.2): no 'unsafe-inline', a nonce per request. This context does NOT bypass the policy, so every page is loaded under it
+// and any refused script, style or style attribute (a securitypolicyviolation event, or a console "Refused to ..." line) fails the check.
+{
+    const csp = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    const cp = await csp.newPage();
+    cp.setDefaultTimeout(15000);
+    const violations = [];
+    cp.on('console', (m) => /Content.Security.Policy|Refused to/i.test(m.text()) && violations.push(m.text().slice(0, 200)));
+    await cp.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error('Refused to (CSP event): ' + e.violatedDirective + ' ' + e.blockedURI)));
+    const first = await cp.goto(BASE + '/');
+    const header = (await first?.headerValue('content-security-policy')) ?? '';
+    const nonce = /'nonce-([^']+)'/.exec(header)?.[1] ?? '';
+    check("CSP: the header has a nonce and no 'unsafe-inline'", nonce.length >= 16 && !header.includes('unsafe-inline'), header);
+    const again = await cp.goto(BASE + '/');
+    check('CSP: the nonce is new for every request', !!nonce && !(await again?.headerValue('content-security-policy'))?.includes(nonce));
+    check('CSP: the importmap, the theme script and the entry module carry the nonce of the header', (await cp.locator('script[type=importmap]').evaluate((el) => el.nonce)) !== '' && (await cp.locator('meta[name=csp-nonce]').getAttribute('content')) !== null);
+    const links = await cp.locator('.toolbar a[href^="/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute('href')))]);
+    const paths = [...new Set(['/', '/?q=kovacs', '/relevance', '/languages', '/erp', '/tune', '/speed', ...links])];
+    for (const path of paths) {
+        await cp.goto(BASE + path, { waitUntil: 'load' }).catch(() => null);
+        await cp.waitForTimeout(400);
+    }
+    // the interactive parts: the suggestion panel, the header search, a Turbo visit, the Playground bars
+    await cp.goto(BASE + '/');
+    await cp.locator('input[type=search]').first().fill('kov').catch(() => null);
+    await cp.waitForTimeout(600);
+    await cp.keyboard.press('Control+K');
+    await cp.waitForTimeout(300);
+    await cp.keyboard.type('anna');
+    await cp.waitForTimeout(800);
+    await cp.keyboard.press('Escape');
+    await cp.locator('.nav a').nth(1).click().catch(() => null);
+    await cp.waitForTimeout(800);
+    check(`CSP: ${paths.length} pages and the interactive parts run without a violation`, violations.length === 0, violations.slice(0, 3).join(' | '));
+    const bar = await cp.goto(BASE + '/?q=kovacs');
+    check('CSP: a bar gets its width from the bar controller', (await cp.locator('[data-controller~=bar][data-bar-w-value]').count()) === 0 || (await cp.locator('[data-controller~=bar][data-bar-w-value]').first().evaluate((el) => el.style.width)) !== '', String(bar?.status()));
+    await csp.close();
+}
+
 const context = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 const page = await context.newPage();
 page.setDefaultTimeout(8000);

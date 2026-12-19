@@ -24,7 +24,7 @@
         </div>
     {% endif %}
 
-    <form class="lk-form"{{ global ? ' hidden' }} aria-label="The record to look up" onsubmit="return false">
+    <form class="lk-form"{{ global ? ' hidden' }} aria-label="The record to look up" data-controller="prevent" data-action="submit->prevent#submit">
         <div class="lk-fields">
             {% for field, control in this.controls %}
                 <div class="lk-field">

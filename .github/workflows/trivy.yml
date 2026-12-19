@@ -1,0 +1,62 @@
+name: Trivy scan
+
+# Vulnerabilities, committed secrets and configuration problems (Dockerfile, compose, workflows) in the repository, and the vulnerabilities of the
+# built demo php image. NON-BLOCKING for now: the steps never fail the run and `ci-ok` does not wait for it; the findings are in the run log
+# (a table) and, on main and the weekly run, in the Security tab as SARIF (HIGH and CRITICAL with a fix available only, to keep the noise low).
+# Once a few runs show it is quiet, it can become a required check.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload-sarif (main and the weekly run only)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Repository (vulnerabilities in the lock files, secrets, configuration)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '0'
+          skip-dirs: vendor,demo/vendor,node_modules,.git
+      - name: Build the demo php image
+        run: docker build -f demo/Dockerfile --target php -t fuzzphony-demo-php:scan .
+      - name: Demo image (operating system and PHP libraries)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: fuzzphony-demo-php:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '0'
+      - name: Demo image as SARIF
+        if: github.event_name != 'pull_request'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: fuzzphony-demo-php:scan
+          format: sarif
+          output: trivy-image.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '0'
+      - name: Upload the SARIF
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-demo-image

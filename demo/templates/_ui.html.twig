@@ -29,7 +29,7 @@
 {% macro product_row(category, title, sub, aside = null, lang = null, below = null) %}
     {% set style = category_style(category ?? '') %}
     <li class="row hit-row">
-        <span class="tile{{ style.hue < 0 ? ' is-neutral' }}" style="--h: {{ style.hue }}" aria-hidden="true"><svg class="icon"><use href="#{{ style.icon }}"/></svg></span>
+        <span class="tile{{ style.hue < 0 ? ' is-neutral' }}" data-controller="bar" data-bar-hue-value="{{ style.hue }}" aria-hidden="true"><svg class="icon"><use href="#{{ style.icon }}"/></svg></span>
         <div class="row-body">
             <div class="row-title"{% if lang %} lang="{{ lang }}"{% endif %}>{{ title }}</div>
             <div class="row-sub"{% if lang %} lang="{{ lang }}"{% endif %}>{{ sub }}</div>

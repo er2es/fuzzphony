@@ -530,6 +530,7 @@
     .speed-bar { height: .6rem; border-radius: .3rem; background: var(--surface-2); overflow: hidden; }
     .speed-bar > span { display: block; height: 100%; min-width: 3px; border-radius: .3rem; background: var(--label-2); }
     .speed-bar > .is-fuzzphony { background: var(--accent); }
+    .sprite { position: absolute; }
     .speed-value { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
     .speed-factor { font-size: var(--text-lg); font-weight: 600; }
 
