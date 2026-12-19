@@ -882,4 +882,41 @@ final class DedupeTest extends TestCase
     {
         return $value === null ? null : Coerce::str($value);
     }
+    public function testAWorkerThatEndsWithoutScoringItsPartitionFailsTheRun(): void
+    {
+        try {
+            self::runner()->run("ddp_par", null, new DedupeOptions(batch: 1500, workers: 2, workerCommand: static fn(int $part, int $of): array => [\PHP_BINARY, "-r", "exit(0);"], workerTimeout: self::WORKER_TIMEOUT));
+            self::fail("nobody scored a partition");
+        } catch (DedupeRefused $e) {
+            self::assertSame("A scoring worker ended without finishing its partition.", $e->getMessage());
+        }
+        self::assertSame("failed", self::$connection->fetchValue(sprintf("SELECT status FROM %s", self::$names->linkageDedupe("ddp_par", "runs"))));
+    }
+
+    public function testAPartitionScoredInTheProcessIsDoneOnceAndAnUnknownOneIsRefused(): void
+    {
+        $reference = self::reference();
+        $refusals = [];
+        $command = static function (int $part, int $of) use (&$refusals): array {
+            $options = new DedupeOptions(batch: 1500);
+            $spec = ScorePartition::parse(($part + 1) . "/" . $of);
+            self::runner()->scorePart("ddp_par", null, $spec, $options);
+            self::runner()->scorePart("ddp_par", null, $spec, $options); // already done: nothing is scored again
+            if ($part === 0) {
+                try {
+                    self::runner()->scorePart("ddp_par", null, ScorePartition::parse("1/7"), $options);
+                } catch (DedupeRefused $e) {
+                    $refusals[] = $e->getMessage();
+                }
+            }
+
+            return [\PHP_BINARY, "-r", "exit(0);"];
+        };
+        $result = self::runner()->run("ddp_par", null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: $command, workerTimeout: self::WORKER_TIMEOUT));
+
+        self::assertSame("done", $result->status);
+        self::assertSame($reference, self::clusters("ddp_par"));
+        self::assertCount(1, $refusals);
+        self::assertStringContainsString("is not set up: the run was restarted meanwhile.", $refusals[0]);
+    }
 }
