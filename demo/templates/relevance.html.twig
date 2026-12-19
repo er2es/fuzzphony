@@ -20,6 +20,7 @@
         {% endfor %}
     </section>
 
+    {% if q != '' %}{{ include('_lazy_open.html.twig', {id: 'relevance-data', pending: pending, what: 'the results'}, with_context = false) }}{% endif %}
     {% if byLength %}
         <section aria-labelledby="typos" class="stack">
             <div>
@@ -74,5 +75,6 @@
             </ul>
         </section>
     {% endif %}
+    {% if q != '' %}{{ include('_lazy_close.html.twig', {}, with_context = false) }}{% endif %}
 </div>
 {% endblock %}

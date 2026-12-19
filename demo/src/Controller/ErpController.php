@@ -216,7 +216,7 @@ final class ErpController extends AbstractController
         }
         $session = $request->getSession();
         if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            $session->getFlashBag()->add('erp_sync', 'Too many moves: the demo allows a few a minute. Wait a moment and try again.');
+            $session->getFlashBag()->add('erp_sync', 'Too many moves: the demo allows a few a minute. Try again in a moment.');
 
             return $this->redirect($this->generateUrl('erp', ['tab' => 'sync']), Response::HTTP_SEE_OTHER);
         }

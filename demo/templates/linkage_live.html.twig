@@ -65,10 +65,12 @@
         </section>
     {% endif %}
 
-    <section class="stack" aria-labelledby="live-status" data-controller="sync" data-sync-url-value="{{ path('linkage_live_status') }}" data-sync-active-value="{{ status and not status.done ? 'true' : 'false' }}">
+    <section class="stack" aria-labelledby="live-status" data-controller="sync" data-sync-url-value="{{ path('linkage_live_status') }}" data-sync-active-value="{{ not push and status and not status.done ? 'true' : 'false' }}">
         <h2 id="live-status" class="list-title">The worker and the cluster</h2>
-        <p class="sr-only" role="status" aria-live="polite" data-sync-target="status"></p>
-        <div data-sync-target="panel">{{ include('linkage_live/_status.html.twig') }}</div>
+        <p class="muted" id="live-mode" data-mode="{{ push ? 'push' : 'poll' }}">Update mode: {% if push %}<strong>push</strong> (Server-Sent Events: the server sends the panel when it changes, one stream of at most 55 s that the browser reopens by itself, at most {{ pushMax }} streams at a time){% else %}<strong>polling</strong> (the page asks for the panel every 0.7 s for up to 30 s; <code>DEMO_LIVE_PUSH=1</code> switches to push){% endif %}.</p>
+        <p class="sr-only" id="live-announce" role="status" aria-live="polite" data-sync-target="status"></p>
+        <div id="live-panel" data-sync-target="panel">{{ include('linkage_live/_status.html.twig') }}</div>
+        {% if push and status and not status.done %}<turbo-stream-source id="live-source-{{ streamKey }}" src="{{ path('linkage_live_stream') }}"></turbo-stream-source>{% endif %}
     </section>
 </div>
 {% endblock %}

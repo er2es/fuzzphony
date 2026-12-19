@@ -11,6 +11,34 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-19
+
+The library changes only in the doctor output and an internal worker argument. Most of this release is the demo: a stricter Content-Security-Policy, a design system, request tracing and health endpoints, saved views and a Hungarian interface, quality tools; plus test-suite fixes. No schema change.
+
+### Security
+
+- **Demo: no `'unsafe-inline'` in the Content-Security-Policy.** A per-request nonce covers the importmap and every script and style; inline styles and handlers moved to classes and Stimulus controllers. See the [demo README](demo/README.md).
+- Demo: the rate limits read `DEMO_RATE_<NAME>_LIMIT` / `_INTERVAL` from the environment (defaults unchanged); the release now carries a CycloneDX SBOM (`fuzzphony-<version>.sbom.cdx.json`, in `SHA256SUMS` and the attestation); a non-blocking Trivy scan runs weekly.
+
+### Added
+
+- **Demo: design system.** Design tokens, a `/styleguide` page (Under the hood menu), one component for empty states and error pages (403/404/429/500), skeletons with lazy Turbo Frames on the slow pages, `prefers-reduced-motion`, `forced-colors` and print styles.
+- **Demo: English and Hungarian interface** (English by default, Hungarian by the footer switch, no cookie), saved views and "Copy link", a `?` shortcuts dialog, optimistic Places and Synonyms edits with Undo, a Retry banner when a request fails.
+- **Demo: observability.** `X-Request-Id` and `Server-Timing` on every answer (the split is shown next to "took N ms"), one JSON log line per request without query text, `/readyz`, `/healthz`, a Prometheus `/metrics` (off on a public bind), opt-in OpenTelemetry tracing (`--profile observability` adds Jaeger) and opt-in Live changes over Server-Sent Events (`DEMO_LIVE_PUSH=1`).
+- Demo quality tools: `contract.mjs`, `axe.mjs` (35 pages, both languages and schemes), `visual.mjs` with baselines, a k6 smoke profile and the manual/weekly workflow `demo-quality.yml` (not part of ci-ok).
+- `fuzzphony:doctor --format=prometheus` prints `# HELP` and `# TYPE` lines and groups each metric's samples. See [observability](docs/observability.md).
+- Demo: `DEMO_ALLOW_ANALYTICS` switches the latest-searches list (auto: loopback only); `DEMO_ALLOW_EXPORT` covers the golden-record download only.
+
+### Fixed
+
+- Demo: the Live changes "Add this person" form answered 400 on an empty id.
+- Test suite: the killed-rebuild test waits for the dead session, the parallel dedupe tests cannot hang, the schema-filter test no longer depends on other tests' leftover tables; the demo flows run the capped-total, bulk dry-run and Flat 0.3 checks on small stacks too instead of skipping.
+
+### Documentation
+
+- The place gazetteer samples say where they come from: written in this repository with an AI assistant, nothing imported, not yet proofread by native speakers ([linkage](docs/linkage.md), NOTICE).
+- The mutation score claim is the last measured run: 92% on 1.1.2 (2026-12-01).
+
 ## [1.2.1] - 2026-12-16
 
 Fixes from an analytical security, performance, standards and operations review. No new feature, no schema change; run `fuzzphony:schema --apply` once to install the new drain function.
@@ -1776,7 +1804,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/er2es/fuzzphony/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/er2es/fuzzphony/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/er2es/fuzzphony/compare/v1.1.9...v1.2.0
 [1.1.9]: https://github.com/er2es/fuzzphony/compare/v1.1.8...v1.1.9

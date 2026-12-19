@@ -11,6 +11,7 @@ use Fuzzphony\Core\Exception\FuzzphonyException;
 use Fuzzphony\Core\Fuzzphony;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -62,20 +63,35 @@ final class SynonymsController extends AbstractController
         $text = null;
         $flash = $request->hasSession() ? $request->getSession()->getFlashBag() : null;
         if ($request->isMethod('POST')) {
+            // The optimistic editor (assets/controllers/optimistic_controller.js) asks for JSON: the same checks and the same write, the outcome is the answer.
+            $json = str_contains((string) $request->headers->get('Accept', ''), 'application/json');
+            $fail = static fn(array $problems, int $status): JsonResponse => new JsonResponse(['ok' => false, 'error' => implode(' ', $problems), 'problems' => $problems], $status);
             if (!$this->isCsrfTokenValid('synonyms', (string) $request->request->get('_token'))) {
+                if ($json) {
+                    return $fail(['Invalid token.'], Response::HTTP_FORBIDDEN);
+                }
                 throw $this->createAccessDeniedException('Invalid token.');
             }
             if (!$editable) {
-                return new Response('Editing synonyms is off in this demo (DEMO_ALLOW_PLACES=1 enables it).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
+                $off = 'Editing synonyms is off in this demo (DEMO_ALLOW_PLACES=1 enables it).';
+
+                return $json ? $fail([$off], Response::HTTP_FORBIDDEN) : new Response($off, Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
             }
             if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-                $flash?->add('synonyms', ['text' => (string) $request->request->get('body', ''), 'problems' => ['Too many saves: the demo allows a few a minute. Wait a moment and try again.']]);
+                $limited = 'Too many saves: the demo allows a few a minute. Try again in a moment.';
+                if ($json) {
+                    return $fail([$limited], Response::HTTP_TOO_MANY_REQUESTS);
+                }
+                $flash?->add('synonyms', ['text' => (string) $request->request->get('body', ''), 'problems' => [$limited]]);
 
                 return $this->redirectToRoute('synonyms', ['index' => $index === 'catalog' ? null : $index, 'q' => $q !== '' ? $q : null], Response::HTTP_SEE_OTHER);
             }
             // Post / redirect / get: the answer to a form is a redirect (Turbo Drive renders no other); the outcome rides in the session for one request
             $text = str_replace("\r\n", "\n", (string) $request->request->get('body', ''));
             $problems = $store->save($fuzzphony, $index, $text);
+            if ($json) {
+                return $problems === [] ? new JsonResponse(['ok' => true, 'message' => 'Saved. The next search uses the new list.']) : $fail($problems, Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
             $flash?->add('synonyms', ['text' => $text, 'problems' => $problems]);
 
             return $this->redirectToRoute('synonyms', ['index' => $index === 'catalog' ? null : $index, 'q' => $q !== '' ? $q : null], Response::HTTP_SEE_OTHER);

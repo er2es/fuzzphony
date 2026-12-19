@@ -1,5 +1,6 @@
 import './bootstrap.js';
 import './styles/app.css';
+import './resilience.js';
 
 /*
  * Turbo Drive (symfony/ux-turbo, started by assets/controllers.json) turns every link and form of the demo into a fetch whose answer is swapped

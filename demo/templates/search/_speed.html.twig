@@ -6,19 +6,19 @@
             <div class="busy-region" data-ilike-target="region" data-loading-message="Measuring both sides…" aria-busy="true">
                 <div class="speed-row">
                     <span>Fuzzphony</span>
-                    <span class="speed-bar"><span class="is-fuzzphony" style="width: 2%"></span></span>
+                    <span class="speed-bar"><span class="is-fuzzphony" data-controller="bar" data-bar-w-value="2"></span></span>
                     <span class="speed-value">{{ result.tookMs < 10 ? result.tookMs|number_format(1) : result.tookMs|number_format(0) }} ms</span>
                 </div>
                 <div class="speed-row">
                     <span>ILIKE</span>
-                    <span class="speed-bar"><span class="skeleton" style="width: 100%; height: 100%"></span></span>
+                    <span class="speed-bar"><span class="skeleton" data-controller="bar" data-bar-w-value="100"></span></span>
                     <span class="speed-value muted">scanning {{ rowEstimate > 0 ? rowEstimate|number_format : 'the catalogue' }} rows…</span>
                 </div>
             </div>
         </div>
         <p class="muted">The first figure is this search, as it was just run. The bars replace it with the warm median of {{ warmRuns }} runs after one cold run, for the search without its facets, and ILIKE is measured the same way, in a request of its own so this page never waits for it. <code>ILIKE '%…%'</code> does not rank, fold accents, stem or tolerate typos.</p>
     {% else %}
-        <div class="empty"><strong>Nothing to compare yet</strong>Search something that finds products, then see how long it takes next to a plain <code>ILIKE</code>.</div>
+        <div class="state empty is-empty" role="status"><strong class="state-title">Nothing to compare yet</strong><p class="state-text">Search something that finds products, then see how long it takes next to a plain <code>ILIKE</code>.</p></div>
     {% endif %}
 
     <ul class="list">

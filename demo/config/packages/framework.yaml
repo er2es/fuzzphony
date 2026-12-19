@@ -1,6 +1,12 @@
 framework:
     secret: '%env(APP_SECRET)%'
     http_method_override: false
+    # The interface language (en, hu): demo/translations, chosen per request by App\Service\UiLocale (the `hl` parameter or the X-Fuzzphony-Lang header the page sends from the visitor's saved choice; English otherwise, the browser's Accept-Language is ignored; no cookie).
+    default_locale: en
+    enabled_locales: [en, hu]
+    translator:
+        default_path: '%kernel.project_dir%/translations'
+        fallbacks: [en]
     # The token of the one POST form of the demo (the sync demonstration on /erp).
     csrf_protection: true
     # Only the Security page uses the session (the "Viewing as" choice). The container's file system is read-only apart
@@ -9,53 +15,54 @@ framework:
         save_path: '/tmp/fuzzphony-demo-sessions'
         cookie_samesite: lax
     # The Security page's rate limit (fuzzphony.rate_limit.limiter below): eight searches in 10 seconds for each viewer (the Linkage security page alone makes five gated calls) (short, so the demo does not make you wait).
+    # Every limit is an environment variable (DEMO_RATE_<NAME>_LIMIT requests per DEMO_RATE_<NAME>_INTERVAL); the defaults are in config/services.yaml and the README.
     rate_limiter:
         fuzzphony_search:
             policy: fixed_window
-            limit: 8
-            interval: '10 seconds'
+            limit: '%env(int:DEMO_RATE_SEARCH_LIMIT)%'
+            interval: '%env(DEMO_RATE_SEARCH_INTERVAL)%'
             cache_pool: app.rate_limit_cache
         # The ERP page's sync demonstration (/erp?tab=sync): the one write of the demo, five moves a minute for each client address.
         fuzzphony_erp_sync:
             policy: fixed_window
-            limit: 5
-            interval: '1 minute'
+            limit: '%env(int:DEMO_RATE_ERP_SYNC_LIMIT)%'
+            interval: '%env(DEMO_RATE_ERP_SYNC_INTERVAL)%'
             cache_pool: app.rate_limit_cache
         # The Live changes page (/linkage/live): a change of a person row, twelve a minute for each client address.
         fuzzphony_live_changes:
             policy: fixed_window
-            limit: 12
-            interval: '1 minute'
+            limit: '%env(int:DEMO_RATE_LIVE_LIMIT)%'
+            interval: '%env(DEMO_RATE_LIVE_INTERVAL)%'
             cache_pool: app.rate_limit_cache
         # The Places page (/linkage/places): an edit of the demo's place gazetteer, twelve a minute for each client address.
         fuzzphony_places:
             policy: fixed_window
-            limit: 12
-            interval: '1 minute'
+            limit: '%env(int:DEMO_RATE_PLACES_LIMIT)%'
+            interval: '%env(DEMO_RATE_PLACES_INTERVAL)%'
             cache_pool: app.rate_limit_cache
         # The synonym editor (/under-the-hood/synonyms): a save rewrites the synonym list of an index for every visitor, twelve a minute for each client address.
         fuzzphony_synonyms:
             policy: fixed_window
-            limit: 12
-            interval: '1 minute'
+            limit: '%env(int:DEMO_RATE_SYNONYMS_LIMIT)%'
+            interval: '%env(DEMO_RATE_SYNONYMS_INTERVAL)%'
             cache_pool: app.rate_limit_cache
         # The Speed view's ILIKE bars (/speed/ilike): one request is a cold run plus five warm runs of two searches over the whole table; twenty a minute for each client address.
         fuzzphony_heavy:
             policy: fixed_window
-            limit: 20
-            interval: '1 minute'
+            limit: '%env(int:DEMO_RATE_HEAVY_LIMIT)%'
+            interval: '%env(DEMO_RATE_HEAVY_INTERVAL)%'
             cache_pool: app.rate_limit_cache
         # The public search routes (/, /suggest, /relevance) search as the system, which has no guard of its own: a hundred requests in ten seconds for each client address.
         fuzzphony_public:
             policy: fixed_window
-            limit: 100
-            interval: '10 seconds'
+            limit: '%env(int:DEMO_RATE_PUBLIC_LIMIT)%'
+            interval: '%env(DEMO_RATE_PUBLIC_INTERVAL)%'
             cache_pool: app.rate_limit_cache
         # The header's search box (/magic) searches six indexes at once on every keystroke: sixty requests in ten seconds for each client address.
         fuzzphony_magic:
             policy: fixed_window
-            limit: 60
-            interval: '10 seconds'
+            limit: '%env(int:DEMO_RATE_MAGIC_LIMIT)%'
+            interval: '%env(DEMO_RATE_MAGIC_INTERVAL)%'
             cache_pool: app.rate_limit_cache
     # No trusted_proxies on purpose: nginx talks FastCGI to php-fpm and sets REMOTE_ADDR to the client's address, so
     # Request::getClientIp() (what search_log.ip stores, masked) is right as it is. A trusted_proxies list that holds the private

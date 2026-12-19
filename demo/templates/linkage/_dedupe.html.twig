@@ -36,8 +36,8 @@
                 {% for l, h in an.histogram %}
                     <li><span class="lk-h-label">{{ l }}</span>
                         <span class="lk-h-bars">
-                            <span class="lk-h-bar"><i class="found" style="width: {{ h.predicted_pct }}%"></i><b>{{ h.predicted|number_format }}</b></span>
-                            <span class="lk-h-bar"><i class="truth" style="width: {{ h.truth_pct }}%"></i><b>{{ h.truth|number_format }}</b></span>
+                            <span class="lk-h-bar"><i class="found" data-controller="bar" data-bar-w-value="{{ h.predicted_pct }}"></i><b>{{ h.predicted|number_format }}</b></span>
+                            <span class="lk-h-bar"><i class="truth" data-controller="bar" data-bar-w-value="{{ h.truth_pct }}"></i><b>{{ h.truth|number_format }}</b></span>
                         </span></li>
                 {% endfor %}
             </ul>
@@ -117,7 +117,7 @@
             <section class="lk-bulk" aria-labelledby="lk-bulk-h">
                 <h3 id="lk-bulk-h">Bulk decisions <small class="muted">(<code>LinkQuery::decideWhere()</code>, the console command <code>fuzzphony:linkage:decide-where</code>)</small></h3>
                 <p class="muted">Decide many review pairs by a rule instead of one by one. Always a dry run first: it counts the pairs and shows ten of them, changes nothing, and only then unlocks the apply button, for exactly those criteria. A probability bound is required; the conditions are ANDed.</p>
-                <form class="lk-bulk-form" onsubmit="return false">
+                <form class="lk-bulk-form" data-controller="prevent" data-action="submit->prevent#submit">
                     <fieldset class="lk-bulk-set">
                         <legend>Answer</legend>
                         <label><input type="radio" name="bulk-answer" value="same" data-model="bulkAnswer"{{ this.bulkAnswer == 'same' ? ' checked' }}> same entity</label>

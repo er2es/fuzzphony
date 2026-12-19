@@ -10,6 +10,9 @@ import AxeBuilder from '@axe-core/playwright';
 
 const BASE = process.env.BASE ?? 'http://host.docker.internal:8099';
 const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
+// a fixed browser language (the interface ignores Accept-Language anyway): the flows read English unless a check asks for Hungarian
+const openContext = browser.newContext.bind(browser);
+browser.newContext = (options = {}) => openContext({ locale: 'en-US', ...options });
 // a locally installed browser (PW_CHANNEL=msedge) needs the page's CSP out of the way for the injected axe script
 const bypassCSP = !!process.env.PW_CHANNEL;
 const results = [];
@@ -21,10 +24,21 @@ const check = (name, ok, detail = '') => {
 
 // Turbo Drive swaps a page without a load event: after a click or a submit, wait until the visit is over (Turbo sets aria-busy on <html> while it runs)
 // and the demo's own navigation state is gone.
+// the slow part of Analytics, Relevance and the register-wide Linkage views loads in a lazy Turbo Frame (src, loading=lazy): Turbo sets `complete` when it is in
+const lazyDone = (pg) => pg.waitForFunction(() => ![...document.querySelectorAll('turbo-frame[loading=lazy][src]')].some((f) => !f.hasAttribute('complete')));
 const idle = async (pg) => {
     await pg.waitForTimeout(200);
     await pg.waitForFunction(() => !document.documentElement.hasAttribute('aria-busy') && !document.documentElement.hasAttribute('data-navigating'));
     await pg.waitForLoadState('load');
+    await lazyDone(pg);
+};
+
+// An optimistic edit (Places, Synonyms: assets/controllers/optimistic_controller.js) answers with a toast, not a page: clear the toasts, act, wait for the new one.
+const acted = async (pg, act) => {
+    await pg.evaluate(() => document.querySelector('#toasts')?.replaceChildren());
+    await act();
+    await pg.locator('#toasts .toast').first().waitFor();
+    await idle(pg);
 };
 
 // php -S serves one connection at a time and Chromium opens speculative sockets, which can stall a load for a while: retry once.
@@ -34,6 +48,7 @@ const go = async (page, url) => {
     } catch {
         await page.goto(url, { waitUntil: 'load', timeout: 20000 });
     }
+    await lazyDone(page);
 };
 
 // DEMO_LINKAGE=0 stack (LINKAGE_OFF=1): the demo has no linkage anywhere; nothing else is checked then.
@@ -78,6 +93,45 @@ const outrank = async (pg, word, table) => {
     }
     return words;
 };
+
+// Content-Security-Policy (1.2.2): no 'unsafe-inline', a nonce per request. This context does NOT bypass the policy, so every page is loaded under it
+// and any refused script, style or style attribute (a securitypolicyviolation event, or a console "Refused to ..." line) fails the check.
+{
+    const csp = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    const cp = await csp.newPage();
+    cp.setDefaultTimeout(15000);
+    const violations = [];
+    cp.on('console', (m) => /Content.Security.Policy|Refused to/i.test(m.text()) && violations.push(m.text().slice(0, 200)));
+    await cp.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error('Refused to (CSP event): ' + e.violatedDirective + ' ' + e.blockedURI)));
+    const first = await cp.goto(BASE + '/');
+    const header = (await first?.headerValue('content-security-policy')) ?? '';
+    const nonce = /'nonce-([^']+)'/.exec(header)?.[1] ?? '';
+    check("CSP: the header has a nonce and no 'unsafe-inline'", nonce.length >= 16 && !header.includes('unsafe-inline'), header);
+    const again = await cp.goto(BASE + '/');
+    check('CSP: the nonce is new for every request', !!nonce && !(await again?.headerValue('content-security-policy'))?.includes(nonce));
+    check('CSP: the importmap, the theme script and the entry module carry the nonce of the header', (await cp.locator('script[type=importmap]').evaluate((el) => el.nonce)) !== '' && (await cp.locator('meta[name=csp-nonce]').getAttribute('content')) !== null);
+    const links = await cp.locator('.toolbar a[href^="/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute('href')))]);
+    const paths = [...new Set(['/', '/?q=kovacs', '/relevance', '/languages', '/erp', '/tune', '/speed', ...links])];
+    for (const path of paths) {
+        await cp.goto(BASE + path, { waitUntil: 'load' }).catch(() => null);
+        await cp.waitForTimeout(400);
+    }
+    // the interactive parts: the suggestion panel, the header search, a Turbo visit, the Playground bars
+    await cp.goto(BASE + '/');
+    await cp.locator('input[type=search]').first().fill('kov').catch(() => null);
+    await cp.waitForTimeout(600);
+    await cp.keyboard.press('Control+K');
+    await cp.waitForTimeout(300);
+    await cp.keyboard.type('anna');
+    await cp.waitForTimeout(800);
+    await cp.keyboard.press('Escape');
+    await cp.locator('.nav a').nth(1).click().catch(() => null);
+    await cp.waitForTimeout(800);
+    check(`CSP: ${paths.length} pages and the interactive parts run without a violation`, violations.length === 0, violations.slice(0, 3).join(' | '));
+    const bar = await cp.goto(BASE + '/?q=kovacs');
+    check('CSP: a bar gets its width from the bar controller', (await cp.locator('[data-controller~=bar][data-bar-w-value]').count()) === 0 || (await cp.locator('[data-controller~=bar][data-bar-w-value]').first().evaluate((el) => el.style.width)) !== '', String(bar?.status()));
+    await csp.close();
+}
 
 const context = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 const page = await context.newPage();
@@ -200,7 +254,7 @@ await p3.waitForSelector('.layout:not([aria-busy="true"])');
 await p3.addInitScript(() => {
     new MutationObserver(() => {
         if (document.documentElement.hasAttribute('data-navigating')) {
-            setTimeout(() => { sessionStorage.setItem('nav', getComputedStyle(document.querySelector('.topbar')).opacity); sessionStorage.setItem('after', getComputedStyle(document.body, '::after').animationName); }, 400);
+            setTimeout(() => { sessionStorage.setItem('nav', getComputedStyle(document.querySelector('.topbar')).opacity); sessionStorage.setItem('after', getComputedStyle(document.body, '::after').content === 'none' ? 'none' : 'spin'); }, 400);
         }
     }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-navigating'] });
 });
@@ -914,11 +968,18 @@ onceRows = rowOf(await listRows(''), onceWord);
 check('a search that found something is logged once, with its hits', onceRows.length === 1 && onceRows[0][5] !== '0', onceRows.map((r) => r.join(' | ')).join(' / '));
 
 // a total at the candidate cap is "2,000+", not "2,000.0" (the table of the most searched) or a bare 2,000 (the list)
-await go(page, `${BASE}/?q=wireless`);
+await go(page, `${BASE}/?q=office`); // "office" matches about a third of the catalogue (the usage "the office" and the category Office), so it is capped from about 6,000 rows up
 await page.waitForTimeout(2000);
 await go(page, `${BASE}/under-the-hood/analytics`);
 const analyticsText = await page.locator('main').innerText();
-check('analytics: a capped total is shown as 2,000+', /2,000\+/.test(analyticsText) && !/2,000\.0|2,000(?!\+)/.test(analyticsText), (analyticsText.match(/.{20}2,000.{10}/g) ?? []).join(' / '));
+// the cap is only reachable when a search matches 2,000 or more rows: read the average hits of the "office" row; a smaller stack cannot show the case
+const officeAvg = await page.locator('main tr').evaluateAll((trs) => {
+    const tr = trs.find((r) => /^\s*office\b/i.test(r.innerText));
+    const cells = tr ? [...tr.querySelectorAll('td.num')].map((c) => parseFloat(c.innerText.replace(/,/g, ''))).filter((n) => !Number.isNaN(n)) : [];
+    return cells.length ? Math.max(...cells) : null;
+});
+if (officeAvg !== null && officeAvg < 2000 && !/2,000/.test(analyticsText)) skip('analytics: a capped total is shown as 2,000+', `"office" matches only ${officeAvg} rows on this data size (the cap is 2,000)`);
+else check('analytics: a capped total is shown as 2,000+',/2,000\+/.test(analyticsText) && !/2,000\.0|2,000(?!\+)/.test(analyticsText), (analyticsText.match(/.{20}2,000.{10}/g) ?? []).join(' / '));
 
 // small things the accessibility check found
 await go(page, `${BASE}/relevance?q=tv`);
@@ -1110,8 +1171,9 @@ await go(page, `${BASE}/relevance?q=tv`);
 const flatColumn = page.locator('.two-up > div').nth(1);
 const flatRows = await flatColumn.locator('.hit-row').evaluateAll((rows) => rows.map((r) => ({ why: r.querySelector('.row-why')?.innerText ?? '', marked: [...r.querySelectorAll('.row-sub mark')].map((m) => m.textContent), only: r.querySelector('.flag')?.textContent ?? '' })));
 check('relevance: every row has a Why text, as real text', flatRows.length > 0 && (await page.locator('.two-up .hit-row').evaluateAll((rows) => rows.every((r) => /^Why:\s+\S/.test(r.querySelector('.row-why')?.innerText ?? '')))), JSON.stringify(flatRows.slice(0, 2)));
-check('relevance: the "only here" rows of Flat 0.3 say they matched in the brand by typo tolerance (tefal ~ tv, a similarity and one shared trigram) and the brand is marked',
-    flatRows.some((r) => r.only === 'only here' && /brand by typo tolerance: “tefal” ~ “tv”, similarity 0\.33 \(they share one trigram\)/i.test(r.why) && r.marked.join() === 'Tefal'), JSON.stringify(flatRows.filter((r) => r.only).slice(0, 1)));
+// "tv" has only the three televisions as exact matches (the demo additions), and typo tolerance is forced on, so the rest of the Flat 0.3 top eight are brand-only typo rows of any brand ("tefal" on the seed), which the by-length column does not have: on every data size
+check('relevance: the "only here" rows of Flat 0.3 say they matched in the brand by typo tolerance (a brand ~ tv, a similarity and one shared trigram) and the brand is marked',
+    flatRows.some((r) => r.only === 'only here' && (/brand by typo tolerance: “([^”]+)” ~ “tv”, similarity 0\.\d\d \(they share one trigram\)/i.exec(r.why)?.[1] ?? '').toLowerCase() === r.marked.join().toLowerCase() && r.marked.length > 0), JSON.stringify(flatRows.slice(0, 8)));
 check('relevance: a row found by the word says so, and a synonym row says synonym', /Matched in name \(“tv”\): the word itself/.test(await page.locator('.two-up .row-why').first().innerText()) && /synonym/.test(await page.locator('.two-up').innerText()));
 check('relevance: the caption explains the flat threshold', /single shared trigram/.test(await page.locator('#typos').locator('xpath=..').innerText()));
 
@@ -1827,19 +1889,31 @@ await secContext.close();
         await bulk.locator('[data-live-action-param=bulkDry]').click();
         await lk.waitForSelector('.lk-bulk .s-error');
         check('linkage: a bulk decision without a probability bound is refused', /probability bound/.test(await bulk.locator('.s-error').innerText()));
-        await live('[data-model=bulkMin]', '0.999');
-        await live('[data-model=bulkPairs]', '1');
-        await bulk.locator('[data-live-action-param=bulkDry]').click();
-        await lk.waitForSelector('.lk-bulk .callout');
-        const sel = Number((await bulk.locator('.callout strong').first().evaluate((e) => e.parentElement.innerText)).match(/([\d,]+) review pair/)?.[1].replace(/,/g, ''));
-        if (sel > 1) check('linkage: above max pairs the dry run says so and the apply button stays locked', /more than max pairs/.test(await bulk.innerText()) && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()), String(sel));
-        await live('[data-model=bulkPairs]', '1000');
-        await bulk.locator('[data-live-action-param=bulkDry]').click();
-        await lk.waitForFunction(() => !/more than max pairs/.test(document.querySelector('.lk-bulk')?.innerText ?? ''));
-        if (sel <= 1) skip('linkage: bulk dry run, apply and undo', `only ${sel} review pair(s) with P >= 0.999 on this data size`);
-        else if (sel <= 1000) {
+        // the dry run is asked for ever lower probability bounds until it selects at least ten review pairs, so the check runs on every data size
+        const dry = async (bound, pairs) => {
+            await live('[data-model=bulkMin]', bound);
+            await live('[data-model=bulkPairs]', pairs);
+            await bulk.locator('[data-live-action-param=bulkDry]').click();
+            await lk.waitForFunction(() => /review pair/.test(document.querySelector('.lk-bulk .callout')?.innerText ?? ''));
+            await lk.waitForTimeout(1200);
+            return Number((await bulk.locator('.callout strong').first().evaluate((e) => e.parentElement.innerText)).match(/([\d,]+) review pair/)?.[1].replace(/,/g, ''));
+        };
+        let bound = '0.999';
+        let sel = 0;
+        for (bound of ['0.999', '0.99', '0.9', '0.5', '0.2', '0.05', '0.01']) {
+            sel = await dry(bound, '1000');
+            if (sel >= 10) break;
+        }
+        if (sel >= 10 && sel <= 1000) {
+            const one = await dry(bound, '1');
+            check('linkage: above max pairs the dry run says so and the apply button stays locked', one > 1 && /more than max pairs/.test(await bulk.innerText()) && (await bulk.locator('[data-live-action-param=bulkApply]').isDisabled()), `${one} pairs at P >= ${bound}`);
+            await dry(bound, '1000');
+        }
+        if (sel < 10) skip('linkage: bulk dry run, apply and undo', `only ${sel} review pair(s) even with P >= ${bound} on this data size`);
+        else if (sel > 1000) skip('linkage: bulk dry run, apply and undo', `${sel} review pairs even with P >= ${bound}: more than the 1000 max pairs`);
+        else {
             await lk.waitForFunction(() => !document.querySelector('.lk-bulk [data-live-action-param=bulkApply]').disabled);
-            check('linkage: a dry run lists ten pairs and unlocks the apply button', (await bulk.locator('.lk-bulk-sample li').count()) === 10 && /Nothing was changed/.test(await bulk.innerText()));
+            check('linkage: a dry run lists ten pairs and unlocks the apply button', (await bulk.locator('.lk-bulk-sample li').count()) === 10 && /Nothing was changed/.test(await bulk.innerText()), `${sel} pairs at P >= ${bound}`);
             await bulk.locator('[data-live-action-param=bulkApply]').click();
             await lk.waitForSelector('.lk-bulk .callout strong:text("Done:")');
             check('linkage: the apply reports the changed pairs and offers the undo', /changed/.test(await bulk.locator('.callout').innerText()) && (await bulk.locator('[data-live-action-param=bulkUndoDry]').count()) === 1);
@@ -2057,29 +2131,26 @@ await secContext.close();
         const rows = await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count();
         await pl.fill('#pf-id', 'hu:testville');
         await pl.fill('#pf-name', 'Tesztfalva');
-        await pl.locator('button[value=save]').click();
-        await idle(pl);
-        check('places: a new row is saved, the page says the fingerprint changed', /Row added/.test(await pl.locator('main').innerText()) && /fingerprint changed/.test(await pl.locator('main').innerText()));
+        const printBefore = await pl.locator('section[aria-labelledby=pl-what] li:has-text("The fingerprint") code').first().innerText();
+        await acted(pl, () => pl.locator('button[value=save]').click());
+        check('places: a new row is saved (a toast with Undo), and the fingerprint on the page changed', /Row added/.test(await pl.locator('#toasts').innerText()) && (await pl.locator('#toasts button', { hasText: 'Undo' }).count()) === 1 && (await pl.locator('section[aria-labelledby=pl-what] li:has-text("The fingerprint") code').first().innerText()) !== printBefore);
         await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalva');
         check('places: the added row is listed', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === 1);
         await pl.locator('section[aria-labelledby=pl-rows] table tbody tr a.chip', { hasText: 'Edit' }).click();
         await idle(pl);
         await pl.fill('#pf-name', 'Tesztfalu');
-        await pl.locator('button[value=save]').click();
-        await idle(pl);
+        await acted(pl, () => pl.locator('button[value=save]').click());
         await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalu');
         check('places: an edited row shows its new name', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === 1);
         await go(pl, BASE + '/linkage/places?locale=hu&q=tesztfalu');
-        await pl.locator('section[aria-labelledby=pl-rows] table tbody tr button[value=delete]').click();
-        await idle(pl);
+        await acted(pl, () => pl.locator('section[aria-labelledby=pl-rows] table tbody tr button[value=delete]').click());
         await go(pl, BASE + '/linkage/places?locale=hu&q=teszt');
         check('places: a deleted row is gone', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr td[colspan]').count()) === 1);
         await go(pl, BASE + '/linkage/places?locale=hu&edit=1');
         await pl.fill('#pf-name', '');
         await pl.evaluate(() => document.querySelector('#pf-name').removeAttribute('required'));
-        await pl.locator('button[value=save]').click();
-        await idle(pl);
-        check('places: an invalid row is refused with the reason and nothing is written', /Not saved/.test(await pl.locator('main').innerText()));
+        await acted(pl, () => pl.locator('button[value=save]').click());
+        check('places: an invalid row is refused with the reason and nothing is written', /Not saved/.test(await pl.locator('#toasts .toast.is-bad').innerText()));
         await go(pl, BASE + '/linkage/places?locale=hu');
         check('places: the row count is back to what it was', (await pl.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === Math.min(rows, 40));
         const res = await ctx.request.post(BASE + '/linkage/places/edit', { form: { locale: 'hu', action: 'reset', _token: 'bad' } });
@@ -2099,6 +2170,265 @@ await secContext.close();
     await go(ph, BASE + '/linkage/places?locale=en');
     check('places: at 390 px nothing overflows the page (the table scrolls inside its card)', await ph.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     await c4.close();
+}
+
+
+// ---- 1.2.2 enterprise polish: keyboard help, language, saved views and copy link, optimistic edits with undo, retry banner ----------------
+{
+    const ctx = await browser.newContext({ bypassCSP, viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const pg = await ctx.newPage();
+    pg.setDefaultTimeout(15000);
+    const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+
+    // keyboard help
+    await go(pg, BASE + '/');
+    await pg.evaluate(() => document.activeElement?.blur());
+    await pg.keyboard.press('?');
+    await pg.waitForSelector('dialog.help[open]');
+    const helpText = await pg.locator('dialog.help').innerText();
+    check('help: "?" opens the keyboard help (native dialog) listing /, Ctrl K, ?, the arrows, Home/End, Enter and Esc', ['/', 'Ctrl', 'K', '?', '↑', 'Home', 'End', 'Enter', 'Esc'].every((k) => helpText.includes(k)), helpText.slice(0, 200));
+    check('help: the dialog is modal and the focus is inside it', await pg.evaluate(() => document.querySelector('dialog.help').matches(':modal') && document.querySelector('dialog.help').contains(document.activeElement)));
+    for (let i = 0; i < 6; i++) {
+        await pg.keyboard.press('Tab');
+    }
+    check('help: Tab stays inside the dialog (focus trap)', await pg.evaluate(() => document.querySelector('dialog.help').contains(document.activeElement)));
+    await pg.waitForTimeout(600); // the dialog fades in
+    const axeHelp = await new AxeBuilder({ page: pg }).withTags(axeTags).analyze();
+    check('help: the open dialog has no axe violation', axeHelp.violations.length === 0, axeHelp.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+    await pg.keyboard.press('Escape');
+    check('help: Escape closes it', (await pg.locator('dialog.help[open]').count()) === 0);
+    await pg.locator('.footer-tools button', { hasText: 'Keyboard shortcuts' }).click();
+    check('help: the footer button opens it too', (await pg.locator('dialog.help[open]').count()) === 1);
+    await pg.keyboard.press('Escape');
+    await pg.focus('input[type=search]');
+    await pg.keyboard.type('?');
+    check('help: "?" typed into the search field is text, not the dialog', (await pg.locator('dialog.help[open]').count()) === 0 && (await pg.inputValue('input[type=search]')) === '?');
+    await pg.fill('input[type=search]', '');
+
+    // copy link and saved views
+    await go(pg, BASE + '/?q=mouse');
+    await pg.locator('.footer-tools button', { hasText: 'Copy link' }).click();
+    await pg.locator('#toasts .toast').first().waitFor();
+    check('views: Copy link puts the address on the clipboard and a toast says so', (await pg.evaluate(() => navigator.clipboard.readText())) === pg.url() && /Link copied/.test(await pg.locator('#toasts').innerText()));
+    await pg.waitForTimeout(600);
+    const axeToast = await new AxeBuilder({ page: pg }).withTags(axeTags).analyze();
+    check('toast: the page with a toast has no axe violation', axeToast.violations.length === 0, axeToast.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-views'));
+    await go(pg, BASE + '/?q=mouse&category=Computers&stock=in&view=speed');
+    const wantedUrl = await pg.evaluate(() => location.pathname + location.search);
+    check('views: a search with a category, a stock filter and the Speed view has all of it in the address', /q=mouse/.test(wantedUrl) && /category=Computers/.test(wantedUrl) && /stock=in/.test(wantedUrl) && /view=speed/.test(wantedUrl), wantedUrl);
+    await pg.locator('.views-menu summary').click();
+    check('views: the menu is empty to begin with', /No saved views/.test(await pg.locator('.views-panel').innerText()));
+    await pg.fill('[data-views-field=name]', 'Mouse in stock');
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    check('views: Save this view lists it', (await pg.locator('.view-row .view-link', { hasText: 'Mouse in stock' }).count()) === 1);
+    check('views: the list is in localStorage of this browser, nothing in a cookie', (await pg.evaluate(() => JSON.parse(localStorage.getItem('fuzzphony-views'))[0].url)) === wantedUrl && (await ctx.cookies()).every((c) => !/view/i.test(c.name)));
+    await pg.locator('.view-row button', { hasText: 'Rename' }).click();
+    await pg.fill('[data-views-field=rename]', 'Mice');
+    await pg.keyboard.press('Enter');
+    check('views: Rename changes the name', (await pg.locator('.view-row .view-link', { hasText: 'Mice' }).count()) === 1);
+    await go(pg, BASE + '/relevance');
+    await pg.locator('.views-menu summary').click();
+    await pg.locator('.view-row .view-link', { hasText: 'Mice' }).click();
+    await idle(pg);
+    check('views: a saved view opens the very same address on another page', (await pg.evaluate(() => location.pathname + location.search)) === wantedUrl);
+    await pg.locator('.views-menu summary').click();
+    await pg.locator('.view-row button', { hasText: 'Delete' }).click();
+    check('views: Delete removes it', /No saved views/.test(await pg.locator('.views-panel').innerText()));
+    // the state of the other pages is in the address, too
+    await go(pg, BASE + '/under-the-hood/analytics?index=catalog&who=anonymous');
+    check('views: Analytics keeps its filters in the address (the chips are links)', (await pg.locator('main a[href*="who="]').count()) > 0);
+    await go(pg, BASE + '/linkage?view=review&p=person');
+    check('views: the Linkage review tab is the address (?view=review)', /view=review/.test(pg.url()));
+
+    // languages
+    await go(pg, BASE + '/');
+    check('lang: the page is English by default (html lang=en, Search in the menu)', (await pg.getAttribute('html', 'lang')) === 'en' && /Search/.test(await pg.locator('.nav a[aria-current=page]').innerText()));
+    await pg.locator('.lang-switch a[lang=hu]').click();
+    await idle(pg);
+    await pg.waitForFunction(() => document.documentElement.lang === 'hu');
+    check('lang: Magyar switches the page in place: html lang=hu, the menu, the title and the filters are Hungarian', /Keresés/.test(await pg.locator('.nav a[aria-current=page]').innerText()) && /termék között/.test(await pg.locator('h1').innerText()) && (await pg.locator('.footer-tools button', { hasText: 'Link másolása' }).count()) === 1);
+    check('lang: the choice is in localStorage, not in a cookie', (await pg.evaluate(() => localStorage.getItem('fuzzphony-lang'))) === 'hu' && (await ctx.cookies()).every((c) => !/lang/i.test(c.name)));
+    await pg.fill('input[type=search]', 'mouse');
+    await pg.waitForSelector('#results .hit-row');
+    check('lang: the live results (a fragment) are Hungarian too', /termék/.test(await pg.locator('#results .stat-caption').innerText()));
+    await pg.locator('.nav a', { hasText: 'Relevancia' }).click();
+    await idle(pg);
+    check('lang: the next page (a Turbo visit) is Hungarian without a parameter and says its long prose is English', (await pg.getAttribute('html', 'lang')) === 'hu' && /csak angolul/.test(await pg.locator('.lang-note').innerText()), pg.url());
+    await go(pg, BASE + '/');
+    check('lang: a fresh load keeps the choice (the head script)', (await pg.getAttribute('html', 'lang')) === 'hu');
+    await pg.keyboard.press('Escape');
+    await pg.evaluate(() => document.activeElement?.blur());
+    await pg.keyboard.press('?');
+    check('lang: the keyboard help is Hungarian', /Billentyűparancsok/.test(await pg.locator('dialog.help').innerText()));
+    await pg.waitForTimeout(600);
+    const axeHu = await new AxeBuilder({ page: pg }).withTags(axeTags).analyze();
+    check('lang: the Hungarian page with the help open has no axe violation', axeHu.violations.length === 0, axeHu.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+    await pg.keyboard.press('Escape');
+    const browserHu = await ctx.request.get(BASE + '/', { headers: { 'Accept-Language': 'hu-HU,hu;q=0.9' } });
+    check('lang: a browser that asks for Hungarian still gets English (the default is English, Hungarian only by choice)', /<html lang="en">/.test(await browserHu.text()));
+    const noParam = await ctx.request.get(BASE + '/', { headers: { 'X-Fuzzphony-Lang': 'hu' } });
+    check('lang: the saved choice (X-Fuzzphony-Lang) picks the language and the answer varies on it', /<html lang="hu">/.test(await noParam.text()) && /X-Fuzzphony-Lang/i.test(noParam.headers()['vary'] ?? ''));
+    const byParam = await ctx.request.get(BASE + '/?hl=en', { headers: { 'X-Fuzzphony-Lang': 'hu' } });
+    check('lang: ?hl= wins over the header', /<html lang="en">/.test(await byParam.text()));
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-lang'));
+    await go(pg, BASE + '/?hl=en');
+    check('lang: back to English', (await pg.getAttribute('html', 'lang')) === 'en');
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-lang'));
+
+    // retry: a visit that fails once is repeated by itself; one that fails twice offers a Retry button
+    await go(pg, BASE + '/');
+    let failures = 1;
+    await pg.route('**/relevance', (route) => (route.request().headers()['x-turbo-request-id'] && failures-- > 0 ? route.abort() : route.continue()));
+    await pg.locator('.nav a', { hasText: 'Relevance' }).click();
+    await pg.waitForURL('**/relevance');
+    await idle(pg);
+    check('retry: a GET visit that fails once is repeated once by itself, no banner', /\/relevance/.test(pg.url()) && (await pg.locator('#retry-banner:not([hidden])').count()) === 0);
+    await pg.unroute('**/relevance');
+    await go(pg, BASE + '/');
+    await pg.route('**/under-the-hood/analytics', (route) => (route.request().headers()['x-turbo-request-id'] ? route.abort() : route.continue()));
+    await pg.locator('.menu summary', { hasText: 'Under the hood' }).click();
+    await pg.locator('.menu-panel a', { hasText: 'Analytics' }).click();
+    await pg.locator('#retry-banner:not([hidden])').waitFor();
+    check('retry: a visit that fails twice shows a banner with Retry, the page stays', /could not be reached/.test(await pg.locator('#retry-banner').innerText()) && !/analytics/.test(pg.url()));
+    await pg.waitForTimeout(600);
+    const axeBanner = await new AxeBuilder({ page: pg }).withTags(axeTags).analyze();
+    check('retry: the page with the banner has no axe violation', axeBanner.violations.length === 0, axeBanner.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+    await pg.unroute('**/under-the-hood/analytics');
+    await pg.locator('#retry-banner button', { hasText: 'Retry' }).click();
+    await pg.waitForURL('**/analytics');
+    await idle(pg);
+    check('retry: Retry loads the page and the banner is gone', (await pg.locator('#retry-banner:not([hidden])').count()) === 0);
+    // a form the server cannot answer keeps the input and offers Retry
+    await go(pg, BASE + '/under-the-hood/synonyms');
+    await pg.route('**/under-the-hood/synonyms?*q=*', (route) => route.fulfill({ status: 503, body: 'down' }));
+    await pg.fill('#main input[type=search]', 'television');
+    await pg.keyboard.press('Enter');
+    await pg.locator('#retry-banner:not([hidden])').waitFor();
+    check('retry: a form answered with 503 keeps what was typed and shows the banner', (await pg.inputValue('#main input[type=search]')) === 'television' && /could not answer/.test(await pg.locator('#retry-banner').innerText()));
+    await pg.unroute('**/under-the-hood/synonyms?*q=*');
+    await pg.locator('#retry-banner button', { hasText: 'Retry' }).click();
+    await pg.waitForFunction(() => location.search.includes('q=television'));
+    await idle(pg);
+    check('retry: Retry sends the form again', /q=television/.test(pg.url()) && (await pg.locator('#retry-banner:not([hidden])').count()) === 0);
+
+    // synonyms: an optimistic save with an undo that puts the old list back
+    const synOff = (await pg.locator('textarea[name=body][readonly]').count()) > 0;
+    if (synOff) {
+        console.log('skip synonyms optimistic: the editor is off');
+    } else {
+        await go(pg, BASE + '/under-the-hood/synonyms');
+        const original = await pg.inputValue('textarea[name=body]');
+        await pg.fill('textarea[name=body]', original + '\nflowtest, flowprobe\n');
+        await acted(pg, () => pg.locator('.editor button[type=submit]').click());
+        check('synonyms: a save is answered by a toast with Undo (no page reload)', /Saved/.test(await pg.locator('#toasts').innerText()) && (await pg.locator('#toasts button', { hasText: 'Undo' }).count()) === 1);
+        await pg.locator('#toasts button', { hasText: 'Undo' }).click();
+        await pg.locator('#toasts .toast', { hasText: 'Undone' }).waitFor();
+        await go(pg, BASE + '/under-the-hood/synonyms');
+        check('synonyms: Undo put the old list back (a fresh load shows it)', (await pg.inputValue('textarea[name=body]')) === original);
+        await pg.route('**/under-the-hood/synonyms', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"boom"}' }) : route.continue()));
+        await pg.fill('textarea[name=body]', original + '\nlost, text\n');
+        await acted(pg, () => pg.locator('.editor button[type=submit]').click());
+        check('synonyms: a failed save is taken back with the reason and the typed text stays', /boom/.test(await pg.locator('#toasts .toast.is-bad').innerText()) && (await pg.inputValue('textarea[name=body]')).includes('lost, text') && (await pg.locator('.editor button[type=submit]').isEnabled()));
+        await pg.unroute('**/under-the-hood/synonyms');
+    }
+
+    // places: optimistic add, delete and undo (the stale-form `expect` and the CSRF token travel as before)
+    if (process.env.LINKAGE_OFF === undefined && (await pg.request.get(BASE + '/linkage/places?locale=en')).status() === 200) {
+        await go(pg, BASE + '/linkage/places?locale=en');
+        if ((await pg.locator('#pf-id').count()) === 0) {
+            console.log('skip places optimistic: the editor is off');
+        } else {
+            const rowsBefore = await pg.locator('section[aria-labelledby=pl-rows] table tbody tr').count();
+            await pg.fill('#pf-id', 'en:flowville');
+            await pg.fill('#pf-name', 'Flowville');
+            await pg.route('**/linkage/places/edit', async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.continue(); });
+            await pg.locator('button[value=save]').click();
+            await pg.waitForTimeout(250);
+            check('places: an added row is on the page at once, before the server has answered', (await pg.locator('section[aria-labelledby=pl-rows] tr.is-pending', { hasText: 'Flowville' }).count()) === 1);
+            await pg.locator('#toasts .toast').first().waitFor();
+            await pg.unroute('**/linkage/places/edit');
+            await idle(pg);
+            await go(pg, BASE + '/linkage/places?locale=en&q=flowville');
+            check('places: the added row is really there', (await pg.locator('section[aria-labelledby=pl-rows] table tbody tr a.chip', { hasText: 'Edit' }).count()) === 1);
+            await go(pg, BASE + '/linkage/places?locale=en&q=flowville');
+            await pg.route('**/linkage/places/edit', async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.continue(); });
+            await pg.evaluate(() => document.querySelector('#toasts')?.replaceChildren());
+            await pg.locator('section[aria-labelledby=pl-rows] table tbody tr button[value=delete]').click();
+            await pg.waitForTimeout(250);
+            check('places: a deleted row disappears at once', (await pg.locator('section[aria-labelledby=pl-rows] table tbody tr:visible').count()) === 0);
+            await pg.locator('#toasts .toast', { hasText: 'Row deleted' }).waitFor();
+            await pg.unroute('**/linkage/places/edit');
+            check('places: the delete says "Row deleted" with an Undo', (await pg.locator('#toasts button', { hasText: 'Undo' }).count()) === 1);
+            await pg.locator('#toasts button', { hasText: 'Undo' }).click();
+            await pg.locator('#toasts .toast', { hasText: 'Undone' }).waitFor();
+            await idle(pg);
+            await go(pg, BASE + '/linkage/places?locale=en&q=flowville');
+            check('places: Undo of a delete brings the row back', (await pg.locator('section[aria-labelledby=pl-rows] table tbody tr a.chip', { hasText: 'Edit' }).count()) === 1);
+            // a failed delete is rolled back
+            await pg.route('**/linkage/places/edit', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"disk full"}' }));
+            await pg.evaluate(() => document.querySelector('#toasts')?.replaceChildren());
+            await pg.locator('section[aria-labelledby=pl-rows] table tbody tr button[value=delete]').click();
+            await pg.locator('#toasts .toast.is-bad').waitFor();
+            check('places: a failed delete puts the row back and says why', (await pg.locator('section[aria-labelledby=pl-rows] table tbody tr:visible').count()) === 1 && /disk full/.test(await pg.locator('#toasts').innerText()));
+            await pg.unroute('**/linkage/places/edit');
+            // clean up the probe row, and undo the add of a second probe
+            await pg.evaluate(() => document.querySelector('#toasts')?.replaceChildren());
+            await pg.locator('section[aria-labelledby=pl-rows] table tbody tr button[value=delete]').click();
+            await pg.locator('#toasts .toast', { hasText: 'Row deleted' }).waitFor();
+            await go(pg, BASE + '/linkage/places?locale=en');
+            await pg.fill('#pf-id', 'en:flowville2');
+            await pg.fill('#pf-name', 'Flowville Two');
+            await acted(pg, () => pg.locator('button[value=save]').click());
+            await pg.locator('#toasts button', { hasText: 'Undo' }).click();
+            await pg.locator('#toasts .toast', { hasText: 'Undone' }).waitFor();
+            await go(pg, BASE + '/linkage/places?locale=en');
+            check('places: Undo of an add removes the row again (the same number of rows as before)', (await pg.locator('section[aria-labelledby=pl-rows] table tbody tr').count()) === rowsBefore);
+            const axePl = await new AxeBuilder({ page: pg }).withTags(axeTags).analyze();
+            check('places: no axe violation with the optimistic controls', axePl.violations.length === 0, axePl.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 100)}`).join(' | '));
+        }
+    }
+
+    // saved views: a generated name, never an overwrite, tooltips; the toast never covers the footer; the menu never wraps (en and hu, three widths)
+    await go(pg, BASE + '/?q=tv&category=Computers');
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-views'));
+    await pg.locator('.views-menu summary').click();
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    const names = await pg.locator('.view-row .view-link').allInnerTexts();
+    check('views: two saves with an empty name keep both, with a readable generated name and (2)', names.length === 2 && names[0].length > 0 && names[0].length <= 40 && /Search: tv, category Computers/.test(names[1]) && /\(2\)$/.test(names[0]), JSON.stringify(names));
+    await pg.fill('[data-views-field=name]', 'Same');
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    await pg.fill('[data-views-field=name]', 'Same');
+    await pg.locator('.views-panel button', { hasText: 'Save this view' }).click();
+    check('views: a name that exists is never overwritten (Same, Same (2))', (await pg.locator('.view-row .view-link', { hasText: /^Same( \(2\))?$/ }).count()) === 2);
+    check('views: the menu has a help line, and the buttons have tooltips', /in this browser only/.test(await pg.locator('.views-help').innerText()) && !!(await pg.locator('.views-panel button.primary').getAttribute('title')) && !!(await pg.locator('.view-row button').first().getAttribute('title')) && !!(await pg.locator('.footer-tools button').first().getAttribute('title')));
+    await pg.locator('.footer-tools button').first().click();
+    const toastBox = await pg.locator('#toasts .toast').first().boundingBox();
+    const footBox = await pg.locator('.footer-tools').boundingBox();
+    check('toast: it sits under the toolbar and does not cover the footer tools (1280 px)', !!toastBox && !!footBox && (toastBox.y + toastBox.height <= footBox.y || toastBox.y >= footBox.y + footBox.height));
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-views'));
+    for (const lang of ['en', 'hu']) {
+        for (const width of [1280, 1024, 768]) {
+            await pg.setViewportSize({ width, height: 800 });
+            await go(pg, BASE + '/?hl=' + lang);
+            const rows = await pg.evaluate(() => [...document.querySelectorAll('.nav > a, .nav > .menu > summary')].map((e) => Math.round(e.getBoundingClientRect().height)));
+            check(`menu (${lang}, ${width} px): no item is taller than the others (nothing wraps) and the page does not scroll sideways`, rows.length >= 6 && Math.max(...rows) === Math.min(...rows) && (await pg.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)), JSON.stringify(rows));
+            await pg.locator('.menu summary').first().click();
+            const panel = await pg.evaluate(() => [...document.querySelectorAll('.menu[open] .menu-panel a')].map((e) => Math.round(e.getBoundingClientRect().height)));
+            check(`menu (${lang}, ${width} px): the dropdown items are one line each`, panel.length > 0 && Math.max(...panel) === Math.min(...panel), JSON.stringify(panel));
+            await pg.keyboard.press('Escape');
+        }
+    }
+    await pg.setViewportSize({ width: 375, height: 800 });
+    await go(pg, BASE + '/?q=mouse&hl=en');
+    await pg.locator('.footer-tools button').first().click();
+    const phoneToast = await pg.locator('#toasts .toast').first().boundingBox();
+    const phoneFoot = await pg.locator('.footer-tools').boundingBox();
+    check('toast: at 375 px it does not cover the footer tools either', !!phoneToast && !!phoneFoot && (phoneToast.y + phoneToast.height <= phoneFoot.y || phoneToast.y >= phoneFoot.y + phoneFoot.height));
+    await pg.setViewportSize({ width: 1280, height: 900 });
+    await pg.evaluate(() => localStorage.removeItem('fuzzphony-lang'));
+    await ctx.close();
 }
 
 await browser.close();

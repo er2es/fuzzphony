@@ -72,7 +72,7 @@
                 <ul class="lk-hist" aria-label="Cluster size histogram of the {{ name }} run">
                     {% for l, h in run.histogram %}
                         <li><span class="lk-h-label">{{ l }}</span>
-                            <span class="lk-h-bars"><span class="lk-h-bar"><i class="found" style="width: {{ h.pct }}%"></i><b>{{ h.count|number_format }}</b></span></span></li>
+                            <span class="lk-h-bars"><span class="lk-h-bar"><i class="found" data-controller="bar" data-bar-w-value="{{ h.pct }}"></i><b>{{ h.count|number_format }}</b></span></span></li>
                     {% endfor %}
                 </ul>
 

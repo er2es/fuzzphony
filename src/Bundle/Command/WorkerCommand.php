@@ -33,6 +33,8 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
         private readonly MetricsCollector $metrics = new NullMetricsCollector(),
         /** @var list<MaintenanceJob> the job registry (the container adds the retraining job only when `linkage:` is configured) */
         private readonly array $jobs = [],
+        /** @internal a test seam for the worker's back-off clock (default: the real clock, a 60 s first back-off) */
+        private readonly ?\Closure $clock = null,
     ) {
         parent::__construct();
     }
@@ -62,7 +64,7 @@ final class WorkerCommand extends Command implements SignalableCommandInterface
             return Command::SUCCESS;
         }
         $batch = is_string($input->getOption('batch')) ? max(1, (int) $input->getOption('batch')) : $this->batchSize;
-        $worker = $this->worker = new Worker($this->fuzzphony->engine(), metrics: $this->metrics, jobs: $this->jobs);
+        $worker = $this->worker = new Worker($this->fuzzphony->engine(), clock: $this->clock, metrics: $this->metrics, jobs: $this->jobs);
         $errors = $io->getErrorStyle();
         $report = static function () use ($worker, $errors): bool {
             foreach ($worker->rebuildFailures() as $name => $failure) {

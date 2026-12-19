@@ -265,12 +265,20 @@ final class TruncateSyncTest extends TestCase
         $this->connection->execute('TRUNCATE fz_hidden');
 
         // another process starts the rebuild, writes a batch, and dies (SIGKILL, OOM, lost connection)
-        $killed = new PostgresEngine(PostgresTestCase::connect());
+        $session = PostgresTestCase::connect();
+        $pid = Coerce::int($session->fetchValue('SELECT pg_backend_pid()'));
+        $killed = new PostgresEngine($session);
         self::assertTrue($killed->beginRebuild($index));
         $killed->refreshShadow($index, [1, 2]);
         self::assertTrue($this->engine->rebuildRequested($index), 'nothing is completed before the run succeeds');
-        unset($killed); // closes its session: the rebuild lock goes with it
+        unset($killed, $session); // closes its session: the rebuild lock goes with it
         gc_collect_cycles();
+        // The server releases a session lock only once its backend noticed the closed socket, a moment after
+        // the client let go (on a slow runner that moment was longer than the next worker cycle): wait for it.
+        for ($waited = 0; $waited < 100 && Coerce::int($this->connection->fetchValue('SELECT count(*) FROM pg_stat_activity WHERE pid = :pid', ['pid' => $pid])) > 0; ++$waited) {
+            usleep(50_000);
+        }
+        self::assertSame(0, Coerce::int($this->connection->fetchValue('SELECT count(*) FROM pg_stat_activity WHERE pid = :pid', ['pid' => $pid])), 'the killed session is gone');
 
         self::assertSame(1, $this->converge($index), 'the next worker cycle runs the job');
         self::assertFalse($this->engine->rebuildRequested($index));

@@ -1,0 +1,10 @@
+{# The start of a region that loads in a lazy Turbo Frame: the page comes first with a skeleton, the frame asks for the same address (the
+   controller sees the Turbo-Frame header and does the slow work only then) and swaps its answer in. Without JavaScript the skeleton is
+   followed by a link to the same address with ?inline=1, which renders everything in one go. Close it with _lazy_close.html.twig (the same `pending`).
+   Usage: {{ include('_lazy_open.html.twig', {id: 'analytics-data', pending: pending, what: 'the search log'}, with_context = false) }} #}
+{% set sep = '?' in app.request.requestUri ? '&' : '?' %}
+<turbo-frame id="{{ id }}" data-turbo-frame="_top"{% if pending %} src="{{ app.request.requestUri }}" loading="lazy"{% endif %}>
+{% if pending %}
+    {% include '_skeleton.html.twig' with {what: what} only %}
+    <noscript><p class="muted">Loading {{ what }} needs JavaScript. <a href="{{ app.request.requestUri }}{{ sep }}inline=1">Show it without</a>.</p></noscript>
+{% endif %}

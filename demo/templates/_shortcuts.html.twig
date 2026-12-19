@@ -1,0 +1,23 @@
+{# The keyboard help (assets/controllers/help_controller.js): a modal <dialog>, so the browser traps the focus and closes it on Escape.
+   Every key listed here is handled by a script: shortcut_controller.js ("/", "?"), magic_controller.js (Ctrl+K, the arrows, Home, End, Enter),
+   suggest_controller.js (the arrows, Enter, Escape), menu_controller.js (Escape). Keep the list in step when a key is added. #}
+<dialog class="help" aria-labelledby="help-title" data-help-target="dialog" data-action="click->help#backdrop">
+    <div class="help-head">
+        <h2 id="help-title">{{ 'shortcuts.title'|trans }}</h2>
+        <button type="button" class="small" data-action="help#close">{{ 'shortcuts.close'|trans }} <kbd aria-hidden="true">Esc</kbd></button>
+    </div>
+    <p class="muted">{{ 'shortcuts.intro'|trans }}</p>
+    {% set groups = {
+        group_page: [[['/'], 'focus_search'], [['Ctrl', 'K'], 'magic'], [['?'], 'help'], [['Esc'], 'escape_field']],
+        group_lists: [[['↑', '↓'], 'down_up'], [['Home', 'End'], 'home_end'], [['Enter'], 'enter']],
+        group_dialog: [[['Esc'], 'escape_dialog'], [['Tab'], 'tab']],
+    } %}
+    {% for group, keys in groups %}
+        <h3 class="help-group">{{ ('shortcuts.' ~ group)|trans }}</h3>
+        <dl class="help-list">
+            {% for entry in keys %}
+                <div><dt>{% for key in entry[0] %}<kbd>{{ key }}</kbd>{% if not loop.last %} {% endif %}{% endfor %}</dt><dd>{{ ('shortcuts.' ~ entry[1])|trans }}</dd></div>
+            {% endfor %}
+        </dl>
+    {% endfor %}
+</dialog>
