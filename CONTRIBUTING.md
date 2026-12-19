@@ -51,7 +51,7 @@ with `pdo_pgsql` and `pcov` next to the test database. There is no CI gate on th
 
 CI mutates only the changed lines of a pull request (`.github/workflows/mutation.yml`). The full run over `src/` (about 23,600 mutants,
 about 2.7 hours locally) is done by the maintainer once per release. The README badge reads `mutation.json` on the `badges`
-branch, a [shields.io endpoint file](https://shields.io/badges/endpoint-badge) `{"schemaVersion":1,"label":"mutation score","message":"96%","color":"brightgreen"}`
+branch, a [shields.io endpoint file](https://shields.io/badges/endpoint-badge) `{"schemaVersion":1,"label":"mutation score","message":"92%","color":"brightgreen"}`
 (MSI = killed / (killed + escaped) of the run's `summary-log.txt`; green from 90%); to refresh it, commit the new value to that branch.
 
 ## Pull requests
