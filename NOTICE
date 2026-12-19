@@ -32,5 +32,7 @@ ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA FILES OR
 Except as contained in this notice, the name of a copyright holder shall not be used in advertising or otherwise to promote the sale,
 use or other dealings in these Data Files or Software without prior written authorization of the copyright holder.
 
-The place gazetteer samples (src/RecordLinkage/Resources/places/*.sample.csv) are hand-compiled lists of commonly known geographic
-names, made for this project; no third-party database was imported. They are covered by the project's MIT licence (see docs/linkage.md).
+The place gazetteer samples (src/RecordLinkage/Resources/places/*.sample.csv) were written for this project, in this repository, by the
+maintainers with the help of an AI assistant (the git history shows their only origin); no third-party database, dump or API was imported
+and no file was copied from one. They list place names, which are facts, and are covered by the project's MIT licence. They are samples:
+not complete and not proofread by native speakers yet (see docs/review-kits); check them before you rely on them (see docs/linkage.md).
