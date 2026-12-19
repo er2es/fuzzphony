@@ -103,7 +103,7 @@ And next to the demo: a Prometheus and Grafana stack, so the Prometheus collecto
 
 ## Mutation testing
 
-Infection runs in CI on the changed lines of pull requests; the full run over `src/` is done locally once per release ([CONTRIBUTING](../CONTRIBUTING.md#mutation-testing)). It scores 96 to 97%
-covered-code MSI (the README badge, edited by hand). The mutants that still escape in the files worked on are
+Infection runs in CI on the changed lines of pull requests; the full run over `src/` is done locally once per release ([CONTRIBUTING](../CONTRIBUTING.md#mutation-testing)). The last full run (1.1.2, 2026-12-01, 23,649 mutants: 20,493 killed, 1,767 escaped) scored 92%
+covered-code MSI, which is the README badge (edited by hand); earlier runs were higher on a much smaller set (97% on 0.12.0, 2026-11-12, about 12,600 mutants), before the linkage code was added. The mutants that still escape in the files worked on are
 equivalent (a cast that changes nothing, a key never read). About 2,000 mutants are skipped because their covering tests exceed the
 30 s `timeout` (the reindex, rebuild and candidate-selection paths); they are not in the score.

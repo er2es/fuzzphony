@@ -1,0 +1,3 @@
+- **Demo: the latest-searches list on the Analytics page has its own switch, `DEMO_ALLOW_ANALYTICS`** (auto: on for a loopback bind, off on a public one, `0`/`1` win); `DEMO_ALLOW_EXPORT` now covers the golden-record download only.
+- **Demo flows: size-dependent checks skip with the reason on a small stack** (the capped `2,000+` total, the ten-pair bulk dry run, the Flat 0.3 "only here" rows); a real failure on a large stack still fails.
+- **Docs: the mutation score claim is the last measured run:** 92% covered MSI on 1.1.2 (2026-12-01, 23,649 mutants); 97% on 0.12.0 was a smaller set. Vendored importmap packages (Turbo, Stimulus) are current.
