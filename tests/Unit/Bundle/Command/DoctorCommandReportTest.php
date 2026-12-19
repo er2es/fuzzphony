@@ -143,12 +143,40 @@ final class DoctorCommandReportTest extends TestCase
 
         self::assertSame(
             [
+                '# HELP fuzzphony_doctor_check Doctor check result per index: 1 = ok, 0 = not ok.',
+                '# TYPE fuzzphony_doctor_check gauge',
                 'fuzzphony_doctor_check{index="products",check="Table"} 1',
                 'fuzzphony_doctor_check{index="products",check="Coverage"} 0',
                 'fuzzphony_doctor_check{index="products",check="Trigger"} 0',
                 'fuzzphony_doctor_check{index="products",check="Queue"} 0',
             ],
             array_values(array_filter(array_map('trim', explode("\n", $tester->getDisplay(true))), static fn(string $line): bool => $line !== '')),
+        );
+    }
+
+    public function testEachPrometheusMetricHasOneHelpAndTypeAndItsSamplesAreGrouped(): void
+    {
+        $engine = self::createStub(Engine::class);
+        $engine->method('inspect')->willReturnCallback(static fn(IndexDefinition $index): InspectionReport => new InspectionReport($index->name, [Check::ok('Table', 'x')]));
+        $engine->method('queueSize')->willReturn(3);
+        $second = IndexDefinition::builder('other')->fromQuery('SELECT id, name FROM t')->watch('t')->field('name', 'A')->sync('queue')->build();
+        $tester = new CommandTester(new DoctorCommand(new Fuzzphony($engine, new IndexRegistry([Indexes::products('queue'), $second]))));
+
+        $tester->execute(['--format' => 'prometheus'], ['interactive' => false]);
+
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $tester->getDisplay(true))), static fn(string $line): bool => $line !== ''));
+        self::assertSame(
+            [
+                '# HELP fuzzphony_doctor_check Doctor check result per index: 1 = ok, 0 = not ok.',
+                '# TYPE fuzzphony_doctor_check gauge',
+                'fuzzphony_doctor_check{index="products",check="Table"} 1',
+                'fuzzphony_doctor_check{index="other",check="Table"} 1',
+                '# HELP fuzzphony_queue_depth Pending jobs in the sync queue per queue-mode index.',
+                '# TYPE fuzzphony_queue_depth gauge',
+                'fuzzphony_queue_depth{index="products"} 3',
+                'fuzzphony_queue_depth{index="other"} 3',
+            ],
+            $lines,
         );
     }
 

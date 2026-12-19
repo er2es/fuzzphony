@@ -46,6 +46,9 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 final class DedupeTest extends TestCase
 {
+    /** Seconds after which a parallel scoring run fails instead of waiting on idle child processes (a stalled suite is worse than a failed test). */
+    private const int WORKER_TIMEOUT = 300;
+
     private const array PERSON = [
         'index' => 'lkdd_people', 'locales' => ['hu', 'en'],
         'compare' => [
@@ -352,6 +355,8 @@ final class DedupeTest extends TestCase
             exit(0);
         }
         self::$connection = PostgresTestCase::connect();
+        // a child that waits on a lock held by the parent must fail (and so fail the run) rather than sit idle
+        self::$connection->execute("SET lock_timeout = '60s'");
         self::$names = new Names();
         self::wire(false);
         self::runner()->scorePart('ddp_par', null, ScorePartition::parse($spec), new DedupeOptions(batch: 1500));
@@ -382,7 +387,7 @@ final class DedupeTest extends TestCase
     {
         $reference = self::reference();
         $started = 0;
-        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(null, $started)));
+        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(null, $started), workerTimeout: self::WORKER_TIMEOUT));
         self::assertSame('done', $result->status);
         self::assertSame(3, $started);
         self::assertSame($reference, self::clusters('ddp_par'));
@@ -395,7 +400,7 @@ final class DedupeTest extends TestCase
         $reference = self::reference();
         $started = 0;
         try {
-            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(1, $started)));
+            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(1, $started), workerTimeout: self::WORKER_TIMEOUT));
             self::fail('a worker died');
         } catch (DedupeRefused $e) {
             self::assertStringContainsString('worker 2 of 3 failed', $e->getMessage());
@@ -409,7 +414,7 @@ final class DedupeTest extends TestCase
         self::assertLessThan(3, $done);
         self::assertSame([], self::clusters('ddp_par'), 'nothing is visible before the swap');
         $started = 0;
-        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 3, workerCommand: self::worker(null, $started)));
+        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 3, workerCommand: self::worker(null, $started), workerTimeout: self::WORKER_TIMEOUT));
         self::assertSame($run, $result->runId);
         self::assertSame(3 - $done, $started, 'only the unfinished partitions are scored again');
         self::assertSame($reference, self::clusters('ddp_par'));
@@ -429,7 +434,7 @@ final class DedupeTest extends TestCase
         self::assertLessThan(60, microtime(true) - $start);
         self::assertSame('failed', self::$connection->fetchValue(sprintf('SELECT status FROM %s', self::$names->linkageDedupe('ddp_par', 'runs'))));
         self::assertSame([], self::clusters('ddp_par'), 'nothing is visible before the swap');
-        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 3, workerCommand: self::worker()));
+        $result = self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 3, workerCommand: self::worker(), workerTimeout: self::WORKER_TIMEOUT));
         self::assertGreaterThan(0, $result->runId, 'the lock was released: the resume runs');
         self::assertSame($reference, self::clusters('ddp_par'));
     }
@@ -438,13 +443,13 @@ final class DedupeTest extends TestCase
     {
         $reference = self::reference();
         try {
-            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(2)));
+            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: self::worker(2), workerTimeout: self::WORKER_TIMEOUT));
             self::fail('a worker died');
         } catch (DedupeRefused) {
         }
         $started = 0;
         try {
-            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 2, workerCommand: self::worker(0, $started)));
+            self::runner()->run('ddp_par', null, new DedupeOptions(batch: 1500, resume: true, workers: 2, workerCommand: self::worker(0, $started), workerTimeout: self::WORKER_TIMEOUT));
             self::fail('a worker died again');
         } catch (DedupeRefused) {
             self::assertSame(2, $started, 'another worker count: every partition of the new split');
