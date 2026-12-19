@@ -204,7 +204,7 @@ await p3.waitForSelector('.layout:not([aria-busy="true"])');
 await p3.addInitScript(() => {
     new MutationObserver(() => {
         if (document.documentElement.hasAttribute('data-navigating')) {
-            setTimeout(() => { sessionStorage.setItem('nav', getComputedStyle(document.querySelector('.topbar')).opacity); sessionStorage.setItem('after', getComputedStyle(document.body, '::after').animationName); }, 400);
+            setTimeout(() => { sessionStorage.setItem('nav', getComputedStyle(document.querySelector('.topbar')).opacity); sessionStorage.setItem('after', getComputedStyle(document.body, '::after').content === 'none' ? 'none' : 'spin'); }, 400);
         }
     }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-navigating'] });
 });
