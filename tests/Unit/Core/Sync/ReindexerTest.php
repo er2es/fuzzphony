@@ -264,6 +264,33 @@ final class ReindexerTest extends TestCase
      *
      * @return Engine&MockObject
      */
+    public function testASourceRunInPlaceDiscardsALeftoverRebuildFirstButAResumedOneKeepsIt(): void
+    {
+        $index = Indexes::products()->withOnlySource("item");
+        $engine = $this->createMock(Engine::class);
+        $order = [];
+        $engine->expects(self::once())->method("discardLeftoverRebuild")->with($index)->willReturnCallback(static function () use (&$order): bool {
+            $order[] = "discard";
+
+            return true;
+        });
+        $engine->expects(self::once())->method("beginRebuild")->willReturnCallback(static function () use (&$order): bool {
+            $order[] = "begin";
+
+            return true;
+        });
+        $engine->method("sourceIds")->willReturn([]);
+        $engine->expects(self::once())->method("abortRebuild")->with($index, true);
+        new Reindexer($engine)->run($index, new ReindexOptions(inPlace: true, prune: false));
+        self::assertSame(["discard", "begin"], $order);
+
+        $resumed = $this->createMock(Engine::class);
+        $resumed->expects(self::never())->method("discardLeftoverRebuild");
+        $resumed->method("beginRebuild")->willReturn(true);
+        $resumed->method("sourceIds")->willReturn([]);
+        new Reindexer($resumed)->run($index, new ReindexOptions(inPlace: true, resumeAfter: 3));
+    }
+
     private function engine(array $batches): Engine
     {
         $engine = $this->createMock(Engine::class);
