@@ -11,6 +11,10 @@ use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\RecordLinkage\Compare\PersonNameComparator;
+use Fuzzphony\RecordLinkage\Definition\Comparator;
+use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
+use Fuzzphony\RecordLinkage\Definition\Incremental;
+use Fuzzphony\RecordLinkage\Definition\Rule;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeOptions;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeProfiles;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -79,6 +83,55 @@ final class LinkageEdgesTest extends TestCase
             } catch (InvalidConfiguration $e) {
                 self::assertStringStartsWith('Record linkage needs the PostgreSQL engine, got ', $e->getMessage());
             }
+        }
+    }
+    public function testAFoldIsRefusedOnAComparatorThatIsNoTextAndNamedWhenItIsUnknown(): void
+    {
+        $problems = [];
+        $date = Comparator::fromConfig("date", "compare.born", $problems);
+        self::assertNotNull($date);
+        try {
+            $date->foldCjk();
+            self::fail("a date has no text to fold");
+        } catch (\Fuzzphony\Core\Exception\InvalidDefinition $e) {
+            self::assertSame(["foldCjk() is for text comparators, not date."], $e->violations);
+        }
+        self::assertSame([], $problems);
+
+        self::assertNull(Comparator::fromConfig(["comparator" => "string", "fold" => "kana"], "compare.name", $problems));
+        self::assertSame(["compare.name: \"fold\" must be \"cjk\" or \"cjk_zh\" (cjk_zh also folds traditional Han characters to simplified ones)"], $problems);
+    }
+
+    public function testAFoldedComparatorIsBuiltFolded(): void
+    {
+        $base = ["index" => "i", "locales" => ["en"], "block" => ["name"], "compare" => ["name" => ["comparator" => "string", "fold" => "cjk"]]];
+        $built = ComparatorFactory::build(ProfileLoader::fromArray("p", $base), PackLoader::load(["en"]));
+
+        self::assertSame("exact", $built["name"]->compare("東京 タワー", "東京タワー")->level);
+    }
+
+    public function testTheIncrementalOptionRefusesASliceThatIsNoNumberAndABacklogThatIsNoInteger(): void
+    {
+        foreach ([["slice" => "fast"], ["max_backlog" => "many"]] as $map) {
+            try {
+                Incremental::parse($map);
+                self::fail("expected a refusal");
+            } catch (\Fuzzphony\Core\Exception\InvalidDefinition $e) {
+                self::assertSame(["dedupe.incremental: slice must be a number and max_backlog an integer"], $e->violations);
+            }
+        }
+        self::assertSame(2.5, Incremental::parse(["slice" => 2.5])?->slice);
+    }
+
+    public function testEveryComparatorKindNamesItsLevelsForTheRules(): void
+    {
+        self::assertSame(\Fuzzphony\RecordLinkage\Compare\StringComparator::LEVELS, array_values(array_intersect(Rule::outcomes("string"), \Fuzzphony\RecordLinkage\Compare\StringComparator::LEVELS)));
+        self::assertSame(\Fuzzphony\RecordLinkage\Compare\ExactComparator::LEVELS, array_values(array_intersect(Rule::outcomes("exact"), \Fuzzphony\RecordLinkage\Compare\ExactComparator::LEVELS)));
+        self::assertSame(\Fuzzphony\RecordLinkage\Compare\CompanyNameComparator::LEVELS, array_values(array_intersect(Rule::outcomes("company_name"), \Fuzzphony\RecordLinkage\Compare\CompanyNameComparator::LEVELS)));
+        foreach (["company_name", "string", "exact", "person_name", "date", "place", "identifier"] as $type) {
+            $outcomes = Rule::outcomes($type);
+            self::assertContains("disagree", $outcomes, $type);
+            self::assertContains("agree", $outcomes, $type);
         }
     }
 }
