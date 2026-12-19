@@ -7,6 +7,8 @@ namespace Fuzzphony\Tests\Unit\Bundle\Command;
 use Fuzzphony\Bundle\Command\WorkerCommand;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Engine\Engine;
+use Fuzzphony\Core\Exception\EngineFailure;
+use Fuzzphony\Core\Support\SanitizedError;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Tests\Fixtures\Indexes;
@@ -41,5 +43,21 @@ final class WorkerCommandMutationsTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $status);
         self::assertSame(['products'], $seen);
+    }
+
+    public function testTheCommandExitsNonZeroAfterFiveConnectionFailuresInARow(): void
+    {
+        $engine = self::createStub(Engine::class);
+        $engine->method('processQueue')->willThrowException(new EngineFailure('queue', 0, new SanitizedError(\PDOException::class, '08006')));
+        $now = 0.0;
+        $clock = static function () use (&$now): float {
+            return $now += 10_000.0; // every back-off is over by the next cycle
+        };
+        $tester = new CommandTester(new WorkerCommand(new Fuzzphony($engine, new IndexRegistry([Indexes::products('queue')])), idleSleep: 0.0, clock: $clock));
+
+        $status = $tester->execute([], ['capture_stderr_separately' => true]);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('The database connection kept failing; exiting so that a supervisor restarts the worker.', $tester->getErrorOutput());
     }
 }
