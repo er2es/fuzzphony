@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ app.request.locale }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,6 +8,8 @@
        Inline on purpose: an external file would be a request the first paint waits for; the Content-Security-Policy (App\EventListener\ContentSecurityPolicy) allows it by this request's nonce. #}
     <meta name="csp-nonce" content="{{ csp_nonce() }}">
     <script nonce="{{ csp_nonce() }}">try{var t=localStorage.getItem('fuzzphony-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t}}catch(e){}</script>
+    {# The interface language (App\Service\UiLocale): an address with ?hl= names it and is remembered; a saved choice that differs from the language of this page reloads once with it. No cookie: assets/resilience.js sends the choice as X-Fuzzphony-Lang on every request. #}
+    <script nonce="{{ csp_nonce() }}">try{var q=new URL(location.href).searchParams.get('hl'),k='fuzzphony-lang',s=localStorage.getItem(k);if(q==='en'||q==='hu'){localStorage.setItem(k,q)}else if((s==='en'||s==='hu')&&s!==document.documentElement.lang){var u=new URL(location.href);u.searchParams.set('hl',s);location.replace(u.href)}}catch(e){}</script>
     {# Turbo Drive (assets/app.js): a visit to the same page morphs into it and keeps the scroll position; the snapshot of a page is not shown as a preview (live panels) #}
     <meta name="turbo-refresh-method" content="morph">
     <meta name="turbo-refresh-scroll" content="preserve">
@@ -17,91 +19,122 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3cc4'/%3E%3Ccircle cx='14.5' cy='14.5' r='6' fill='none' stroke='white' stroke-width='2.4'/%3E%3Cpath d='m19.5 19.5 5 5' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
     {% block importmap %}{{ importmap('app', {nonce: csp_nonce()}) }}{% endblock %}
 </head>
-<body data-controller="progress shortcut magic" data-magic-url-value="{{ path('magic') }}" data-magic-lang-value="{{ app.request.attributes.get('_route') == 'languages' ? app.request.query.get('lang', 'en') : 'en' }}">
+<body data-controller="progress shortcut magic help views lang" data-i18n="{{ ui_strings()|json_encode|e('html_attr') }}" data-magic-url-value="{{ path('magic') }}" data-magic-lang-value="{{ app.request.attributes.get('_route') == 'languages' ? app.request.query.get('lang', 'en') : 'en' }}">
 {{ include('_sprite.html.twig') }}
-<a class="skip-link" href="#main">Skip to content</a>
+<a class="skip-link" href="#main">{{ 'nav.skip'|trans }}</a>
 <div class="topbar" aria-hidden="true"><span></span></div>
 <div class="nav-status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span data-progress-target="message"></span></div>
 
 {% set route = app.request.attributes.get('_route') %}
-{% set under = {wizard: 'Config wizard', benchmark: 'Benchmark', doctor: 'Doctor', observability: 'Observability', synonyms: 'Synonyms', analytics: 'Analytics', security: 'Security', styleguide: 'Style guide'} %}
+{% set under = ['wizard', 'benchmark', 'doctor', 'observability', 'synonyms', 'analytics', 'security', 'styleguide'] %}
 <header class="toolbar">
     <div class="toolbar-inner">
         <div class="toolbar-start">
             <a class="wordmark" href="{{ path('search') }}"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#5b3cc4"/><circle cx="14.5" cy="14.5" r="6" fill="none" stroke="#fff" stroke-width="2.4"/><path d="m19.5 19.5 5 5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>Fuzzphony</a>
-        <button type="button" class="magic-open" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="Search every index at once" data-magic-target="opener" data-action="magic#open">
-            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Search everything</span><kbd data-magic-target="hint">Ctrl K</kbd>
+        <button type="button" class="magic-open" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="{{ 'nav.search_everything_title'|trans }}" data-magic-target="opener" data-action="magic#open">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">{{ 'nav.search_everything'|trans }}</span><kbd data-magic-target="hint">Ctrl K</kbd>
         </button>
         </div>
-        <nav class="nav" aria-label="Pages">
-            <a href="{{ path('search') }}" data-loading-message="Opening search…"{% if route == 'search' %} aria-current="page"{% endif %}>
-                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-search"/></svg>Search
+        <nav class="nav" aria-label="{{ 'nav.pages'|trans }}">
+            <a href="{{ path('search') }}" data-loading-message="{{ 'nav.opening'|trans({'%page%': 'nav.search'|trans|lower}) }}"{% if route == 'search' %} aria-current="page"{% endif %}>
+                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-search"/></svg>{{ 'nav.search'|trans }}
             </a>
-            <a href="{{ path('relevance') }}" data-loading-message="Opening relevance…"{% if route == 'relevance' %} aria-current="page"{% endif %}>
-                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-text"/></svg>Relevance
+            <a href="{{ path('relevance') }}" data-loading-message="{{ 'nav.opening'|trans({'%page%': 'nav.relevance'|trans|lower}) }}"{% if route == 'relevance' %} aria-current="page"{% endif %}>
+                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-text"/></svg>{{ 'nav.relevance'|trans }}
             </a>
-            <a href="{{ path('languages') }}" data-loading-message="Opening languages…"{% if route == 'languages' %} aria-current="page"{% endif %}>
-                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-globe"/></svg>Languages
+            <a href="{{ path('languages') }}" data-loading-message="{{ 'nav.opening'|trans({'%page%': 'nav.languages'|trans|lower}) }}"{% if route == 'languages' %} aria-current="page"{% endif %}>
+                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-globe"/></svg>{{ 'nav.languages'|trans }}
             </a>
-            <a href="{{ path('erp') }}" data-loading-message="Opening ERP…"{% if route starts with 'erp' %} aria-current="page"{% endif %}>
-                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-table"/></svg>ERP
+            <a href="{{ path('erp') }}" data-loading-message="{{ 'nav.opening'|trans({'%page%': 'nav.erp'|trans|lower}) }}"{% if route starts with 'erp' %} aria-current="page"{% endif %}>
+                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-table"/></svg>{{ 'nav.erp'|trans }}
             </a>
-            <a href="{{ path('tune') }}" data-loading-message="Opening tune…"{% if route == 'tune' %} aria-current="page"{% endif %}>
-                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-sliders"/></svg>Tune
+            <a href="{{ path('tune') }}" data-loading-message="{{ 'nav.opening'|trans({'%page%': 'nav.tune'|trans|lower}) }}"{% if route == 'tune' %} aria-current="page"{% endif %}>
+                <svg class="icon nav-icon" aria-hidden="true"><use href="#i-sliders"/></svg>{{ 'nav.tune'|trans }}
             </a>
             <details class="menu" data-controller="menu">
                 <summary>
                     <svg class="icon nav-icon" aria-hidden="true"><use href="#i-more"/></svg>
-                    <span class="long">Under the hood</span><span class="short">More</span>
+                    <span class="long">{{ 'nav.under'|trans }}</span><span class="short">{{ 'nav.more'|trans }}</span>
                     <svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg>
                 </summary>
                 <div class="menu-panel">
-                    {% for name, label in under %}
-                        <a href="{{ path(name) }}" data-loading-message="Opening {{ label|lower }}…"{% if route == name %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% for name in under %}
+                        {% set label = ('nav.pages_under.' ~ name)|trans %}
+                        <a href="{{ path(name) }}" data-loading-message="{{ 'nav.opening'|trans({'%page%': label|lower}) }}"{% if route == name %} aria-current="page"{% endif %}>{{ label }}</a>
                     {% endfor %}
                 </div>
             </details>
             {% if linkage_enabled %}
             <span class="nav-sep" aria-hidden="true"></span>
             {# Linkage is opt-in and apart from the plain search pages: its own dropdown, last. The entries are views of /linkage (?view=). #}
-            <details class="menu menu-linkage" data-controller="menu" title="Experimental and opt-in">
+            <details class="menu menu-linkage" data-controller="menu" title="{{ 'nav.linkage_note'|trans }}">
                 <summary>
                     <svg class="icon nav-icon" aria-hidden="true"><use href="#i-link"/></svg>
-                    <span class="long">Linkage <small class="nav-tag">experimental</small></span><span class="short">Linkage</span>
+                    <span class="long">{{ 'nav.linkage'|trans }} <small class="nav-tag">{{ 'nav.experimental'|trans }}</small></span><span class="short">{{ 'nav.linkage'|trans }}</span>
                     <svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg>
                 </summary>
                 <div class="menu-panel">
-                    <p class="menu-note muted">Experimental and opt-in: public and documented, but it may change in a minor release.</p>
+                    <p class="menu-note muted">{{ 'nav.linkage_note'|trans }}</p>
                     {% set lkview = route == 'linkage' ? app.request.query.get('view', 'lookup') : '' %}
                     {% set lkroutes = {security: 'linkage_security', live: 'linkage_live', processing: 'linkage_processing', places: 'linkage_places'} %}
-                    {% for key, label in {lookup: 'Lookup', clusters: 'Clusters', review: 'Review', quality: 'Quality', privacy: 'Privacy', processing: 'Processing', live: 'Live changes', places: 'Places', security: 'Security'} %}
-                        <a href="{{ lkroutes[key] is defined ? path(lkroutes[key]) : path('linkage', key == 'lookup' ? {} : {view: key}) }}" data-loading-message="Opening linkage {{ label|lower }}…"{% if lkroutes[key] is defined ? route == lkroutes[key] : (route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy']))) %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% for key in ['lookup', 'clusters', 'review', 'quality', 'privacy', 'processing', 'live', 'places', 'security'] %}
+                        {% set label = ('nav.pages_linkage.' ~ key)|trans %}
+                        <a href="{{ lkroutes[key] is defined ? path(lkroutes[key]) : path('linkage', key == 'lookup' ? {} : {view: key}) }}" data-loading-message="{{ 'nav.opening'|trans({'%page%': 'nav.linkage'|trans|lower ~ ' ' ~ label|lower}) }}"{% if lkroutes[key] is defined ? route == lkroutes[key] : (route == 'linkage' and (lkview == key or (key == 'lookup' and lkview not in ['clusters', 'review', 'quality', 'privacy']))) %} aria-current="page"{% endif %}>{{ label }}</a>
                     {% endfor %}
                 </div>
             </details>
             {% endif %}
         </nav>
-        <div class="theme-switch" id="theme-switch" role="group" aria-label="Colour scheme" data-controller="theme" data-turbo-permanent>
-            <button type="button" aria-pressed="true" aria-label="System" title="System" data-theme-target="button" data-action="theme#choose" data-theme-value-param="system"><svg class="icon" aria-hidden="true"><use href="#i-display"/></svg></button>
-            <button type="button" aria-pressed="false" aria-label="Light" title="Light" data-theme-target="button" data-action="theme#choose" data-theme-value-param="light"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-            <button type="button" aria-pressed="false" aria-label="Dark" title="Dark" data-theme-target="button" data-action="theme#choose" data-theme-value-param="dark"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <div class="theme-switch" id="theme-switch" role="group" aria-label="{{ 'nav.theme'|trans }}" data-controller="theme" data-turbo-permanent>
+            <button type="button" aria-pressed="true" aria-label="{{ 'nav.system'|trans }}" title="{{ 'nav.system'|trans }}" data-theme-target="button" data-action="theme#choose" data-theme-value-param="system"><svg class="icon" aria-hidden="true"><use href="#i-display"/></svg></button>
+            <button type="button" aria-pressed="false" aria-label="{{ 'nav.light'|trans }}" title="{{ 'nav.light'|trans }}" data-theme-target="button" data-action="theme#choose" data-theme-value-param="light"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+            <button type="button" aria-pressed="false" aria-label="{{ 'nav.dark'|trans }}" title="{{ 'nav.dark'|trans }}" data-theme-target="button" data-action="theme#choose" data-theme-value-param="dark"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
         </div>
     </div>
 </header>
-<main id="main" tabindex="-1">{% block body %}{% endblock %}</main>
+<div id="retry-banner" class="retry-banner" data-turbo-permanent role="alert" hidden></div>
+<main id="main" tabindex="-1">
+{# The long explanations of the pages under the main ones are in English only: said once, at the top of the page. #}
+{% if app.request.locale != 'en' and route != 'search' and route != null %}<p class="lang-note muted" lang="{{ app.request.locale }}">{{ 'lang.note'|trans }}</p>{% endif %}
+{% block body %}{% endblock %}</main>
 <footer class="site-footer">
     <div class="footer-inner">
         {# The version comes from Composer, or the CHANGELOG where Composer only knows "dev-main" (src/Service/Version.php). #}
         <p><strong>Fuzzphony</strong> {{ fuzzphony_version() }}</p>
-        <nav class="footer-links" aria-label="Project links">
+        <nav class="footer-links" aria-label="{{ 'footer.project_links'|trans }}">
             {% set docpage = route starts with 'linkage' ? 'linkage.md' : {security: 'security.md', analytics: 'analytics.md', observability: 'observability.md', languages: 'languages.md', relevance: 'ranking.md', tune: 'tuning-candidate-limit.md', wizard: 'configuration.md'}[route] ?? '' %}
-            <a href="https://github.com/er2es/fuzzphony/{{ docpage != '' ? 'blob/main/docs/' ~ docpage : 'tree/main/docs' }}">Documentation</a>
-            <a href="https://github.com/er2es/fuzzphony">GitHub</a>
-            <a href="https://github.com/er2es/fuzzphony/blob/main/CHANGELOG.md">Changelog</a>
-            <a href="https://github.com/er2es/fuzzphony/blob/main/LICENSE">MIT licence</a>
+            <a href="https://github.com/er2es/fuzzphony/{{ docpage != '' ? 'blob/main/docs/' ~ docpage : 'tree/main/docs' }}">{{ 'footer.documentation'|trans }}</a>
+            <a href="https://github.com/er2es/fuzzphony">{{ 'footer.github'|trans }}</a>
+            <a href="https://github.com/er2es/fuzzphony/blob/main/CHANGELOG.md">{{ 'footer.changelog'|trans }}</a>
+            <a href="https://github.com/er2es/fuzzphony/blob/main/LICENSE">{{ 'footer.licence'|trans }}</a>
         </nav>
+        {# Tools of the page: the address of a view (every filter and tab is in it), the views saved in this browser (localStorage only), the keyboard help, the language #}
+        <span id="copy-help" class="sr-only">{{ 'footer.copy_link_title'|trans }}</span>
+        <div class="footer-tools" role="group" aria-label="{{ 'footer.tools'|trans }}">
+            <button type="button" class="small" title="{{ 'footer.copy_link_title'|trans }}" aria-describedby="copy-help" data-action="views#copy"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>{{ 'footer.copy_link'|trans }}</button>
+            <details class="menu views-menu" data-controller="menu" data-action="toggle->views#toggled">
+                <summary title="{{ 'footer.views_title'|trans }}"><svg class="icon nav-icon" aria-hidden="true"><use href="#i-bookmark"/></svg>{{ 'footer.views'|trans }}<svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+                <div class="menu-panel views-panel">
+                    <p class="muted views-help" id="views-help">{{ 'footer.views_help'|trans }}</p>
+                    <ul class="view-list" data-views-target="list"></ul>
+                    <div class="view-save">
+                        <input type="text" maxlength="60" data-views-field="name" aria-label="{{ 'js.view_name'|trans }}" placeholder="{{ 'js.view_name'|trans }}" data-action="keydown->views#key">
+                        <button type="button" class="small primary" title="{{ 'footer.views_help'|trans }}" aria-describedby="views-help" data-action="views#save">{{ 'js.view_save'|trans }}</button>
+                    </div>
+                </div>
+            </details>
+            <button type="button" class="small" title="{{ 'footer.shortcuts_title'|trans }}" aria-keyshortcuts="?" aria-haspopup="dialog" data-action="help#open"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>{{ 'footer.shortcuts'|trans }} <kbd aria-hidden="true">?</kbd></button>
+            <div class="lang-switch" role="group" aria-label="{{ 'lang.switch'|trans }}">
+                {% for code, name in ui_locales() %}
+                    <a href="{{ with_lang(app.request.requestUri, code) }}" lang="{{ code }}" hreflang="{{ code }}"{% if code == app.request.locale %} aria-current="true"{% endif %} data-action="lang#choose" data-lang-code-param="{{ code }}">{{ name }}</a>
+                {% endfor %}
+            </div>
+        </div>
     </div>
 </footer>
+{# kept across Turbo visits: the toasts (Saved, Undo) here and the retry banner above <main> (assets/ui.js) #}
+<div id="toasts" class="toasts" data-turbo-permanent role="region" aria-label="{{ 'footer.notifications'|trans }}"></div>
+{{ include('_shortcuts.html.twig') }}
 {# last in the page: the page's own search field, chips and clear button come first for every script that looks for the first one #}
 {{ include('_magic.html.twig') }}
 </body>

@@ -15,6 +15,7 @@ parameters:
         - demo/src/Observability/Metrics.php
         - demo/src/Observability/StreamGate.php
         - demo/src/Observability/Tracer.php
+        - demo/src/Service/UiLocale.php
         - demo/src/Service/TuneDefaults.php
         - demo/src/Service/SettingHelp.php
         - demo/src/Service/Examples.php

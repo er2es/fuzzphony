@@ -29,8 +29,10 @@ final class DemoPolishTest extends TestCase
     public function testOneErrorTemplateCoversTheFourStatuses(): void
     {
         $twig = self::demo('templates/bundles/TwigBundle/Exception/error.html.twig');
+        self::assertStringContainsString("known = [403, 404, 429, 500]", $twig);
+        $en = (string) file_get_contents(__DIR__ . '/../../../demo/translations/messages.en.yaml');
         foreach (['403', '404', '429', '500'] as $status) {
-            self::assertStringContainsString($status . ': {title:', $twig);
+            self::assertStringContainsString('status_' . $status . '_title:', $en);
         }
         self::assertStringContainsString('_state.html.twig', $twig);
     }
@@ -38,9 +40,9 @@ final class DemoPolishTest extends TestCase
     public function testTheStyleGuideIsInTheUnderTheHoodMenuAndNotInTheMainNavigation(): void
     {
         $base = self::demo('templates/base.html.twig');
-        self::assertSame(1, substr_count($base, "styleguide: 'Style guide'"));
+        self::assertSame(1, substr_count($base, "'styleguide']"));
         self::assertSame(0, substr_count($base, "path('styleguide')"));
-        self::assertLessThan(strpos($base, "styleguide: 'Style guide'"), strpos($base, "path('relevance')"));
+        self::assertStringContainsString('styleguide: Style guide', (string) file_get_contents(__DIR__ . '/../../../demo/translations/messages.en.yaml'));
         self::assertStringContainsString("'/styleguide'", self::demo('src/Controller/StyleguideController.php'));
     }
 

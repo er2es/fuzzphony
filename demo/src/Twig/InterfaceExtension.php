@@ -9,13 +9,15 @@ use App\Service\Erp;
 use Fuzzphony\Core\Search\Hit;
 use App\Service\SettingHelp;
 use App\Service\TuneDefaults;
+use App\Service\UiLocale;
+use App\Service\UiStrings;
 use App\Service\Version;
 use Twig\Attribute\AsTwigFunction;
 
 /** Template helpers of the interface: the tile (drawing and colour) of a category, the version for the footer, the help of a Tune control. */
 final readonly class InterfaceExtension
 {
-    public function __construct(private CategoryStyle $categories, private Version $version, private SettingHelp $help) {}
+    public function __construct(private CategoryStyle $categories, private Version $version, private SettingHelp $help, private UiStrings $strings) {}
 
     /** @return array{icon: string, hue: int} */
     #[AsTwigFunction('category_style')]
@@ -29,6 +31,27 @@ final readonly class InterfaceExtension
     public function fuzzphonyVersion(): string
     {
         return $this->version->label();
+    }
+
+    /** @return array<string, string> the strings the scripts show, in the language of the request (JSON for the page, see UiStrings) */
+    #[AsTwigFunction('ui_strings')]
+    public function uiStrings(): array
+    {
+        return $this->strings->js();
+    }
+
+    /** @return array<string, string> the languages of the interface: code => the language's name in itself */
+    #[AsTwigFunction('ui_locales')]
+    public function uiLocales(): array
+    {
+        return UiLocale::LOCALES;
+    }
+
+    /** The address with its `hl` parameter set (the footer's language links work without JavaScript). */
+    #[AsTwigFunction('with_lang')]
+    public function withLang(string $uri, string $locale): string
+    {
+        return UiLocale::withLang($uri, $locale);
     }
 
     /** Whether a control of the Tune page still has its starting value (the reset button is shown while it has not). */

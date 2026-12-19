@@ -216,6 +216,8 @@
     }
     .menu-panel a { display: flex; align-items: center; min-height: 2.5rem; padding: .55rem .8rem; border-radius: .55rem; color: var(--label); font-size: var(--text-base); }
     /* the divider between the plain search pages and the opt-in Linkage dropdown */
+    /* the row between 641 and 960 px: labels do not wrap, so the items give up some padding to fit */
+    @media (max-width: 60rem) { .nav > a, .nav > .menu > summary { padding-inline: .4rem; } }
     .nav-sep { align-self: stretch; width: 1px; margin: .35rem .5rem; background: var(--hairline); }
     .lk-global-title { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0; }
     .lk-global[hidden], .lk-form[hidden], .lk-pane > fieldset[hidden] { display: none; }
@@ -495,6 +497,54 @@
 }
 
 /* ---- pages -------------------------------------------------------------------------------------------------------- */
+/* ---- 1.2.2: page tools (copy link, saved views, keyboard help, language), toasts and the retry banner ------------------------------------------------- */
+@layer components {
+    .footer-tools { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-3); }
+    .footer-tools .icon { width: 1rem; height: 1rem; }
+    .footer-tools kbd { border-color: var(--separator); }
+    .footer-tools summary { display: inline-flex; align-items: center; gap: .4rem; min-height: 1.875rem; padding: .2rem .75rem; border-radius: var(--r-control); background: var(--surface-2); color: var(--label); font-size: var(--text-sm); cursor: pointer; list-style: none; }
+    .footer-tools summary::-webkit-details-marker { display: none; }
+    .site-footer .views-panel { top: auto; bottom: calc(100% + .4rem); right: auto; left: 50%; translate: -50% 0; min-width: min(22rem, 90vw); padding: .6rem; gap: .5rem; text-align: left; }
+    .view-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+    .view-row { display: flex; align-items: center; gap: .4rem; }
+    .view-row .view-link { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: .3rem; color: var(--label); }
+    .view-row input, .view-save input { flex: 1; min-width: 0; }
+    .view-save { display: flex; gap: .4rem; border-top: var(--border); padding-top: .5rem; }
+    .lang-switch { display: inline-flex; gap: .125rem; padding: .125rem; border-radius: .6rem; background: var(--surface-2); }
+    .lang-switch a { display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 .65rem; border-radius: .5rem; color: var(--label-2); }
+    .lang-switch a[aria-current=true] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-1); }
+    .lang-note { max-width: 70rem; margin: 0 auto; padding: .5rem 1.25rem 0; }
+
+    .help { padding: 0; border: var(--border); border-radius: 1.125rem; background: var(--surface); color: var(--label); box-shadow: var(--shadow-2); width: min(40rem, calc(100vw - 2rem)); max-width: none; max-height: min(82vh, 46rem); margin: 7vh auto auto; overflow: auto; }
+    .help[open] { animation: panel-in var(--t-base) var(--ease); }
+    .help::backdrop { background: rgb(0 0 0 / .4); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+    .help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: .9rem 1.1rem .4rem; }
+    .help-head h2 { margin: 0; font-size: var(--text-xl); }
+    .help > p, .help-group, .help-list { margin-inline: 1.1rem; }
+    .help-group { margin-top: 1rem; margin-bottom: .25rem; font-size: var(--text-md); color: var(--label-2); font-weight: 600; }
+    .help-list { margin-block: 0 .5rem; padding-bottom: .5rem; display: grid; gap: .1rem; }
+    .help-list > div { display: grid; grid-template-columns: 9rem 1fr; gap: var(--space-3); align-items: baseline; padding: .35rem 0; border-top: var(--border); }
+    .help-list dt { display: flex; flex-wrap: wrap; gap: .25rem; }
+    .help-list dd { margin: 0; }
+    @media (max-width: 36rem) { .help-list > div { grid-template-columns: 1fr; gap: .15rem; } }
+
+    /* top right, under the toolbar: a toast at the bottom would cover the footer (the language switch, the page tools) */
+    .toasts { position: fixed; z-index: 90; top: 3.75rem; right: .75rem; display: grid; gap: .5rem; width: min(26rem, calc(100vw - 1.5rem)); pointer-events: none; }
+    .toast { pointer-events: auto; display: flex; align-items: center; gap: var(--space-2); padding: .6rem .75rem .6rem 1rem; border-radius: var(--r-group); background: var(--surface); color: var(--label); box-shadow: var(--shadow-2), var(--ring); border-left: 4px solid var(--ok); animation: panel-in var(--t-base) var(--ease); }
+    .toast.is-bad { border-left-color: var(--bad); }
+    .toast-text { flex: 1; min-width: 0; }
+    .toast-x { min-width: 2rem; padding: 0; background: none; font-size: var(--text-lg); color: var(--label-2); }
+
+    .retry-banner { position: sticky; top: 3.25rem; z-index: 65; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); max-width: 70rem; margin: .5rem auto 0; padding: .6rem 1rem; border-radius: var(--r-group); background: var(--surface); color: var(--label); box-shadow: var(--shadow-2), var(--ring); border-left: 4px solid var(--bad); }
+    .retry-banner[hidden] { display: none; }
+    .retry-text { flex: 1 1 14rem; margin: 0; }
+    .views-help { margin: 0; font-size: var(--text-sm); }
+    /* a label of the menu never wraps, in any language: a row that is too wide hands over to the phone layout, it does not break words */
+    .nav > a, .nav > .menu > summary, .menu-panel a, .nav-tag, .nav .long, .nav .short { white-space: nowrap; }
+    tr[hidden] { display: none; }
+    tr.is-pending { opacity: .55; }
+}
+
 @layer pages {
     /* Search (home) */
     .hero { max-width: 46rem; margin: 0 auto; display: grid; gap: 1.1rem; padding-top: 1.25rem; }
@@ -836,6 +886,36 @@
 .sg-swatch i { display: block; height: 2rem; border-radius: var(--r-control); border: 1px solid var(--separator); }
 .sg-scale { display: flex; align-items: end; gap: var(--space-2); }
 .sg-scale i { display: block; width: 1.5rem; background: var(--accent); border-radius: .15rem; }
+.sg-swatch i.sg-c-bg-page { background: var(--bg-page); }
+.sg-swatch i.sg-c-surface { background: var(--surface); }
+.sg-swatch i.sg-c-surface-2 { background: var(--surface-2); }
+.sg-swatch i.sg-c-label { background: var(--label); }
+.sg-swatch i.sg-c-label-2 { background: var(--label-2); }
+.sg-swatch i.sg-c-separator { background: var(--separator); }
+.sg-swatch i.sg-c-accent { background: var(--accent); }
+.sg-swatch i.sg-c-ok { background: var(--ok); }
+.sg-swatch i.sg-c-warn { background: var(--warn); }
+.sg-swatch i.sg-c-bad { background: var(--bad); }
+.sg-swatch i.sg-c-fuzz { background: var(--fuzz); }
+.sg-scale i.sg-s-1 { height: var(--space-1); }
+.sg-scale i.sg-s-2 { height: var(--space-2); }
+.sg-scale i.sg-s-3 { height: var(--space-3); }
+.sg-scale i.sg-s-4 { height: var(--space-4); }
+.sg-scale i.sg-s-6 { height: var(--space-6); }
+.sg-scale i.sg-s-8 { height: var(--space-8); }
+.sg-t-3xl { font-size: var(--text-3xl); }
+.sg-t-2xl { font-size: var(--text-2xl); }
+.sg-t-xl { font-size: var(--text-xl); }
+.sg-t-lg { font-size: var(--text-lg); }
+.sg-t-base { font-size: var(--text-base); }
+.sg-t-md { font-size: var(--text-md); }
+.sg-t-sm { font-size: var(--text-sm); }
+.sg-t-xs { font-size: var(--text-xs); }
+.sg-t-2xs { font-size: var(--text-2xs); }
+.sg-r-control { border-radius: var(--r-control); }
+.sg-r-group { border-radius: var(--r-group); }
+.sg-r-field { border-radius: var(--r-field); }
+.sg-r-pill { border-radius: var(--radius-pill); }
 .sg-focus-demo { outline: var(--focus-width) solid var(--focus-color); outline-offset: var(--focus-offset); }
 
 /* ---- reduced motion: nothing moves, nothing fades, nothing scrolls on its own ------------------------------------------------ */
@@ -847,7 +927,7 @@
 /* ---- forced colours (Windows High Contrast): borders and the focus ring are system colours, and no meaning is carried by colour alone -------- */
 @media (forced-colors: active) {
     :root { --focus-color: Highlight; --hairline: CanvasText; --separator: CanvasText; --border: 1px solid CanvasText; --ring: 0 0 0 1px CanvasText; }
-    button, .button, .chip, .token, .badge, .segmented, .callout, .state, .skeleton-block, .list, .table-card, .disclosure, .menu-panel, .suggest-panel, .magic, .editor, .theme-switch, input, select, textarea { border: 1px solid CanvasText; }
+    button, .button, .chip, .token, .badge, .segmented, .callout, .state, .skeleton-block, .list, .table-card, .disclosure, .menu-panel, .suggest-panel, .magic, .help, .toast, .retry-banner, .editor, .theme-switch, input, select, textarea { border: 1px solid CanvasText; }
     button, .button, .chip { forced-color-adjust: none; background: ButtonFace; color: ButtonText; border-color: ButtonText; }
     button.primary, .button.primary, .chip[aria-pressed=true], .chip.is-current, .chip[aria-current=true], .nav a[aria-current=page], .segmented a[aria-current], .segmented input:checked + label { background: Highlight; color: HighlightText; border-color: Highlight; }
     :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
@@ -862,7 +942,7 @@
 /* ---- print: the results are readable, the controls are not there ---------------------------------------------------------------- */
 @media print {
     :root { color-scheme: light; --bg-page: #fff; --surface: #fff; --surface-2: #f2f2f2; --label: #000; --label-2: #333; --hairline: #999; --separator: #999; --shadow-1: none; --shadow-2: none; }
-    .toolbar, .skip-link, .topbar, .nav-status, .site-footer, .magic, .magic-open, .menu, .theme-switch, .suggest-panel, .field-spinner, .skeleton-block,
+    .toolbar, .skip-link, .topbar, .nav-status, .site-footer, .help, .toasts, .retry-banner, .lang-note, .magic, .magic-open, .menu, .theme-switch, .suggest-panel, .field-spinner, .skeleton-block,
     form:not(:has(.hit-row, .results, table, .lk-record)), .search-field, .chips, .token, .pane-bar, .settings, .tip-btn, .row-actions, .live-error, button, .button, .segmented, noscript { display: none !important; }
     body { display: block; min-height: 0; background: #fff; color: #000; font-size: 11pt; }
     .page { max-width: none; padding: 0; }

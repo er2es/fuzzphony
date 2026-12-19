@@ -25,7 +25,7 @@
                 <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
             </div>
         {% endif %}
-        <form method="post" action="{{ path('synonyms', {index: index == 'catalog' ? null : index, q: q ?: null}) }}" class="editor" data-turbo-action="replace" data-loading-message="Saving…">
+        <form method="post" action="{{ path('synonyms', {index: index == 'catalog' ? null : index, q: q ?: null}) }}" class="editor" data-turbo-action="replace" data-loading-message="Saving…"{% if editable %} data-controller="optimistic" data-optimistic-kind-value="synonyms" data-action="submit->optimistic#submit"{% endif %}>
             <input type="hidden" name="_token" value="{{ csrf_token('synonyms') }}">
             <textarea name="body" rows="10" spellcheck="false" aria-label="Synonyms of {{ indexes[index] }}"{% if not editable %} readonly{% endif %}>{{ text }}</textarea>
             <div class="editor-bar">

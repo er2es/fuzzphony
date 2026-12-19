@@ -71,30 +71,24 @@
 
     <section aria-labelledby="sg-tokens" class="stack">
         <h2 id="sg-tokens">Tokens</h2>
-<style nonce="{{ csp_nonce() }}">
-{% for token in ['bg-page', 'surface', 'surface-2', 'label', 'label-2', 'separator', 'accent', 'ok', 'warn', 'bad', 'fuzz'] %}.sg-bg-{{ token }} { background: var(--{{ token }}); }
-{% endfor %}{% for n in [1, 2, 3, 4, 6, 8] %}.sg-h-{{ n }} { height: var(--space-{{ n }}); }
-{% endfor %}{% for size in ['3xl', '2xl', 'xl', 'lg', 'base', 'md', 'sm', 'xs', '2xs'] %}.sg-fs-{{ size }} { font-size: var(--text-{{ size }}); }
-{% endfor %}{% for r in ['r-control', 'r-group', 'r-field', 'radius-pill'] %}.sg-r-{{ r }} { border-radius: var(--{{ r }}); }
-{% endfor %}</style>
         <div class="sg-pair">
             {% for scheme in ['light', 'dark'] %}
             <div class="sg-scheme" data-scheme="{{ scheme }}">
                 <h3>Colour · {{ scheme }}</h3>
                 <div class="sg-swatches">
                     {% for token in ['bg-page', 'surface', 'surface-2', 'label', 'label-2', 'separator', 'accent', 'ok', 'warn', 'bad', 'fuzz'] %}
-                        <div class="sg-swatch"><i class="sg-bg-{{ token }}"></i><code>--{{ token }}</code></div>
+                        <div class="sg-swatch"><i class="sg-c-{{ token }}"></i><code>--{{ token }}</code></div>
                     {% endfor %}
                 </div>
                 <h3>Spacing · type · radius</h3>
-                <div class="sg-scale" aria-label="The spacing scale">{% for n in [1, 2, 3, 4, 6, 8] %}<i class="sg-h-{{ n }}" title="--space-{{ n }}"></i>{% endfor %}</div>
+                <div class="sg-scale" aria-label="The spacing scale">{% for n in [1, 2, 3, 4, 6, 8] %}<i class="sg-s-{{ n }}" title="--space-{{ n }}"></i>{% endfor %}</div>
                 <p class="muted"><code>--space-1</code> .25 rem, <code>-2</code> .5, <code>-3</code> .75, <code>-4</code> 1, <code>-6</code> 1.5, <code>-8</code> 2.</p>
-                {% for size in ['3xl', '2xl', 'xl', 'lg', 'base', 'md', 'sm', 'xs', '2xs'] %}<p class="sg-fs-{{ size }}"><code>--text-{{ size }}</code> The quick brown fox</p>{% endfor %}
+                {% for size in ['3xl', '2xl', 'xl', 'lg', 'base', 'md', 'sm', 'xs', '2xs'] %}<p class="sg-t-{{ size }}"><code>--text-{{ size }}</code> The quick brown fox</p>{% endfor %}
                 <div class="sg-row">
-                    <span class="badge sg-r-r-control">--r-control</span>
-                    <span class="badge sg-r-r-group">--r-group</span>
-                    <span class="badge sg-r-r-field">--r-field</span>
-                    <span class="badge sg-r-radius-pill">--radius-pill</span>
+                    <span class="badge sg-r-control">--r-control</span>
+                    <span class="badge sg-r-group">--r-group</span>
+                    <span class="badge sg-r-field">--r-field</span>
+                    <span class="badge sg-r-pill">--radius-pill</span>
                 </div>
             </div>
             {% endfor %}

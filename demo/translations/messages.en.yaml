@@ -1,0 +1,188 @@
+# The interface strings of the demo (English). Hungarian is messages.hu.yaml; tests/Unit/Demo/TranslationsTest.php keeps the two key sets equal.
+# HTML in a value is ours (it is printed with |raw in the templates that say so). Plural forms: "one|other" with %count% (Hungarian has no plural distinction).
+lang:
+  switch: Language
+  note: The long explanations of this page are in English only; the menu, the search and the controls are translated.
+nav:
+  skip: Skip to content
+  pages: Pages
+  search: Search
+  relevance: Relevance
+  languages: Languages
+  erp: ERP
+  tune: Tune
+  more: More
+  under: Under the hood
+  linkage: Linkage
+  linkage_note: "Experimental and opt-in: public and documented, but it may change in a minor release."
+  experimental: experimental
+  opening: "Opening %page%…"
+  search_everything: Search everything
+  search_everything_title: Search every index at once
+  theme: Colour scheme
+  system: System
+  light: Light
+  dark: Dark
+  pages_under:
+    wizard: Config wizard
+    benchmark: Benchmark
+    doctor: Doctor
+    observability: Observability
+    synonyms: Synonyms
+    analytics: Analytics
+    security: Security
+    styleguide: Style guide
+  pages_linkage:
+    lookup: Lookup
+    clusters: Clusters
+    review: Review
+    quality: Quality
+    privacy: Privacy
+    processing: Processing
+    live: Live changes
+    places: Places
+    security: Security
+footer:
+  project_links: Project links
+  documentation: Documentation
+  github: GitHub
+  changelog: Changelog
+  licence: MIT licence
+  tools: Page tools
+  copy_link: Copy link
+  notifications: Notifications
+  views: Views
+  copy_link_title: Copies the address of this page, with all its filters, to the clipboard
+  views_title: The views saved in this browser
+  views_help: Saves the current page with its filters in this browser only (not on the server); open it later from this list. Rename changes the name, Delete removes the view.
+  shortcuts_title: The list of keyboard shortcuts (?)
+  shortcuts: Keyboard shortcuts
+magic:
+  title: Search every index
+  label: Search people, companies, orders, the catalogue, notes and products
+  placeholder: "Search everything: kovacs, kft, ORD-2025, wireless mouse"
+  clear: Clear the search
+  close: Close
+  results: Results
+  lede: "One box for the whole demo: people, companies, orders, the catalogue, the intranet notes and the products of the page's language, searched at once (a federated search) and grouped by index."
+  examples: Examples
+  move: move
+  opens: opens
+  compare: Compare with one multi-source index
+shortcuts:
+  title: Keyboard shortcuts
+  intro: These work on every page. Press ? to open this list again.
+  close: Close
+  group_page: Anywhere
+  group_lists: In a list of suggestions or results
+  group_dialog: In a dialog
+  focus_search: Focus the search field of the page (or open the search of every index)
+  magic: Open the search of every index
+  help: Show this list
+  escape_field: Leave the search field, close the suggestions or a menu
+  down_up: Move through the suggestions or results
+  home_end: Jump to the first or last result (search of every index)
+  enter: Open the highlighted suggestion or result
+  escape_dialog: Close the dialog
+  tab: Move between the controls of the dialog (the focus stays inside it)
+search:
+  title: "Search %n% products"
+  title_unknown: Search the products
+  lede: "It finds what you meant: typos, accents, half-typed words and synonyms included."
+  about: 'This is the demo of <strong>Fuzzphony</strong>, a search library for PHP that runs inside the PostgreSQL you already have (no search server to add): %github% · %docs%. All the data here is generated: the products and the people are invented, so the numbers show how the method behaves, not what it would find in your data.'
+  docs: documentation
+  story_summary: What this demo shows, and what it does not
+  story_is: '<strong>It is:</strong> typo-tolerant, accent-insensitive, ranked search, plus optional record linkage, running as a PHP library inside PostgreSQL (the <code>pg_trgm</code> extension), with the same database transaction as your data. <strong>It is not:</strong> a search server, a semantic or vector search, or a replacement for a dedicated engine at web scale. Linkage is experimental and opt-in. The Japanese, Chinese and Korean analyzer (2-gram, opt-in) is experimental too.'
+  story_tour: 'A short tour: %search% (this page), %relevance% (why a product ranks where it does), %languages%, %erp% (several tables in one search), %tune% (expert settings), then the pages under <em>Under the hood</em>%linkage%.'
+  story_linkage: ' and last %link% (experimental)'
+  placeholder: Try hedphones, cr or tv
+  aria: Search the catalogue
+  clear: Clear the search
+  submit: Search
+  examples: Examples
+  try: Try
+  live_error: Could not update the results; the list below may be out of date. Try again.
+  results: Results
+  view: View
+  view_results: Results
+  view_speed: Speed
+  count: "%n% product|%n% products"
+  typo_tolerant: typo tolerant
+  status_error: That search could not run.
+  status_pending: Searching for a correction…
+  status_corrected: "Showing results for %to%: %n% products."
+  status_count: "%n% product for %q%.|%n% products for %q%."
+  chosen_filters: Chosen filters
+  remove_filter: "Remove the filter %filter%"
+  category_value: "Category: %name%"
+  in_stock: In stock
+  out_of_stock: Out of stock
+  clear_all: Clear all
+  error_title: That search could not run
+  start_new: Start a new search
+  pending_title: Searching for a correction…
+  pending_text: "Nothing matches “%q%” as typed."
+  corrected: 'Showing results for <strong>%to%</strong>'
+  corrected_instead: "Search for “%from%” instead"
+  including: 'Including results for <strong>%word%</strong>'
+  did_you_mean: 'Did you mean %link%?'
+  fuzzy_many: "Why so many? Typo tolerance counts every product that shares enough letter triples with the text, including loose matches; the list is ordered by relevance, so the best ones come first and the long tail is only the candidate count."
+  nothing_title: "Nothing found for “%q%”"
+  hint_spelling: Check the spelling, try fewer words.
+  hint_spelling_filter: Check the spelling, try fewer words, or lift a filter.
+  hint_filter: "A filter may be hiding it: lift it to see more."
+  lift_filters: Lift the filters
+  narrow: Narrow the results
+  facet_category: Category
+  facet_first: "first %cap% matches"
+  facet_availability: Availability
+  products: Products
+  how: How this was searched
+  how_corrected: 'Nothing matched the text as typed, even as the beginning of a word, so the page searched it once more as a finished text: a word of the catalogue was exactly one letter away (the zero-result rescue, <code>SearchResult::$correctedFrom</code>; %observability% shows its metric), and the query was understood as <code>%as%</code>. '
+  how_plain: 'The last word was matched as itself and as the beginning of a longer word, so the query was understood as <code>%as%</code>. '
+  how_fuzzy: 'Typo tolerance was needed to find enough products. '
+  how_numbers: 'Every number above comes from one search with its facets. %tune% to see the ranking and the SQL'
+  how_open_tune: Open it in Tune
+  how_rescue_note: " (Tune searches as you type, which is never rescued: it shows the search that found nothing)"
+  why: "Why:"
+error:
+  back: Back to the search
+  status_403_title: Not allowed
+  status_403_text: The demo does not allow this here. Go back to the search, or pick another viewer on the Security page.
+  status_404_title: Page not found
+  status_404_text: There is nothing at this address. The search is the place to start.
+  status_429_title: Too many requests
+  status_429_text: The demo allows a few requests a second for each address. Wait a few seconds and try again.
+  status_500_title: The demo could not answer
+  status_500_text: Something on the server failed, most likely the database (it may still be starting). Wait a moment and try again; the cause is in the log of the php container.
+  other_title: That request was not accepted
+  other_text: The demo could not use what was asked. Go back and change the search, or start again from the home page.
+js:
+  undo: Undo
+  undone: Undone
+  dismiss: Dismiss
+  retry: Retry
+  saving: Saving…
+  rolled_back: "Not saved, the change was taken back: %reason%"
+  undo_failed: "The undo did not work: %reason%"
+  row_deleted: Row deleted.
+  row_saved: Row saved.
+  row_added: Row added.
+  synonyms_saved: Saved. The next search uses the new list.
+  offline: The server could not be reached.
+  server_error: The server could not answer (it may be starting or busy).
+  rate_limited: Too many requests for now.
+  input_kept: What you entered is kept.
+  copied: Link copied.
+  copy_failed: The link could not be copied. Select it in the address bar.
+  view_saved: View saved.
+  view_renamed: View renamed.
+  view_deleted: View deleted.
+  view_none: No saved views yet.
+  view_name: Name of the view
+  view_save: Save this view
+  view_rename: Rename
+  view_delete: Delete
+  view_untitled: View
+  view_search: Search
+  view_category: category
