@@ -13,7 +13,7 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [1.2.2] - 2026-12-19
 
-The library does not change except the doctor output and an internal worker argument; this release is the demo's enterprise round (security, design system, observability, UX, quality tools) and the test-suite fixes. No schema change.
+The library changes only in the doctor output and an internal worker argument. Most of this release is the demo: a stricter Content-Security-Policy, a design system, request tracing and health endpoints, saved views and a Hungarian interface, quality tools; plus test-suite fixes. No schema change.
 
 ### Security
 
