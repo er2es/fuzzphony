@@ -46,7 +46,7 @@
         {% endif %}
         {% if result.warnings %}<div class="warnings">{% for w in result.warnings %}<p>{{ w }}</p>{% endfor %}</div>{% endif %}
         {% if not hits %}
-            <div class="empty"><strong>Nothing found for “{{ q }}”</strong>Check the spelling or lift a filter.</div>
+            {{ include('_state.html.twig', {title: 'Nothing found for “' ~ q ~ '”', text: 'Check the spelling or lift a filter.'}, with_context = false) }}
         {% else %}
             <div class="results-layout{{ facets ? '' : ' no-side' }}">
                 {% if facets %}
@@ -86,7 +86,7 @@
                 {% if site.hits %}
                     <ul class="list" aria-label="Multi-source index results">{% for hit in site.hits %}{{ r.row(hit, q, false, "") }}{% endfor %}</ul>
                 {% else %}
-                    <div class="empty"><strong>Nothing found</strong></div>
+                    {{ include('_state.html.twig', {title: 'Nothing found', text: 'No row matches this search in this index.'}, with_context = false) }}
                 {% endif %}
             </section>
         {% endif %}
@@ -97,7 +97,7 @@
                 {% if federated.hits %}
                     <ul class="list" aria-label="Federated search results">{% for hit in federated.hits %}{{ r.row(hit, q, false, "") }}{% endfor %}</ul>
                 {% else %}
-                    <div class="empty"><strong>Nothing found</strong></div>
+                    {{ include('_state.html.twig', {title: 'Nothing found', text: 'No row matches this search in this index.'}, with_context = false) }}
                 {% endif %}
             </section>
         {% endif %}

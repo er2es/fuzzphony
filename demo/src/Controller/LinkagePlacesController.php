@@ -112,7 +112,7 @@ final class LinkagePlacesController extends AbstractController
         }
         $flash = $request->getSession()->getFlashBag();
         if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            $flash->add('places', 'Too many changes: the demo allows a few a minute. Wait a moment and try again.');
+            $flash->add('places', 'Too many changes: the demo allows a few a minute. Try again in a moment.');
 
             return $back();
         }

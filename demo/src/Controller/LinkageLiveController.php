@@ -66,7 +66,7 @@ final class LinkageLiveController extends AbstractController
             return new Response('Live changes are off in this demo (DEMO_ALLOW_LIVE=1 enables them).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
         }
         if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            $session->getFlashBag()->add('live_change', 'Too many changes: the demo allows a few a minute. Wait a moment and try again.');
+            $session->getFlashBag()->add('live_change', 'Too many changes: the demo allows a few a minute. Try again in a moment.');
 
             return $back();
         }

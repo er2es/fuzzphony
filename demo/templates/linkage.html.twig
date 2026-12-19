@@ -28,6 +28,12 @@
             </div>
         </div>
         <p class="muted" role="note" data-testid="synthetic">All records on these pages are generated, with invented names. The numbers show how the method behaves, not what it would find in your data.</p>
-        <twig:Linkage />
+        {% if global %}
+            {{ include('_lazy_open.html.twig', {id: 'linkage-data', pending: pending, what: 'the register view'}, with_context = false) }}
+            {% if not pending %}<twig:Linkage />{% endif %}
+            {{ include('_lazy_close.html.twig', {}, with_context = false) }}
+        {% else %}
+            <twig:Linkage />
+        {% endif %}
     </div>
 {% endblock %}

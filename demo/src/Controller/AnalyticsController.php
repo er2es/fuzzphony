@@ -37,10 +37,15 @@ final class AnalyticsController extends AbstractController
         $from = new \DateTimeImmutable('-7 days');
         $top = $zero = [];
         $error = false;
+        // The log queries are the slow part of the page (they grow with the log): the page shell comes first with a skeleton, and a lazy Turbo Frame asks
+        // for the same address again to fill it. ?inline=1 (the link in <noscript>) renders everything in one go, for a browser without JavaScript.
+        $pending = !$request->query->has('inline') && $request->headers->get('Turbo-Frame') !== 'analytics-data';
 
         try {
-            $top = $fuzzphony->analytics()->topQueries('catalog', $from, null, 15);
-            $zero = $fuzzphony->analytics()->zeroResultQueries('catalog', $from, null, 15);
+            if (!$pending) {
+                $top = $fuzzphony->analytics()->topQueries('catalog', $from, null, 15);
+                $zero = $fuzzphony->analytics()->zeroResultQueries('catalog', $from, null, 15);
+            }
         } catch (FuzzphonyException $e) {
             // A demo database from before 0.9 has no search log table: say how to create it instead of failing. Any other failure
             // (the database is down, a statement timed out) is not the visitor's database being old: it is the error page.
@@ -56,7 +61,7 @@ final class AnalyticsController extends AbstractController
         $recent = [];
         $recentError = false;
         // the list shows every visitor's text and masked address: on a public bind it follows DEMO_ALLOW_ANALYTICS (auto: off on a public bind)
-        if (!$error && $recentAllowed) {
+        if (!$pending && !$error && $recentAllowed) {
             try {
                 $recent = $this->recent($fuzzphony, $from, $index, $who, $status, $linkage);
             } catch (FuzzphonyException $e) {
@@ -66,6 +71,7 @@ final class AnalyticsController extends AbstractController
         }
 
         return $this->render('analytics.html.twig', [
+            'pending' => $pending,
             'top' => $top,
             'zero' => $zero,
             'error' => $error,

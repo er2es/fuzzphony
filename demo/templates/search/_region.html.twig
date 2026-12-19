@@ -42,10 +42,10 @@
         {% endif %}
 
         {% if error %}
-            <div class="empty"><strong>That search could not run</strong>{{ error }}</div>
+            {{ include('_state.html.twig', {kind: 'error', title: 'That search could not run', text: error, next_label: 'Start a new search', next_href: path('search')}, with_context = false) }}
         {% elseif pending %}
             {# Nothing matched while typing: the page asks at once for the rescue (live_search_controller.js), so this is not "Nothing found". #}
-            <div class="empty" data-rescue-pending><strong>Searching for a correction…</strong>Nothing matches “{{ q }}” as typed.</div>
+            <div data-rescue-pending>{{ include('_state.html.twig', {title: 'Searching for a correction…', text: 'Nothing matches “' ~ q ~ '” as typed.'}, with_context = false) }}</div>
         {% elseif view == 'speed' %}
             {{ include('search/_speed.html.twig') }}
         {% elseif result %}
@@ -76,10 +76,8 @@
             {% if not result.hits %}
                 {# Nothing found: one calm block across the page (the examples are in the row above the results, not repeated here). Advice that
                    needs the suggestion to be absent is left out when there is one: "Did you mean" is above. #}
-                <div class="empty">
-                    <strong>Nothing found for “{{ q }}”</strong>
-                    {% if not result.didYouMean %}Check the spelling, try fewer words{% if category != '' or stock is not null %}, or lift a filter{% endif %}.{% elseif category != '' or stock is not null %}A filter may be hiding it: lift it to see more.{% endif %}
-                </div>
+                {% set hint = not result.didYouMean ? 'Check the spelling, try fewer words' ~ (category != '' or stock is not null ? ', or lift a filter' : '') ~ '.' : (category != '' or stock is not null ? 'A filter may be hiding it: lift it to see more.' : '') %}
+                {{ include('_state.html.twig', {title: 'Nothing found for “' ~ q ~ '”', text: hint, next_label: (category != '' or stock is not null) ? 'Lift the filters' : '', next_href: u.url(q, view, '', null, keep)}, with_context = false) }}
             {% else %}
             <div class="results-layout">
                 {% if categories or stock_values %}

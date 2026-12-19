@@ -1,0 +1,112 @@
+{% extends 'base.html.twig' %}
+{% block title %}Style guide · Fuzzphony{% endblock %}
+{# One macro draws every component; it is called once for each colour scheme. The two panels set `color-scheme` themselves (the colours are light-dark() tokens),
+   so both schemes are on the page whatever the visitor chose in the toolbar. #}
+{% macro specimens() %}
+    <section aria-label="Headers" class="stack">
+        <p class="t-h1">Heading 1</p>
+        <p class="t-h2">Heading 2</p>
+        <p class="t-h3">Heading 3</p>
+        <p>Body text, with a <a href="#sg-top">link</a> and <code>inline code</code>. <span class="muted">Secondary text and a <a href="#sg-top">small link</a>.</span></p>
+    </section>
+    <section aria-label="Buttons" class="sg-row">
+        <button type="button">Default</button>
+        <button type="button" class="primary">Primary</button>
+        <button type="button" class="small">Small</button>
+        <button type="button" disabled>Disabled</button>
+        <a class="button" href="#sg-top">Link button</a>
+        <button type="button" class="sg-focus-demo">Focus ring</button>
+        <a class="chip" href="#sg-top">Chip <small>12</small></a>
+        <a class="chip is-current" href="#sg-top" aria-current="true">Chosen chip</a>
+        <a class="token" href="#sg-top">Token<svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></a>
+    </section>
+    <section aria-label="Table">
+        <div class="table-card">
+            <table>
+                <caption class="sr-only">A table</caption>
+                <thead><tr><th scope="col">Query</th><th scope="col" class="num">Searches</th><th scope="col" class="num">Hits</th></tr></thead>
+                <tbody>
+                    <tr><td><code>mouse</code></td><td class="num">1,204</td><td class="num">38.5</td></tr>
+                    <tr><td><code>keyboard</code></td><td class="num">311</td><td class="num">2,000+</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section aria-label="Form">
+        <form class="stack" action="#" onsubmit="return false">
+            <label>A text field<input type="text" placeholder="Placeholder text" value=""></label>
+            <label>A select<select><option>One</option><option>Two</option></select></label>
+            <label>A text area<textarea rows="2">Some text</textarea></label>
+            <label>A slider<input type="range" min="0" max="10" value="4"></label>
+            <div class="sg-row"><label class="sg-row"><input type="checkbox" checked> A check box</label><label class="sg-row"><input type="radio" checked> A radio</label></div>
+            <div class="segmented" role="group" aria-label="A segmented control"><a href="#sg-top" aria-current="page">One</a><a href="#sg-top">Two</a></div>
+        </form>
+    </section>
+    <section aria-label="Callouts" class="stack">
+        <p class="callout" role="note">A callout: a short message that belongs to what was just done.</p>
+        <p class="callout is-ok" role="note">Done: a success message.</p>
+        <p class="callout is-warn" role="note">Careful: a warning.</p>
+        <p class="callout is-bad" role="note">Failed: an error message.</p>
+    </section>
+    <section aria-label="Badges" class="sg-row">
+        <span class="badge">Plain</span><span class="badge best">Best</span><span class="badge truth">Truth</span><span class="badge experimental">Experimental</span>
+        <span class="badge verdict-match">Match</span><span class="badge verdict-review">Review</span><span class="badge verdict-non_match">Different</span>
+    </section>
+    <section aria-label="States" class="stack">
+        {{ include('_state.html.twig', {title: 'Nothing found', text: 'Check the spelling or lift a filter.', next_label: 'Lift the filters', next_href: '#sg-top'}, with_context = false) }}
+        {{ include('_state.html.twig', {kind: 'error', compact: true, title: 'Too many requests', text: 'The demo allows a few a second. Try again in 4 s.'}, with_context = false) }}
+        {% include '_switch_off.html.twig' with {switch: 'DECIDE', what: 'The review buttons'} only %}
+    </section>
+    <section aria-label="Skeleton">
+        {{ include('_skeleton.html.twig', {what: 'a table'}, with_context = false) }}
+    </section>
+{% endmacro %}
+{% block body %}
+<div class="page stack" id="sg-top">
+    <div class="hero">
+        <p class="crumb">Under the hood</p>
+        <h1>Style guide</h1>
+        <p class="lede">The design tokens and every component of this demo, drawn in the light and the dark scheme at the same time. Colours, spacing, type sizes and the focus ring come from custom properties (<code>assets/styles/app.css</code>, the <code>tokens</code> layer).</p>
+    </div>
+
+    <section aria-labelledby="sg-tokens" class="stack">
+        <h2 id="sg-tokens">Tokens</h2>
+        <div class="sg-pair">
+            {% for scheme in ['light', 'dark'] %}
+            <div class="sg-scheme" data-scheme="{{ scheme }}">
+                <h3>Colour · {{ scheme }}</h3>
+                <div class="sg-swatches">
+                    {% for token in ['bg-page', 'surface', 'surface-2', 'label', 'label-2', 'separator', 'accent', 'ok', 'warn', 'bad', 'fuzz'] %}
+                        <div class="sg-swatch"><i style="background: var(--{{ token }})"></i><code>--{{ token }}</code></div>
+                    {% endfor %}
+                </div>
+                <h3>Spacing · type · radius</h3>
+                <div class="sg-scale" aria-label="The spacing scale">{% for n in [1, 2, 3, 4, 6, 8] %}<i style="height: var(--space-{{ n }})" title="--space-{{ n }}"></i>{% endfor %}</div>
+                <p class="muted"><code>--space-1</code> .25 rem, <code>-2</code> .5, <code>-3</code> .75, <code>-4</code> 1, <code>-6</code> 1.5, <code>-8</code> 2.</p>
+                {% for size in ['3xl', '2xl', 'xl', 'lg', 'base', 'md', 'sm', 'xs', '2xs'] %}<p style="font-size: var(--text-{{ size }})"><code>--text-{{ size }}</code> The quick brown fox</p>{% endfor %}
+                <div class="sg-row">
+                    <span class="badge" style="border-radius: var(--r-control)">--r-control</span>
+                    <span class="badge" style="border-radius: var(--r-group)">--r-group</span>
+                    <span class="badge" style="border-radius: var(--r-field)">--r-field</span>
+                    <span class="badge" style="border-radius: var(--radius-pill)">--radius-pill</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section aria-labelledby="sg-components" class="stack">
+        <h2 id="sg-components">Components</h2>
+        <div class="sg-pair">
+            {% for scheme in ['light', 'dark'] %}
+            <div class="sg-scheme" data-scheme="{{ scheme }}">
+                <h3>{{ scheme|capitalize }}</h3>
+                {{ _self.specimens() }}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <p class="muted">The page also honours <code>prefers-reduced-motion</code> (nothing animates), <code>forced-colors</code> (borders, the focus ring and the current page do not rely on colour) and prints without the navigation and the forms.</p>
+</div>
+{% endblock %}
