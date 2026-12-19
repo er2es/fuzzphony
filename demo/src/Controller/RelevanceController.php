@@ -28,7 +28,9 @@ final class RelevanceController extends AbstractController
     {
         $q = mb_substr(trim((string) $request->query->get('q', '')), 0, self::MAX_QUERY);
         $byLength = $flat = null;
-        if ($q !== '') {
+        // The searches are the slow part: the page shell comes first with a skeleton and a lazy Turbo Frame asks for the same address again (?inline=1: no JavaScript)
+        $pending = $q !== '' && !$request->query->has('inline') && $request->headers->get('Turbo-Frame') !== 'relevance-data';
+        if ($q !== '' && !$pending) {
             // always: typo tolerance runs even when exact matching finds plenty, so the two columns differ only by the similarity rule
             $search = $fuzzphony->in('catalog')->asSystem()->query($q)->highlight('name', 'brand', 'category')->limit(8)->unlogged()->explainMatches()->thresholds(['typo' => ['mode' => 'always'], 'rescue' => ['correct_when_empty' => false]]); // no zero-result rescue: this page shows what each rule finds, `mpuse` included
             // unlogged: the page runs several searches of its own (typo tolerance forced on, a flat similarity, the suggestion); none is a search
@@ -42,6 +44,7 @@ final class RelevanceController extends AbstractController
 
         return $this->render('relevance.html.twig', [
             'q' => $q,
+            'pending' => $pending,
             'examples' => Examples::RELEVANCE,
             'byLength' => $byLength,
             'flat' => $flat,
@@ -51,7 +54,7 @@ final class RelevanceController extends AbstractController
             // the rows only one of the two rules finds: that is the point of the page
             'onlyByLength' => array_values(array_diff($byLength?->ids() ?? [], $flat?->ids() ?? [])),
             'onlyFlat' => array_values(array_diff($flat?->ids() ?? [], $byLength?->ids() ?? [])),
-            'suggestion' => $this->suggestion($fuzzphony, $q),
+            'suggestion' => $pending ? null : $this->suggestion($fuzzphony, $q),
         ]);
     }
 

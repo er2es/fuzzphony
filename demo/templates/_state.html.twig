@@ -1,0 +1,10 @@
+{# The one component for a page or a region with nothing to show: an empty result, a missing row, a feature that is switched off, an error page,
+   a refusal (429). Plain text: what happened (title), why or what it means (text), and the next step (next_label + next_href).
+   Usage: {% include '_state.html.twig' with {title: 'Nothing found', text: 'Check the spelling.', next_label: 'Clear the filters', next_href: path('search')} only %}
+   Optional: kind ('empty' default, 'error', 'off', 'limit'), compact (true: inside a card), heading (true: an <h1>, for a whole page), role (default 'status'). #}
+{% set kind = kind ?? 'empty' %}
+<div class="state empty is-{{ kind }}{{ compact ?? false ? ' is-compact' }}" role="{{ role ?? 'status' }}">
+    {% if heading ?? false %}<h1 class="state-title">{{ title }}</h1>{% else %}<strong class="state-title">{{ title }}</strong>{% endif %}
+    {% if text ?? '' %}<p class="state-text">{{ text }}</p>{% endif %}
+    {% if next_label ?? '' %}<p class="state-next"><a class="button{{ kind == 'error' ? ' primary' }}" href="{{ next_href }}">{{ next_label }}</a></p>{% endif %}
+</div>

@@ -69,7 +69,7 @@ final class SynonymsController extends AbstractController
                 return new Response('Editing synonyms is off in this demo (DEMO_ALLOW_PLACES=1 enables it).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
             }
             if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-                $flash?->add('synonyms', ['text' => (string) $request->request->get('body', ''), 'problems' => ['Too many saves: the demo allows a few a minute. Wait a moment and try again.']]);
+                $flash?->add('synonyms', ['text' => (string) $request->request->get('body', ''), 'problems' => ['Too many saves: the demo allows a few a minute. Try again in a moment.']]);
 
                 return $this->redirectToRoute('synonyms', ['index' => $index === 'catalog' ? null : $index, 'q' => $q !== '' ? $q : null], Response::HTTP_SEE_OTHER);
             }

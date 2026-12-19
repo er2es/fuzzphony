@@ -21,10 +21,13 @@ const check = (name, ok, detail = '') => {
 
 // Turbo Drive swaps a page without a load event: after a click or a submit, wait until the visit is over (Turbo sets aria-busy on <html> while it runs)
 // and the demo's own navigation state is gone.
+// the slow part of Analytics, Relevance and the register-wide Linkage views loads in a lazy Turbo Frame (src, loading=lazy): Turbo sets `complete` when it is in
+const lazyDone = (pg) => pg.waitForFunction(() => ![...document.querySelectorAll('turbo-frame[loading=lazy][src]')].some((f) => !f.hasAttribute('complete')));
 const idle = async (pg) => {
     await pg.waitForTimeout(200);
     await pg.waitForFunction(() => !document.documentElement.hasAttribute('aria-busy') && !document.documentElement.hasAttribute('data-navigating'));
     await pg.waitForLoadState('load');
+    await lazyDone(pg);
 };
 
 // php -S serves one connection at a time and Chromium opens speculative sockets, which can stall a load for a while: retry once.
@@ -34,6 +37,7 @@ const go = async (page, url) => {
     } catch {
         await page.goto(url, { waitUntil: 'load', timeout: 20000 });
     }
+    await lazyDone(page);
 };
 
 // DEMO_LINKAGE=0 stack (LINKAGE_OFF=1): the demo has no linkage anywhere; nothing else is checked then.
@@ -200,7 +204,7 @@ await p3.waitForSelector('.layout:not([aria-busy="true"])');
 await p3.addInitScript(() => {
     new MutationObserver(() => {
         if (document.documentElement.hasAttribute('data-navigating')) {
-            setTimeout(() => { sessionStorage.setItem('nav', getComputedStyle(document.querySelector('.topbar')).opacity); sessionStorage.setItem('after', getComputedStyle(document.body, '::after').animationName); }, 400);
+            setTimeout(() => { sessionStorage.setItem('nav', getComputedStyle(document.querySelector('.topbar')).opacity); sessionStorage.setItem('after', getComputedStyle(document.body, '::after').content === 'none' ? 'none' : 'spin'); }, 400);
         }
     }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-navigating'] });
 });

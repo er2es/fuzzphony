@@ -155,7 +155,7 @@ final class SearchController extends AbstractController
             } catch (TooManyRequestsHttpException $e) {
                 $retry = (int) ($e->getHeaders()['Retry-After'] ?? 60);
 
-                return new Response(sprintf('<p class="muted">Too many measurements: the demo runs a few a minute. Try again in %d s.</p>', $retry), Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) $retry]);
+                return $this->render('_state.html.twig', ['kind' => 'limit', 'compact' => true, 'title' => 'Too many measurements', 'text' => sprintf('The demo allows a few a minute. Try again in %d s.', $retry)], new Response('', Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) $retry]));
             }
         }
 

@@ -28,7 +28,9 @@
         <p class="lede">What people searched for in the last seven days, and what they did not find. Fuzzphony records each search (without the visitor's e-mail addresses: the demo redacts them) and keeps 30 days.</p>
     </div>
 
-    {% if error %}
+    {{ include('_lazy_open.html.twig', {id: 'analytics-data', pending: pending, what: 'the search log'}, with_context = false) }}
+    {% if pending %}
+    {% elseif error %}
         <p class="callout is-bad" role="alert">The search log cannot be read. A demo database created before 0.9 has no log table yet: run <code>bin/console fuzzphony:schema --apply</code> (in Docker: <code>docker compose run --rm init</code>) and reload this page.</p>
     {% elseif top is empty %}
         <p class="callout" role="status">Nothing searched in the product catalogue in the last seven days: <a href="{{ path('search') }}">search the catalogue</a> and come back. These two summaries count the <code>catalog</code> index only; the list below shows the searches of every index (including the Linkage lookups).</p>
@@ -48,7 +50,7 @@
         </section>
     {% endif %}
 
-    {% if not error %}
+    {% if not error and not pending %}
         <section aria-labelledby="who">
             <h2 id="who" class="list-title">Who searched what · the latest {{ limit }}</h2>
             <p class="callout"><span><strong>This is personal data.</strong> Each row says who asked (the viewer of the Security page; the catalogue pages search <code>asSystem()</code>, so those rows are the user <code>(system)</code>), what, and where from. The demo keeps 30 days (<code>retention_days: 30</code>), stores e-mail addresses as <code>[redacted]</code> (<code>redact: [email]</code>) and keeps the client address masked (<code>ip: masked</code>: the last octet of an IPv4 address is zeroed, an IPv6 address is cut to its first 48 bits). Only the Security page makes searches as a user, so only its rows carry an address; a refused search with nobody signed in is the anonymous row. See <code>docs/analytics.md</code>, "Privacy".</span></p>
@@ -99,6 +101,7 @@
             {% endif %}
         </section>
     {% endif %}
+    {{ include('_lazy_close.html.twig', {pending: pending}, with_context = false) }}
 
     <p class="muted">This log is shared by every visitor of this demo (it is the demo's state, not yours). A search counts when you click an example, press Enter, or stop typing for about a second (also when you leave the page sooner); the half-typed words in between are not logged. A typo that the zero-result rescue answers (<code>mpuse</code> finds <code>mouse</code>) is logged as typed, with the hits of the rescued search and the mark <em>rescued</em> in the status column, so it is a search that found something and is not listed under &ldquo;Found nothing&rdquo;; only the text a visitor chose to search as typed (&ldquo;Search for &hellip; instead&rdquo;) and the texts nothing can rescue are. The log is written after the response, in one batch, so a search never waits for it. An e-mail address typed into the search box is stored as <code>[redacted]</code> (<code>search_log.redact: [email]</code>). Anyone who uses a publicly hosted demo can plant text that other visitors see here: only e-mail addresses are redacted. In the terminal: <code>bin/console fuzzphony:analytics catalog --since=7d</code>, <code>--zero</code> for the searches that found nothing, and <code>--recent</code> for who searched what.</p>
 </div>
