@@ -13,18 +13,26 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [1.2.2] - 2026-12-19
 
-Fixes and tidying after 1.2.1; no library behaviour change, no schema change.
+The library does not change except the doctor output and an internal worker argument; this release is the demo's enterprise round (security, design system, observability, UX, quality tools) and the test-suite fixes. No schema change.
+
+### Security
+
+- **Demo: no `'unsafe-inline'` in the Content-Security-Policy.** A per-request nonce covers the importmap and every script and style; inline styles and handlers moved to classes and Stimulus controllers. See the [demo README](demo/README.md).
+- Demo: the rate limits read `DEMO_RATE_<NAME>_LIMIT` / `_INTERVAL` from the environment (defaults unchanged); the release now carries a CycloneDX SBOM (`fuzzphony-<version>.sbom.cdx.json`, in `SHA256SUMS` and the attestation); a non-blocking Trivy scan runs weekly.
+
+### Added
+
+- **Demo: design system.** Design tokens, a `/styleguide` page (Under the hood menu), one component for empty states and error pages (403/404/429/500), skeletons with lazy Turbo Frames on the slow pages, `prefers-reduced-motion`, `forced-colors` and print styles.
+- **Demo: English and Hungarian interface** (English by default, Hungarian by the footer switch, no cookie), saved views and "Copy link", a `?` shortcuts dialog, optimistic Places and Synonyms edits with Undo, a Retry banner when a request fails.
+- **Demo: observability.** `X-Request-Id` and `Server-Timing` on every answer (the split is shown next to "took N ms"), one JSON log line per request without query text, `/readyz`, `/healthz`, a Prometheus `/metrics` (off on a public bind), opt-in OpenTelemetry tracing (`--profile observability` adds Jaeger) and opt-in Live changes over Server-Sent Events (`DEMO_LIVE_PUSH=1`).
+- Demo quality tools: `contract.mjs`, `axe.mjs` (35 pages, both languages and schemes), `visual.mjs` with baselines, a k6 smoke profile and the manual/weekly workflow `demo-quality.yml` (not part of ci-ok).
+- `fuzzphony:doctor --format=prometheus` prints `# HELP` and `# TYPE` lines and groups each metric's samples. See [observability](docs/observability.md).
+- Demo: `DEMO_ALLOW_ANALYTICS` switches the latest-searches list (auto: loopback only); `DEMO_ALLOW_EXPORT` covers the golden-record download only.
 
 ### Fixed
 
-- **`fuzzphony:doctor --format=prometheus` prints one `# HELP` and `# TYPE` line per metric** and groups each metric's samples, as the Prometheus text format asks. See [observability](docs/observability.md).
-- Test suite: the killed-rebuild test waits for the dead session, the parallel dedupe tests cannot hang, the schema-filter test no longer depends on other tests' leftover tables.
-- Demo flows: checks that need a large catalogue (the `2,000+` total, the ten-pair dry run, the Flat 0.3 rows) skip with the reason on a small stack; a real failure on a large one still fails.
-
-### Changed
-
-- **Demo: the latest-searches list on Analytics has its own switch, `DEMO_ALLOW_ANALYTICS`** (auto: loopback only); `DEMO_ALLOW_EXPORT` covers the golden-record download only. See the [demo README](demo/README.md).
-- `WorkerCommand` takes an `@internal` trailing `?\Closure $clock`, so the exit after repeated connection failures is tested.
+- Demo: the Live changes "Add this person" form answered 400 on an empty id.
+- Test suite: the killed-rebuild test waits for the dead session, the parallel dedupe tests cannot hang, the schema-filter test no longer depends on other tests' leftover tables; the demo flows run the capped-total, bulk dry-run and Flat 0.3 checks on small stacks too instead of skipping.
 
 ### Documentation
 
