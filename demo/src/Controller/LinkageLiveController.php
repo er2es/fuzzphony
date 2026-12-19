@@ -151,7 +151,7 @@ final class LinkageLiveController extends AbstractController
             return $back();
         }
         $action = (string) $request->request->get('action', '');
-        $id = $request->request->getInt('id');
+        $id = (int) $request->request->get('id'); // the form posts an empty id for an insert: getInt() throws on ''
         $input = $request->request->all();
         [$fields, $error] = LiveChanges::clean($input);
         if (!\in_array($action, ['insert', 'update', 'delete'], true) || ($action !== 'insert' && $id < 1)) {

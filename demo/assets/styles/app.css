@@ -394,6 +394,8 @@
     turbo-frame { display: block; }
     .skeleton-block { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--ring); }
     .skeleton-line { display: block; height: 1rem; border-radius: .3rem; background: linear-gradient(90deg, var(--surface-2) 25%, var(--separator) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+    /* the line widths cycle 100, 93, 86, 79, 72 % (the first child is the screen reader text): a style attribute would break the CSP */
+    .skeleton-line:nth-child(5n+1) { width: 100%; } .skeleton-line:nth-child(5n+2) { width: 93%; } .skeleton-line:nth-child(5n+3) { width: 86%; } .skeleton-line:nth-child(5n+4) { width: 79%; } .skeleton-line:nth-child(5n+5) { width: 72%; }
 
     /* the page frame */
     .page { max-width: 70rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
