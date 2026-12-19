@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../../demo/src/Service/UiLocale.php';
 
-/** The demo's interface language: how a request picks one (the `lang` parameter, then Accept-Language, then English) and the address of the footer's switch. */
+/** The demo's interface language: how a request picks one (the `hl` parameter, then Accept-Language, then English) and the address of the footer's switch. */
 final class UiLocaleTest extends TestCase
 {
     /** @return iterable<string, array{?string, ?string, string}> */
@@ -37,10 +37,10 @@ final class UiLocaleTest extends TestCase
 
     public function testWithLangSetsOrReplacesTheParameterAndKeepsTheRest(): void
     {
-        self::assertSame('/?lang=hu', \App\Service\UiLocale::withLang('/', 'hu'));
-        self::assertSame('/?q=mouse&category=Mice&lang=hu', \App\Service\UiLocale::withLang('/?q=mouse&category=Mice', 'hu'));
-        self::assertSame('/linkage?view=review&lang=en', \App\Service\UiLocale::withLang('/linkage?view=review&lang=hu', 'en'));
-        self::assertSame('/linkage/places?locale=en&lang=hu', \App\Service\UiLocale::withLang('/linkage/places?locale=en#pl-form', 'hu'));
+        self::assertSame('/?hl=hu', \App\Service\UiLocale::withLang('/', 'hu'));
+        self::assertSame('/?q=mouse&category=Mice&hl=hu', \App\Service\UiLocale::withLang('/?q=mouse&category=Mice', 'hu'));
+        self::assertSame('/linkage?view=review&hl=en', \App\Service\UiLocale::withLang('/linkage?view=review&hl=hu', 'en'));
+        self::assertSame('/linkage/places?locale=en&hl=hu', \App\Service\UiLocale::withLang('/linkage/places?locale=en#pl-form', 'hu'));
     }
 
     public function testEveryLocaleHasAName(): void

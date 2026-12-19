@@ -1,4 +1,4 @@
 {# A placeholder with the shape of a table or a list while the real one loads. The text is for assistive technology; the lines only move without a reduced-motion preference. #}
 <div class="skeleton-block" role="status" aria-live="polite"><span class="sr-only">Loading {{ what ?? 'the content' }}…</span>
-    {% for i in 1..(rows ?? 5) %}<span class="skeleton-line" aria-hidden="true" style="width: {{ 100 - (i * 7) % 35 }}%"></span>{% endfor %}
+    {% for i in 1..(rows ?? 5) %}<span class="skeleton-line" aria-hidden="true" data-controller="bar" data-bar-w-value="{{ 100 - (i * 7) % 35 }}"></span>{% endfor %}
 </div>

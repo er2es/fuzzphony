@@ -6,7 +6,7 @@ namespace App\Service;
 
 /**
  * The language of the interface (not of the search: every index keeps its own analyzer). One of LOCALES, chosen without a cookie or a session so a page
- * stays cacheable and Turbo needs nothing special: the `lang` query parameter wins (a link that names its language, the footer switch without
+ * stays cacheable and Turbo needs nothing special: the `hl` query parameter wins (not `lang`: the Languages page uses that for the language of the products) (a link that names its language, the footer switch without
  * JavaScript), else the Accept-Language header (assets/resilience.js adds the visitor's saved choice to every request of the page; a browser sends its own
  * list on a first visit), else English. Every answer says `Vary: Accept-Language`.
  */
@@ -57,13 +57,13 @@ final class UiLocale
         return $best;
     }
 
-    /** The address with `lang` set to a language (the footer switch's plain link; without JavaScript it is the whole switch). Other parameters keep their order; a fragment is dropped. */
+    /** The address with `hl` set to a language (the footer switch's plain link; without JavaScript it is the whole switch). Other parameters keep their order; a fragment is dropped. */
     public static function withLang(string $uri, string $locale): string
     {
         $path = explode('#', $uri, 2)[0];
         [$base, $query] = array_pad(explode('?', $path, 2), 2, '');
         parse_str($query, $params);
-        $params['lang'] = $locale;
+        $params['hl'] = $locale;
 
         return $base . '?' . http_build_query($params);
     }

@@ -19,7 +19,7 @@ final class UiLocaleListener
             return;
         }
         $request = $event->getRequest();
-        $param = $request->query->get('lang');
+        $param = $request->query->get('hl');
         $request->setLocale(UiLocale::resolve(\is_string($param) ? $param : null, $request->headers->get('Accept-Language')));
     }
 

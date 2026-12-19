@@ -25,7 +25,7 @@ export default class extends Controller {
         }
         const undoFields = this.undoFor(form, data);
         const rollback = this.apply(form, data);
-        const answer = await this.send(form.action, data);
+        const answer = await this.send(form.getAttribute('action'), data);
         if (!answer.ok) {
             rollback();
             toast(t('rolled_back', { reason: answer.error }), { kind: 'bad' });
@@ -34,7 +34,7 @@ export default class extends Controller {
         }
         this.committed(form, data);
         const undo = undoFields(answer.json);
-        toast(this.message(data), { action: { label: t('undo'), run: () => this.undo(form.action, undo) } });
+        toast(this.message(data), { action: { label: t('undo'), run: () => this.undo(form.getAttribute('action'), undo) } });
         this.refresh(form, data);
     }
 

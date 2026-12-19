@@ -8,8 +8,8 @@
        Inline on purpose: an external file would be a request the first paint waits for; the Content-Security-Policy (App\EventListener\ContentSecurityPolicy) allows it by this request's nonce. #}
     <meta name="csp-nonce" content="{{ csp_nonce() }}">
     <script nonce="{{ csp_nonce() }}">try{var t=localStorage.getItem('fuzzphony-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t}}catch(e){}</script>
-    {# The interface language (App\Service\UiLocale): an address with ?lang= names it and is remembered; a saved choice that differs from the language of this page reloads once with it. No cookie: assets/resilience.js sends the choice as Accept-Language on every request. #}
-    <script nonce="{{ csp_nonce() }}">try{var q=new URL(location.href).searchParams.get('lang'),k='fuzzphony-lang',s=localStorage.getItem(k);if(q==='en'||q==='hu'){localStorage.setItem(k,q)}else if((s==='en'||s==='hu')&&s!==document.documentElement.lang){var u=new URL(location.href);u.searchParams.set('lang',s);location.replace(u.href)}}catch(e){}</script>
+    {# The interface language (App\Service\UiLocale): an address with ?hl= names it and is remembered; a saved choice that differs from the language of this page reloads once with it. No cookie: assets/resilience.js sends the choice as Accept-Language on every request. #}
+    <script nonce="{{ csp_nonce() }}">try{var q=new URL(location.href).searchParams.get('hl'),k='fuzzphony-lang',s=localStorage.getItem(k);if(q==='en'||q==='hu'){localStorage.setItem(k,q)}else if((s==='en'||s==='hu')&&s!==document.documentElement.lang){var u=new URL(location.href);u.searchParams.set('hl',s);location.replace(u.href)}}catch(e){}</script>
     {# Turbo Drive (assets/app.js): a visit to the same page morphs into it and keeps the scroll position; the snapshot of a page is not shown as a preview (live panels) #}
     <meta name="turbo-refresh-method" content="morph">
     <meta name="turbo-refresh-scroll" content="preserve">

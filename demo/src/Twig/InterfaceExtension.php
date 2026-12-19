@@ -47,7 +47,7 @@ final readonly class InterfaceExtension
         return UiLocale::LOCALES;
     }
 
-    /** The address with its `lang` parameter set (the footer's language links work without JavaScript). */
+    /** The address with its `hl` parameter set (the footer's language links work without JavaScript). */
     #[AsTwigFunction('with_lang')]
     public function withLang(string $uri, string $locale): string
     {

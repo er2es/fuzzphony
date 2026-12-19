@@ -10,6 +10,9 @@ import AxeBuilder from '@axe-core/playwright';
 
 const BASE = process.env.BASE ?? 'http://host.docker.internal:8099';
 const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
+// the interface follows Accept-Language (a Hungarian machine would get the Hungarian page): the flows read English unless a check asks for Hungarian
+const openContext = browser.newContext.bind(browser);
+browser.newContext = (options = {}) => openContext({ locale: 'en-US', ...options });
 // a locally installed browser (PW_CHANNEL=msedge) needs the page's CSP out of the way for the injected axe script
 const bypassCSP = !!process.env.PW_CHANNEL;
 const results = [];
@@ -2261,10 +2264,10 @@ await secContext.close();
     await pg.keyboard.press('Escape');
     const noParam = await ctx.request.get(BASE + '/', { headers: { 'Accept-Language': 'hu-HU,hu;q=0.9' } });
     check('lang: Accept-Language alone picks the language and the answer varies on it', /<html lang="hu">/.test(await noParam.text()) && /Accept-Language/i.test(noParam.headers()['vary'] ?? ''));
-    const byParam = await ctx.request.get(BASE + '/?lang=en', { headers: { 'Accept-Language': 'hu' } });
-    check('lang: ?lang= wins over the header', /<html lang="en">/.test(await byParam.text()));
+    const byParam = await ctx.request.get(BASE + '/?hl=en', { headers: { 'Accept-Language': 'hu' } });
+    check('lang: ?hl= wins over the header', /<html lang="en">/.test(await byParam.text()));
     await pg.evaluate(() => localStorage.removeItem('fuzzphony-lang'));
-    await go(pg, BASE + '/?lang=en');
+    await go(pg, BASE + '/?hl=en');
     check('lang: back to English', (await pg.getAttribute('html', 'lang')) === 'en');
     await pg.evaluate(() => localStorage.removeItem('fuzzphony-lang'));
 
