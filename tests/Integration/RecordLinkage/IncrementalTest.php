@@ -670,4 +670,40 @@ final class IncrementalTest extends TestCase
         self::assertStringContainsString("Incremental ledger: seen ", $subject->getDisplay());
         self::assertSame(1, $subject->execute(["profile" => "inp", "key" => "not-a-number"]));
     }
+    public function testTheWorkerJobReportsFailedEventsAndACycleThatThrows(): void
+    {
+        $x = Coerce::int(self::$connection->fetchValue("SELECT min(id) FROM lk_person"));
+        self::drain();
+        self::$connection->execute(sprintf("UPDATE fuzzphony_lkin_people SET indexed_at = indexed_at - interval \x271 hour\x27 WHERE id = %d", $x));
+        $rows = self::$names->linkageDedupe("inp", "rows");
+        self::$connection->execute("UPDATE $rows SET fp = NULL WHERE id = $x");
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fail3() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = $x AND NEW.fp IS NOT NULL THEN RAISE EXCEPTION \x27once\x27; END IF; RETURN NEW; END $$");
+        self::$connection->execute("CREATE TRIGGER incfix_fail3 BEFORE INSERT OR UPDATE ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fail3()");
+        $state = self::$names->linkageDedupe("inp_susp", "state");
+        $away = "fz_inp_state_away";
+        self::$connection->execute("ALTER TABLE $state RENAME TO $away");
+        $logged = [];
+        $logger = new class ($logged) extends \Psr\Log\AbstractLogger {
+            /** @param list<string> $logged */
+            public function __construct(private array &$logged) {}
+
+            #[\Override]
+            public function log(mixed $level, string|\Stringable $message, array $context = []): void
+            {
+                $this->logged[] = $level . ": " . $message;
+            }
+        };
+        try {
+            $report = (string) new LinkageIncrementalJob(self::inc(), logger: $logger, clock: static fn(): float => 1000.0)->run();
+        } finally {
+            self::$connection->execute("ALTER TABLE $away RENAME TO " . substr($state, (int) strrpos($state, ".") + ($state === "" ? 0 : (str_contains($state, ".") ? 1 : 0))));
+            self::$connection->execute("DROP TRIGGER incfix_fail3 ON $rows");
+            self::$connection->execute("DROP FUNCTION incfix_fail3()");
+        }
+
+        self::assertMatchesRegularExpression("/Linkage \"inp\" incremental: \d+ event\(s\) failed \(/", $report);
+        self::assertStringContainsString("Linkage \"inp_susp\" incremental cycle failed: ", $report);
+        self::assertContains("error: Linkage \"{profile}\" incremental cycle failed: {why}", $logged);
+        self::assertContains("error: {label}: {n} event(s) failed", $logged);
+    }
 }
