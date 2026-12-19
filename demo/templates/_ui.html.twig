@@ -15,11 +15,11 @@
             <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
             <input type="search" name="q" value="{{ q }}" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="100"{% if input_lang %} lang="{{ input_lang }}"{% endif %}
                    {% if q == '' %}autofocus{% endif %}{% if suggest %} data-suggest-target="input" data-action="input->suggest#update compositionend->suggest#update"{% endif %}>
-            <button type="button" class="clear" aria-label="Clear the search" data-action="{{ suggest ? 'suggest' : 'clearable' }}#clear"><svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></button>
+            <button type="button" class="clear" aria-label="{{ 'search.clear'|trans }}" data-action="{{ suggest ? 'suggest' : 'clearable' }}#clear"><svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></button>
             <span class="field-spinner" aria-hidden="true"></span>
         </div>
         {% if suggest %}<div class="suggest-panel" data-suggest-target="panel" data-live-ignore hidden></div>{% endif %}
-        <button type="submit" class="sr-only">Search</button>
+        <button type="submit" class="sr-only">{{ 'search.submit'|trans }}</button>
     </form>
 {% endmacro %}
 
@@ -48,7 +48,7 @@
     {% set title %}{% if hit.highlights.name is defined %}{{ hit.highlights.name|raw }}{% else %}{{ row.name ?? hit.id }}{% endif %}{% endset %}
     {# the brand and the category carry the library's highlight too when the search asked for it (the Relevance page does) #}
     {% set sub %}{% if hit.highlights.brand is defined %}{{ hit.highlights.brand|raw }}{% else %}{{ row.brand ?? '' }}{% endif %} · {% if hit.highlights.category is defined %}{{ hit.highlights.category|raw }}{% else %}{{ row.category ?? '' }}{% endif %}{% endset %}
-    {% set below %}{% if why %}<div class="row-why"><span class="why-label">Why:</span> {{ why }}</div>{% endif %}{% endset %}
+    {% set below %}{% if why %}<div class="row-why"><span class="why-label">{{ 'search.why'|trans }}</span> {{ why }}</div>{% endif %}{% endset %}
     {{ ui.product_row(row.category ?? '', title, sub, aside, null, below) }}
 {% endmacro %}
 

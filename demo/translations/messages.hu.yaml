@@ -1,0 +1,181 @@
+# A demo felületének szövegei (magyar). Az angol az messages.en.yaml; a tests/Unit/Demo/TranslationsTest.php a két kulcskészletet azonosan tartja.
+lang:
+  switch: Nyelv
+  note: Ennek az oldalnak a hosszabb magyarázatai csak angolul vannak meg; a menü, a keresés és a vezérlők le vannak fordítva.
+nav:
+  skip: Ugrás a tartalomra
+  pages: Oldalak
+  search: Keresés
+  relevance: Relevancia
+  languages: Nyelvek
+  erp: ERP
+  tune: Hangolás
+  more: Még
+  under: A motorháztető alatt
+  linkage: Összekapcsolás
+  linkage_note: "Kísérleti és opcionális: nyilvános és dokumentált, de kisebb kiadásban változhat."
+  experimental: kísérleti
+  opening: "%page% megnyitása…"
+  search_everything: Keresés mindenben
+  search_everything_title: Keresés az összes indexben egyszerre
+  theme: Színséma
+  system: Rendszer
+  light: Világos
+  dark: Sötét
+  pages_under:
+    wizard: Beállítási varázsló
+    benchmark: Teljesítménymérés
+    doctor: Doktor
+    observability: Megfigyelhetőség
+    synonyms: Szinonimák
+    analytics: Elemzés
+    security: Biztonság
+    styleguide: Stíluskalauz
+  pages_linkage:
+    lookup: Keresés
+    clusters: Csoportok
+    review: Átnézés
+    quality: Minőség
+    privacy: Adatvédelem
+    processing: Feldolgozás
+    live: Élő változások
+    places: Helyek
+    security: Biztonság
+footer:
+  project_links: Projekt hivatkozások
+  documentation: Dokumentáció
+  github: GitHub
+  changelog: Változásnapló
+  licence: MIT licenc
+  tools: Oldaleszközök
+  copy_link: Hivatkozás másolása
+  notifications: Értesítések
+  views: Nézetek
+  shortcuts: Billentyűparancsok
+magic:
+  title: Keresés az összes indexben
+  label: Keresés személyek, cégek, rendelések, a katalógus, jegyzetek és termékek között
+  placeholder: "Keress mindenben: kovacs, kft, ORD-2025, wireless mouse"
+  clear: Keresés törlése
+  close: Bezár
+  results: Találatok
+  lede: "Egy mező az egész demóhoz: személyek, cégek, rendelések, a katalógus, az intranetes jegyzetek és az oldal nyelvének termékei, egyszerre keresve (összevont keresés), indexenként csoportosítva."
+  examples: Példák
+  move: mozgás
+  opens: megnyit
+  compare: Összehasonlítás egyetlen többforrású indexszel
+shortcuts:
+  title: Billentyűparancsok
+  intro: Minden oldalon működnek. A ? billentyűvel újra megnyithatod ezt a listát.
+  close: Bezár
+  group_page: Bárhol
+  group_lists: Javaslatok vagy találatok listájában
+  group_dialog: Párbeszédablakban
+  focus_search: Az oldal keresőmezőjének kijelölése (vagy az összes index keresőjének megnyitása)
+  magic: Az összes index keresőjének megnyitása
+  help: Ennek a listának a megjelenítése
+  escape_field: Kilépés a keresőmezőből, a javaslatok vagy egy menü bezárása
+  down_up: Mozgás a javaslatok vagy a találatok között
+  home_end: Ugrás az első vagy az utolsó találatra (az összes index keresője)
+  enter: A kijelölt javaslat vagy találat megnyitása
+  escape_dialog: A párbeszédablak bezárása
+  tab: Mozgás az ablak vezérlői között (a fókusz az ablakban marad)
+search:
+  title: "Keress %n% termék között"
+  title_unknown: Keress a termékek között
+  lede: "Azt találja meg, amire gondoltál: elírásokat, ékezeteket, félbehagyott szavakat és szinonimákat is kezel."
+  about: 'Ez a <strong>Fuzzphony</strong> demója, egy PHP keresőkönyvtáré, amely a már meglévő PostgreSQL-ben fut (nincs külön keresőszerver): %github% · %docs%. Minden adat generált: a termékek és a személyek kitaláltak, a számok tehát a módszer viselkedését mutatják, nem azt, mit találna a te adataidban.'
+  docs: dokumentáció
+  story_summary: Mit mutat ez a demó, és mit nem
+  story_is: '<strong>Ez:</strong> elírástűrő, ékezetfüggetlen, rangsorolt keresés, opcionális rekordösszekapcsolással, PHP könyvtárként a PostgreSQL-ben (a <code>pg_trgm</code> bővítménnyel), az adataiddal azonos adatbázis-tranzakcióban. <strong>Ez nem:</strong> keresőszerver, szemantikus vagy vektoros keresés, és nem váltja ki a webléptékű célmotort. Az összekapcsolás kísérleti és opcionális. A japán, kínai és koreai elemző (2-gram, opcionális) szintén kísérleti.'
+  story_tour: 'Rövid körút: %search% (ez az oldal), %relevance% (miért kerül egy termék oda, ahová), %languages%, %erp% (több tábla egy keresésben), %tune% (szakértői beállítások), majd a <em>motorháztető alatti</em> oldalak%linkage%.'
+  story_linkage: ' és végül az %link% (kísérleti)'
+  placeholder: "Próbáld: hedphones, cr vagy tv"
+  aria: Keresés a katalógusban
+  clear: Keresés törlése
+  submit: Keresés
+  examples: Példák
+  try: Próbáld
+  live_error: Az eredményeket nem sikerült frissíteni; az alábbi lista elavult lehet. Próbáld újra.
+  results: Találatok
+  view: Nézet
+  view_results: Találatok
+  view_speed: Sebesség
+  count: "%n% termék|%n% termék"
+  typo_tolerant: elírástűrő
+  status_error: A keresést nem lehetett lefuttatni.
+  status_pending: Javítás keresése…
+  status_corrected: "Találatok erre: %to%: %n% termék."
+  status_count: "%n% termék erre: %q%.|%n% termék erre: %q%."
+  chosen_filters: Kiválasztott szűrők
+  remove_filter: "A szűrő eltávolítása: %filter%"
+  category_value: "Kategória: %name%"
+  in_stock: Raktáron
+  out_of_stock: Nincs raktáron
+  clear_all: Összes törlése
+  error_title: A keresést nem lehetett lefuttatni
+  start_new: Új keresés indítása
+  pending_title: Javítás keresése…
+  pending_text: "„%q%” szóra a beírt alakban nincs találat."
+  corrected: 'Találatok erre: <strong>%to%</strong>'
+  corrected_instead: "Keresés a beírt „%from%” szóra"
+  including: 'Ide értve a találatokat erre: <strong>%word%</strong>'
+  did_you_mean: 'Erre gondoltál: %link%?'
+  fuzzy_many: "Miért ilyen sok? Az elírástűrés minden olyan terméket megszámol, amely elég betűhármast közösen tartalmaz a szöveggel, a laza egyezéseket is; a lista relevancia szerint rendezett, a legjobbak elöl vannak, a hosszú farok csak a jelöltek száma."
+  nothing_title: "Nincs találat erre: „%q%”"
+  hint_spelling: Ellenőrizd a helyesírást, próbálj kevesebb szót.
+  hint_spelling_filter: Ellenőrizd a helyesírást, próbálj kevesebb szót, vagy vegyél le egy szűrőt.
+  hint_filter: "Lehet, hogy egy szűrő rejti el: vedd le, és többet látsz."
+  lift_filters: Szűrők levétele
+  narrow: Találatok szűkítése
+  facet_category: Kategória
+  facet_first: "az első %cap% találat"
+  facet_availability: Elérhetőség
+  products: Termékek
+  how: Hogyan keresett az oldal
+  how_corrected: 'A beírt szövegre, még szókezdetként sem volt találat, ezért az oldal még egyszer megkereste kész szövegként: a katalógus egy szava pontosan egy betűre volt (a nulla találat utáni mentés, <code>SearchResult::$correctedFrom</code>; a mérőszámát a(z) %observability% mutatja), és a lekérdezést így értette: <code>%as%</code>. '
+  how_plain: 'Az utolsó szót önmagában és egy hosszabb szó elejeként is kereste, így a lekérdezést így értette: <code>%as%</code>. '
+  how_fuzzy: 'Elég termék megtalálásához az elírástűrésre volt szükség. '
+  how_numbers: 'Minden fenti szám egyetlen keresésből származik a szűrőivel együtt. %tune%, hogy lásd a rangsort és az SQL-t'
+  how_open_tune: Nyisd meg a Hangolásban
+  how_rescue_note: " (a Hangolás gépelés közben keres, és az sosem mentődik: azt a keresést mutatja, amelyik nem talált semmit)"
+  why: "Miért:"
+error:
+  back: Vissza a kereséshez
+  status_403_title: Nem engedélyezett
+  status_403_text: A demó itt ezt nem engedi. Menj vissza a kereséshez, vagy válassz másik nézőt a Biztonság oldalon.
+  status_404_title: Az oldal nem található
+  status_404_text: Ezen a címen nincs semmi. A keresés a jó kiindulópont.
+  status_429_title: Túl sok kérés
+  status_429_text: A demó címenként másodpercenként néhány kérést enged. Várj pár másodpercet, és próbáld újra.
+  status_500_title: A demó nem tudott válaszolni
+  status_500_text: A szerveren valami hibázott, valószínűleg az adatbázis (lehet, hogy még indul). Várj egy kicsit, és próbáld újra; az okot a php konténer naplója tartalmazza.
+  other_title: A kérés nem fogadható el
+  other_text: A demó nem tudta felhasználni a kérést. Menj vissza és változtass a kereséseden, vagy kezdd újra a főoldalról.
+js:
+  undo: Visszavonás
+  undone: Visszavonva
+  dismiss: Elrejtés
+  retry: Újra
+  saving: Mentés…
+  rolled_back: "Nem lett mentve, a változtatás visszaállt: %reason%"
+  undo_failed: "A visszavonás nem sikerült: %reason%"
+  row_deleted: A sor törölve.
+  row_saved: A sor mentve.
+  row_added: A sor hozzáadva.
+  synonyms_saved: Mentve. A következő keresés az új listát használja.
+  offline: A szerver nem érhető el.
+  server_error: A szerver nem tudott válaszolni (lehet, hogy indul vagy túlterhelt).
+  rate_limited: Egyelőre túl sok kérés.
+  input_kept: Amit beírtál, megmaradt.
+  copied: A hivatkozás a vágólapon van.
+  copy_failed: A hivatkozást nem sikerült másolni. Jelöld ki a címsorban.
+  view_saved: A nézet mentve.
+  view_renamed: A nézet átnevezve.
+  view_deleted: A nézet törölve.
+  view_none: Még nincs mentett nézet.
+  view_name: A nézet neve
+  view_save: A nézet mentése
+  view_rename: Átnevezés
+  view_delete: Törlés
+  view_untitled: Nézet

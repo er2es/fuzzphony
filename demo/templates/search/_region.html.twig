@@ -6,46 +6,46 @@
 
 {% if q != '' %}
     {# what a screen reader hears when this fragment replaces the last one (live_search_controller.js copies it into the status line) #}
-    <p hidden data-status>{% if error %}That search could not run.{% elseif pending %}Searching for a correction…{% elseif result and result.correctedFrom is not null %}Showing results for {{ correctedTo ?? result.interpretedAs }}: {{ result.total|number_format }}{{ result.totalIsLowerBound ? '+' }} products.{% elseif result %}{{ result.total|number_format }}{{ result.totalIsLowerBound ? '+' }} {{ result.total == 1 ? 'product' : 'products' }} for {{ q }}.{% endif %}</p>
-    <section class="results" aria-label="Results">
+    <p hidden data-status>{% if error %}{{ 'search.status_error'|trans }}{% elseif pending %}{{ 'search.status_pending'|trans }}{% elseif result and result.correctedFrom is not null %}{{ 'search.status_corrected'|trans({'%to%': correctedTo ?? result.interpretedAs, '%n%': result.total|number_format ~ (result.totalIsLowerBound ? '+' : '')}) }}{% elseif result %}{{ 'search.status_count'|trans({'%count%': result.total, '%n%': result.total|number_format ~ (result.totalIsLowerBound ? '+' : ''), '%q%': q}) }}{% endif %}</p>
+    <section class="results" aria-label="{{ 'search.results'|trans }}">
         <div class="results-head">
             {% if result and not pending %}
                 {% set took = result.tookMs %}
                 <div class="stat">
                     <span class="stat-value">{{ took < 10 ? took|number_format(1) : took|number_format(0) }}</span><span class="stat-unit">ms</span>
                     <span class="stat-caption">
-                        {{ result.total|number_format }}{{ result.totalIsLowerBound ? '+' }} {{ result.total == 1 ? 'product' : 'products' }}{% if result.usedFuzzy %} · typo tolerant{% endif %}
+                        {{ 'search.count'|trans({'%count%': result.total, '%n%': result.total|number_format ~ (result.totalIsLowerBound ? '+' : '')}) }}{% if result.usedFuzzy %} · {{ 'search.typo_tolerant'|trans }}{% endif %}
                     </span>
                 </div>
             {% else %}
                 <div></div>
             {% endif %}
-            <nav class="segmented" aria-label="View">
-                <a href="{{ u.url(q, 'results', category, stock, keep) }}"{% if view == 'results' %} aria-current="true"{% endif %}>Results</a>
-                <a href="{{ u.url(q, 'speed', category, stock, keep) }}"{% if view == 'speed' %} aria-current="true"{% endif %}>Speed</a>
+            <nav class="segmented" aria-label="{{ 'search.view'|trans }}">
+                <a href="{{ u.url(q, 'results', category, stock, keep) }}"{% if view == 'results' %} aria-current="true"{% endif %}>{{ 'search.view_results'|trans }}</a>
+                <a href="{{ u.url(q, 'speed', category, stock, keep) }}"{% if view == 'speed' %} aria-current="true"{% endif %}>{{ 'search.view_speed'|trans }}</a>
             </nav>
         </div>
 
         {# The filters in force, as tokens: each lifts only itself, "Clear all" (from two) lifts both. #}
         {% if category != '' or stock is not null %}
-            <div class="chips" aria-label="Chosen filters">
+            <div class="chips" aria-label="{{ 'search.chosen_filters'|trans }}">
                 {% if category != '' %}
-                    <a class="token" href="{{ u.url(q, view, '', stock, keep) }}" aria-label="Remove the filter Category: {{ category }}">Category: {{ category }}<svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></a>
+                    <a class="token" href="{{ u.url(q, view, '', stock, keep) }}" aria-label="{{ 'search.remove_filter'|trans({'%filter%': 'search.category_value'|trans({'%name%': category})}) }}">{{ 'search.category_value'|trans({'%name%': category}) }}<svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></a>
                 {% endif %}
                 {% if stock is not null %}
-                    <a class="token" href="{{ u.url(q, view, category, null, keep) }}" aria-label="Remove the filter {{ stock ? 'In stock' : 'Out of stock' }}">{{ stock ? 'In stock' : 'Out of stock' }}<svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></a>
+                    <a class="token" href="{{ u.url(q, view, category, null, keep) }}" aria-label="{{ 'search.remove_filter'|trans({'%filter%': stock ? 'search.in_stock'|trans : 'search.out_of_stock'|trans}) }}">{{ stock ? 'search.in_stock'|trans : 'search.out_of_stock'|trans }}<svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></a>
                 {% endif %}
                 {% if category != '' and stock is not null %}
-                    <a class="token token-clear" href="{{ u.url(q, view, '', null, keep) }}">Clear all</a>
+                    <a class="token token-clear" href="{{ u.url(q, view, '', null, keep) }}">{{ 'search.clear_all'|trans }}</a>
                 {% endif %}
             </div>
         {% endif %}
 
         {% if error %}
-            {{ include('_state.html.twig', {kind: 'error', title: 'That search could not run', text: error, next_label: 'Start a new search', next_href: path('search')}, with_context = false) }}
+            {{ include('_state.html.twig', {kind: 'error', title: 'search.error_title'|trans, text: error, next_label: 'search.start_new'|trans, next_href: path('search')}, with_context = false) }}
         {% elseif pending %}
             {# Nothing matched while typing: the page asks at once for the rescue (live_search_controller.js), so this is not "Nothing found". #}
-            <div data-rescue-pending>{{ include('_state.html.twig', {title: 'Searching for a correction…', text: 'Nothing matches “' ~ q ~ '” as typed.'}, with_context = false) }}</div>
+            <div data-rescue-pending>{{ include('_state.html.twig', {title: 'search.pending_title'|trans, text: 'search.pending_text'|trans({'%q%': q})}, with_context = false) }}</div>
         {% elseif view == 'speed' %}
             {{ include('search/_speed.html.twig') }}
         {% elseif result %}
@@ -53,8 +53,8 @@
                 {# The zero-result rescue: the typed text found nothing and was searched again with its unique one-edit correction. Both texts are
                    the visitor's own words: Twig escapes them. The bar names the corrected text (the expanded query is in "How this was searched");
                    the warning that says the same is left out below; the link searches the typed text as it is. #}
-                <p class="corrected">Showing results for <strong>{{ correctedTo ?? result.interpretedAs }}</strong>
-                    <a href="{{ u.url(q, view, category, stock, {exact: 1}) }}">Search for “{{ result.correctedFrom }}” instead</a></p>
+                <p class="corrected">{{ 'search.corrected'|trans({'%to%': (correctedTo ?? result.interpretedAs)|e})|raw }}
+                    <a href="{{ u.url(q, view, category, stock, {exact: 1}) }}">{{ 'search.corrected_instead'|trans({'%from%': result.correctedFrom}) }}</a></p>
             {% endif %}
             {% set notes = result.correctedFrom is not null ? result.warnings|filter(w => not (w starts with 'No results for ')) : result.warnings %}
             {% if notes %}
@@ -63,28 +63,28 @@
             {% if result.didYouMean %}
                 {% if result.total > 0 and result.usedFuzzy %}
                     {# typo tolerance already found it: the results are the suggestion's, so nothing is asked #}
-                    <p class="did-you-mean">Including results for <strong>{{ result.didYouMean }}</strong></p>
+                    <p class="did-you-mean">{{ 'search.including'|trans({'%word%': result.didYouMean|e})|raw }}</p>
                 {% else %}
-                    <p class="did-you-mean">Did you mean <a href="{{ u.url(result.didYouMean, view, category, stock) }}"><strong>{{ result.didYouMean }}</strong></a>?</p>
+                    <p class="did-you-mean">{{ 'search.did_you_mean'|trans({'%link%': '<a href="' ~ u.url(result.didYouMean, view, category, stock)|e('html_attr') ~ '"><strong>' ~ result.didYouMean|e ~ '</strong></a>'})|raw }}</p>
                 {% endif %}
             {% endif %}
 
             {% if result.usedFuzzy and result.total > 100 %}
-                <p class="muted" data-testid="fuzzy-count">Why so many? Typo tolerance counts every product that shares enough letter triples with the text, including loose matches; the list is ordered by relevance, so the best ones come first and the long tail is only the candidate count.</p>
+                <p class="muted" data-testid="fuzzy-count">{{ 'search.fuzzy_many'|trans }}</p>
             {% endif %}
 
             {% if not result.hits %}
                 {# Nothing found: one calm block across the page (the examples are in the row above the results, not repeated here). Advice that
                    needs the suggestion to be absent is left out when there is one: "Did you mean" is above. #}
-                {% set hint = not result.didYouMean ? 'Check the spelling, try fewer words' ~ (category != '' or stock is not null ? ', or lift a filter' : '') ~ '.' : (category != '' or stock is not null ? 'A filter may be hiding it: lift it to see more.' : '') %}
-                {{ include('_state.html.twig', {title: 'Nothing found for “' ~ q ~ '”', text: hint, next_label: (category != '' or stock is not null) ? 'Lift the filters' : '', next_href: u.url(q, view, '', null, keep)}, with_context = false) }}
+                {% set hint = not result.didYouMean ? (category != '' or stock is not null ? 'search.hint_spelling_filter'|trans : 'search.hint_spelling'|trans) : (category != '' or stock is not null ? 'search.hint_filter'|trans : '') %}
+                {{ include('_state.html.twig', {title: 'search.nothing_title'|trans({'%q%': q}), text: hint, next_label: (category != '' or stock is not null) ? 'search.lift_filters'|trans : '', next_href: u.url(q, view, '', null, keep)}, with_context = false) }}
             {% else %}
             <div class="results-layout">
                 {% if categories or stock_values %}
-                    <aside class="facets-side" aria-label="Narrow the results">
+                    <aside class="facets-side" aria-label="{{ 'search.narrow'|trans }}">
                         {% if categories %}
                             <div>
-                                <h2 class="facet-title">Category{% if result.totalIsLowerBound %} · first {{ cap|number_format }} matches{% endif %}</h2>
+                                <h2 class="facet-title">{{ 'search.facet_category'|trans }}{% if result.totalIsLowerBound %} · {{ 'search.facet_first'|trans({'%cap%': cap|number_format}) }}{% endif %}</h2>
                                 <div class="facet">
                                     {% for c in categories %}
                                         {% set chosen = c.name == category %}
@@ -95,11 +95,11 @@
                         {% endif %}
                         {% if stock_values %}
                             <div>
-                                <h2 class="facet-title">Availability</h2>
+                                <h2 class="facet-title">{{ 'search.facet_availability'|trans }}</h2>
                                 <div class="facet">
                                     {% for s in stock_values %}
                                         {% set chosen = stock is not null and stock == s.value %}
-                                        <a href="{{ u.url(q, view, category, chosen ? null : (s.value ? true : false)) }}"{% if chosen %} aria-current="true"{% endif %}><span>{{ s.value ? 'In stock' : 'Out of stock' }}</span><span>{{ s.count|number_format }}{{ result.totalIsLowerBound ? '+' }}</span></a>
+                                        <a href="{{ u.url(q, view, category, chosen ? null : (s.value ? true : false)) }}"{% if chosen %} aria-current="true"{% endif %}><span>{{ s.value ? 'search.in_stock'|trans : 'search.out_of_stock'|trans }}</span><span>{{ s.count|number_format }}{{ result.totalIsLowerBound ? '+' }}</span></a>
                                     {% endfor %}
                                 </div>
                             </div>
@@ -108,7 +108,7 @@
                 {% endif %}
 
                 <div>
-                        <ul class="list" aria-label="Products">
+                        <ul class="list" aria-label="{{ 'search.products'|trans }}">
                             {% for hit in result.hits %}{{ ui.hit_row(hit, rows[hit.id] ?? null) }}{% endfor %}
                         </ul>
                 </div>
@@ -116,8 +116,8 @@
             {% endif %}
 
             <details class="disclosure">
-                <summary>How this was searched<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-                <p class="muted">{% if result.correctedFrom is not null %}Nothing matched the text as typed, even as the beginning of a word, so the page searched it once more as a finished text: a word of the catalogue was exactly one letter away (the zero-result rescue, <code>SearchResult::$correctedFrom</code>; <a href="{{ path('observability', {q: q}) }}">Observability</a> shows its metric), and the query was understood as <code>{{ result.interpretedAs }}</code>. {% else %}The last word was matched as itself and as the beginning of a longer word, so the query was understood as <code>{{ result.interpretedAs }}</code>. {% endif %}{% if result.usedFuzzy %}Typo tolerance was needed to find enough products. {% endif %}Every number above comes from one search with its facets. <a href="{{ path('tune', {q: q}) }}">Open it in Tune</a> to see the ranking and the SQL{% if result.correctedFrom is not null %} (Tune searches as you type, which is never rescued: it shows the search that found nothing){% endif %}.</p>
+                <summary>{{ 'search.how'|trans }}<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+                <p class="muted">{% if result.correctedFrom is not null %}{{ 'search.how_corrected'|trans({'%observability%': '<a href="' ~ path('observability', {q: q})|e('html_attr') ~ '">' ~ 'nav.pages_under.observability'|trans ~ '</a>', '%as%': result.interpretedAs|e})|raw }}{% else %}{{ 'search.how_plain'|trans({'%as%': result.interpretedAs|e})|raw }}{% endif %}{% if result.usedFuzzy %}{{ 'search.how_fuzzy'|trans }}{% endif %}{{ 'search.how_numbers'|trans({'%tune%': '<a href="' ~ path('tune', {q: q})|e('html_attr') ~ '">' ~ 'search.how_open_tune'|trans ~ '</a>'})|raw }}{% if result.correctedFrom is not null %}{{ 'search.how_rescue_note'|trans }}{% endif %}.</p>
             </details>
         {% endif %}
     </section>

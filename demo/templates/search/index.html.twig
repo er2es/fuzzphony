@@ -7,36 +7,33 @@
      data-suggest-url-value="{{ path('suggest') }}" data-suggest-index-value="catalog" data-suggest-page-value="{{ path('search') }}"
      data-suggest-categories-value="false" data-suggest-products-value="false">
     <section class="hero" aria-labelledby="title">
-        <h1 id="title">Search {{ rowEstimate > 0 ? rowEstimate|number_format : 'the' }} products</h1>
-        <p class="lede">It finds what you meant: typos, accents, half-typed words and synonyms included.</p>
-        <p class="about muted">This is the demo of <strong>Fuzzphony</strong>, a search library for PHP that runs inside the PostgreSQL you already have (no search server to add):
-            <a href="https://github.com/er2es/fuzzphony">GitHub</a> · <a href="https://github.com/er2es/fuzzphony/tree/main/docs">documentation</a>.
-            All the data here is generated: the products and the people are invented, so the numbers show how the method behaves, not what it would find in your data.</p>
+        <h1 id="title">{{ rowEstimate > 0 ? 'search.title'|trans({'%n%': rowEstimate|number_format}) : 'search.title_unknown'|trans }}</h1>
+        <p class="lede">{{ 'search.lede'|trans }}</p>
+        <p class="about muted">{{ 'search.about'|trans({'%github%': '<a href="https://github.com/er2es/fuzzphony">GitHub</a>', '%docs%': '<a href="https://github.com/er2es/fuzzphony/tree/main/docs">' ~ 'search.docs'|trans ~ '</a>'})|raw }}</p>
         <details class="story muted" data-testid="story">
-            <summary>What this demo shows, and what it does not</summary>
-            <p><strong>It is:</strong> typo-tolerant, accent-insensitive, ranked search, plus optional record linkage, running as a PHP library inside PostgreSQL (the <code>pg_trgm</code> extension), with the same database transaction as your data.
-                <strong>It is not:</strong> a search server, a semantic or vector search, or a replacement for a dedicated engine at web scale. Linkage is experimental and opt-in. The Japanese, Chinese and Korean analyzer (2-gram, opt-in) is experimental too.</p>
-            <p>A short tour: <a href="{{ path('search') }}">Search</a> (this page), <a href="{{ path('relevance') }}">Relevance</a> (why a product ranks where it does), <a href="{{ path('languages') }}">Languages</a>, <a href="{{ path('erp') }}">ERP</a> (several tables in one search), <a href="{{ path('tune') }}">Tune</a> (expert settings), then the pages under <em>Under the hood</em>{% if linkage_enabled|default(false) %} and last <a href="{{ path('linkage') }}">Linkage</a> (experimental){% endif %}.</p>
+            <summary>{{ 'search.story_summary'|trans }}</summary>
+            <p>{{ 'search.story_is'|trans|raw }}</p>
+            <p>{{ 'search.story_tour'|trans({'%search%': '<a href="' ~ path('search') ~ '">' ~ 'nav.search'|trans ~ '</a>', '%relevance%': '<a href="' ~ path('relevance') ~ '">' ~ 'nav.relevance'|trans ~ '</a>', '%languages%': '<a href="' ~ path('languages') ~ '">' ~ 'nav.languages'|trans ~ '</a>', '%erp%': '<a href="' ~ path('erp') ~ '">ERP</a>', '%tune%': '<a href="' ~ path('tune') ~ '">' ~ 'nav.tune'|trans ~ '</a>', '%linkage%': linkage_enabled|default(false) ? 'search.story_linkage'|trans({'%link%': '<a href="' ~ path('linkage') ~ '">' ~ 'nav.linkage'|trans ~ '</a>'}) : ''})|raw }}</p>
         </details>
 
         <form method="get" action="{{ path('search') }}" role="search" class="field-wrap" data-live-search-target="form">
             <div class="search-field">
                 <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-                <input type="search" name="q" value="{{ q }}" placeholder="Try hedphones, cr or tv" aria-label="Search the catalogue" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="100"
+                <input type="search" name="q" value="{{ q }}" placeholder="{{ 'search.placeholder'|trans }}" aria-label="{{ 'search.aria'|trans }}" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="100"
                        {% if q == '' %}autofocus{% endif %}
                        data-suggest-target="input" data-live-search-target="input" data-action="input->suggest#update input->live-search#update">
-                <button type="button" class="clear" aria-label="Clear the search" data-action="live-search#clear"><svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></button>
+                <button type="button" class="clear" aria-label="{{ 'search.clear'|trans }}" data-action="live-search#clear"><svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg></button>
                 <span class="field-spinner" aria-hidden="true"></span>
             </div>
             <div class="suggest-panel" data-suggest-target="panel" data-live-ignore hidden></div>
             {% if view == 'speed' %}<input type="hidden" name="view" value="speed">{% endif %}
             {% if category != '' %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
             {% if stock is not null %}<input type="hidden" name="stock" value="{{ stock ? 'in' : 'out' }}">{% endif %}
-            <button type="submit" class="sr-only">Search</button>
+            <button type="submit" class="sr-only">{{ 'search.submit'|trans }}</button>
         </form>
 
-        <div class="examples-row" aria-label="Examples">
-            <span class="label">Try</span>
+        <div class="examples-row" aria-label="{{ 'search.examples'|trans }}">
+            <span class="label">{{ 'search.try'|trans }}</span>
             {% for label, example in examples %}
                 <a class="chip{{ example == q ? ' is-current' }}" href="{{ path('search', {q: example, view: view == 'speed' ? 'speed' : null, category: category ?: null, stock: stock is null ? null : (stock ? 'in' : 'out')}) }}"{% if example == q %} aria-current="true"{% endif %} data-action="live-search#example" data-live-search-q-param="{{ example }}"><code>{{ example }}</code> <small>{{ label }}</small></a>
             {% endfor %}
@@ -47,7 +44,7 @@
        ~11 000 characters announced on every keystroke is noise). It is here, not in the swapped fragment, because a live region that is
        replaced is not reliably announced. #}
     <p class="sr-only" role="status" aria-live="polite" data-live-search-target="status"></p>
-    <p class="muted s-error live-error" role="status" data-live-search-target="notice" hidden>Could not update the results; the list below may be out of date. Try again.</p>
+    <p class="muted s-error live-error" role="status" data-live-search-target="notice" hidden>{{ 'search.live_error'|trans }}</p>
     <div id="results" class="busy-region" data-live-search-target="region">
         {{ include('search/_region.html.twig') }}
     </div>

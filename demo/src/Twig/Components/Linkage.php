@@ -59,16 +59,16 @@ final class Linkage
     #[LiveProp(writable: true, url: new UrlMapping(as: 'cl'))] public int $cluster = 0;
 
     /**
-     * The Review tab's bulk decisions (only with DEMO_ALLOW_DECIDE=1): the form, the signature of the form a dry run has seen (the apply button
+     * The Review tab's bulk decisions (only with DEMO_ALLOW_DECIDE=1): the form (its filters are in the address, so a view can be shared or saved; the note is not), the signature of the form a dry run has seen (the apply button
      * unlocks only for it), the last result and the last applied run of this page (what the undo button reverts).
      *
      * @var array<string, string> field => any|equal|different|both-present
      */
-    #[LiveProp(writable: true)] public array $bulkRel = [];
-    #[LiveProp(writable: true)] public string $bulkAnswer = 'same';
-    #[LiveProp(writable: true)] public string $bulkMin = '';
-    #[LiveProp(writable: true)] public string $bulkMax = '';
-    #[LiveProp(writable: true)] public int $bulkPairs = ReviewDesk::BULK_DEFAULT;
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'br'))] public array $bulkRel = [];
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'ba'))] public string $bulkAnswer = 'same';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'bmin'))] public string $bulkMin = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'bmax'))] public string $bulkMax = '';
+    #[LiveProp(writable: true, url: new UrlMapping(as: 'bn'))] public int $bulkPairs = ReviewDesk::BULK_DEFAULT;
     #[LiveProp(writable: true)] public string $bulkNote = '';
     #[LiveProp] public string $bulkChecked = '';
     /** @var array<string, mixed>|null */

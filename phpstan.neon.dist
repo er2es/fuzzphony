@@ -9,6 +9,7 @@ parameters:
         - tools
     scanFiles:
         - demo/src/Service/DemoFlags.php
+        - demo/src/Service/UiLocale.php
         - demo/src/Service/TuneDefaults.php
         - demo/src/Service/SettingHelp.php
         - demo/src/Service/Examples.php

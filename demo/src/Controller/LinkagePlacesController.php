@@ -9,6 +9,7 @@ use App\Service\PlaceEffects;
 use App\Service\PlaceStore;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -99,20 +100,32 @@ final class LinkagePlacesController extends AbstractController
         #[Autowire(service: 'limiter.fuzzphony_places')]
         RateLimiterFactoryInterface $limiter,
     ): Response {
+        // The optimistic page (assets/controllers/optimistic_controller.js) asks for JSON: the same checks and the same writes, but the outcome is the answer, not a flash and a redirect.
+        $json = str_contains((string) $request->headers->get('Accept', ''), 'application/json');
+        $fail = static fn(string $message, int $status): JsonResponse => new JsonResponse(['ok' => false, 'error' => $message], $status);
         if (!$this->isCsrfTokenValid('places', (string) $request->request->get('_token'))) {
+            if ($json) {
+                return $fail('Invalid token.', Response::HTTP_FORBIDDEN);
+            }
             throw $this->createAccessDeniedException('Invalid token.');
         }
         $locale = (string) $request->request->get('locale', '');
         $back = fn(array $query = []): Response => $this->redirectToRoute('linkage_places', ['locale' => $locale] + $query, Response::HTTP_SEE_OTHER);
         if (!isset(PlaceStore::LOCALES[$locale])) {
-            return new Response('Unknown locale.', Response::HTTP_BAD_REQUEST, ['Content-Type' => 'text/plain; charset=utf-8']);
+            return $json ? $fail('Unknown locale.', Response::HTTP_BAD_REQUEST) : new Response('Unknown locale.', Response::HTTP_BAD_REQUEST, ['Content-Type' => 'text/plain; charset=utf-8']);
         }
         if (!$store->allowed()) {
-            return new Response('Editing places is off in this demo (DEMO_ALLOW_PLACES=1 enables it).', Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
+            $off = 'Editing places is off in this demo (DEMO_ALLOW_PLACES=1 enables it).';
+
+            return $json ? $fail($off, Response::HTTP_FORBIDDEN) : new Response($off, Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain; charset=utf-8']);
         }
         $flash = $request->getSession()->getFlashBag();
         if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            $flash->add('places', 'Too many changes: the demo allows a few a minute. Try again in a moment.');
+            $limited = 'Too many changes: the demo allows a few a minute. Try again in a moment.';
+            if ($json) {
+                return $fail($limited, Response::HTTP_TOO_MANY_REQUESTS);
+            }
+            $flash->add('places', $limited);
 
             return $back();
         }
@@ -127,13 +140,22 @@ final class LinkagePlacesController extends AbstractController
             default => ['Unknown action.'],
         };
         if ($problems !== []) {
-            $flash->add('places', 'Not saved: ' . implode(' ', array_slice($problems, 0, 5)));
+            $message = 'Not saved: ' . implode(' ', array_slice($problems, 0, 5));
+            if ($json) {
+                return $fail($message, Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            $flash->add('places', $message);
 
             return $back($line > 0 ? ['edit' => $line] : []);
         }
-        $flash->add('places', match ($action) {
+        $message = match ($action) {
             'delete' => 'Row deleted.', 'reset' => 'The shipped sample is back.', default => $line > 0 ? 'Row saved.' : 'Row added.',
-        } . ($before === $this->fingerprint($store) ? ' The gazetteer is the same as before (same fingerprint).' : ' The gazetteer fingerprint changed: re-train the person profile (below).'));
+        } . ($before === $this->fingerprint($store) ? ' The gazetteer is the same as before (same fingerprint).' : ' The gazetteer fingerprint changed: re-train the person profile (below).');
+        if ($json) {
+            // `line`: where the row is now (an added row is the last one), so the page can undo an add with a delete
+            return new JsonResponse(['ok' => true, 'message' => $message, 'line' => $action === 'delete' ? 0 : ($line > 0 ? $line : count($store->rows($locale)))]);
+        }
+        $flash->add('places', $message);
 
         return $back();
     }

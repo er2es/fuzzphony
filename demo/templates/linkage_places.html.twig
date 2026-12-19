@@ -99,12 +99,12 @@
             <thead><tr><th scope="col">#</th><th scope="col">name</th><th scope="col">kind</th><th scope="col">the same place under</th><th scope="col">part of</th><th scope="col">id</th><th scope="col">valid_to</th>{% if allowed %}<th scope="col">Actions</th>{% endif %}</tr></thead>
             <tbody>
                 {% for line, r in rows %}
-                    <tr>
-                        <td>{{ line }}</td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{% for o in also[line] %}<span class="chip">{{ o }}</span> {% else %}<span class="muted">no other name</span>{% endfor %}</td><td>{% if r.parent %}{{ canonical[r.parent] ?? r.parent }} <code>{{ r.parent }}</code>{% endif %}</td><td><code>{{ r.id }}</code></td><td>{{ r.valid_to }}</td>
+                    <tr data-line="{{ line }}">
+                        <td>{{ line }}</td><td data-col="name">{{ r.name }}</td><td data-col="kind">{{ r.kind }}</td><td>{% for o in also[line] %}<span class="chip">{{ o }}</span> {% else %}<span class="muted">no other name</span>{% endfor %}</td><td data-col="parent">{% if r.parent %}{{ canonical[r.parent] ?? r.parent }} <code>{{ r.parent }}</code>{% endif %}</td><td data-col="id"><code>{{ r.id }}</code></td><td data-col="valid_to">{{ r.valid_to }}</td>
                         {% if allowed %}
                         <td><div class="row-actions">
                             <a class="chip" href="{{ path('linkage_places', {locale: locale, q: q ?: null, page: page > 1 ? page : null, edit: line}) }}#pl-form">Edit</a>
-                            <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-turbo-action="replace" data-loading-message="Deleting…">
+                            <form method="post" action="{{ path('linkage_places_edit') }}" class="inline" data-turbo-action="replace" data-loading-message="Deleting…" data-controller="optimistic" data-optimistic-kind-value="place-delete" data-optimistic-row="{{ {id: r.id, name: r.name, kind: r.kind, parent: r.parent, valid_to: r.valid_to}|json_encode|e('html_attr') }}" data-action="submit->optimistic#submit">
                                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}"><input type="hidden" name="locale" value="{{ locale }}"><input type="hidden" name="line" value="{{ line }}"><input type="hidden" name="expect" value="{{ r.id }}|{{ r.name }}">
                                 <button type="submit" name="action" value="delete" class="chip" aria-label="Delete row {{ line }}: {{ r.name }}">Delete</button>
                             </form>
@@ -129,7 +129,7 @@
         {% if not allowed %}
             <div class="callout" role="status">{% include '_switch_off.html.twig' with {switch: 'PLACES', what: 'The place editor (it writes the demo\'s gazetteer files)'} only %}</div>
         {% else %}
-            <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-turbo-action="replace" data-loading-message="Saving…">
+            <form method="post" action="{{ path('linkage_places_edit') }}" class="stack" data-turbo-action="replace" data-loading-message="Saving…" data-controller="optimistic" data-optimistic-kind-value="place-save" data-action="submit->optimistic#submit">
                 <input type="hidden" name="_token" value="{{ csrf_token('places') }}">
                 <input type="hidden" name="locale" value="{{ locale }}">
                 <input type="hidden" name="line" value="{{ edit ? edit.line : '' }}">{% if edit %}<input type="hidden" name="expect" value="{{ edit.id }}|{{ edit.name }}">{% endif %}

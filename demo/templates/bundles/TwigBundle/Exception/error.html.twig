@@ -2,19 +2,14 @@
    database is not an unstyled screen of the framework. Plain text: what happened and what to do. It says nothing about the cause beyond
    the status: the details are in the php container's log. The same component (_state.html.twig) is the empty state and the 429 fragments. #}
 {% extends 'base.html.twig' %}
-{% set copy = {
-    403: {title: 'Not allowed', text: 'The demo does not allow this here. Go back to the search, or pick another viewer on the Security page.'},
-    404: {title: 'Page not found', text: 'There is nothing at this address. The search is the place to start.'},
-    429: {title: 'Too many requests', text: 'The demo allows a few requests a second for each address. Wait a few seconds and try again.'},
-    500: {title: 'The demo could not answer', text: 'Something on the server failed, most likely the database (it may still be starting). Wait a moment and try again; the cause is in the log of the php container.'},
-} %}
-{% set shown = copy[status_code] ?? (status_code < 500 ? {title: 'That request was not accepted', text: 'The demo could not use what was asked. Go back and change the search, or start again from the home page.'} : copy[500]) %}
+{% set known = [403, 404, 429, 500] %}
+{% set shown = status_code in known ? {title: ('error.status_' ~ status_code ~ '_title')|trans, text: ('error.status_' ~ status_code ~ '_text')|trans} : (status_code < 500 ? {title: 'error.other_title'|trans, text: 'error.other_text'|trans} : {title: 'error.status_500_title'|trans, text: 'error.status_500_text'|trans}) %}
 {% block title %}{{ shown.title }} · Fuzzphony{% endblock %}
 {% block body %}
 <div class="page stack">
     <div class="hero">
         <p class="crumb">{{ status_code }}</p>
-        {{ include('_state.html.twig', {kind: 'error', heading: true, title: shown.title, text: shown.text, next_label: 'Back to the search', next_href: path('search')}, with_context = false) }}
+        {{ include('_state.html.twig', {kind: 'error', heading: true, title: shown.title, text: shown.text, next_label: 'error.back'|trans, next_href: path('search')}, with_context = false) }}
     </div>
 </div>
 {% endblock %}
