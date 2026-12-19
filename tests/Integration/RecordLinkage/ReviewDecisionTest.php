@@ -29,6 +29,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
+use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\LinkQuery;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
@@ -952,5 +953,13 @@ final class ReviewDecisionTest extends TestCase
         $whereCompletion = new CommandCompletionTester(new LinkageDecideWhereCommand($linker));
         self::assertContains("rvp", $whereCompletion->complete([""]));
         self::assertSame(["same", "different"], $whereCompletion->complete(["rvp", "--decision", ""]));
+    }
+    public function testTheLinkageDoctorRunsTheDecisionAndPrivacyChecksOfAProfileWithDedupe(): void
+    {
+        $fz = self::fuzzphony();
+        $names = array_map(static fn($c): string => $c->name, new LinkageDoctor($fz, self::profiles($fz), self::$connection, self::$names)->checks(self::index()));
+
+        self::assertContains("Linkage \"rvp\" profile", $names);
+        self::assertNotSame([], array_filter($names, static fn(string $n): bool => str_contains($n, "data protection")), "the privacy checks are part of it");
     }
 }
