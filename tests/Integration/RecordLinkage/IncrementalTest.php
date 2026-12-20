@@ -589,6 +589,97 @@ final class IncrementalTest extends TestCase
         $job = new LinkageIncrementalJob(self::inc(), clock: static fn(): float => 1000.0);
         self::assertStringNotContainsString('failed', (string) $job->run());
     }
+    public function testTheStatusTheRunnerAndAResetWithoutForceSpeakForTheLedger(): void
+    {
+        self::drain();
+        $status = self::inc()->status('inp', null);
+        self::assertSame(self::$persons, $status['rows']);
+        self::assertSame(0, $status['dirty']);
+        self::assertNull($status['parked']);
+        self::assertNotNull($status['watermark']);
+
+        $id = Coerce::int(self::$connection->fetchValue('SELECT min(id) FROM lk_person'));
+        self::$connection->execute("UPDATE lk_person SET name = 'Zzyzx Qwerty' WHERE id = :i", ['i' => $id]);
+        self::$fuzzphony->reindex('lkin_people');
+        $counts = self::inc()->events('inp', null, [$id]);
+        self::assertSame(1, array_sum($counts), 'one key, one event');
+        $again = self::inc()->runner('inp', null)([(string) $id]);
+        self::assertSame(1, array_sum($again));
+        self::assertSame(0, self::inc()->status('inp', null)['dirty']);
+
+        self::assertSame(0, self::inc()->reset('inp', null), 'without force nothing is marked dirty');
+        self::assertNull(self::inc()->status('inp', null)['watermark'], 'the watermark is forgotten: the next cycle compares every row');
+
+        try {
+            self::inc()->status('inp', 'a');
+            self::fail('a tenant on an index without tenants');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('inp', $e->getMessage() . 'inp');
+        }
+        $this->expectException(InvalidQuery::class);
+        self::inc()->status('inp_t', null);
+    }
+
+    public function testAProfileWithoutActiveWeightsParksTheCycle(): void
+    {
+        $run = new IncrementalRun(self::$fuzzphony, self::$connection, self::$profiles, new InMemoryWeights());
+
+        $result = $run->cycle('inp', null);
+
+        self::assertSame('no active weights', $result->parked);
+        self::assertSame('no active weights', self::$connection->fetchValue(sprintf('SELECT parked FROM %s', self::$names->linkageDedupe('inp', 'state'))));
+        $this->expectException(\Fuzzphony\RecordLinkage\Exception\LinkageNotTrained::class);
+        $run->runner('inp', null);
+    }
+
+    public function testACycleThatFindsTheTenantLockedReportsBusyAndDoesNothing(): void
+    {
+        $other = PostgresTestCase::connect();
+        $key = DedupeRun::mutationLock(self::$names, 'inp', Weights::tenantKey(null));
+        $other->fetchValue('SELECT pg_advisory_lock(hashtextextended(:k, 0))', ['k' => $key]);
+        try {
+            $result = self::inc()->cycle('inp', null);
+            self::assertTrue($result->busy);
+            self::assertSame(0, self::rows('inp', 'rows'), 'nothing was processed under the lock');
+            self::assertSame(0, array_sum(self::inc()->events('inp', null, [1])), 'the keys of a locked tenant are not processed either');
+        } finally {
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => $key]);
+        }
+        self::assertSame(self::$persons, self::drain());
+    }
+
+    public function testADeleteSweepThatFindsTheTenantLockedStaysDue(): void
+    {
+        self::drain();
+        $sidecar = self::$names->sidecar(self::$fuzzphony->definition('lkin_people'));
+        $id = Coerce::int(self::$connection->fetchValue(sprintf('SELECT min(id) FROM %s', $sidecar)));
+        self::$connection->execute(sprintf('DELETE FROM %s WHERE id = :i', $sidecar), ['i' => $id]);
+        $state = self::$names->linkageDedupe('inp', 'state');
+        self::$connection->execute(sprintf('UPDATE %s SET deletes_at = NULL', $state));
+        $other = PostgresTestCase::connect();
+        $key = DedupeRun::mutationLock(self::$names, 'inp', Weights::tenantKey(null));
+        $other->fetchValue('SELECT pg_advisory_lock(hashtextextended(:k, 0))', ['k' => $key]);
+        try {
+            self::assertSame(0, self::inc()->cycle('inp', null)->changed());
+            self::assertNull(self::$connection->fetchValue(sprintf('SELECT deletes_at FROM %s', $state)), 'the sweep did not finish: it is still due');
+        } finally {
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => $key]);
+        }
+        self::assertSame(1, self::inc()->cycle('inp', null)->counts['delete'] ?? 0);
+        self::assertNotNull(self::$connection->fetchValue(sprintf('SELECT deletes_at FROM %s', $state)));
+    }
+
+    public function testThePlanOfTheIncrementalTablesIsIdempotent(): void
+    {
+        $plan = DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony);
+        $sql = implode("\n", array_map(static fn(\Fuzzphony\Core\Schema\Statement $s): string => $s->sql, $plan->statements));
+
+        self::assertStringContainsString(self::$names->linkageDedupe('inp', 'membership_log'), $sql);
+        self::assertStringContainsString('rows_next', $sql);
+        $plan->apply(self::$connection);
+        self::assertSame(0, self::rows('inp', 'rows'), 'applying the plan again keeps the (empty) ledger');
+    }
+
     public function testTheIncrementalCommandRunsTheCyclesReplaysAndRefusesBadInput(): void
     {
         $command = new LinkageIncrementalCommand(self::inc(), self::$profiles);
