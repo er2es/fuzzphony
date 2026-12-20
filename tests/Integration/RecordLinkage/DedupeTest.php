@@ -927,6 +927,13 @@ final class DedupeTest extends TestCase
                 } catch (DedupeRefused $e) {
                     $refusals[] = $e->getMessage();
                 }
+                $active = self::$weights->active('ddp_par', null) ?? throw new \LogicException('no weights');
+                $drifted = new InMemoryWeights()->set('ddp_par', null, new Weights($active->version + 1, $active->model));
+                try {
+                    new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, $drifted)->scorePart('ddp_par', null, ScorePartition::parse('1/' . $of), $options);
+                } catch (DedupeRefused $e) {
+                    $refusals[] = $e->getMessage();
+                }
             }
 
             return [\PHP_BINARY, "-r", "exit(0);"];
@@ -935,7 +942,8 @@ final class DedupeTest extends TestCase
 
         self::assertSame("done", $result->status);
         self::assertSame($reference, self::clusters("ddp_par"));
-        self::assertCount(1, $refusals);
+        self::assertCount(2, $refusals);
+        self::assertStringContainsString('is not in its score phase under the active weights', $refusals[1]);
         self::assertStringContainsString("is not set up: the run was restarted meanwhile.", $refusals[0]);
         self::assertSame([0, 0, 0], $codes);
     }

@@ -290,6 +290,9 @@ final class GoldenTest extends TestCase
         $asked = $q->golden(1, ['name', 'secret']);
         self::assertNotNull($asked);
         self::assertSame([['name'], 1], [array_keys($asked->fields), $asked->hiddenFields]);
+        $only = $q->golden(1, ['secret']);
+        self::assertNotNull($only);
+        self::assertSame([[], 1], [array_keys($only->fields), $only->hiddenFields], 'only a hidden field asked: an empty record, no field read');
         $this->expectException(InvalidQuery::class);
         $q->overrideGolden(1, 'secret');
     }
