@@ -567,6 +567,7 @@ final class DedupeTest extends TestCase
         $put($a, $b, 's');
         $put($b, $c, 's');
         $put($a, $c, 'd');
+        $put(990001, 990002, 's');            // rows that are gone: an orphan, skipped
         $result = self::runner()->run('ddp', null);
         $after = self::clusters('ddp');
 
@@ -575,14 +576,14 @@ final class DedupeTest extends TestCase
         self::assertSame($after[$a], $after[$b]);
         self::assertNotSame($after[$a], $after[$c] ?? -1, '"different" wins over the chain of "same"');
         self::assertSame(1, $result->stats['decision_conflicts']);
-        self::assertSame(5, $result->stats['decisions']);
+        self::assertSame([6, 1], [$result->stats['decisions'], $result->stats['decisions_orphan']]);
         self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s r JOIN %s d USING (tenant, a, b)', self::$names->linkageDedupe('ddp', 'review'), $decisions))), 'a decided pair is not in the review queue');
         self::assertGreaterThanOrEqual(1, Coerce::int(self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'merged' AND successor = :s", self::$names->linkageDedupe('ddp', 'cluster_ids')), ['s' => $after[$j1[0]]])), 'the joined cluster\'s other id is merged into the survivor');
         self::assertGreaterThanOrEqual(1, $result->stats['ids_retired']);
         self::assertGreaterThanOrEqual(1, $result->stats['ids_changed'], 'the cluster that keeps its id lost members');
         // the cluster that kept most of its members kept its id
         self::assertContains($after[$j1[0]], [$clusters[$j1[0]], $clusters[$j2[0]]]);
-        self::assertSame(5, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');
+        self::assertSame(6, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');
         self::$connection->execute(sprintf('DELETE FROM %s', $decisions));
     }
 
