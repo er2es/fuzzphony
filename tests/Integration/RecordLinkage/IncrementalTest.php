@@ -432,7 +432,7 @@ final class IncrementalTest extends TestCase
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('not incremental', $e->getMessage());
         }
-        self::assertSame(['inp', 'inp_susp', 'inp_t', 'inp_cap'], array_values(self::inc()->profiles()));
+        self::assertSame(['inp', 'inp_susp', 'inp_t', 'inp_cap', 'inp_auto'], array_values(self::inc()->profiles()));
     }
 
     public function testTenantsStayApart(): void
@@ -817,7 +817,7 @@ final class IncrementalTest extends TestCase
         self::assertStringContainsString(self::$persons . " row(s) marked to be processed again.", $tester->getDisplay());
         self::assertStringContainsString("Linkage \"inp\":", $tester->getDisplay());
 
-        self::assertSame(["inp", "inp_susp", "inp_t", "inp_cap"], new CommandCompletionTester($command)->complete([""]));
+        self::assertSame(["inp", "inp_susp", "inp_t", "inp_cap", "inp_auto"], new CommandCompletionTester($command)->complete([""]));
     }
 
     public function testTheIncrementalCommandSaysWhenATenantIsParkedAndWhenAnEventFailed(): void
