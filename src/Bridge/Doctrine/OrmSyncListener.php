@@ -116,7 +116,7 @@ final class OrmSyncListener
                 if ($key !== null && $index->isMultiSource()) {
                     $key = $index->sourceForEntity($class)?->key($key); // the kind of the source that reads this class
                 }
-            // @codeCoverageIgnoreStart
+                // @codeCoverageIgnoreStart
             } catch (InvalidArgument) {
                 // a key that does not fit the index (another type than the mapping): skipped, never an error inside the user's flush
                 continue;

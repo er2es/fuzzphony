@@ -168,7 +168,7 @@ final class LinkageSuggester
     {
         try {
             return ProfileValidator::problems(ProfileLoader::fromArray($name, $config), $index);
-        // @codeCoverageIgnoreStart
+            // @codeCoverageIgnoreStart
         } catch (InvalidDefinition $e) {
             // a config this class generated itself always loads; the guard turns a future slip into a printed problem
             return $e->violations;
@@ -192,7 +192,7 @@ final class LinkageSuggester
         // @codeCoverageIgnoreEnd
         try {
             $parsed = Yaml::parse($yaml);
-        // @codeCoverageIgnoreStart
+            // @codeCoverageIgnoreStart
         } catch (\Throwable $e) {
             // the printed YAML is generated, so it always parses
             return ['the generated YAML does not parse: ' . $e->getMessage()];
