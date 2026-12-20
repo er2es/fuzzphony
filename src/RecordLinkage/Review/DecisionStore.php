@@ -381,7 +381,8 @@ final readonly class DecisionStore
     {
         $criteria->assertBounded();
         if ($max < 1 || $max > $ceiling) {
-            throw new InvalidQuery(sprintf('A bulk decision covers at most %d pairs (--max between 1 and %d), got %d.', $ceiling, $ceiling, $max));
+            // LinkQuery refuses it first; this is the second line for a direct caller
+            throw new InvalidQuery(sprintf('A bulk decision covers at most %d pairs (--max between 1 and %d), got %d.', $ceiling, $ceiling, $max)); // @codeCoverageIgnore
         }
         $columns = [];
         foreach ($criteria->fields as [$field]) {
@@ -398,7 +399,8 @@ final readonly class DecisionStore
         }
         self::assertText($note);
         if ($note !== null && mb_strlen($note) > self::MAX_NOTE - 6) {
-            throw new InvalidQuery(sprintf('A bulk decision note is at most %d characters.', self::MAX_NOTE - 6));
+            // LinkQuery refuses it first; this is the second line for a direct caller
+            throw new InvalidQuery(sprintf('A bulk decision note is at most %d characters.', self::MAX_NOTE - 6)); // @codeCoverageIgnore
         }
         $stored = $this->dedupe->notes ? ($note === null ? 'bulk' : 'bulk: ' . $note) : null;
         if (!$apply) {

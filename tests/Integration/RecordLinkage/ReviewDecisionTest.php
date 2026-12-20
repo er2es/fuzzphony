@@ -700,6 +700,28 @@ final class ReviewDecisionTest extends TestCase
         return array_map(static fn(array $r): string => Coerce::int($r['a']) . '-' . Coerce::int($r['b']), self::$connection->fetchAll(sprintf("SELECT a, b FROM %s WHERE tenant = 'string:%s' ORDER BY a, b", self::t($profile, 'decisions'), $tenant)));
     }
 
+    public function testTheMembershipTrailOfAProfileThatIsNotIncrementalIsRefused(): void
+    {
+        $this->expectException(InvalidQuery::class);
+        $this->expectExceptionMessage('is not incremental');
+        self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a')->whyClustered(1);
+    }
+
+    public function testABulkDecisionPagesThroughManyPairsAndSkipsThoseWhoseRowsAreGone(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        $review = self::t('rvp', 'review');
+        $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a'", $review));
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability) SELECT 'string:a', 700000 + i, 800000 + i, :r, 0.5 FROM generate_series(1, 450) i", $review), ['r' => $run]);
+        try {
+            $criteria = BulkCriteria::parse(['between:0.49999,0.50001']);
+            $done = $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions(5000, true));
+            self::assertSame([450, 450], [$done->selected - $done->changed, $done->skipped], 'every pair of a row that is gone is skipped, over three pages of 200');
+        } finally {
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE a >= 700000', $review));
+        }
+    }
+
     public function testABulkDecisionIsADryRunUntilAppliedAndDecidesExactlyTheSelection(): void
     {
         $linker = self::linker(self::$connection);
