@@ -54,7 +54,7 @@ final class IncrementalTest extends TestCase
         'dedupe' => ['max_cluster_size' => 20, 'incremental' => ['max_backlog' => 0, 'slice' => 60]],
     ];
     private const string SOURCE = 'SELECT id, locale, name, birth_name, mother_name, birth_place, birth_date, regexp_replace(coalesce(tax_id, \'\'), \'[^0-9]\', \'\', \'g\') AS tax_id FROM lk_person';
-    private const array PROFILES = ['inp', 'inp_batch', 'inp_susp', 'inp_t', 'inp_cap'];
+    private const array PROFILES = ['inp', 'inp_batch', 'inp_susp', 'inp_t', 'inp_cap', 'inp_auto'];
 
     private static Connection $connection;
     private static Fuzzphony $fuzzphony;
@@ -85,6 +85,7 @@ final class IncrementalTest extends TestCase
             ProfileLoader::fromArray('inp_susp', ['dedupe' => ['max_cluster_size' => 20, 'on_change' => 'suspend', 'incremental' => ['max_backlog' => 0, 'slice' => 60]]] + self::PERSON),
             ProfileLoader::fromArray('inp_t', ['index' => 'lkin_tenants'] + self::PERSON),
             ProfileLoader::fromArray('inp_cap', ['dedupe' => ['max_cluster_size' => 20, 'incremental' => ['max_backlog' => 5]]] + self::PERSON),
+            ProfileLoader::fromArray('inp_auto', ['dedupe' => ['max_cluster_size' => 20, 'incremental' => ['slice' => 60]]] + self::PERSON),
         ];
         self::$fuzzphony = new Fuzzphony(new PostgresEngine(self::$connection, indexRequirements: new LinkageIndexes(static fn(): array => $definitions)), new IndexRegistry($indexes));
         self::$fuzzphony->schema()->apply(self::$connection);
@@ -493,6 +494,33 @@ final class IncrementalTest extends TestCase
         self::batch('inp_cap');
         self::assertSame(self::$persons, self::rows('inp_cap', 'rows'));
         self::assertNull(self::inc()->cycle('inp_cap', null)->parked);
+    }
+
+    public function testWithoutAMaxBacklogTheLimitComesFromTheSizeOfTheIndex(): void
+    {
+        $result = self::inc()->cycle('inp_auto', null);
+
+        self::assertSame('backlog', $result->parked, 'about 1 800 changes from empty: more than the default floor of 1 000');
+        self::assertGreaterThan(1000, $result->backlog);
+        self::assertSame(0, self::rows('inp_auto', 'rows'));
+    }
+
+    public function testAnUnchangedKeyIsNoOpAndARowWithNothingToLookUpLeavesItsCluster(): void
+    {
+        self::drain();
+        $clusters = self::clusters('inp');
+        $members = array_keys($clusters);
+        self::assertSame(1, self::inc()->events('inp', null, [$members[0]])['unchanged']);
+
+        // no value at all: no probe can be made; only the mother's name: no block can be made
+        foreach ([[$members[0], '', '', '', ''], [$members[1], '', '', 'Kiss Anna', '']] as [$id, $name, $birthName, $mother, $place]) {
+            self::$connection->execute("UPDATE lk_person SET name = :n, birth_name = :b, mother_name = :m, birth_place = :p, birth_date = NULL, tax_id = '' WHERE id = :i", ['n' => $name, 'b' => $birthName, 'm' => $mother, 'p' => $place, 'i' => $id]);
+        }
+        self::$fuzzphony->reindex('lkin_people');
+        self::assertSame(2, array_sum(self::inc()->events('inp', null, [$members[0], $members[1]])));
+        $after = self::clusters('inp');
+        self::assertArrayNotHasKey($members[0], $after);
+        self::assertArrayNotHasKey($members[1], $after);
     }
 
     public function testAReplayAndAReindexAreIdempotent(): void
