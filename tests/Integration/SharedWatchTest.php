@@ -410,6 +410,25 @@ final class SharedWatchTest extends TestCase
         self::assertSame(0, $this->failingQueue(static fn(): never => throw self::dataError())->processQueue($index, 50));
     }
 
+    public function testARebuildGoesOnWhenTheLogCannotBeDrainedFirst(): void
+    {
+        $this->bad();
+        $index = $this->badSource('sw_a');
+        $this->install([$index]);
+        $failing = new InterceptingConnection($this->connection, fetchValue: static function (string $sql): mixed {
+            if (str_starts_with($sql, 'SELECT ') && str_contains($sql, 'drain')) {
+                throw new \RuntimeException('the log cannot be drained');
+            }
+
+            return null;
+        });
+        $this->connection->execute("UPDATE fz_bad SET amount = '5' WHERE id = 7");
+
+        new Fuzzphony(new PostgresEngine($failing), new IndexRegistry([$index]))->reindex('sw_a');
+
+        self::assertSame(20, $this->int('SELECT count(*) FROM fuzzphony_sw_a'), 'the run rebuilds every document anyway');
+    }
+
     public function testAnIndexWithABadDocumentDoesNotAffectTheOtherIndex(): void
     {
         $this->bad();
