@@ -92,4 +92,17 @@ final class SuggestTest extends TestCase
 
         self::assertSame([], $fuzzphony->complete('products', 'mo'));
     }
+    public function testTheEngineSuggestsNothingForAPrefixThatNormalisesToNothingOrForAMissingVocabulary(): void
+    {
+        $fuzzphony = $this->fuzzphony();
+        $index = $fuzzphony->definition("products");
+        $engine = $fuzzphony->engine();
+
+        self::assertSame(["mouse"], $engine->suggestWords($index, "mo", 5));
+        self::assertSame([], $engine->suggestWords($index, "!!", 5), "a prefix with no letter or digit normalises to nothing");
+        self::assertSame(0, $engine->staleVocabularyWords($index), "every word of the vocabulary is still in a document");
+
+        PostgresTestCase::connect()->execute("DROP TABLE \"fuzzphony_products__vocab\" CASCADE");
+        self::assertSame([], $engine->suggestWords($index, "mo", 5), "a vocabulary the schema has not created yet suggests nothing");
+    }
 }

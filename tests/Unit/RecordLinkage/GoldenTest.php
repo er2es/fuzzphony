@@ -180,4 +180,11 @@ final class GoldenTest extends TestCase
         $plain = IndexDefinition::builder('i')->fromTable('p')->field('name', 'A', fuzzy: true)->field('status', 'B')->build();
         self::assertContains('dedupe.golden.recent_filters.name: most_recent needs a recency column on index "i"', ProfileValidator::problems($profile(['name' => ['field' => 'status', 'in' => ['a']]]), $plain));
     }
+    public function testAGoldenFieldSerialisesItsProvenanceOnly(): void
+    {
+        $field = new \Fuzzphony\RecordLinkage\Golden\GoldenField("Anna", 7, "most_recent", 3, "2026-01-02");
+
+        self::assertSame(["value" => "Anna", "source_key" => 7, "rule" => "most_recent", "candidates" => 3, "at" => "2026-01-02"], $field->jsonSerialize());
+        self::assertSame("{\"value\":\"Anna\",\"source_key\":7,\"rule\":\"most_recent\",\"candidates\":3,\"at\":\"2026-01-02\"}", json_encode($field));
+    }
 }

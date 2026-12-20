@@ -335,7 +335,8 @@ final readonly class IncrementalRun
                     try {
                         $one = $this->transaction($x, $processor, [$key]);
                         if ($one === null) {
-                            return false;
+                            // the lock this cycle held a moment ago was taken by another process between the two attempts
+                            return false; // @codeCoverageIgnore
                         }
                         $each[] = $one;
                     } catch (\Exception $inner) {

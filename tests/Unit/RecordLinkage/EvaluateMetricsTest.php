@@ -211,6 +211,23 @@ final class EvaluateMetricsTest extends TestCase
         }
     }
 
+    public function testAFileAboveTheSizeLimitIsRefusedBeforeItIsOpened(): void
+    {
+        $path = self::write("key_a,key_b,label\n");
+        $handle = fopen($path, "r+b");
+        self::assertNotFalse($handle);
+        ftruncate($handle, PairsFile::MAX_BYTES + 1); // a sparse file on the usual file systems
+        fclose($handle);
+        try {
+            $this->expectException(InvalidQuery::class);
+            $this->expectExceptionMessage("The pairs file is larger than 256 MiB: split it.");
+            iterator_to_array(new PairsFile()->read($path));
+        } finally {
+            unlink($path);
+        }
+    }
+
+
     private static function write(string $content): string
     {
         $path = tempnam(sys_get_temp_dir(), 'fzpairs');

@@ -12,12 +12,15 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\RecordLinkage\Active\ActiveTuning;
+use Fuzzphony\RecordLinkage\Active\Label;
 use Fuzzphony\RecordLinkage\Active\NextLabel;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Exception\LinkageNotTrained;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
 use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Scoring\Model;
@@ -26,6 +29,7 @@ use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -329,5 +333,56 @@ final class ActiveLearningTest extends TestCase
             self::$connection->execute(sprintf("DELETE FROM %s WHERE version > 3 AND profile = 'alp'", $weights));
             self::$connection->execute(sprintf("UPDATE %s SET stats = '{}' WHERE profile = 'alp' AND tenant = 'string:a' AND version = 3", $weights));
         }
+    }
+    public function testRefitRefusesACandidateThatCannotBeCheckedOrDoesWorseOnTheHeldOutLabels(): void
+    {
+        [$store, , $profiles] = self::tuning();
+        $tuning = new ActiveTuning($store, $profiles);
+        $definition = $profiles->get('alp');
+        $levels = array_map(static fn($c): array => $c->levels(), array_values(ComparatorFactory::build($definition, PackLoader::load($definition->locales))));
+        $best = array_map(static fn(array $l): int => 0, $levels);
+        $worst = array_map(static fn(array $l): int => count($l) - 2, $levels);
+        // the labels that the split holds back follow the model, the ones it trains on contradict it: the candidate must do worse
+        $labels = [];
+        for ($id = 1; $id <= 400; ++$id) {
+            $held = (crc32('al' . $id) % 1000) / 1000 < 0.3;
+            $same = $id % 2 === 0;
+            $labels[] = new Label($id, $same ? $best : $worst, $held ? $same : !$same, null);
+        }
+
+        $none = $tuning->refit('alp', 'string:a', $labels, holdout: 0.0, dryRun: true);
+        self::assertNull($none['stored']);
+        self::assertStringContainsString('no held-out labels', Coerce::str($none['reason']));
+
+        $worse = $tuning->refit('alp', 'string:a', $labels, holdout: 0.3, dryRun: true);
+        self::assertNull($worse['stored']);
+        self::assertStringContainsString('the candidate is worse than the active weights', Coerce::str($worse['reason']));
+
+        $this->expectException(LinkageNotTrained::class);
+        $tuning->refit('alp', 'string:nobody', $labels);
+    }
+
+    public function testTheActiveLearningCommandsCompleteProfilesAndSayWhyTheyRefuse(): void
+    {
+        [$store, $trainer, $profiles] = self::tuning();
+        $labels = new CommandTester(new LinkageNextLabelsCommand(self::linker()));
+        self::assertSame(0, $labels->execute(["profile" => "alp", "--tenant" => "nobody"]));
+        self::assertStringContainsString("No undecided pair to label", $labels->getDisplay());
+        self::assertContains("alp", new CommandCompletionTester(new LinkageNextLabelsCommand(self::linker()))->complete([""]));
+
+        $advise = new CommandTester(new LinkageAdviseCommand(self::linker(), $store, $trainer, $profiles));
+        self::assertSame(1, $advise->execute(["profile" => "alp", "--tenant" => "a", "--min-per-class" => "0"]));
+        self::assertStringContainsString("--min-per-class takes a number of at least 1.", $advise->getDisplay());
+        self::assertSame(1, $advise->execute(["profile" => "nope"]));
+        self::assertStringContainsString("unknown profile \"nope\"", $advise->getDisplay());
+        self::assertContains("alp", new CommandCompletionTester(new LinkageAdviseCommand(self::linker(), $store, $trainer, $profiles))->complete([""]));
+
+        $refit = new CommandTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles));
+        self::assertSame(2, $refit->execute(["profile" => "alp", "--tenant" => "a", "--prior-weight" => "0"]));
+        self::assertSame(2, $refit->execute(["profile" => "alp", "--tenant" => "a", "--min-per-class" => "x"]));
+        self::assertStringContainsString("--prior-weight and --min-per-class take a number of at least 1.", $refit->getDisplay());
+        self::assertSame(1, $refit->execute(["profile" => "nope"]));
+        self::assertStringContainsString("unknown profile \"nope\"", $refit->getDisplay());
+        self::assertContains("alp", new CommandCompletionTester(new LinkageRefitCommand(self::linker(), $store, $trainer, $profiles))->complete([""]));
     }
 }

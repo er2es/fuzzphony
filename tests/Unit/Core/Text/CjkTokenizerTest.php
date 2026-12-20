@@ -94,6 +94,31 @@ final class CjkTokenizerTest extends TestCase
         self::assertSame($s . 'tower' . $e . '東京', CjkMarker::mark('tower東京', ['tower'], true));
     }
 
+    public function testTheMarkerSkipsANegatedGroupAndKeepsWhatComesAfterIt(): void
+    {
+        self::assertSame(['猫'], CjkMarker::lexemes("!('東京' | ('大阪' & '京都')) & '猫'"));
+        self::assertSame(['a', 'c'], CjkMarker::lexemes("'a' & (!('b') & 'c')"));
+    }
+
+    public function testALexemeThatStartsInTheMiddleOfACharacterMarksNothing(): void
+    {
+        self::assertSame('東京', CjkMarker::mark('東京', ["\x9D"], true));
+    }
+
+    public function testATextThatIsNotShownWholeIsCutAroundTheFirstMark(): void
+    {
+        $s = Highlighter::START;
+        $e = Highlighter::STOP;
+        $text = str_repeat('あ', 100) . '東京' . str_repeat('い', 200);
+        $out = CjkMarker::mark($text, ['東京'], false);
+
+        self::assertSame('… ' . str_repeat('あ', 30) . $s . '東京' . $e . str_repeat('い', 88) . ' …', $out);
+        // nothing marked in a long text shown whole: the start of it, cut after AFTER characters
+        self::assertSame(str_repeat('あ', 90) . ' …', CjkMarker::mark(str_repeat('あ', 300), ['東京'], true));
+        // nothing marked and not whole: the same start
+        self::assertSame(str_repeat('あ', 90) . ' …', CjkMarker::mark(str_repeat('あ', 300), ['東京'], false));
+    }
+
     public function testMarkerIsLinearOnARepeatedCharacter(): void
     {
         $start = microtime(true);

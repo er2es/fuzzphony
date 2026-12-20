@@ -81,4 +81,12 @@ final class FilterCompilerTest extends TestCase
         $this->expectExceptionMessage('Filter "price" accepts at most 1000 values in IN().');
         new FilterCompiler(Indexes::products())->validate(...new SearchQuery()->whereIn('price', range(1, 1001))->conditions);
     }
+    public function testAManyFilterWithANonArrayInValueIsADeveloperError(): void
+    {
+        $index = \Fuzzphony\Core\Definition\IndexDefinition::builder("customers")->fromTable("customer")->field("name", "A")
+            ->filter("city", "string", many: ["from" => "address", "key" => "customer_id", "column" => "city"])->build();
+        $this->expectException(InvalidQuery::class);
+        $this->expectExceptionMessage("Filter \"city\" IN expects a list of values.");
+        new FilterCompiler($index)->compile(new SearchQuery()->where("city", "in", "Paris")->conditions, new ParameterBag());
+    }
 }

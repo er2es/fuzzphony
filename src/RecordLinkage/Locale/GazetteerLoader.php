@@ -71,7 +71,8 @@ final class GazetteerLoader
     {
         $handle = fopen($file, 'rb');
         if ($handle === false) {
-            throw new InvalidDefinition('gazetteer ' . $file, ['the file cannot be opened']);
+            // the file vanished after the size check
+            throw new InvalidDefinition('gazetteer ' . $file, ['the file cannot be opened']); // @codeCoverageIgnore
         }
         try {
             $header = fgetcsv($handle, null, ',', '"', '');

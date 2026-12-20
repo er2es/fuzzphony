@@ -42,4 +42,22 @@ final class VocabularyPruneCommandTest extends TestCase
         $tester->execute(['index' => 'products']);
         self::assertStringContainsString('products: 0 words removed', $tester->getDisplay());
     }
+
+    public function testNoIndexesAnIndexWithoutFuzzyFieldsAndAMissingVocabulary(): void
+    {
+        $c = PostgresTestCase::connect();
+        $none = new CommandTester(new VocabularyPruneCommand(new Fuzzphony(new PostgresEngine($c), new IndexRegistry([]))));
+        self::assertSame(Command::SUCCESS, $none->execute([]));
+        self::assertStringContainsString('No search index is configured', $none->getDisplay());
+
+        $plain = \Fuzzphony\Core\Definition\IndexDefinition::builder('plain')->fromTable('fz_plain')->field('title', 'A')->sync('manual')->build();
+        $skipped = new CommandTester(new VocabularyPruneCommand(new Fuzzphony(new PostgresEngine($c), new IndexRegistry([$plain]))));
+        self::assertSame(Command::SUCCESS, $skipped->execute(['--format' => 'json']));
+        self::assertSame('{"removed":[]}', trim($skipped->getDisplay()), 'an index without a fuzzy field has no vocabulary');
+
+        PostgresTestCase::createFixtures($c, EngineConformanceTestCase::fixtureRows());
+        $broken = new CommandTester(new VocabularyPruneCommand(new Fuzzphony(new PostgresEngine($c), new IndexRegistry([Indexes::products('manual')]))));
+        self::assertSame(Command::FAILURE, $broken->execute([]));
+        self::assertStringContainsString('products: ', $broken->getDisplay());
+    }
 }

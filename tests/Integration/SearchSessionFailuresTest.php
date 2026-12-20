@@ -36,6 +36,22 @@ final class SearchSessionFailuresTest extends TestCase
         return count($fuzzphony->in('products')->query('mouze')->get()->hits);
     }
 
+    public function testAFailureOfTheCallersOwnCodeInsideTheSearchTransactionPassesAsItIs(): void
+    {
+        $engine = new PostgresEngine($this->connection);
+        $session = new \ReflectionProperty($engine, 'session')->getValue($engine);
+        self::assertInstanceOf(\Fuzzphony\Engine\Postgres\SearchSession::class, $session);
+
+        try {
+            $session->inTransaction(static function (): never {
+                throw new \LogicException('the application\'s own error');
+            });
+        } catch (\LogicException $e) {
+            self::assertSame('the application\'s own error', $e->getMessage());
+        }
+        self::assertFalse($this->connection->inTransaction(), 'and the transaction is rolled back');
+    }
+
     public function testAFailingCommitIsAnEngineFailureOfTheSearch(): void
     {
         $failing = new class ($this->connection) implements Connection {

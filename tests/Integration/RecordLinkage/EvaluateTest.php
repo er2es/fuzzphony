@@ -430,4 +430,11 @@ final class EvaluateTest extends TestCase
 
         self::assertContains('evp', $completion->complete(['']));
     }
+    public function testMoreThanSixtyThresholdsAreRefusedBeforeAnythingIsRead(): void
+    {
+        $tester = new CommandTester(self::command());
+
+        self::assertSame(1, $tester->execute(["profile" => "evp", "pairs" => "/no/such/pairs.csv", "--thresholds" => implode(",", array_fill(0, 61, "0.5"))]));
+        self::assertStringContainsString("Give between 1 and 60 thresholds.", $tester->getDisplay());
+    }
 }

@@ -381,4 +381,58 @@ final class SchemaPlanTest extends TestCase
         self::assertStringNotContainsString('SELECT :secret', $sql);
         self::assertStringNotContainsString('S3CR3T', $sql);
     }
+    public function testADeadlockInTheRepairItselfRestartsTheAttempt(): void
+    {
+        $connection = new class implements Connection {
+            /** @var list<string> */
+            public array $log = [];
+            private bool $dropped = false;
+
+            #[\Override]
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            #[\Override]
+            public function fetchAll(string $sql, array $params = []): array
+            {
+                $this->log[] = $sql;
+
+                return $sql === "LEFTOVERS" ? [["name" => "ix"]] : [];
+            }
+
+            #[\Override]
+            public function fetchValue(string $sql, array $params = []): mixed
+            {
+                $this->log[] = $sql;
+
+                return false;
+            }
+
+            #[\Override]
+            public function execute(string $sql, array $params = []): int
+            {
+                $this->log[] = $sql;
+                if ($sql === "DROP ix" && !$this->dropped) {
+                    $this->dropped = true;
+                    $e = new \PDOException("deadlock detected");
+                    $e->errorInfo = ["40P01", 7, "deadlock detected"];
+
+                    throw $e;
+                }
+
+                return 0;
+            }
+
+            #[\Override]
+            public function transactional(callable $callback): mixed
+            {
+                return $callback($this);
+            }
+        };
+        new SchemaPlan([self::build()])->apply($connection);
+
+        self::assertSame(["BUSY", "LEFTOVERS", "DROP ix", "BUSY", "LEFTOVERS", "DROP ix", "VALID", "BUILD"], $connection->log);
+    }
 }

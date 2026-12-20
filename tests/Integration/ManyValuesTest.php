@@ -404,6 +404,18 @@ final class ManyValuesTest extends TestCase
         self::assertSame(2, $browseNarrowed->total);
     }
 
+    public function testWithoutASidecarTheChildTableIsNotCountedAtAll(): void
+    {
+        $definition = $this->definition();
+        $this->install($definition);
+        $check = new \Fuzzphony\Engine\Postgres\Inspection\ManyCheck($this->connection, new \Fuzzphony\Engine\Postgres\Schema\Names());
+
+        $with = $check->check($definition, true, true);
+        $without = $check->check($definition, false, true);
+
+        self::assertLessThan(count($with), count($without), 'the checks that read the sidecar are left out');
+    }
+
     public function testTheDoctorWarnsWhenTheChildTableHasNoIndexOnItsKey(): void
     {
         $f = $this->install($this->definition());

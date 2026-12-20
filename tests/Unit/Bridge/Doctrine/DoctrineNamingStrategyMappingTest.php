@@ -66,6 +66,27 @@ final class DoctrineNamingStrategyMappingTest extends TestCase
         self::assertSame($expected, new DoctrineNamingStrategy($this->entityManagerFor($metadata))->idType(Article::class));
     }
 
+    /** @return iterable<string, array{string, IdType}> */
+    public static function columnTypes(): iterable
+    {
+        yield "guid" => ["guid", IdType::Uuid];
+        yield "uuid" => ["uuid", IdType::Uuid];
+        yield "bigint" => ["bigint", IdType::Int];
+        yield "ulid is text" => ["ulid", IdType::String];
+    }
+
+    #[DataProvider("columnTypes")]
+    public function testTheIdColumnsCarryTheTypeOfEachIdentifierPart(string $doctrineType, IdType $expected): void
+    {
+        $metadata = self::createStub(ClassMetadata::class);
+        $metadata->method("getIdentifierFieldNames")->willReturn(["id"]);
+        $metadata->method("hasAssociation")->willReturn(false);
+        $metadata->method("getColumnName")->willReturn("id_col");
+        $metadata->method("getTypeOfField")->willReturn($doctrineType);
+
+        self::assertSame(["id_col" => $expected], new DoctrineNamingStrategy($this->entityManagerFor($metadata))->idColumns(Article::class));
+    }
+
     /** @param ClassMetadata<object> $metadata */
     private function entityManagerFor(ClassMetadata $metadata): EntityManagerInterface
     {

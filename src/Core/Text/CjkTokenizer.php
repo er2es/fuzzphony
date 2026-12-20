@@ -98,7 +98,8 @@ final class CjkTokenizer
             $normal = \Normalizer::normalize($text, \Normalizer::FORM_KC);
             $text = is_string($normal) ? $normal : $text;
         } else {
-            $text = mb_convert_kana($text, 'KVa', 'UTF-8');
+            // only reached without ext-intl and without the polyfill
+            $text = mb_convert_kana($text, 'KVa', 'UTF-8'); // @codeCoverageIgnore
         }
 
         return strtr($text, self::map($zh));

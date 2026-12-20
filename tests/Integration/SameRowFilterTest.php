@@ -154,6 +154,22 @@ final class SameRowFilterTest extends TestCase
         self::assertSame([self::X], self::find($f, 'fő utca', more: static fn(SearchBuilder $b): SearchBuilder => $b->manyMatch('single', 'address')), 'the field named');
     }
 
+    public function testTheKeptColumnsAreForgottenOnlyForAnUndefinedSameRowColumnAndAnIndexWithoutGrantsHasNoOpenClass(): void
+    {
+        $index = self::definition();
+        $this->install($index);
+        $caches = new \ReflectionProperty($this->engine, 'caches')->getValue($this->engine);
+        self::assertInstanceOf(\Fuzzphony\Engine\Postgres\TextConfigCache::class, $caches);
+
+        self::assertSame(['city' => 'address'], $caches->sameRow($index, ['city' => 'address']));
+        self::assertFalse($caches->forgetSameRow($index, new \RuntimeException('something else')), 'an unrelated failure keeps the columns');
+        self::assertFalse($caches->forgetSameRow($index, new \RuntimeException('wrapped', 0, new \RuntimeException('no'))), 'also through its causes');
+
+        // an index without a granted field has no open-class index to choose
+        self::assertFalse($caches->openClass($index)());
+        self::assertFalse($caches->openClass($index)(true));
+    }
+
     public function testNullChecksStayDocumentLevelAndAnUnknownFilterIsUntouched(): void
     {
         $f = $this->install(self::definition());
@@ -161,6 +177,7 @@ final class SameRowFilterTest extends TestCase
         self::assertSame([self::X, self::Y, self::Z], self::ids(self::exact($f->in('srcust')->query('fő utca'))->whereNull('city', false)->manyMatch('single')->get()));
         self::assertSame([self::Z], self::ids(self::exact($f->in('srcust')->query('fő utca'))->where('kind', 'company')->manyMatch('single')->get()));
         self::assertSame([], self::ids(self::exact($f->in('srcust')->query('fő utca'))->whereNull('city')->manyMatch('single')->get()));
+        self::assertSame([], self::ids(self::exact($f->in('srcust')->query('fő utca'))->whereIn('city', [])->manyMatch('single')->get()), 'IN () finds nothing');
     }
 
     public function testWithoutTheSingleModeOrTheOptionTheStatementsAreTheDefaultOnes(): void

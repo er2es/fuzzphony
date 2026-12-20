@@ -361,6 +361,74 @@ final class SharedWatchTest extends TestCase
         self::assertSame(20, $this->int('SELECT count(*) FROM fuzzphony_sw_a'));
     }
 
+    /** A queue batch whose statement fails as the test says; the split's own refresh fails as $split says. */
+    private function failingQueue(?\Closure $batch, ?\Closure $split = null): PostgresEngine
+    {
+        $answer = static fn(string $sql): mixed => str_starts_with(ltrim($sql), 'WITH batch') ? ($batch === null ? null : $batch()) : (str_starts_with($sql, 'SELECT ') && str_contains($sql, 'fuzzphony_refresh_') && $split !== null ? $split() : null);
+
+        return new PostgresEngine(new InterceptingConnection($this->connection, fetchValue: $answer));
+    }
+
+    private static function dataError(): \PDOException
+    {
+        $e = new \PDOException('invalid input');
+        $e->errorInfo = ['22P02', 7, 'invalid input syntax'];
+
+        return $e;
+    }
+
+    public function testAFailureThatIsNoDataErrorPassesTheQueueBatchAndTheSplitUnchanged(): void
+    {
+        $this->bad();
+        $index = $this->badSource('sw_a');
+        $this->install([$index]);
+        $this->connection->execute("UPDATE fz_bad SET label = 'again ' || label");
+
+        try {
+            $this->failingQueue(static fn(): never => throw new \RuntimeException('the connection is gone'))->processQueue($index, 50);
+            self::fail('a lost connection is not a bad document');
+        } catch (\Throwable $e) {
+            self::assertStringContainsString('queue processing failed: RuntimeException', $e->getMessage(), 'the lost connection, not a split');
+        }
+        self::assertSame(20, $this->int("SELECT count(*) FROM fuzzphony_queue WHERE index_name = 'sw_a'"), 'nothing was taken out of the queue');
+
+        try {
+            $this->failingQueue(static fn(): never => throw self::dataError(), static fn(): never => throw new \RuntimeException('the split broke'))->processQueue($index, 50);
+            self::fail('a failure inside the split passes too');
+        } catch (\Throwable $e) {
+            self::assertStringContainsString('queue processing failed: RuntimeException', $e->getMessage(), 'the failure of the split, not a failed document');
+        }
+        self::assertSame(20, $this->int("SELECT count(*) FROM fuzzphony_queue WHERE index_name = 'sw_a'"));
+    }
+
+    public function testABatchThatFailsOnDataOverAnEmptyQueueRefreshesNothing(): void
+    {
+        $this->bad();
+        $index = $this->badSource('sw_a');
+        $this->install([$index]);
+
+        self::assertSame(0, $this->failingQueue(static fn(): never => throw self::dataError())->processQueue($index, 50));
+    }
+
+    public function testARebuildGoesOnWhenTheLogCannotBeDrainedFirst(): void
+    {
+        $this->bad();
+        $index = $this->badSource('sw_a');
+        $this->install([$index]);
+        $failing = new InterceptingConnection($this->connection, fetchValue: static function (string $sql): mixed {
+            if (str_starts_with($sql, 'SELECT ') && str_contains($sql, 'drain')) {
+                throw new \RuntimeException('the log cannot be drained');
+            }
+
+            return null;
+        });
+        $this->connection->execute("UPDATE fz_bad SET amount = '5' WHERE id = 7");
+
+        new Fuzzphony(new PostgresEngine($failing), new IndexRegistry([$index]))->reindex('sw_a');
+
+        self::assertSame(20, $this->int('SELECT count(*) FROM fuzzphony_sw_a'), 'the run rebuilds every document anyway');
+    }
+
     public function testAnIndexWithABadDocumentDoesNotAffectTheOtherIndex(): void
     {
         $this->bad();

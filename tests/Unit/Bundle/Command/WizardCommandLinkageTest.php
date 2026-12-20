@@ -108,6 +108,22 @@ final class WizardCommandLinkageTest extends TestCase
         self::assertStringContainsString('record linkage is skipped', (string) preg_replace('/\s+/', ' ', $tester->getDisplay(true)));
     }
 
+    public function testAnIndexWithOnlyABirthDateCannotBlockAndFails(): void
+    {
+        $profile = new TableProfile('births', [
+            new ColumnProfile('id', ColumnKind::Int, 'bigint'),
+            new ColumnProfile('title', ColumnKind::Text, 'text', averageLength: 20.0),
+            new ColumnProfile('birth_date', ColumnKind::Date, 'date'),
+        ], 'id', estimatedRows: 100);
+        $tester = $this->tester($profile);
+
+        $status = $tester->execute(['table' => 'births', '--linkage' => true], ['interactive' => false]);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('The linkage profile could not be built:', $tester->getDisplay(true));
+        self::assertStringContainsString('no field to find candidates with', (string) preg_replace('/\s+/', ' ', $tester->getDisplay(true)));
+    }
+
     public function testHungarianAddsTheHungarianLocale(): void
     {
         $tester = $this->tester($this->people());

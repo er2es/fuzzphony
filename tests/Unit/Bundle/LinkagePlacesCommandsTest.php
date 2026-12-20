@@ -67,6 +67,32 @@ final class LinkagePlacesCommandsTest extends TestCase
         self::assertStringContainsString('The gazetteer is sound', $tester->getDisplay());
     }
 
+    public function testCheckPrintsTheWarningsOfAGazetteerThatLoads(): void
+    {
+        file_put_contents($this->dir . '/warn.places.csv', "id,name,kind,parent\nx:a,Xx,canonical,zz\n");
+        $tester = new CommandTester(new LinkagePlacesCheckCommand());
+
+        self::assertSame(0, $tester->execute(['file' => $this->dir . '/warn.places.csv']));
+        self::assertStringContainsString('orphan parent "zz" of "x:a"', $tester->getDisplay());
+        self::assertStringContainsString('The gazetteer loads, with 1 warning(s).', $tester->getDisplay());
+    }
+
+    public function testCompareTakesTheLocalesOfTheProfilesAndReportsAnUnknownLocale(): void
+    {
+        $index = \Fuzzphony\Core\Definition\IndexDefinition::builder('people')->fromTable('p')->field('name', 'A', fuzzy: true)->build();
+        $profiles = new \Fuzzphony\RecordLinkage\Definition\ProfileRegistry(new \Fuzzphony\Core\Registry\IndexRegistry([$index]));
+        $profiles->register(\Fuzzphony\RecordLinkage\Definition\ProfileLoader::fromArray('p', ['index' => 'people', 'locales' => ['en'], 'compare' => ['name' => 'person_name'], 'block' => ['name']]), 'test');
+
+        $tester = new CommandTester(new LinkagePlacesCompareCommand($profiles));
+        self::assertSame(0, $tester->execute(['a' => 'Leeds', 'b' => 'Leeds', '--format' => 'json']));
+        self::assertSame('exact', $this->decode($tester)['pairs'][0]['with']['level']);
+
+        $plain = new CommandTester(new LinkagePlacesCompareCommand());
+        self::assertSame(0, $plain->execute(['a' => 'Leeds', 'b' => 'Leeds', '--format' => 'json']), 'without profiles: hu and en');
+        self::assertSame(1, $plain->execute(['a' => 'Leeds', 'b' => 'Leeds', '--locale' => ['zz']]));
+        self::assertStringContainsString('zz', $plain->getDisplay());
+    }
+
     public function testCompareWithAndWithoutTheGazetteer(): void
     {
         $tester = new CommandTester(new LinkagePlacesCompareCommand());

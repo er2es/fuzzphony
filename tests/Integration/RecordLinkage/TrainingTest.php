@@ -107,6 +107,15 @@ final class TrainingTest extends TestCase
         self::assertSame(['mother_name', 'birth_place', 'tax_id'], $result->stats['passes']['birth_date+name']['free'], 'the key, its with and the alsoAgainst field are forced');
     }
 
+    public function testABlockListedTwiceIsLearnedFromOnce(): void
+    {
+        self::$profiles->register(ProfileLoader::fromArray('dup_person', ['block' => ['name', 'name']] + self::PERSON), 'test');
+
+        $result = self::trainer()->train('dup_person', null, new TrainOptions(sample: 800, randomPairs: 8000));
+
+        self::assertSame(['name'], array_keys($result->stats['passes']));
+    }
+
     public function testFrequentValuesCanBeSwitchedOff(): void
     {
         $result = self::trainer()->train('person', null, new TrainOptions(sample: 800, randomPairs: 8000, frequentValues: false));

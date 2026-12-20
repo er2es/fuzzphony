@@ -71,8 +71,8 @@ final class LinkageGoldenExportCommand extends Command
                 }
             })($query->goldenOfCluster((int) $cluster, $want)) : $query->goldenExport($want);
             $out = $output instanceof \Symfony\Component\Console\Output\StreamOutput ? $output->getStream() : fopen('php://output', 'wb');
-            if ($out === false) {
-                throw new \Fuzzphony\Core\Exception\EngineFailure('Cannot open the output stream.');
+            if ($out === false) { // php://output can always be opened
+                throw new \Fuzzphony\Core\Exception\EngineFailure('Cannot open the output stream.'); // @codeCoverageIgnore
             }
             // the gate (access, actor, rate limit) runs at the first read: take it before a byte of the header is written
             $records->valid();

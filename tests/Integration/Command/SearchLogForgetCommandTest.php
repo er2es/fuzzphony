@@ -116,4 +116,14 @@ final class SearchLogForgetCommandTest extends TestCase
         self::assertSame(Command::INVALID, $this->exec(['--query' => '  '])->getStatusCode());
         self::assertCount(4, $this->queries());
     }
+
+    public function testADatabaseFailureIsReportedWithoutTheDriverText(): void
+    {
+        $this->connection->execute('DROP TABLE fuzzphony_search_log CASCADE');
+
+        $t = $this->exec(['--user' => 'u-1']);
+
+        self::assertSame(Command::FAILURE, $t->getStatusCode());
+        self::assertStringNotContainsString('u-1', $t->getDisplay());
+    }
 }

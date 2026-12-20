@@ -145,6 +145,17 @@ final class ManyBestHardeningTest extends TestCase
         self::assertStringContainsString('warning: The stored value counts (n_city)', $this->doctor($fuzzphony));
     }
 
+    public function testTheDoctorSaysNothingAboutCountsOfAColumnThatIsGone(): void
+    {
+        $fuzzphony = $this->install('best', true);
+        $this->connection->execute('ALTER TABLE fuzzphony_hcust DROP COLUMN n_city');
+
+        $report = $this->doctor($fuzzphony);
+
+        self::assertStringNotContainsString('value count', $report);
+        self::assertStringNotContainsString('stored value counts', $report);
+    }
+
     public function testApplyKeepsAnIndexThatIsNotOursOnTheValuesTable(): void
     {
         $this->install('best', true);

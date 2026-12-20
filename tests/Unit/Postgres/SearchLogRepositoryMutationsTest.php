@@ -43,4 +43,16 @@ final class SearchLogRepositoryMutationsTest extends TestCase
         self::assertStringContainsString('tenant = :tn', $connection->log[0][0]);
         self::assertSame('42', $connection->log[0][1]['tn']);
     }
+    public function testForgettingWithoutAnyFilterIsRefusedBeforeAnyStatement(): void
+    {
+        $connection = new RecordingConnection(static fn(): null => null);
+
+        try {
+            new SearchLogRepository($connection, new Names())->forget(null, null, null, false);
+            self::fail("forget() needs a filter");
+        } catch (\LogicException $e) {
+            self::assertSame("forget() needs at least one filter.", $e->getMessage());
+        }
+        self::assertSame([], $connection->log, "nothing was deleted");
+    }
 }

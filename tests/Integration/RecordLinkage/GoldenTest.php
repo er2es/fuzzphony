@@ -162,6 +162,19 @@ final class GoldenTest extends TestCase
         return Coerce::int(self::$connection->fetchValue($sql, $params));
     }
 
+    public function testThePlanOfAGoldenProfileHasItsOverrideTableAndIsIdempotent(): void
+    {
+        $fz = self::fuzzphony();
+        $plan = DedupeSchema::plan(self::$names, self::profiles($fz), $fz);
+        $sql = implode("\n", array_map(static fn(\Fuzzphony\Core\Schema\Statement $s): string => $s->sql, $plan->statements));
+        $table = self::$names->linkageDedupe('gld', 'golden_override');
+
+        self::assertStringContainsString($table, $sql);
+        $before = self::scalar('SELECT count(*) FROM ' . $table);
+        $plan->apply(self::$connection);
+        self::assertSame($before, self::scalar('SELECT count(*) FROM ' . $table), 'applying the plan again changes nothing');
+    }
+
     public function testTheRulesDecideEachFieldAndSayWhich(): void
     {
         $golden = self::linker()->profile('gld')->asSystem()->forTenant('a')->golden(3);
@@ -277,6 +290,9 @@ final class GoldenTest extends TestCase
         $asked = $q->golden(1, ['name', 'secret']);
         self::assertNotNull($asked);
         self::assertSame([['name'], 1], [array_keys($asked->fields), $asked->hiddenFields]);
+        $only = $q->golden(1, ['secret']);
+        self::assertNotNull($only);
+        self::assertSame([[], 1], [array_keys($only->fields), $only->hiddenFields], 'only a hidden field asked: an empty record, no field read');
         $this->expectException(InvalidQuery::class);
         $q->overrideGolden(1, 'secret');
     }
@@ -604,6 +620,9 @@ final class GoldenTest extends TestCase
         $out = $tester->getDisplay();
         self::assertStringContainsString('"rule": "manual"', $out);
         self::assertSame('system:' . LinkageGoldenCommand::NAME, self::$connection->fetchValue(sprintf("SELECT actor FROM %s", self::t('golden_override'))));
+        $subject = new CommandTester(new \Fuzzphony\Bundle\Command\LinkageSubjectCommand(self::linker()));
+        self::assertSame(0, $subject->execute(['profile' => 'gld', 'key' => '1', '--tenant' => 'a']));
+        self::assertStringContainsString('Golden record overrides', $subject->getDisplay());
         self::assertSame(0, $tester->execute(['profile' => 'gld', 'key' => '1', '--tenant' => 'a', '--field' => ['city']]));
         self::assertStringContainsString('Debrecen', $tester->getDisplay());
         self::assertSame(0, $tester->execute(['profile' => 'gld', 'key' => '5', '--tenant' => 'a']));
