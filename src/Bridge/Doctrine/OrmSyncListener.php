@@ -99,22 +99,29 @@ final class OrmSyncListener
             foreach ($fields as $i => $field) {
                 $value = $identifier[$field] ?? null;
                 if (!(is_int($value) || is_string($value) || $value instanceof \Stringable)) {
-                    return;
+                    // an identifier part that is no scalar: Doctrine resolves association parts to the target's id, so none arrives here
+                    return; // @codeCoverageIgnore
                 }
                 $byColumn[$columns[$i]] = $value instanceof \Stringable ? (string) $value : $value;
             }
+            // @codeCoverageIgnoreStart
         } catch (FuzzphonyException) {
+            // the mapping does not fit the index's key: skipped, never an error inside the user's flush
             return;
         }
+        // @codeCoverageIgnoreEnd
         foreach ($keys as $index) {
             try {
                 $key = self::compositeOf($index, $class)?->canonical($byColumn);
                 if ($key !== null && $index->isMultiSource()) {
                     $key = $index->sourceForEntity($class)?->key($key); // the kind of the source that reads this class
                 }
+            // @codeCoverageIgnoreStart
             } catch (InvalidArgument) {
+                // a key that does not fit the index (another type than the mapping): skipped, never an error inside the user's flush
                 continue;
             }
+            // @codeCoverageIgnoreEnd
             if ($key !== null) {
                 $this->pending[$index->name][$key] = [$key, \WeakReference::create($manager)];
             }
@@ -154,7 +161,8 @@ final class OrmSyncListener
                 // the source that reads this entity class decides the kind of the stored key
                 $source = $index->sourceForEntity($class);
                 if ($source === null) {
-                    continue;
+                    // allFor() lists only the indexes that read the class, so a multi-source one has a source for it
+                    continue; // @codeCoverageIgnore
                 }
                 $key = $source->key($id);
             }

@@ -364,6 +364,8 @@ final class FuzzphonyBundle extends AbstractBundle
         $schema = 'public';
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
             if (!is_array($config)) {
+                // Defensive: Symfony only hands over arrays of the extension's config.
+                // @codeCoverageIgnore
                 continue;
             }
             $connection = is_string($config['connection'] ?? null) ? $config['connection'] : $connection;
@@ -375,6 +377,8 @@ final class FuzzphonyBundle extends AbstractBundle
         $applicationFilter = null;
         foreach ($builder->getExtensionConfig('doctrine') as $doctrine) {
             if (!is_array($doctrine)) {
+                // Defensive: Symfony only hands over arrays of the extension's config.
+                // @codeCoverageIgnore
                 continue;
             }
             $dbal = is_array($doctrine['dbal'] ?? null) ? $doctrine['dbal'] : [];
@@ -403,6 +407,8 @@ final class FuzzphonyBundle extends AbstractBundle
         $limiter = null;
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
             if (!is_array($config)) {
+                // Defensive: Symfony only hands over arrays of the extension's config.
+                // @codeCoverageIgnore
                 continue;
             }
             $rateLimit = is_array($config['rate_limit'] ?? null) ? $config['rate_limit'] : [];
@@ -415,6 +421,8 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         foreach ($builder->getExtensionConfig('framework') as $framework) {
             if (!is_array($framework)) {
+                // Defensive: Symfony only hands over arrays of the extension's config.
+                // @codeCoverageIgnore
                 continue;
             }
             $limiters = is_array($framework['rate_limiter'] ?? null) ? $framework['rate_limiter'] : [];
