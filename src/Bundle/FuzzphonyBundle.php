@@ -365,8 +365,7 @@ final class FuzzphonyBundle extends AbstractBundle
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
             if (!is_array($config)) {
                 // Defensive: Symfony only hands over arrays of the extension's config.
-                // @codeCoverageIgnore
-                continue;
+                continue; // @codeCoverageIgnore
             }
             $connection = is_string($config['connection'] ?? null) ? $config['connection'] : $connection;
             $schema = is_string($config['schema'] ?? null) ? $config['schema'] : $schema;
@@ -378,8 +377,7 @@ final class FuzzphonyBundle extends AbstractBundle
         foreach ($builder->getExtensionConfig('doctrine') as $doctrine) {
             if (!is_array($doctrine)) {
                 // Defensive: Symfony only hands over arrays of the extension's config.
-                // @codeCoverageIgnore
-                continue;
+                continue; // @codeCoverageIgnore
             }
             $dbal = is_array($doctrine['dbal'] ?? null) ? $doctrine['dbal'] : [];
             $connections = is_array($dbal['connections'] ?? null) ? $dbal['connections'] : [];
@@ -408,8 +406,7 @@ final class FuzzphonyBundle extends AbstractBundle
         foreach ($builder->getExtensionConfig('fuzzphony') as $config) {
             if (!is_array($config)) {
                 // Defensive: Symfony only hands over arrays of the extension's config.
-                // @codeCoverageIgnore
-                continue;
+                continue; // @codeCoverageIgnore
             }
             $rateLimit = is_array($config['rate_limit'] ?? null) ? $config['rate_limit'] : [];
             $per = array_key_exists('per', $rateLimit) ? $rateLimit['per'] : $per;
@@ -422,8 +419,7 @@ final class FuzzphonyBundle extends AbstractBundle
         foreach ($builder->getExtensionConfig('framework') as $framework) {
             if (!is_array($framework)) {
                 // Defensive: Symfony only hands over arrays of the extension's config.
-                // @codeCoverageIgnore
-                continue;
+                continue; // @codeCoverageIgnore
             }
             $limiters = is_array($framework['rate_limiter'] ?? null) ? $framework['rate_limiter'] : [];
             // the entries are keyed by name directly, and the `limiters` / `limiter` wrappers are accepted too

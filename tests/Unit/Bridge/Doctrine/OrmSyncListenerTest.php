@@ -10,12 +10,15 @@ use Doctrine\ORM\Event\PostPersistEventArgs;
 use Doctrine\ORM\Event\PostUpdateEventArgs;
 use Doctrine\ORM\Event\PreRemoveEventArgs;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\Persistence\ObjectManager;
 use Fuzzphony\Bridge\Doctrine\OrmSyncListener;
 use Fuzzphony\Core\Definition\AttributeDefinitionLoader;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Sync\RefreshDispatcher;
 use Fuzzphony\Tests\Fixtures\Doctrine\Article;
+use Fuzzphony\Tests\Fixtures\DoctrineComposite\CustOrder;
+use Fuzzphony\Tests\Fixtures\DoctrineComposite\OrderLine;
 use Fuzzphony\Tests\Fixtures\Product;
 use PHPUnit\Framework\TestCase;
 
@@ -139,6 +142,22 @@ final class OrmSyncListenerTest extends TestCase
         $entity = new Article(1, 'Composite');
         $listener->postPersist(new PostPersistEventArgs($entity, $this->entityManagerFor($entity, ['id' => 1, 'other' => 2])));
         $listener->postFlush(new PostFlushEventArgs(self::createStub(EntityManagerInterface::class)));
+    }
+
+    public function testACompositeEntityOfAManagerThatIsNoEntityManagerIsNotTracked(): void
+    {
+        $registry = new IndexRegistry([new AttributeDefinitionLoader()->load(OrderLine::class)]);
+        $dispatcher = $this->createMock(RefreshDispatcher::class);
+        $dispatcher->expects(self::never())->method('dispatch');
+        $entity = new OrderLine(new CustOrder(1), 2, 'x');
+        $metadata = self::createStub(ClassMetadata::class);
+        $metadata->method('getIdentifierValues')->willReturn(['a' => 1, 'b' => 2]);
+        $manager = self::createStub(ObjectManager::class);
+        $manager->method('getClassMetadata')->willReturn($metadata);
+
+        $listener = new OrmSyncListener($dispatcher, $registry);
+        $listener->postPersist(new PostPersistEventArgs($entity, $manager));
+        $listener->postFlush(new PostFlushEventArgs($manager));
     }
 
     public function testWhatAFailedFlushCollectedIsNotRefreshedWithTheNextFlush(): void
