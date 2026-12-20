@@ -76,6 +76,7 @@ final class LinkageEdgesTest extends TestCase
         foreach ([
             static fn() => new DedupeRun($fuzzphony, $connection, $profiles, new InMemoryWeights()),
             static fn() => new LinkagePrivacy($fuzzphony, $connection, $profiles),
+            static fn() => new \Fuzzphony\RecordLinkage\Incremental\IncrementalRun($fuzzphony, $connection, $profiles, new InMemoryWeights()),
             static fn() => new \Fuzzphony\RecordLinkage\Training\Trainer($fuzzphony, $connection, $profiles),
         ] as $build) {
             try {
@@ -177,5 +178,28 @@ final class LinkageEdgesTest extends TestCase
         $assessment = new \Fuzzphony\RecordLinkage\Weights\Assessment([], ["t"], ["t" => "a comparator was added"], [], []);
 
         self::assertSame("the profile changed since the training: a comparator was added", $assessment->reason("t"), "before it says the weights are missing");
+    }
+
+    public function testARetentionAndAnErasureReportKeepTheirContract(): void
+    {
+        foreach (['audit_days' => ['auditDays', 0], 'review_days' => ['reviewDays', 36_501]] as $key => [$arg, $value]) {
+            try {
+                new \Fuzzphony\RecordLinkage\Privacy\Retention(...[$arg => $value]);
+                self::fail('a retention of ' . $value . ' days');
+            } catch (InvalidConfiguration $e) {
+                self::assertSame(sprintf('fuzzphony.linkage.retention.%s must be between 1 and 36500 days, got %d.', $key, $value), $e->getMessage());
+            }
+        }
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('max_rows must be between 1 and');
+        new \Fuzzphony\RecordLinkage\Privacy\Retention(maxRows: 0);
+    }
+
+    public function testAnErasureReportSerialisesAsItsArray(): void
+    {
+        $report = new \Fuzzphony\RecordLinkage\Privacy\ErasureReport('erasure', true, true, 1, 2, 3, 4, 5, 0, false);
+
+        self::assertSame($report->toArray(), $report->jsonSerialize());
+        self::assertSame('{"reason":"erasure","listed":true,"changed":true,"pairs":1,"review":2,"decisions":3,"members":4,"audit_redacted":5,"clusters_split":0,"cluster_dissolved":false,"dry_run":false}', json_encode($report));
     }
 }

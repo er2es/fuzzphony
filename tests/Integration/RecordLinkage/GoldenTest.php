@@ -162,6 +162,19 @@ final class GoldenTest extends TestCase
         return Coerce::int(self::$connection->fetchValue($sql, $params));
     }
 
+    public function testThePlanOfAGoldenProfileHasItsOverrideTableAndIsIdempotent(): void
+    {
+        $fz = self::fuzzphony();
+        $plan = DedupeSchema::plan(self::$names, self::profiles($fz), $fz);
+        $sql = implode("\n", array_map(static fn(\Fuzzphony\Core\Schema\Statement $s): string => $s->sql, $plan->statements));
+        $table = self::$names->linkageDedupe('gld', 'golden_override');
+
+        self::assertStringContainsString($table, $sql);
+        $before = self::scalar('SELECT count(*) FROM ' . $table);
+        $plan->apply(self::$connection);
+        self::assertSame($before, self::scalar('SELECT count(*) FROM ' . $table), 'applying the plan again changes nothing');
+    }
+
     public function testTheRulesDecideEachFieldAndSayWhich(): void
     {
         $golden = self::linker()->profile('gld')->asSystem()->forTenant('a')->golden(3);

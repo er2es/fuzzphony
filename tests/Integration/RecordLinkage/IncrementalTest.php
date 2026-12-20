@@ -523,6 +523,93 @@ final class IncrementalTest extends TestCase
         self::assertArrayNotHasKey($members[1], $after);
     }
 
+    public function testACycleThatRunsOutOfItsSliceKeepsTheWatermarkBack(): void
+    {
+        $result = self::inc()->cycle('inp', null, 0.5);
+
+        self::assertGreaterThan(0, $result->changed(), 'the first page was processed');
+        self::assertLessThan(self::$persons, self::rows('inp', 'rows'), 'but not every row: the slice was over');
+        self::assertNull(self::inc()->status('inp', null)['watermark'], 'the scan is not finished, so the watermark did not move');
+        self::assertSame(self::$persons - self::rows('inp', 'rows'), self::drain(), 'the next cycles do the rest');
+    }
+
+    public function testAnEventThatFailsEveryTimeIsCountedAndItsRetryMarkMayFailToo(): void
+    {
+        $x = Coerce::int(self::$connection->fetchValue('SELECT min(id) FROM lk_person'));
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fail() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN IF NEW.id = $x THEN RAISE EXCEPTION 'always'; END IF; RETURN NEW; END \$\$");
+        self::$connection->execute("CREATE TRIGGER incfix_fail BEFORE INSERT OR UPDATE ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fail()");
+        try {
+            $result = self::inc()->cycle('inp', null, 3600.0);
+            self::assertGreaterThan(0, $result->failures);
+            self::assertGreaterThan(0, $result->changed(), 'the other rows of the chunk were processed one by one');
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_fail ON $rows");
+            self::$connection->execute('DROP FUNCTION incfix_fail()');
+        }
+        self::assertSame(1, self::inc()->cycle('inp', null)->changed(), 'the failed row comes back when the fault is gone');
+    }
+
+    public function testALostDatabaseStopsTheCycleInsteadOfFailingEveryKey(): void
+    {
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fatal() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN RAISE EXCEPTION 'shutting down' USING ERRCODE = '57P01'; END \$\$");
+        self::$connection->execute("CREATE TRIGGER incfix_fatal BEFORE INSERT ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fatal()");
+        try {
+            self::inc()->cycle('inp', null, 3600.0);
+            self::fail('a shutdown is not counted as a failed event');
+        } catch (\Throwable $e) {
+            self::assertStringContainsString('57P01', \Fuzzphony\Core\Support\ErrorSummary::describe($e));
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_fatal ON $rows");
+            self::$connection->execute('DROP FUNCTION incfix_fatal()');
+        }
+    }
+
+    public function testWeightsTrainedForAnotherComparatorStopTheCycle(): void
+    {
+        $good = self::$weights->active('inp', null);
+        self::assertNotNull($good);
+        self::$weights->set('inp', null, new Weights(2, $good->model, ['name' => 'bogus']));
+        try {
+            self::assertSame('no active weights', self::inc()->cycle('inp', null)->parked, 'a cycle parks');
+            self::inc()->runner('inp', null);
+            self::fail('stale weights');
+        } catch (\Fuzzphony\RecordLinkage\Exception\LinkageNotTrained $e) {
+            self::assertStringContainsString('the comparator changed since the training', $e->getMessage());
+        } finally {
+            self::$weights->set('inp', null, $good);
+        }
+    }
+
+    public function testThePrivacyServiceOnAnIndexWithoutTenantsAndAProfileWithoutTables(): void
+    {
+        $profiles = new ProfileRegistry(self::$fuzzphony->registry());
+        $profiles->register(ProfileLoader::fromArray('inp_fresh', self::PERSON), 'test');
+        $profiles->register(ProfileLoader::fromArray('inp_plain', array_diff_key(self::PERSON, ['dedupe' => 1])), 'test');
+        $privacy = new \Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy(self::$fuzzphony, self::$connection, $profiles);
+
+        $fresh = $privacy->dedupeProfiles('inp_fresh')[0];
+        self::assertSame('', $privacy->tenantKey($fresh, null));
+        try {
+            $privacy->tenantKey($fresh, 'a');
+            self::fail('an index without tenants takes no tenant');
+        } catch (InvalidQuery) {
+        }
+        self::assertSame([], $privacy->tenants($fresh), 'its tables do not exist yet');
+        self::assertSame(['inp_fresh'], array_map(static fn($p): string => $p->name, array_filter($privacy->dedupeProfiles(), static fn($p): bool => $p->name === 'inp_fresh')));
+        self::assertNotContains('inp_plain', array_map(static fn($p): string => $p->name, $privacy->dedupeProfiles()));
+        try {
+            $privacy->dedupeProfiles('inp_plain');
+            self::fail('a profile without dedupe');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('has no dedupe', $e->getMessage());
+        }
+        self::assertNotNull($privacy->pepper());
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
+        $privacy->erasure($fresh, '')->unforget(1, 'system:test', 'test');
+    }
+
     public function testAReplayAndAReindexAreIdempotent(): void
     {
         self::drain();
