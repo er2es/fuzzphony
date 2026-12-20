@@ -90,7 +90,8 @@ final class PlaceComparator implements Comparator
             return null;
         }
         if ($x === $y) {
-            return new Comparison('exact', 1.0);
+            // the same id has the same label, so parse() made both sides equal before this was asked
+            return new Comparison('exact', 1.0); // @codeCoverageIgnore
         }
         $up = $this->parser->ancestors($x);
         $other = $this->parser->ancestors($y);

@@ -145,6 +145,7 @@ final class CompositeIdDefinitionTest extends TestCase
             ':id on a composite key' => [static fn() => $base()->fromTable('t', ['a', 'b'])->watch('x', 'SELECT :id', ['a', 'b'])->build(), 'Watch on "x": ":id" is not a column of its key (a, b)'],
             'no placeholder' => [static fn() => $base()->watch('x', 'SELECT 1', ['a', 'b'])->build(), 'Watch on "x": affectedIds must be a SELECT that binds the key columns of the changed row by name, e.g. "SELECT :a, :b".'],
             'not a select' => [static fn() => $base()->watch('x', 'DELETE FROM t WHERE a = :a', ['a', 'b'])->build(), 'affectedIds must be a SELECT'],
+            'duplicate watch key part' => [static fn() => $base()->watch('x', 'SELECT :a', ['a', 'a'])->build(), 'Watch on "x": key part "a" is listed twice.'],
             'bad watch key part' => [static fn() => $base()->watch('x', 'SELECT :a', ['a', 'b c'])->build(), 'Watch on "x": key part "b c" is not a valid column name.'],
             'empty watch key' => [static fn() => $base()->watch('x', 'SELECT :a', []), 'The key of the watch on "x" must be a column name or a non-empty list'],
             'many on a composite id' => [static fn() => $base()->fromTable('t', ['a', 'b'])->field('city', 'C', many: ['from' => 'address', 'key' => 'a', 'column' => 'city'])->build(), 'Field "city": many "key" pairs with the parts of the id by position, so it must name 2 columns of "address" (one per id part: a, b).'],

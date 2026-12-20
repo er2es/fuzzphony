@@ -305,4 +305,13 @@ final class GazetteerTest extends TestCase
             self::assertSame(["more than 200000 rows"], $e->violations);
         }
     }
+
+    public function testTwoUnrelatedPlacesThatAreTheSameForThePackAloneStayExact(): void
+    {
+        $this->write("id,name,kind,parent,valid_to\nx:a,Xx ker,canonical,,\nx:b,Xx,canonical,,\n");
+        $result = $this->comparator()->compare('Xx ker', 'Xx');
+
+        self::assertSame('exact', $result->level);
+        self::assertSame(1.0, $result->similarity);
+    }
 }

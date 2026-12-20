@@ -98,6 +98,10 @@ final class LinkageEdgesTest extends TestCase
             self::assertSame(["foldCjk() is for text comparators, not date."], $e->violations);
         }
         self::assertSame([], $problems);
+        $folded = Comparator::string()->foldCjk(true);
+        self::assertTrue($folded->cjkFold);
+        self::assertTrue($folded->cjkZh);
+        self::assertFalse(Comparator::string()->cjkFold);
 
         self::assertNull(Comparator::fromConfig(["comparator" => "string", "fold" => "kana"], "compare.name", $problems));
         self::assertSame(["compare.name: \"fold\" must be \"cjk\" or \"cjk_zh\" (cjk_zh also folds traditional Han characters to simplified ones)"], $problems);
