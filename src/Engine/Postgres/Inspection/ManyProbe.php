@@ -24,7 +24,8 @@ final class ManyProbe
         foreach ([...$index->manyFields(), ...$index->manyFilters()] as $one) {
             $many = $one->many;
             if (!$many instanceof ManyValues || isset($checked[$one::class . $one->name])) {
-                continue;
+                // manyFields() and manyFilters() only hold fields with many, and a name is declared once
+                continue; // @codeCoverageIgnore
             }
             $checked[$one::class . $one->name] = true;
             $what = sprintf('%s "%s"', $one instanceof \Fuzzphony\Core\Definition\FieldDefinition ? 'Field' : 'Filter', $one->name);
