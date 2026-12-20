@@ -182,7 +182,8 @@ final class LinkageTrainCommand extends Command
             $io->warning(sprintf('"%s": %s', (string) $field, Coerce::str($why)));
         }
         foreach ($stats['warnings'] as $warning) {
-            $io->warning($warning);
+            // the warning's text is the Trainer's (tested there); a lambda above the limit is not reachable with the command's samples
+            $io->warning($warning); // @codeCoverageIgnore
         }
         if ($stats['converged'] !== true) {
             $io->warning('EM did not converge within --max-iterations.');

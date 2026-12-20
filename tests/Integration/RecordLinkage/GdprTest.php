@@ -393,6 +393,50 @@ final class GdprTest extends TestCase
         self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND id BETWEEN 401 AND 405", self::t('clusters'))));
     }
 
+    public function testReclusteringHonoursVetoesAndDecisionsAndDissolvesWhatIsLeftAlone(): void
+    {
+        $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a' AND status = 'done'", self::t('runs')));
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND id BETWEEN 61 AND 73", self::t('clusters')));
+        $cluster = static function (int $id, array $members) use ($run): void {
+            foreach ($members as $m) {
+                self::$connection->execute(sprintf("INSERT INTO %s (tenant, id, cluster_id, run_id) VALUES ('string:a', :i, :c, :r)", self::t('clusters')), ['i' => $m, 'c' => $id, 'r' => $run]);
+            }
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, cluster_id) VALUES ('string:a', :c)", self::t('cluster_ids')), ['c' => $id]);
+        };
+        $pair = static function (int $x, int $y, string $verdict) use ($run): void {
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, :v, '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run, 'v' => $verdict]);
+        };
+        // 61 ~ 62 ~ 63 ~ 64, 64 vetoed against 65, 900061 is a row that is gone with a decision naming it; forgetting 63 leaves 61-62 together
+        $cluster(9002, [61, 62, 63, 64, 65, 900061]);
+        foreach ([[61, 62], [62, 63], [63, 64], [61, 900061]] as [$x, $y]) {
+            $pair($x, $y, 'm');
+        }
+        $pair(64, 65, 'v');
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES ('string:a', 61, 900061, 's', 'system:test')", self::t('decisions')));
+        $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        $q->decide(61, 62, ReviewDecision::Same);
+        // 71 and 72 are linked through 73 only
+        $cluster(9003, [71, 72, 73]);
+        $pair(71, 73, 'm');
+        $pair(72, 73, 'm');
+        try {
+            $report = $q->forget(63);
+            self::assertFalse($report->clusterDissolved);
+            self::assertSame([61, 62, 900061], $q->clusterOf(61)?->members, 'the edge to the row that is gone still links; its decision is not applied');
+            self::assertNull($q->clusterOf(64), 'a row left alone leaves its cluster');
+            self::assertNull($q->clusterOf(65));
+            $dissolved = $q->forget(73);
+            self::assertTrue($dissolved->clusterDissolved, 'two rows with nothing between them are no cluster');
+            self::assertNull($q->clusterOf(71));
+        } finally {
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND cluster_id IN (9002, 9003)", self::t('clusters')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND cluster_id IN (9002, 9003)", self::t('cluster_ids')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND (a >= 61 AND a <= 73 OR a = 900061)", self::t('pairs')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND (a >= 61 AND a <= 73 OR a = 900061)", self::t('decisions')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest IN (decode(:d1, 'hex'), decode(:d2, 'hex'))", self::t('erased')), ['d1' => self::digest('string:a', '63'), 'd2' => self::digest('string:a', '73')]);
+        }
+    }
+
     public function testRestoreDetectionAndTheErasureLogImport(): void
     {
         $privacy = self::privacy();
@@ -520,6 +564,58 @@ final class GdprTest extends TestCase
             $q->undo(10, 11);
         }
         self::assertSame([], self::privacy()->purge('gdp', true), 'nothing left past its retention');
+    }
+
+    public function testAnErasureLogWithAFaultyHeaderOrEntryIsRefusedEvenWhenSigned(): void
+    {
+        $privacy = self::privacy();
+        $profile = self::profiles(self::fuzzphony())->get('gdp');
+        $stream = fopen('php://memory', 'w+b');
+        self::assertNotFalse($stream);
+        $privacy->export($profile, null, $stream);
+        rewind($stream);
+        $lines = explode("\n", rtrim((string) stream_get_contents($stream), "\n"));
+        array_pop($lines); // its MAC
+        $header = Coerce::json($lines[0]);
+        self::assertIsArray($header);
+        $mac = new \ReflectionMethod($privacy, 'mac');
+        $signed = static fn(array $body): string => implode("\n", $body) . "\n" . json_encode(['mac' => $mac->invoke($privacy, hash('sha256', implode("\n", $body) . "\n", true))]) . "\n";
+        $entry = json_encode(['tenant' => 'string:a', 'digest' => str_repeat('a', 64), 'at' => '2026-01-01T00:00:00.000000Z', 'reason' => 'erasure']);
+        $cases = [
+            'the header is not' => [json_encode(['format' => 'other'] + $header)],
+            'exported for another profile' => [json_encode(['profile' => 'someone_else'] + $header)],
+            'entry 1 is malformed' => [json_encode(['entries' => 1] + $header), '{"tenant":1}'],
+            'the entry count does not match' => [json_encode(['entries' => 2] + $header), (string) $entry],
+        ];
+        foreach ($cases as $why => $body) {
+            try {
+                $privacy->import($profile, $signed($body), 'system:test');
+                self::fail($why);
+            } catch (InvalidQuery $e) {
+                self::assertStringContainsString($why, $e->getMessage());
+            }
+        }
+    }
+
+    public function testAPurgeOfDecisionsAndClustersByAgeIsCountedAndADryRunChangesNothing(): void
+    {
+        $runs = self::t('runs');
+        $finished = self::$connection->fetchValue(sprintf("SELECT finished_at FROM %s WHERE tenant = 'string:a' AND status = 'done' ORDER BY run_id DESC LIMIT 1", $runs));
+        $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
+        $q->decide(8, 9, ReviewDecision::Same);
+        self::$connection->execute(sprintf("UPDATE %s SET decided_at = now() - interval '5 days' WHERE tenant = 'string:a' AND a = 8 AND b = 9", self::t('decisions')));
+        self::$connection->execute(sprintf("UPDATE %s SET finished_at = now() - interval '5 days' WHERE tenant = 'string:a' AND status = 'done'", $runs));
+        $before = [self::scalar(sprintf('SELECT count(*) FROM %s', self::t('decisions'))), self::scalar(sprintf('SELECT count(*) FROM %s', self::t('clusters')))];
+        try {
+            $counts = self::privacy(new Retention(decisionDays: 1, clusterDays: 1))->purge('gdp', true)[0]['counts'] ?? [];
+
+            self::assertSame(1, $counts['decisions'] ?? null);
+            self::assertGreaterThan(0, $counts['clusters'] ?? 0);
+            self::assertSame($before, [self::scalar(sprintf('SELECT count(*) FROM %s', self::t('decisions'))), self::scalar(sprintf('SELECT count(*) FROM %s', self::t('clusters')))], 'a dry run changes nothing');
+        } finally {
+            self::$connection->execute(sprintf("UPDATE %s SET finished_at = CAST(:f AS timestamptz) WHERE tenant = 'string:a' AND status = 'done'", $runs), ['f' => Coerce::str($finished)]);
+            $q->undo(8, 9);
+        }
     }
 
     public function testThePurgeJobRunsAtMostDailyInsideItsWindowAndNeverThrows(): void
