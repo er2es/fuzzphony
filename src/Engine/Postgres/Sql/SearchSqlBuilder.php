@@ -1026,7 +1026,8 @@ SELECT
         $compiler = new FuzzyQueryCompiler($this->index, $thresholds, $this->names, [], $this->allowedFields ?? $this->index->fieldNames(), $this->transpositions);
         $within = $compiler->withinValues($root, $params, $emptyQueries, $aliases, $fuzzy, $prefix);
         if ($within === null) {
-            return null;
+            // an empty query never gets here (the callers ask for a tsquery first)
+            return null; // @codeCoverageIgnore
         }
         array_push($q, ...$within['columns']);
         $words = self::mayHold($root);

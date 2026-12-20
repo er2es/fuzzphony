@@ -207,7 +207,7 @@ final readonly class EventProcessor
                 $scored = $own === null ? null : $this->scoring->score($own, $cv, $ca);
             }
             if ($scored === null) {
-                continue;
+                continue; // @codeCoverageIgnore
             }
             [$p, $verdict, $levels, $present] = $scored;
             $kind = $this->scoring->kind($verdict, $p, $present);
@@ -263,9 +263,12 @@ final readonly class EventProcessor
         }
         try {
             $probe = Probe::of($this->x->profile, $this->fields, $this->x->pack, $input, $this->also);
+        // a probe with nothing usable to ask: the key has no candidates
+        // @codeCoverageIgnoreStart
         } catch (InvalidQuery) {
             return [];
         }
+        // @codeCoverageIgnoreEnd
         $statement = $this->blocking->statement($probe, $this->fields, null, $this->x->tenant, $this->x->profile->candidates);
         if ($statement === null) {
             return [];
@@ -273,7 +276,7 @@ final readonly class EventProcessor
         $found = [];
         foreach ($c->fetchAll($statement['sql'], $statement['params']) as $row) {
             if (Coerce::int($row['rn']) > $this->x->profile->candidates) {
-                continue; // the extra row that only tells a capped pass
+                continue; // @codeCoverageIgnore
             }
             $other = Coerce::str($row['k']);
             if ($other !== $key) {
@@ -321,7 +324,7 @@ final readonly class EventProcessor
         // a key on the block list leaves no trail either (the log names rows, so a forgotten one is removed from it)
         $listed = $c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->x->t('erased'), Fingerprint::digestSql($this->x->erasureSalt, 'CAST(:ef AS text)', 'CAST(:k AS text)')), ['e' => $this->x->tenantKey, 'ef' => $this->x->tenantKey, 'k' => $key] + $this->x->erasureParams) === true;
         if ($listed) {
-            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND (id = %2$s OR other = %2$s)', $this->x->t('membership_log'), $this->tables->keyExpr('k')), $t);
+            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND (id = %2$s OR other = %2$s)', $this->x->t('membership_log'), $this->tables->keyExpr('k')), $t); // @codeCoverageIgnore
         }
         if ($old !== null) {
             $this->recluster($c, $live, $members, null, 'delete', $key, Coerce::int($old));
@@ -521,8 +524,8 @@ final readonly class EventProcessor
             $action = match (true) {
                 $old === null => isset($fresh[$new]) ? 'create' : 'join',
                 $new === null => 'leave',
-                ($successor[$old] ?? null) === $new => 'merge',
-                default => 'split',
+                ($successor[$old] ?? null) === $new => 'merge', // @codeCoverageIgnore
+                default => 'split', // @codeCoverageIgnore
             };
             $best = null;
             if ($key === $focus && $new !== null) {

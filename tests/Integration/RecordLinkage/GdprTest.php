@@ -393,21 +393,32 @@ final class GdprTest extends TestCase
         self::assertSame(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND id BETWEEN 401 AND 405", self::t('clusters'))));
     }
 
+    /** @param list<int> $members */
+    private static function seedCluster(mixed $run, int $id, array $members): void
+    {
+        foreach ($members as $m) {
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, id, cluster_id, run_id) VALUES ('string:a', :i, :c, :r)", self::t('clusters')), ['i' => $m, 'c' => $id, 'r' => Coerce::int($run)]);
+        }
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, cluster_id) VALUES ('string:a', :c)", self::t('cluster_ids')), ['c' => $id]);
+    }
+
+    /** @param list<string> $body */
+    private static function signed(LinkagePrivacy $privacy, array $body): string
+    {
+        $mac = Coerce::str(new \ReflectionMethod($privacy, 'mac')->invoke($privacy, hash('sha256', implode("\n", $body) . "\n", true)));
+
+        return implode("\n", $body) . "\n" . json_encode(['mac' => $mac]) . "\n";
+    }
+
     public function testReclusteringHonoursVetoesAndDecisionsAndDissolvesWhatIsLeftAlone(): void
     {
         $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a' AND status = 'done'", self::t('runs')));
         self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND id BETWEEN 61 AND 73 OR id >= 100001", self::t('clusters')));
-        $cluster = static function (int $id, array $members) use ($run): void {
-            foreach ($members as $m) {
-                self::$connection->execute(sprintf("INSERT INTO %s (tenant, id, cluster_id, run_id) VALUES ('string:a', :i, :c, :r)", self::t('clusters')), ['i' => $m, 'c' => $id, 'r' => $run]);
-            }
-            self::$connection->execute(sprintf("INSERT INTO %s (tenant, cluster_id) VALUES ('string:a', :c)", self::t('cluster_ids')), ['c' => $id]);
-        };
         $pair = static function (int $x, int $y, string $verdict) use ($run): void {
             self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, :v, '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run, 'v' => $verdict]);
         };
         // 61 ~ 62 ~ 63 ~ 64, 64 vetoed against 65, 900061 is a row that is gone with a decision naming it; forgetting 63 leaves 61-62 together
-        $cluster(9002, [61, 62, 63, 64, 65, 900061]);
+        self::seedCluster($run, 9002, [61, 62, 63, 64, 65, 900061]);
         foreach ([[61, 62], [62, 63], [63, 64], [61, 900061]] as [$x, $y]) {
             $pair($x, $y, 'm');
         }
@@ -416,11 +427,11 @@ final class GdprTest extends TestCase
         $q = self::linker(self::$connection)->profile('gdp')->asSystem()->forTenant('a');
         $q->decide(61, 62, ReviewDecision::Same);
         // 71 and 72 are linked through 73 only
-        $cluster(9003, [71, 72, 73]);
+        self::seedCluster($run, 9003, [71, 72, 73]);
         $pair(71, 73, 'm');
         $pair(72, 73, 'm');
         // a chain of 55 rows is more than the largest cluster (50): what is left after a forget is cut again
-        $cluster(9004, range(100001, 100055));
+        self::seedCluster($run, 9004, range(100001, 100055));
         for ($i = 100001; $i < 100055; ++$i) {
             $pair($i, $i + 1, 'm');
         }
@@ -585,8 +596,6 @@ final class GdprTest extends TestCase
         array_pop($lines); // its MAC
         $header = Coerce::json($lines[0]);
         self::assertIsArray($header);
-        $mac = new \ReflectionMethod($privacy, 'mac');
-        $signed = static fn(array $body): string => implode("\n", $body) . "\n" . json_encode(['mac' => $mac->invoke($privacy, hash('sha256', implode("\n", $body) . "\n", true))]) . "\n";
         $entry = json_encode(['tenant' => 'string:a', 'digest' => str_repeat('a', 64), 'at' => '2026-01-01T00:00:00.000000Z', 'reason' => 'erasure']);
         $cases = [
             'the header is not' => [json_encode(['format' => 'other'] + $header)],
@@ -596,7 +605,7 @@ final class GdprTest extends TestCase
         ];
         foreach ($cases as $why => $body) {
             try {
-                $privacy->import($profile, $signed($body), 'system:test');
+                $privacy->import($profile, self::signed($privacy, array_map(strval(...), $body)), 'system:test');
                 self::fail($why);
             } catch (InvalidQuery $e) {
                 self::assertStringContainsString($why, $e->getMessage());
