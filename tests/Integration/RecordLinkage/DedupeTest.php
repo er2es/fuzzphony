@@ -567,6 +567,7 @@ final class DedupeTest extends TestCase
         $put($a, $b, 's');
         $put($b, $c, 's');
         $put($a, $c, 'd');
+        $put(990001, 990002, 's');            // rows that are gone: an orphan, skipped
         $result = self::runner()->run('ddp', null);
         $after = self::clusters('ddp');
 
@@ -575,14 +576,14 @@ final class DedupeTest extends TestCase
         self::assertSame($after[$a], $after[$b]);
         self::assertNotSame($after[$a], $after[$c] ?? -1, '"different" wins over the chain of "same"');
         self::assertSame(1, $result->stats['decision_conflicts']);
-        self::assertSame(5, $result->stats['decisions']);
+        self::assertSame([6, 1], [$result->stats['decisions'], $result->stats['decisions_orphan']]);
         self::assertSame(0, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s r JOIN %s d USING (tenant, a, b)', self::$names->linkageDedupe('ddp', 'review'), $decisions))), 'a decided pair is not in the review queue');
         self::assertGreaterThanOrEqual(1, Coerce::int(self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE status = 'merged' AND successor = :s", self::$names->linkageDedupe('ddp', 'cluster_ids')), ['s' => $after[$j1[0]]])), 'the joined cluster\'s other id is merged into the survivor');
         self::assertGreaterThanOrEqual(1, $result->stats['ids_retired']);
         self::assertGreaterThanOrEqual(1, $result->stats['ids_changed'], 'the cluster that keeps its id lost members');
         // the cluster that kept most of its members kept its id
         self::assertContains($after[$j1[0]], [$clusters[$j1[0]], $clusters[$j2[0]]]);
-        self::assertSame(5, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');
+        self::assertSame(6, Coerce::int(self::$connection->fetchValue(sprintf('SELECT count(*) FROM %s', $decisions))), 'a run never touches the decisions');
         self::$connection->execute(sprintf('DELETE FROM %s', $decisions));
     }
 
@@ -734,6 +735,20 @@ final class DedupeTest extends TestCase
         new DedupeOptions(resume: true, restart: true);
     }
 
+    public function testWeightsTrainedForOtherComparatorHashesAreRefused(): void
+    {
+        $definition = self::$profiles->get('ddp');
+        $model = Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.2);
+        $other = new InMemoryWeights()->set('ddp', null, new Weights(4, $model, ['name' => 'not-the-current-hash']));
+
+        try {
+            new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, $other)->run('ddp', null);
+            self::fail('weights of other comparators');
+        } catch (LinkageNotTrained $e) {
+            self::assertStringContainsString('ddp', $e->getMessage());
+        }
+    }
+
     public function testAnOverlongValueIsNoProbeAndARowDeletedDuringTheRunIsSkipped(): void
     {
         self::ensure('ddp_tenant', 'hu');
@@ -881,5 +896,56 @@ final class DedupeTest extends TestCase
     private static function text(mixed $value): ?string
     {
         return $value === null ? null : Coerce::str($value);
+    }
+    public function testAWorkerThatEndsWithoutScoringItsPartitionFailsTheRun(): void
+    {
+        try {
+            self::runner()->run("ddp_par", null, new DedupeOptions(batch: 1500, workers: 2, workerCommand: static fn(int $part, int $of): array => [\PHP_BINARY, "-r", "exit(0);"], workerTimeout: self::WORKER_TIMEOUT));
+            self::fail("nobody scored a partition");
+        } catch (DedupeRefused $e) {
+            self::assertSame("A scoring worker ended without finishing its partition.", $e->getMessage());
+        }
+        self::assertSame("failed", self::$connection->fetchValue(sprintf("SELECT status FROM %s", self::$names->linkageDedupe("ddp_par", "runs"))));
+    }
+
+    public function testAPartitionScoredInTheProcessIsDoneOnceAndAnUnknownOneIsRefused(): void
+    {
+        $reference = self::reference();
+        $refusals = [];
+        $codes = [];
+        $command = static function (int $part, int $of) use (&$refusals, &$codes): array {
+            $options = new DedupeOptions(batch: 1500);
+            $spec = ScorePartition::parse(($part + 1) . "/" . $of);
+            self::runner()->scorePart("ddp_par", null, $spec, $options);
+            self::runner()->scorePart("ddp_par", null, $spec, $options); // already done: nothing is scored again
+            // the same thing through the console command a child process runs (prints nothing)
+            $tester = new CommandTester(new LinkageDedupeCommand(self::runner(), self::$profiles));
+            $codes[] = $tester->execute(["profile" => "ddp_par", "--score-part" => ($part + 1) . "/" . $of, "--batch" => "1500"]);
+            self::assertSame("", $tester->getDisplay());
+            if ($part === 0) {
+                try {
+                    self::runner()->scorePart("ddp_par", null, ScorePartition::parse("1/7"), $options);
+                } catch (DedupeRefused $e) {
+                    $refusals[] = $e->getMessage();
+                }
+                $active = self::$weights->active('ddp_par', null) ?? throw new \LogicException('no weights');
+                $drifted = new InMemoryWeights()->set('ddp_par', null, new Weights($active->version + 1, $active->model));
+                try {
+                    new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, $drifted)->scorePart('ddp_par', null, ScorePartition::parse('1/' . $of), $options);
+                } catch (DedupeRefused $e) {
+                    $refusals[] = $e->getMessage();
+                }
+            }
+
+            return [\PHP_BINARY, "-r", "exit(0);"];
+        };
+        $result = self::runner()->run("ddp_par", null, new DedupeOptions(batch: 1500, workers: 3, workerCommand: $command, workerTimeout: self::WORKER_TIMEOUT));
+
+        self::assertSame("done", $result->status);
+        self::assertSame($reference, self::clusters("ddp_par"));
+        self::assertCount(2, $refusals);
+        self::assertStringContainsString('is not in its score phase under the active weights', $refusals[1]);
+        self::assertStringContainsString("is not set up: the run was restarted meanwhile.", $refusals[0]);
+        self::assertSame([0, 0, 0], $codes);
     }
 }

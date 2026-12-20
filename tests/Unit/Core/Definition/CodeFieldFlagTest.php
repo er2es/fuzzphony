@@ -53,4 +53,11 @@ final class CodeFieldFlagTest extends TestCase
         self::assertStringContainsString("#[SearchField('A', column: 'number', code: true", new AttributeExporter()->export($index));
         self::assertStringNotContainsString('code: true', new BuilderExporter()->export(IndexDefinition::builder('o')->fromTable('o')->field('t', 'B')->build()));
     }
+    public function testTheBuilderAndAttributeExportersWriteTheCjkAnalyzer(): void
+    {
+        $index = IndexDefinition::builder("notes")->fromTable("notes")->language("simple")->field("body", "A", analyzer: "cjk")->build();
+
+        self::assertStringContainsString("->field(\x27body\x27, \x27A\x27, analyzer: \x27cjk\x27)", new BuilderExporter()->export($index));
+        self::assertStringContainsString("analyzer: \x27cjk\x27", new AttributeExporter()->export($index));
+    }
 }

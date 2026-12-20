@@ -275,4 +275,39 @@ final class WorkerRunTest extends TestCase
             return $now += 10_000.0;
         };
     }
+    public function testAStopDuringAJobKeepsTheNextJobsFromRunning(): void
+    {
+        $worker = null;
+        $ran = [];
+        $first = new class ($ran, $worker) implements \Fuzzphony\Core\Sync\MaintenanceJob {
+            /** @param list<string> $ran */
+            public function __construct(private array &$ran, private ?Worker &$worker) {}
+
+            #[\Override]
+            public function run(): string
+            {
+                $this->ran[] = "first";
+                $this->worker?->stop(); // SIGTERM arrives while the first job runs
+
+                return "first did it";
+            }
+        };
+        $second = new class ($ran) implements \Fuzzphony\Core\Sync\MaintenanceJob {
+            /** @param list<string> $ran */
+            public function __construct(private array &$ran) {}
+
+            #[\Override]
+            public function run(): string
+            {
+                $this->ran[] = "second";
+
+                return "second did it";
+            }
+        };
+        $worker = new Worker(self::createStub(Engine::class), jobs: [$first, $second]);
+        $worker->runOnce([Indexes::products()]);
+
+        self::assertSame(["first"], $ran);
+        self::assertSame(["first did it"], $worker->jobReports());
+    }
 }

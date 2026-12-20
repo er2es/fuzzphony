@@ -231,7 +231,8 @@ final readonly class IndexDefinition
         foreach ([...$this->manyFields(), ...$this->manyFilters()] as $one) {
             $many = $one->many;
             if ($many === null) {
-                continue;
+                // manyFields() and manyFilters() only hold fields that have many
+                continue; // @codeCoverageIgnore
             }
             $byTable[$many->from]['key'] = $many->keyColumns();
             $byTable[$many->from]['columns'][] = $many->column;

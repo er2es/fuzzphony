@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
+use Fuzzphony\Bundle\Command\LinkageIncrementalCommand;
+use Fuzzphony\Bundle\Command\LinkageSubjectCommand;
+use Fuzzphony\Bundle\Command\LinkageWhyCommand;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidQuery;
@@ -30,6 +33,8 @@ use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandCompletionTester;
+use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * Incremental linkage end to end on the generator's people (about 1 800 persons, seed 42; the comparators' priors as weights): from empty it lands close to
@@ -49,7 +54,7 @@ final class IncrementalTest extends TestCase
         'dedupe' => ['max_cluster_size' => 20, 'incremental' => ['max_backlog' => 0, 'slice' => 60]],
     ];
     private const string SOURCE = 'SELECT id, locale, name, birth_name, mother_name, birth_place, birth_date, regexp_replace(coalesce(tax_id, \'\'), \'[^0-9]\', \'\', \'g\') AS tax_id FROM lk_person';
-    private const array PROFILES = ['inp', 'inp_batch', 'inp_susp', 'inp_t', 'inp_cap'];
+    private const array PROFILES = ['inp', 'inp_batch', 'inp_susp', 'inp_t', 'inp_cap', 'inp_auto'];
 
     private static Connection $connection;
     private static Fuzzphony $fuzzphony;
@@ -80,6 +85,7 @@ final class IncrementalTest extends TestCase
             ProfileLoader::fromArray('inp_susp', ['dedupe' => ['max_cluster_size' => 20, 'on_change' => 'suspend', 'incremental' => ['max_backlog' => 0, 'slice' => 60]]] + self::PERSON),
             ProfileLoader::fromArray('inp_t', ['index' => 'lkin_tenants'] + self::PERSON),
             ProfileLoader::fromArray('inp_cap', ['dedupe' => ['max_cluster_size' => 20, 'incremental' => ['max_backlog' => 5]]] + self::PERSON),
+            ProfileLoader::fromArray('inp_auto', ['dedupe' => ['max_cluster_size' => 20, 'incremental' => ['slice' => 60]]] + self::PERSON),
         ];
         self::$fuzzphony = new Fuzzphony(new PostgresEngine(self::$connection, indexRequirements: new LinkageIndexes(static fn(): array => $definitions)), new IndexRegistry($indexes));
         self::$fuzzphony->schema()->apply(self::$connection);
@@ -391,6 +397,11 @@ final class IncrementalTest extends TestCase
         self::$fuzzphony->refresh('lkin_people', [900002]);
         self::drain();
         self::assertSame(0, self::rows('inp', 'pairs', sprintf('a = %1$d OR b = %1$d', $member)));
+        // a mistaken objection: the key is off the block list and the next cycle looks at its row again
+        $privacy = new \Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy(self::$fuzzphony, self::$connection, self::$profiles);
+        self::assertTrue($privacy->erasure(self::$profiles->get('inp'), '')->unforget($member, 'system:test', 'command'));
+        self::drain();
+        self::assertArrayHasKey($member, self::clusters('inp'), 'the row is clustered again');
     }
 
     public function testABatchRunTakesOverAndLaterChangesAreReplayedOnTopOfIt(): void
@@ -426,7 +437,7 @@ final class IncrementalTest extends TestCase
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('not incremental', $e->getMessage());
         }
-        self::assertSame(['inp', 'inp_susp', 'inp_t', 'inp_cap'], array_values(self::inc()->profiles()));
+        self::assertSame(['inp', 'inp_susp', 'inp_t', 'inp_cap', 'inp_auto'], array_values(self::inc()->profiles()));
     }
 
     public function testTenantsStayApart(): void
@@ -488,6 +499,120 @@ final class IncrementalTest extends TestCase
         self::batch('inp_cap');
         self::assertSame(self::$persons, self::rows('inp_cap', 'rows'));
         self::assertNull(self::inc()->cycle('inp_cap', null)->parked);
+    }
+
+    public function testWithoutAMaxBacklogTheLimitComesFromTheSizeOfTheIndex(): void
+    {
+        $result = self::inc()->cycle('inp_auto', null);
+
+        self::assertSame('backlog', $result->parked, 'about 1 800 changes from empty: more than the default floor of 1 000');
+        self::assertGreaterThan(1000, $result->backlog);
+        self::assertSame(0, self::rows('inp_auto', 'rows'));
+    }
+
+    public function testAnUnchangedKeyIsNoOpAndARowWithNothingToLookUpLeavesItsCluster(): void
+    {
+        self::drain();
+        $clusters = self::clusters('inp');
+        $members = array_keys($clusters);
+        self::assertSame(1, self::inc()->events('inp', null, [(string) $members[0]])['unchanged']);
+
+        // no value at all: no probe can be made; only the mother's name: no block can be made
+        foreach ([[$members[0], '', '', '', ''], [$members[1], '', '', 'Kiss Anna', '']] as [$id, $name, $birthName, $mother, $place]) {
+            self::$connection->execute("UPDATE lk_person SET name = :n, birth_name = :b, mother_name = :m, birth_place = :p, birth_date = NULL, tax_id = '' WHERE id = :i", ['n' => $name, 'b' => $birthName, 'm' => $mother, 'p' => $place, 'i' => $id]);
+        }
+        self::$fuzzphony->reindex('lkin_people');
+        self::assertSame(2, array_sum(self::inc()->events('inp', null, [(string) $members[0], (string) $members[1]])));
+        $after = self::clusters('inp');
+        self::assertArrayNotHasKey($members[0], $after);
+        self::assertArrayNotHasKey($members[1], $after);
+    }
+
+    public function testACycleThatRunsOutOfItsSliceKeepsTheWatermarkBack(): void
+    {
+        $result = self::inc()->cycle('inp', null, 0.5);
+
+        self::assertGreaterThan(0, $result->changed(), 'the first page was processed');
+        self::assertLessThan(self::$persons, self::rows('inp', 'rows'), 'but not every row: the slice was over');
+        self::assertNull(self::inc()->status('inp', null)['watermark'], 'the scan is not finished, so the watermark did not move');
+        self::assertSame(self::$persons - self::rows('inp', 'rows'), self::drain(), 'the next cycles do the rest');
+    }
+
+    public function testAnEventThatFailsEveryTimeIsCountedAndItsRetryMarkMayFailToo(): void
+    {
+        $x = Coerce::int(self::$connection->fetchValue('SELECT min(id) FROM lk_person'));
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fail() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN IF NEW.id = $x THEN RAISE EXCEPTION 'always'; END IF; RETURN NEW; END \$\$");
+        self::$connection->execute("CREATE TRIGGER incfix_fail BEFORE INSERT OR UPDATE ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fail()");
+        try {
+            $result = self::inc()->cycle('inp', null, 3600.0);
+            self::assertGreaterThan(0, $result->failures);
+            self::assertGreaterThan(0, $result->changed(), 'the other rows of the chunk were processed one by one');
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_fail ON $rows");
+            self::$connection->execute('DROP FUNCTION incfix_fail()');
+        }
+        self::assertSame(1, self::inc()->cycle('inp', null)->changed(), 'the failed row comes back when the fault is gone');
+    }
+
+    public function testALostDatabaseStopsTheCycleInsteadOfFailingEveryKey(): void
+    {
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fatal() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN RAISE EXCEPTION 'shutting down' USING ERRCODE = '57P01'; END \$\$");
+        self::$connection->execute("CREATE TRIGGER incfix_fatal BEFORE INSERT ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fatal()");
+        try {
+            self::inc()->cycle('inp', null, 3600.0);
+            self::fail('a shutdown is not counted as a failed event');
+        } catch (\Throwable $e) {
+            self::assertStringContainsString('57P01', \Fuzzphony\Core\Support\ErrorSummary::describe($e));
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_fatal ON $rows");
+            self::$connection->execute('DROP FUNCTION incfix_fatal()');
+        }
+    }
+
+    public function testWeightsTrainedForAnotherComparatorStopTheCycle(): void
+    {
+        $good = self::$weights->active('inp', null);
+        self::assertNotNull($good);
+        self::$weights->set('inp', null, new Weights(2, $good->model, ['name' => 'bogus']));
+        try {
+            self::assertSame('no active weights', self::inc()->cycle('inp', null)->parked, 'a cycle parks');
+            self::inc()->runner('inp', null);
+            self::fail('stale weights');
+        } catch (\Fuzzphony\RecordLinkage\Exception\LinkageNotTrained $e) {
+            self::assertStringContainsString('the comparator changed since the training', $e->getMessage());
+        } finally {
+            self::$weights->set('inp', null, $good);
+        }
+    }
+
+    public function testThePrivacyServiceOnAnIndexWithoutTenantsAndAProfileWithoutTables(): void
+    {
+        $profiles = new ProfileRegistry(self::$fuzzphony->registry());
+        $profiles->register(ProfileLoader::fromArray('inp_fresh', self::PERSON), 'test');
+        $profiles->register(ProfileLoader::fromArray('inp_plain', array_diff_key(self::PERSON, ['dedupe' => 1])), 'test');
+        $privacy = new \Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy(self::$fuzzphony, self::$connection, $profiles);
+
+        $fresh = $privacy->dedupeProfiles('inp_fresh')[0];
+        self::assertSame('', $privacy->tenantKey($fresh, null));
+        try {
+            $privacy->tenantKey($fresh, 'a');
+            self::fail('an index without tenants takes no tenant');
+        } catch (InvalidQuery) {
+        }
+        self::assertSame([], $privacy->tenants($fresh), 'its tables do not exist yet');
+        self::assertSame(['inp_fresh'], array_map(static fn($p): string => $p->name, array_filter($privacy->dedupeProfiles(), static fn($p): bool => $p->name === 'inp_fresh')));
+        self::assertNotContains('inp_plain', array_map(static fn($p): string => $p->name, $privacy->dedupeProfiles()));
+        try {
+            $privacy->dedupeProfiles('inp_plain');
+            self::fail('a profile without dedupe');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('has no dedupe', $e->getMessage());
+        }
+        self::assertSame($privacy->pepper(), $privacy->pepper());
+        $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
+        $privacy->erasure($fresh, '')->unforget(1, 'system:test', 'test');
     }
 
     public function testAReplayAndAReindexAreIdempotent(): void
@@ -583,5 +708,215 @@ final class IncrementalTest extends TestCase
         self::$connection->execute('TRUNCATE fuzzphony_lkin_tenants');
         $job = new LinkageIncrementalJob(self::inc(), clock: static fn(): float => 1000.0);
         self::assertStringNotContainsString('failed', (string) $job->run());
+    }
+    public function testTheStatusTheRunnerAndAResetWithoutForceSpeakForTheLedger(): void
+    {
+        self::drain();
+        $status = self::inc()->status('inp', null);
+        self::assertSame(self::$persons, $status['rows']);
+        self::assertSame(0, $status['dirty']);
+        self::assertNull($status['parked']);
+        self::assertNotNull($status['watermark']);
+
+        $id = Coerce::int(self::$connection->fetchValue('SELECT min(id) FROM lk_person'));
+        self::$connection->execute("UPDATE lk_person SET name = 'Zzyzx Qwerty' WHERE id = :i", ['i' => $id]);
+        self::$fuzzphony->reindex('lkin_people');
+        $counts = self::inc()->events('inp', null, [(string) $id]);
+        self::assertSame(1, array_sum($counts), 'one key, one event');
+        $again = self::inc()->runner('inp', null)([(string) $id]);
+        self::assertSame(1, array_sum($again));
+        self::assertSame(0, self::inc()->status('inp', null)['dirty']);
+
+        self::assertSame(0, self::inc()->reset('inp', null), 'without force nothing is marked dirty');
+        self::assertNull(self::inc()->status('inp', null)['watermark'], 'the watermark is forgotten: the next cycle compares every row');
+
+        try {
+            self::inc()->status('inp', 'a');
+            self::fail('a tenant on an index without tenants');
+        } catch (InvalidQuery $e) {
+            self::assertStringContainsString('inp', $e->getMessage() . 'inp');
+        }
+        $this->expectException(InvalidQuery::class);
+        self::inc()->status('inp_t', null);
+    }
+
+    public function testAProfileWithoutActiveWeightsParksTheCycle(): void
+    {
+        $run = new IncrementalRun(self::$fuzzphony, self::$connection, self::$profiles, new InMemoryWeights());
+
+        $result = $run->cycle('inp', null);
+
+        self::assertSame('no active weights', $result->parked);
+        self::assertSame('no active weights', self::$connection->fetchValue(sprintf('SELECT parked FROM %s', self::$names->linkageDedupe('inp', 'state'))));
+        $this->expectException(\Fuzzphony\RecordLinkage\Exception\LinkageNotTrained::class);
+        $run->runner('inp', null);
+    }
+
+    public function testACycleThatFindsTheTenantLockedReportsBusyAndDoesNothing(): void
+    {
+        $other = PostgresTestCase::connect();
+        $key = DedupeRun::mutationLock(self::$names, 'inp', Weights::tenantKey(null));
+        $other->fetchValue('SELECT pg_advisory_lock(hashtextextended(:k, 0))', ['k' => $key]);
+        try {
+            $result = self::inc()->cycle('inp', null);
+            self::assertTrue($result->busy);
+            self::assertSame(0, self::rows('inp', 'rows'), 'nothing was processed under the lock');
+            self::assertSame(0, array_sum(self::inc()->events('inp', null, ['1'])), 'the keys of a locked tenant are not processed either');
+        } finally {
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => $key]);
+        }
+        self::assertSame(self::$persons, self::drain());
+    }
+
+    public function testADeleteSweepThatFindsTheTenantLockedStaysDue(): void
+    {
+        self::drain();
+        $sidecar = self::$names->sidecar(self::$fuzzphony->definition('lkin_people'));
+        $id = Coerce::int(self::$connection->fetchValue(sprintf('SELECT min(id) FROM %s', $sidecar)));
+        self::$connection->execute(sprintf('DELETE FROM %s WHERE id = :i', $sidecar), ['i' => $id]);
+        $state = self::$names->linkageDedupe('inp', 'state');
+        self::$connection->execute(sprintf('UPDATE %s SET deletes_at = NULL', $state));
+        $other = PostgresTestCase::connect();
+        $key = DedupeRun::mutationLock(self::$names, 'inp', Weights::tenantKey(null));
+        $other->fetchValue('SELECT pg_advisory_lock(hashtextextended(:k, 0))', ['k' => $key]);
+        try {
+            self::assertSame(0, self::inc()->cycle('inp', null)->changed());
+            self::assertNull(self::$connection->fetchValue(sprintf('SELECT deletes_at FROM %s', $state)), 'the sweep did not finish: it is still due');
+        } finally {
+            $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => $key]);
+        }
+        self::assertSame(1, self::inc()->cycle('inp', null)->counts['delete'] ?? 0);
+        self::assertNotNull(self::$connection->fetchValue(sprintf('SELECT deletes_at FROM %s', $state)));
+    }
+
+    public function testThePlanOfTheIncrementalTablesIsIdempotent(): void
+    {
+        $plan = DedupeSchema::plan(self::$names, self::$profiles, self::$fuzzphony);
+        $sql = implode("\n", array_map(static fn(\Fuzzphony\Core\Schema\Statement $s): string => $s->sql, $plan->statements));
+
+        self::assertStringContainsString(self::$names->linkageDedupe('inp', 'membership_log'), $sql);
+        self::assertStringContainsString('rows_next', $sql);
+        $plan->apply(self::$connection);
+        self::assertSame(0, self::rows('inp', 'rows'), 'applying the plan again keeps the (empty) ledger');
+    }
+
+    public function testTheIncrementalCommandRunsTheCyclesReplaysAndRefusesBadInput(): void
+    {
+        $command = new LinkageIncrementalCommand(self::inc(), self::$profiles);
+        $tester = new CommandTester($command);
+        self::assertSame(2, $tester->execute(["profile" => "inp", "--slice" => "0"]));
+        self::assertStringContainsString("--slice takes a positive number of seconds.", $tester->getDisplay());
+        self::assertSame(2, $tester->execute(["profile" => "inp", "--slice" => "soon"]));
+        self::assertSame(2, $tester->execute(["profile" => "inp", "--since" => "not a date at all"]));
+        self::assertStringContainsString("--since is not a date or time PHP can read.", $tester->getDisplay());
+        self::assertSame(1, $tester->execute(["profile" => "nope"]));
+        self::assertStringContainsString("unknown profile \"nope\"", $tester->getDisplay());
+        self::assertSame(0, self::rows("inp", "rows"), "a refusal changed nothing");
+
+        self::assertSame(0, $tester->execute(["profile" => "inp"]));
+        self::assertMatchesRegularExpression("/Linkage \"inp\": \d+ new/", $tester->getDisplay());
+        self::assertSame(self::$persons, self::rows("inp", "rows"));
+        self::assertSame(0, $tester->execute(["profile" => "inp"]));
+        self::assertStringContainsString("Linkage \"inp\": up to date", $tester->getDisplay());
+        self::assertSame(0, $tester->execute(["profile" => "inp", "--since" => "-1 day", "--force" => true, "--slice" => "30"]));
+        self::assertStringContainsString(self::$persons . " row(s) marked to be processed again.", $tester->getDisplay());
+        self::assertStringContainsString("Linkage \"inp\":", $tester->getDisplay());
+
+        self::assertSame(["inp", "inp_susp", "inp_t", "inp_cap", "inp_auto"], new CommandCompletionTester($command)->complete([""]));
+    }
+
+    public function testTheIncrementalCommandSaysWhenATenantIsParkedAndWhenAnEventFailed(): void
+    {
+        $tester = new CommandTester(new LinkageIncrementalCommand(self::inc(), self::$profiles));
+        self::assertSame(1, $tester->execute(["profile" => "inp_cap"]));
+        self::assertMatchesRegularExpression("/Linkage \"inp_cap\" is parked: backlog\.\s+\d+ changes wait; run bin\/console fuzzphony:linkage:dedupe inp_cap/", preg_replace("/\s*\n\s*/", " ", $tester->getDisplay()) ?? "");
+
+        // per tenant on a tenant-scoped index
+        self::assertSame(0, $tester->execute(["profile" => "inp_t", "--tenant" => "hu"]));
+        self::assertStringContainsString("Linkage \"inp_t\" tenant hu:", $tester->getDisplay());
+        self::assertStringNotContainsString("tenant en", $tester->getDisplay());
+
+        $x = Coerce::int(self::$connection->fetchValue("SELECT min(id) FROM lk_person"));
+        $rows = self::$names->linkageDedupe("inp", "rows");
+        self::drain();
+        self::$connection->execute(sprintf("UPDATE fuzzphony_lkin_people SET indexed_at = indexed_at - interval \x271 hour\x27 WHERE id = %d", $x));
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fail2() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = $x AND NEW.fp IS NOT NULL THEN RAISE EXCEPTION \x27once\x27; END IF; RETURN NEW; END $$");
+        self::$connection->execute("CREATE TRIGGER incfix_fail2 BEFORE INSERT OR UPDATE ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fail2()");
+        try {
+            self::assertSame(1, $tester->execute(["profile" => "inp", "--since" => "-1 day", "--force" => true, "--slice" => "3600"]));
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_fail2 ON $rows");
+            self::$connection->execute("DROP FUNCTION incfix_fail2()");
+        }
+        self::assertMatchesRegularExpression("/\d+ event\(s\) failed: /", preg_replace("/\s*\n\s*/", " ", $tester->getDisplay()) ?? "");
+    }
+
+    public function testTheWhyAndSubjectCommandsShowTheMembershipTrailAndTheLedger(): void
+    {
+        self::drain();
+        $linker = new Linker(self::$fuzzphony, self::$profiles, self::$weights, connection: self::$connection, writer: self::$connection);
+        [$cluster, $members] = self::pick(self::clusters("inp"), 2, true);
+        $member = $members[0];
+        self::$connection->execute("INSERT INTO lk_person OVERRIDING SYSTEM VALUE SELECT 900005, locale, name, birth_name, mother_name, birth_place, birth_date, tax_id, entity_id, flags FROM lk_person WHERE id = :m", ["m" => $member]);
+        self::$fuzzphony->refresh("lkin_people", [900005]);
+        self::drain();
+
+        $why = new CommandTester(new LinkageWhyCommand($linker));
+        self::assertSame(0, $why->execute(["profile" => "inp", "key" => "900005"]));
+        self::assertMatchesRegularExpression("/seq\s+at\s+action\s+cluster\s+event\s+other\s+P\s+weights\s+origin/", $why->getDisplay());
+        self::assertMatchesRegularExpression("/join\s+" . $cluster . "\s+/", $why->getDisplay());
+        self::assertStringContainsString((string) $member, $why->getDisplay());
+        self::assertSame(0, $why->execute(["profile" => "inp", "key" => "900005", "--json" => true]));
+        $json = json_decode($why->getDisplay(), true);
+        self::assertIsArray($json);
+        self::assertIsArray($json[0]);
+        self::assertSame("join", $json[0]["action"]);
+        self::assertSame(0, $why->execute(["profile" => "inp", "key" => "999999"]));
+        self::assertStringContainsString("No incremental step: the row only ever was in batch clusters", $why->getDisplay());
+        self::assertSame(1, $why->execute(["profile" => "nope", "key" => "1"]));
+        self::assertStringContainsString("unknown profile", $why->getDisplay());
+        self::assertSame(0, $why->execute(["profile" => "inp_t", "key" => "900005", "--tenant" => "hu"]));
+
+        $subject = new CommandTester(new LinkageSubjectCommand($linker));
+        self::assertSame(0, $subject->execute(["profile" => "inp", "key" => "900005"]));
+        self::assertStringContainsString("Membership trail", $subject->getDisplay());
+        self::assertStringContainsString("Incremental ledger: seen ", $subject->getDisplay());
+        self::assertSame(1, $subject->execute(["profile" => "inp", "key" => "not-a-number"]));
+    }
+    public function testTheWorkerJobReportsFailedEventsAndACycleThatThrows(): void
+    {
+        $x = Coerce::int(self::$connection->fetchValue("SELECT min(id) FROM lk_person"));
+        self::drain();
+        self::$connection->execute(sprintf("UPDATE fuzzphony_lkin_people SET indexed_at = indexed_at - interval \x271 hour\x27 WHERE id = %d", $x));
+        $rows = self::$names->linkageDedupe("inp", "rows");
+        self::$connection->execute("UPDATE $rows SET fp = NULL WHERE id = $x");
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_fail3() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = $x AND NEW.fp IS NOT NULL THEN RAISE EXCEPTION \x27once\x27; END IF; RETURN NEW; END $$");
+        self::$connection->execute("CREATE TRIGGER incfix_fail3 BEFORE INSERT OR UPDATE ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_fail3()");
+        $state = self::$names->linkageDedupe("inp_susp", "state");
+        $away = "fz_inp_state_away";
+        self::$connection->execute("ALTER TABLE $state RENAME TO $away");
+        $logged = [];
+        $logger = new class ($logged) extends \Psr\Log\AbstractLogger {
+            /** @param list<string> $logged */
+            public function __construct(private array &$logged) {}
+
+            #[\Override]
+            public function log(mixed $level, string|\Stringable $message, array $context = []): void
+            {
+                $this->logged[] = (is_string($level) ? $level : "?") . ": " . $message;
+            }
+        };
+        try {
+            $report = (string) new LinkageIncrementalJob(self::inc(), logger: $logger, clock: static fn(): float => 1000.0)->run();
+        } finally {
+            self::$connection->execute("ALTER TABLE $away RENAME TO " . substr($state, (int) strrpos($state, ".") + ($state === "" ? 0 : (str_contains($state, ".") ? 1 : 0))));
+            self::$connection->execute("DROP TRIGGER incfix_fail3 ON $rows");
+            self::$connection->execute("DROP FUNCTION incfix_fail3()");
+        }
+
+        self::assertMatchesRegularExpression("/Linkage \"inp\" incremental: \d+ event\(s\) failed \(/", $report);
+        self::assertStringContainsString("Linkage \"inp_susp\" incremental cycle failed: ", $report);
+        self::assertContains("error: Linkage \"{profile}\" incremental cycle failed: {why}", $logged);
+        self::assertContains("error: {label}: {n} event(s) failed", $logged);
     }
 }

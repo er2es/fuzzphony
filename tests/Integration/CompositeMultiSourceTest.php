@@ -110,6 +110,31 @@ final class CompositeMultiSourceTest extends TestCase
         return array_map(static fn(array $r): string => Coerce::str($r['id']) . ' ' . Coerce::str($r['kind']) . ' ' . Coerce::str($r['src_id']), $this->connection->fetchAll('SELECT id, kind, src_id FROM fuzzphony_cms_site ORDER BY id'));
     }
 
+    public function testTheDoctorCountsTheWatchColumnsOfACompositeSourceByItsName(): void
+    {
+        $site = IndexDefinition::builder('cms_site')
+            ->source('order', 'SELECT id, title, NULL::text AS tags FROM fz_cms_order', watch: ['fz_cms_order' => 'SELECT :id'], returnable: ['title'])
+            ->source(
+                'line',
+                'SELECT l.order_id, l.line_no, l.label AS title, NULL::text AS tags FROM fz_cms_line AS l',
+                watch: ['fz_cms_line' => ['ids' => 'SELECT l.order_id FROM fz_cms_line AS l WHERE l.order_id = :order_id AND l.line_no = :line_no', 'key' => ['order_id', 'line_no']]],
+                idType: 'int',
+                idColumn: ['order_id', 'line_no'],
+                returnable: ['title', 'line_no'],
+            )
+            ->field('title', 'A')->field('tags', 'B')->language('english')->sync('queue')->build();
+        $this->fuzzphony = new Fuzzphony($this->engine, new IndexRegistry([$site]));
+        $this->fuzzphony->schema()->apply($this->connection);
+
+        $messages = array_map(
+            static fn(Check $c): string => $c->name . ': ' . $c->message,
+            array_values(array_filter($this->fuzzphony->inspect('cms_site')->checks, static fn(Check $c): bool => str_starts_with($c->name, 'Source "line": Watch on'))),
+        );
+
+        self::assertCount(1, $messages);
+        self::assertStringStartsWith('Source "line": Watch on fz_cms_line: the watch query returns 1 column(s) but a document id has 2 (order_id, line_no)', $messages[0]);
+    }
+
     public function testTheStoredKeyIsTheKindAndTheCanonicalKey(): void
     {
         $this->install();

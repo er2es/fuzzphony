@@ -91,4 +91,13 @@ final class SourceFieldsTest extends TestCase
         self::assertStringContainsString('d."id"::text AS fz_id', $statement->sql);
         self::assertSame(['{7,9}'], array_values($statement->params));
     }
+
+    public function testNoStatementWhenNoAskedColumnIsReadableForTheHitsOrTheViewer(): void
+    {
+        $hits = [self::hit('items', 7)];
+
+        self::assertNull(self::fields()->statement(self::index(), new SearchQuery('x'), $hits, ['not_a_column']), 'the source has no such column');
+        self::assertNull(self::fields()->statement(self::index(), new SearchQuery('x')->restrictedTo(['title']), $hits, ['secret']), 'a granted column the viewer lacks is never selected');
+        self::assertNull(self::fields()->statement(self::index(), new SearchQuery('x'), [], ['title']), 'no hits, no statement');
+    }
 }

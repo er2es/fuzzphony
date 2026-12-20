@@ -247,4 +247,27 @@ final class DefinitionSuggesterTest extends TestCase
         self::assertSame(0.01, $index->profile('popular')->boost);
         self::assertStringContainsString('Could not estimate the range of "rating"; boost weight 0.01 is a guess', implode("\n", $suggestion->notes));
     }
+
+    public function testACompositeIdLeavesForeignKeysUnjoinedAndRefusesAnUnsafeColumnName(): void
+    {
+        $author = new TableProfile('author', [new ColumnProfile('id', ColumnKind::Int, 'bigint', false), new ColumnProfile('name', ColumnKind::Text, 'text', false, 20, 100)], 'id');
+        $table = new TableProfile('line', [
+            new ColumnProfile('order_id', ColumnKind::Int, 'bigint', false),
+            new ColumnProfile('line_no', ColumnKind::Int, 'integer', false),
+            new ColumnProfile('title', ColumnKind::Text, 'text', false, 40, 1_000),
+            new ColumnProfile('author_id', ColumnKind::Int, 'bigint', false, 8, 30, 30),
+        ], null, 1_000, [new ForeignKey('author_id', 'author', 'id', $author)], [], ['order_id', 'line_no']);
+
+        $suggestion = new DefinitionSuggester()->suggest($table);
+        self::assertNotNull($suggestion->definition, implode("\n", $suggestion->notes));
+        self::assertContains('Foreign keys are not joined for a composite id; add the related labels by hand.', $suggestion->notes);
+
+        $odd = new TableProfile('line', [
+            new ColumnProfile('order id', ColumnKind::Int, 'bigint', false),
+            new ColumnProfile('line_no', ColumnKind::Int, 'integer', false),
+        ], null, 10, [], [], ['order id', 'line_no']);
+        $refused = new DefinitionSuggester()->suggest($odd);
+        self::assertNull($refused->definition);
+        self::assertStringContainsString('Id column "order id" name is not a plain identifier', implode("\n", $refused->notes));
+    }
 }

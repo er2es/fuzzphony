@@ -330,6 +330,51 @@ final class CompositeIdSyncTest extends TestCase
         }
     }
 
+    public function testTheWatchColumnCountIgnoresAMissingTableAndAFailingCleanUp(): void
+    {
+        $definition = IndexDefinition::builder('cs_lines')
+            ->fromQuery('SELECT tenant, line_no, label FROM fz_cs_line', ['tenant', 'line_no'])
+            ->idType(['tenant' => 'string', 'line_no' => 'int'])->field('label', 'A')->language('english')
+            ->watch('fz_cs_tag', 'SELECT l.tenant FROM fz_cs_line AS l WHERE l.tenant = :tenant AND l.line_no = :line_no', ['tenant', 'line_no'])->build();
+        $this->fuzzphony = new Fuzzphony($this->engine, new IndexRegistry([$definition]));
+        $this->fuzzphony->schema()->apply($this->connection);
+        $problems = static fn(Fuzzphony $f): array => array_values(array_map(static fn(Check $c): string => $c->message, array_filter($f->inspect('cs_lines')->checks, static fn(Check $c): bool => $c->name === 'Watch on fz_cs_tag')));
+
+        // the cleanup of the temporary view fails: the answer is the same
+        $failing = new InterceptingConnection($this->connection, execute: static function (string $sql): void {
+            if (str_starts_with($sql, 'DROP VIEW IF EXISTS')) {
+                throw new \RuntimeException('the connection is gone');
+            }
+        });
+        $other = new Fuzzphony(new PostgresEngine($failing), new IndexRegistry([$definition]));
+        self::assertCount(1, $problems($other));
+
+        // the watched table is gone: the trigger check says so, this one stays quiet
+        $this->connection->execute('DROP TABLE fz_cs_tag CASCADE');
+        self::assertSame([], $problems($this->fuzzphony));
+    }
+
+    public function testTheKeyRowChecksAreLeftOutWhenTheSourceCannotBeRead(): void
+    {
+        $definition = IndexDefinition::builder('cs_lines')
+            ->fromQuery('SELECT tenant, line_no, label FROM fz_cs_line', ['tenant', 'line_no'])
+            ->idType(['tenant' => 'string', 'line_no' => 'int'])->field('label', 'A')->language('english')->sync('manual')->build();
+        $fuzzphony = new Fuzzphony($this->engine, new IndexRegistry([$definition]));
+        $fuzzphony->schema()->apply($this->connection);
+        $unreadable = new InterceptingConnection($this->connection, fetchAll: static function (string $sql): ?array {
+            if (str_contains($sql, 'octet_length')) {
+                throw new \RuntimeException('the source cannot be read');
+            }
+
+            return null;
+        });
+
+        $normal = $fuzzphony->inspect('cs_lines')->checks;
+        $checks = new Fuzzphony(new PostgresEngine($unreadable), new IndexRegistry([$definition]))->inspect('cs_lines')->checks;
+
+        self::assertLessThan(count($normal), count($checks), 'the key checks need rows; without them the others still run');
+    }
+
     /** A watch query that is not placeholder-only is counted by the doctor: too few columns fail every write, too many are ignored. */
     public function testTheDoctorCountsTheColumnsOfACompositeWatchQuery(): void
     {

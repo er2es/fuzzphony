@@ -44,7 +44,8 @@ final readonly class ManyCheck
         foreach ([...$index->manyFields(), ...$index->manyFilters()] as $one) {
             $many = $one->many;
             if (!$many instanceof ManyValues) {
-                continue;
+                // manyFields() and manyFilters() only hold fields with many
+                continue; // @codeCoverageIgnore
             }
             $isField = $one instanceof FieldDefinition;
             $label = sprintf('Values %s "%s"', $isField ? 'field' : 'filter', $one->name);

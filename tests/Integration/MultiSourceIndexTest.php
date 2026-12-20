@@ -435,6 +435,37 @@ final class MultiSourceIndexTest extends TestCase
         self::assertSame(0, Coerce::int($this->connection->fetchValue("SELECT count(*) FROM fuzzphony_watches WHERE index_name = 'site'")));
     }
 
+    public function testAKeyThatIsNotOfTheTypeOfItsSourceIsRefusedBeforeTheDatabaseSeesIt(): void
+    {
+        $fuzzphony = $this->install($this->definition('manual'));
+        foreach ([['product:two', 'an integer'], ['article:not-a-uuid', 'a UUID']] as [$key, $type]) {
+            try {
+                $fuzzphony->refresh('site', [$key]);
+                self::fail($key . ' is not a key of its source');
+            } catch (\Fuzzphony\Core\Exception\InvalidArgument $e) {
+                self::assertStringContainsString('with ' . $type . ' id; the id given is not one.', $e->getMessage());
+                self::assertStringNotContainsString(explode(':', $key)[1], $e->getMessage(), 'the value stays out of the message');
+            }
+        }
+    }
+
+    public function testTheRequestedRebuildsAreReadEvenWhenTheLogCannotBeDrained(): void
+    {
+        $index = $this->definition();
+        $this->install($index);
+        $this->connection->execute("INSERT INTO fuzzphony_queue (index_name, doc_id) VALUES ('site', '*:article')");
+        $failing = new InterceptingConnection($this->connection, fetchValue: static function (string $sql): mixed {
+            if (str_contains($sql, 'drain') || str_contains($sql, 'watch_log')) {
+                throw new \RuntimeException('the log cannot be read');
+            }
+
+            return null;
+        });
+
+        self::assertSame(['article'], new PostgresEngine($failing)->rebuildRequestedSources($index), 'the queue as it is decides');
+        $this->connection->execute("DELETE FROM fuzzphony_queue WHERE index_name = 'site'");
+    }
+
     public function testAHealthyMultiSourceIndexHasNoDoctorError(): void
     {
         $fuzzphony = $this->install($this->definition());

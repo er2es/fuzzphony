@@ -294,4 +294,24 @@ final class GazetteerTest extends TestCase
         unlink($file);
         rmdir(dirname($file));
     }
+    public function testAFileWithMoreRowsThanTheLimitIsRefused(): void
+    {
+        $rows = "id,name,kind\n" . implode("\n", array_map(static fn(int $i): string => $i . ",Place" . $i . ",city", range(1, GazetteerLoader::MAX_ROWS + 1))) . "\n";
+        $file = $this->write($rows);
+        try {
+            GazetteerLoader::read($file);
+            self::fail("too many rows");
+        } catch (\Fuzzphony\Core\Exception\InvalidDefinition $e) {
+            self::assertSame(["more than 200000 rows"], $e->violations);
+        }
+    }
+
+    public function testTwoUnrelatedPlacesThatAreTheSameForThePackAloneStayExact(): void
+    {
+        $this->write("id,name,kind,parent,valid_to\nx:a,Xx ker,canonical,,\nx:b,Xx,canonical,,\n");
+        $result = $this->comparator()->compare('Xx ker', 'Xx');
+
+        self::assertSame('exact', $result->level);
+        self::assertSame(1.0, $result->similarity);
+    }
 }

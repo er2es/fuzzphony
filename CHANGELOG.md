@@ -11,6 +11,18 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-20
+
+No library behaviour change and no schema change. The demo image moves to the newest PHP 8.5, and the test suite closes its coverage gaps: line coverage of `src/` goes from 97.3 % to 99.96 % in a full run (the last eight lines were closed afterwards).
+
+### Changed
+
+- **Demo runs on PHP 8.5.14** (was 8.5.11), pinned by digest; demo dependencies refreshed (twig/html-extra 3.32.0). Affects only the demo image.
+
+### Tests
+
+- **Over 100 new behaviour tests** for the linkage commands, the incremental run, erasure and GDPR paths, definition edge cases, inspection probes and the worker. No existing test was weakened; a few unreachable defensive lines carry `@codeCoverageIgnore` with the reason beside them.
+
 ## [1.2.2] - 2026-12-19
 
 The library changes only in the doctor output and an internal worker argument. Most of this release is the demo: a stricter Content-Security-Policy, a design system, request tracing and health endpoints, saved views and a Hungarian interface, quality tools; plus test-suite fixes. No schema change.
@@ -1804,7 +1816,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/er2es/fuzzphony/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/er2es/fuzzphony/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/er2es/fuzzphony/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/er2es/fuzzphony/compare/v1.1.9...v1.2.0

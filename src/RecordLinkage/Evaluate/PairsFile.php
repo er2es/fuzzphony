@@ -63,7 +63,8 @@ final class PairsFile
         }
         $handle = fopen($path, 'rb');
         if ($handle === false) {
-            throw new InvalidQuery('The pairs file cannot be read.');
+            // the file vanished between the readability check above and the open
+            throw new InvalidQuery('The pairs file cannot be read.'); // @codeCoverageIgnore
         }
         try {
             $header = fgets($handle);

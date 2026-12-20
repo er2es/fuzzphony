@@ -11,7 +11,9 @@ use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Sync\Worker;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Tests\Fixtures\Indexes;
+use Fuzzphony\Tests\Integration\InterceptingConnection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use Fuzzphony\Tests\Unit\Core\Observability\RecordingMetricsCollector;
 use PHPUnit\Framework\TestCase;
@@ -89,6 +91,20 @@ final class WorkerCommandTest extends TestCase
         self::assertSame([], $this->queued());
         self::assertSame(0, Coerce::int($connection->fetchValue('SELECT count(*) FROM fuzzphony_products')), 'the empty source emptied the index in place');
         self::assertNull($connection->fetchValue("SELECT to_regclass('fuzzphony_products__next')"));
+    }
+
+    public function testAQueueThatCannotBeProcessedIsReportedAndTheCommandFails(): void
+    {
+        $this->queueModeFuzzphony();
+        $failing = new PostgresEngine(new InterceptingConnection($this->context->connection, fetchValue: static fn(string $sql): mixed => str_starts_with(ltrim($sql), 'WITH batch') ? throw new \RuntimeException('secret detail') : null));
+        $fuzzphony = new Fuzzphony($failing, new IndexRegistry([Indexes::products('queue')]));
+
+        $tester = new CommandTester(new WorkerCommand($fuzzphony));
+        $status = $tester->execute(['--once' => true], ['interactive' => false, 'capture_stderr_separately' => true]);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('The queue of "products" could not be processed; its items stay queued', $tester->getErrorOutput());
+        self::assertStringNotContainsString('secret detail', $tester->getErrorOutput(), 'only the class: the message can carry source data');
     }
 
     public function testAFailedRebuildKeepsItsJob(): void

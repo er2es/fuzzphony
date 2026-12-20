@@ -29,6 +29,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileDefinition;
 use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Doctor\DecisionDoctor;
+use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\LinkQuery;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
@@ -44,6 +45,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsStore;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use Fuzzphony\Tests\Support\ChildProcess;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -698,6 +700,28 @@ final class ReviewDecisionTest extends TestCase
         return array_map(static fn(array $r): string => Coerce::int($r['a']) . '-' . Coerce::int($r['b']), self::$connection->fetchAll(sprintf("SELECT a, b FROM %s WHERE tenant = 'string:%s' ORDER BY a, b", self::t($profile, 'decisions'), $tenant)));
     }
 
+    public function testTheMembershipTrailOfAProfileThatIsNotIncrementalIsRefused(): void
+    {
+        $this->expectException(InvalidQuery::class);
+        $this->expectExceptionMessage('is not incremental');
+        self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a')->whyClustered(1);
+    }
+
+    public function testABulkDecisionPagesThroughManyPairsAndSkipsThoseWhoseRowsAreGone(): void
+    {
+        $a = self::linker(self::$connection)->profile('rvp')->asSystem()->forTenant('a');
+        $review = self::t('rvp', 'review');
+        $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a'", $review));
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability) SELECT 'string:a', 700000 + i, 800000 + i, :r, 0.5 FROM generate_series(1, 450) i", $review), ['r' => $run]);
+        try {
+            $criteria = BulkCriteria::parse(['between:0.49999,0.50001']);
+            $done = $a->decideWhere($criteria, ReviewDecision::Different, null, new BulkOptions(5000, true));
+            self::assertSame([450, 450], [$done->selected - $done->changed, $done->skipped], 'every pair of a row that is gone is skipped, over three pages of 200');
+        } finally {
+            self::$connection->execute(sprintf('DELETE FROM %s WHERE a >= 700000', $review));
+        }
+    }
+
     public function testABulkDecisionIsADryRunUntilAppliedAndDecidesExactlyTheSelection(): void
     {
         $linker = self::linker(self::$connection);
@@ -919,5 +943,45 @@ final class ReviewDecisionTest extends TestCase
         self::assertSame([true, true, $open], [$json['applied'], $json['undo'], $json['changed']]);
         self::assertSame($before, self::decided());
         self::dedupe('rvp', 'a');
+    }
+    public function testTheReviewAndDecideCommandsSayRemovedAndConflictAndCompleteProfiles(): void
+    {
+        $linker = self::linker(self::$connection);
+        $review = new CommandTester(new LinkageReviewCommand($linker));
+        self::assertSame(0, $review->execute(["profile" => "rvp", "--tenant" => "nobody"]));
+        self::assertStringContainsString("No open review pair.", $review->getDisplay());
+        self::assertContains("rvp", new CommandCompletionTester(new LinkageReviewCommand($linker))->complete([""]));
+
+        $decide = new CommandTester(new LinkageDecideCommand($linker));
+        $base = ["profile" => "rvp", "--tenant" => "a"];
+        self::assertSame(0, $decide->execute($base + ["a" => "5", "b" => "6", "decision" => "same"]));
+        self::assertSame(0, $decide->execute($base + ["a" => "6", "b" => "7", "decision" => "same"]));
+        self::assertSame(0, $decide->execute($base + ["a" => "5", "b" => "7", "decision" => "different"]));
+        self::assertStringContainsString("Conflict: ", $decide->getDisplay());
+        self::assertStringContainsString("5 ~ 6, 6 ~ 7", $decide->getDisplay());
+        self::assertSame(0, $decide->execute($base + ["a" => "5", "b" => "7", "decision" => "same"]));
+        self::assertStringContainsString("5 ~ 7: decided same (was different)", $decide->getDisplay());
+        foreach ([[5, 6], [6, 7], [5, 7]] as [$a, $b]) {
+            self::assertSame(0, $decide->execute($base + ["a" => (string) $a, "b" => (string) $b, "--undo" => true]));
+        }
+        self::assertStringContainsString("5 ~ 7: the \"same\" decision is removed; the next dedupe run applies it.", $decide->getDisplay());
+        $completion = new CommandCompletionTester(new LinkageDecideCommand($linker));
+        self::assertContains("rvp", $completion->complete([""]));
+        self::assertSame(["same", "different"], $completion->complete(["rvp", "1", "2", ""]));
+
+        $where = new CommandTester(new LinkageDecideWhereCommand($linker));
+        self::assertSame(0, $where->execute($base + ["--decision" => "same", "--p" => [">=0"], "--undo" => true]));
+        self::assertStringContainsString("(including decisions made by hand)", $where->getDisplay());
+        $whereCompletion = new CommandCompletionTester(new LinkageDecideWhereCommand($linker));
+        self::assertContains("rvp", $whereCompletion->complete([""]));
+        self::assertSame(["same", "different"], $whereCompletion->complete(["rvp", "--decision", ""]));
+    }
+    public function testTheLinkageDoctorRunsTheDecisionAndPrivacyChecksOfAProfileWithDedupe(): void
+    {
+        $fz = self::fuzzphony();
+        $names = array_map(static fn($c): string => $c->name, new LinkageDoctor($fz, self::profiles($fz), self::$connection, self::$names)->checks(self::index()));
+
+        self::assertContains("Linkage \"rvp\" profile", $names);
+        self::assertNotSame([], array_filter($names, static fn(string $n): bool => str_contains($n, "data protection")), "the privacy checks are part of it");
     }
 }

@@ -226,7 +226,8 @@ final readonly class FederatedSearch
                     }
                 }
                 if ($promoted === null || $victim < 0) {
-                    break; // cannot happen: the floors add up to at most the limit
+                    // cannot happen: the floors add up to at most the limit
+                    break; // @codeCoverageIgnore
                 }
                 --$count[$first[$victim]['order']];
                 ++$count[$order];

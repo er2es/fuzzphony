@@ -74,7 +74,8 @@ final readonly class RunLedger
             $this->x->resetScoring();
             $this->x->dropParts();
         } elseif ($phase === 'swap') {
-            $this->x->cursor['phase'] = 'cluster'; // its tables are UNLOGGED too; clustering is cheap and deterministic
+            // its tables are UNLOGGED too; clustering is cheap and deterministic (a crash between the cluster save and the swap, not reproducible in a test)
+            $this->x->cursor['phase'] = 'cluster'; // @codeCoverageIgnore
         }
     }
 

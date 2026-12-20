@@ -122,4 +122,17 @@ final class ScorePartitionTest extends TestCase
         $this->expectException(\Fuzzphony\Core\Exception\InvalidDefinition::class);
         ProfileLoader::fromArray('p', $base + ['dedupe' => ['worker_timeout' => -1]]);
     }
+    public function testAChildThatCannotBeStartedIsNamedAndTheOthersAreNotLeftRunning(): void
+    {
+        $_SERVER["APP_ENV"] = "test"; // handed on to the children
+        set_error_handler(static fn(int $no, string $message): bool => str_contains($message, "proc_open")); // the warning of the failed start
+        try {
+            $this->expectException(DedupeRefused::class);
+            $this->expectExceptionMessage("Scoring worker 2 of 2 could not be started.");
+            \Fuzzphony\RecordLinkage\Dedupe\ScoreWorkers::run([0, 1], 2, static fn(int $p, int $of): array => $p === 0 ? [\PHP_BINARY, "-r", "exit(0);"] : ["/no/such/dir/php"]);
+        } finally {
+            restore_error_handler();
+            unset($_SERVER["APP_ENV"]);
+        }
+    }
 }

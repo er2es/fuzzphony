@@ -319,4 +319,27 @@ final class RetrainJobTest extends TestCase
         self::assertSame(CheckStatus::Ok, $auto->status);
         self::assertStringContainsString('version 2 activated', $auto->message);
     }
+    public function testAMissingWeightsTableUnreadableWeightsAndAFailingTrainingNeverStopTheWorker(): void
+    {
+        $weights = $this->names->linkageWeights();
+        $this->connection->execute(sprintf("INSERT INTO %s (profile, version, index_name, rows_at_train, seed, params, stats) VALUES (\x27person\x27, 1, \x27rtj_people\x27, 1, 1, \x27{}\x27, \x27{}\x27)", $weights));
+        $report = $this->job()->run();
+        self::assertNotNull($report);
+        self::assertStringStartsWith("Linkage retraining failed in reading the weights of \"person\": ", $report);
+        $this->connection->execute(sprintf("DELETE FROM %s", $weights));
+
+        $this->connection->execute("CREATE OR REPLACE FUNCTION rtj_boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION \x27boom\x27; END $$");
+        $this->connection->execute(sprintf("CREATE TRIGGER rtj_boom BEFORE INSERT ON %s FOR EACH ROW EXECUTE FUNCTION rtj_boom()", $weights));
+        try {
+            $report = $this->job()->run();
+        } finally {
+            $this->connection->execute(sprintf("DROP TRIGGER rtj_boom ON %s", $weights));
+            $this->connection->execute("DROP FUNCTION rtj_boom()");
+        }
+        self::assertNotNull($report);
+        self::assertStringStartsWith("Linkage retraining failed in the retraining of \"person\": ", $report);
+
+        $this->connection->execute(sprintf("DROP TABLE %s", $weights));
+        self::assertNull($this->job()->run(), "no weights table: nothing to retrain, no error");
+    }
 }

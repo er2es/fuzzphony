@@ -57,7 +57,8 @@ final class LinkageSuggester
             if ($filter->many === null) {
                 $found['date'][] = $filter->name;
             } else {
-                $notes[] = sprintf('"%s" looks like a linkage field but is a many filter: left out', $filter->name);
+                // a many filter is a string filter and a birth date is a date filter, so no filter is both
+                $notes[] = sprintf('"%s" looks like a linkage field but is a many filter: left out', $filter->name); // @codeCoverageIgnore
             }
         }
         $out = [];
@@ -167,9 +168,12 @@ final class LinkageSuggester
     {
         try {
             return ProfileValidator::problems(ProfileLoader::fromArray($name, $config), $index);
+            // @codeCoverageIgnoreStart
         } catch (InvalidDefinition $e) {
+            // a config this class generated itself always loads; the guard turns a future slip into a printed problem
             return $e->violations;
         }
+        // @codeCoverageIgnoreEnd
     }
 
     /**
@@ -181,14 +185,19 @@ final class LinkageSuggester
      */
     private static function roundTrip(string $name, array $config, string $yaml): array
     {
+        // @codeCoverageIgnoreStart
         if (!class_exists(Yaml::class)) {
-            return [];
+            return []; // symfony/yaml is a dev dependency of the test run
         }
+        // @codeCoverageIgnoreEnd
         try {
             $parsed = Yaml::parse($yaml);
+            // @codeCoverageIgnoreStart
         } catch (\Throwable $e) {
+            // the printed YAML is generated, so it always parses
             return ['the generated YAML does not parse: ' . $e->getMessage()];
         }
+        // @codeCoverageIgnoreEnd
         $profiles = is_array($parsed) && is_array($parsed['fuzzphony'] ?? null) && is_array($parsed['fuzzphony']['linkage'] ?? null) ? ($parsed['fuzzphony']['linkage']['profiles'] ?? null) : null;
 
         return is_array($profiles) && ($profiles[$name] ?? null) === $config ? [] : ['the generated YAML does not read back as the validated profile'];
