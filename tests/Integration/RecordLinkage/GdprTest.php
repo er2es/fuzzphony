@@ -471,6 +471,14 @@ final class GdprTest extends TestCase
         $dry = $privacy->purge('gdp', true);
         self::assertSame(3, $dry[0]['counts']['audit'] ?? null);
         self::assertSame(3, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND at < now() - interval '700 days'", $log)), 'a dry run deletes nothing');
+        $purgeCommand = new CommandTester(new LinkagePurgeCommand($privacy));
+        self::assertSame(0, $purgeCommand->execute(['profile' => 'gdp', '--dry-run' => true]));
+        self::assertStringContainsString('"gdp" (string:a): 1 orphans marked, 0 orphan decisions, 0 decisions, 0 review, 0 clusters, 3 audit', $purgeCommand->getDisplay());
+        self::assertStringContainsString('Dry run: nothing was changed. Purged.', $purgeCommand->getDisplay());
+        // the oldest rows were edited, so the chain no longer verifies: the audit command says where it breaks
+        $auditCommand = new CommandTester(new LinkageAuditCommand($privacy));
+        self::assertSame(1, $auditCommand->execute(['profile' => 'gdp', '--tenant' => 'a']));
+        self::assertStringContainsString('The audit chain is BROKEN at seq', $auditCommand->getDisplay());
         $capped = self::privacy(new Retention(maxRows: 1))->purge('gdp')[0]['counts'];
         self::assertSame(1, $capped['audit'], 'max_rows caps a purge');
         self::assertSame(1, $capped['orphans_marked'], 'the orphan is marked, deleted only 30 days later');
@@ -842,8 +850,13 @@ final class GdprTest extends TestCase
             self::assertSame(0, $erased->execute(['profile' => 'gdp', '--import' => $file]));
             self::assertStringContainsString('listed again', $erased->getDisplay());
             self::assertSame(2, $erased->execute(['profile' => 'gdp']));
+            self::assertSame(1, $erased->execute(['profile' => 'gdp', '--import' => $file . '.missing']));
+            self::assertStringContainsString('Cannot read', $erased->getDisplay());
+            file_put_contents($file . '.bad', "this is not a list of entries\n");
+            self::assertSame(1, $erased->execute(['profile' => 'gdp', '--import' => $file . '.bad']));
         } finally {
             @unlink($file);
+            @unlink($file . '.bad');
         }
 
         $audit = new CommandTester(new LinkageAuditCommand($privacy));
@@ -855,6 +868,8 @@ final class GdprTest extends TestCase
         self::assertSame(1, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--check-anchor' => explode(':', $anchor)[0] . ':' . str_repeat('0', 64)]));
         self::assertSame(2, $audit->execute(['profile' => 'gdp', '--tenant' => 'a', '--check-anchor' => 'x']));
         self::assertSame(1, $audit->execute(['profile' => 'gdp']), 'the tenant is needed');
+        self::assertSame(0, $audit->execute(['profile' => 'gdp', '--tenant' => 'nobody', '--anchor' => true]));
+        self::assertStringContainsString('No chained audit row yet.', $audit->getDisplay());
     }
 
     public function testADatabaseFailureInTheAuditAndPurgeCommandsIsWrappedWithoutTheDriverText(): void
