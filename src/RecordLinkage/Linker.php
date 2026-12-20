@@ -275,7 +275,8 @@ final class Linker
             $started = hrtime(true);
             $allowed = $q->allowedFields;
             if (LinkGate::hiddenCompared($profile, $index, $allowed) !== []) {
-                throw LinkGate::hiddenRefusal($profile); // checked before the guards already; kept as a second line
+                // checked before the guards already; kept as a second line
+                throw LinkGate::hiddenRefusal($profile); // @codeCoverageIgnore
             }
             $visible = LinkGate::visible($profile, $index, $allowed);
             $names = $this->engine->names();

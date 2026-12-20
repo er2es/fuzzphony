@@ -734,6 +734,20 @@ final class DedupeTest extends TestCase
         new DedupeOptions(resume: true, restart: true);
     }
 
+    public function testWeightsTrainedForOtherComparatorHashesAreRefused(): void
+    {
+        $definition = self::$profiles->get('ddp');
+        $model = Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.2);
+        $other = new InMemoryWeights()->set('ddp', null, new Weights(4, $model, ['name' => 'not-the-current-hash']));
+
+        try {
+            new DedupeRun(self::$fuzzphony, self::$connection, self::$profiles, $other)->run('ddp', null);
+            self::fail('weights of other comparators');
+        } catch (LinkageNotTrained $e) {
+            self::assertStringContainsString('ddp', $e->getMessage());
+        }
+    }
+
     public function testAnOverlongValueIsNoProbeAndARowDeletedDuringTheRunIsSkipped(): void
     {
         self::ensure('ddp_tenant', 'hu');

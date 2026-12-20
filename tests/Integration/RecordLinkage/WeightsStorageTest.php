@@ -16,6 +16,7 @@ use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
 use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
@@ -34,6 +35,7 @@ use Fuzzphony\RecordLinkage\Training\TrainOptions;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Fuzzphony\Tests\Integration\InterceptingConnection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
@@ -221,6 +223,20 @@ final class WeightsStorageTest extends TestCase
         $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
         $linker->explain('tenants', ['name' => 'Kovács János']);
     }
+    public function testAPlanThatCannotBeReadIsSaidSoAndTheStatementStillRan(): void
+    {
+        $failing = new InterceptingConnection($this->connection, fetchAll: static function (string $sql): ?array {
+            return str_starts_with($sql, 'EXPLAIN') ? throw new \RuntimeException('no plan today') : null;
+        });
+        $linker = new Linker(new Fuzzphony(new PostgresEngine($failing), $this->fuzzphony->registry()), $this->profiles);
+
+        $explanation = $linker->explain('person', ['name' => 'Kovács János', 'birth_date' => '1975-03-12']);
+
+        self::assertNotNull($explanation);
+        self::assertSame(['The plan could not be read (RuntimeException).'], $explanation->plan);
+        self::assertStringContainsString('SELECT', $explanation->sql);
+    }
+
     public function testThePostgresProviderSeesActivationsAndParsesAVersionOnce(): void
     {
         $provider = new PostgresWeights($this->connection, $this->names);
@@ -480,6 +496,10 @@ final class WeightsStorageTest extends TestCase
             $fingerprint = GazetteerLoader::load([$dir], ['hu'])?->fingerprint();
             $this->connection->execute(sprintf("UPDATE %s SET stats = jsonb_set(stats, '{gazetteer}', to_jsonb(CAST(:f AS text))) WHERE profile = 'gaz'", $this->names->linkageWeights()), ['f' => $fingerprint]);
             self::assertSame(CheckStatus::Ok, $this->checks()[$check][0], $this->checks()[$check][1]);
+            file_put_contents($dir . '/hu.places.csv', "id,name,kind,parent\nx,Aa,canonical,nowhere\n");
+            $this->connection->execute(sprintf("UPDATE %s SET stats = jsonb_set(stats, '{gazetteer}', to_jsonb(CAST(:f AS text))) WHERE profile = 'gaz'", $this->names->linkageWeights()), ['f' => GazetteerLoader::load([$dir], ['hu'])?->fingerprint()]);
+            self::assertSame(CheckStatus::Warning, $this->checks()[$check][0]);
+            self::assertStringContainsString('1 warning(s), first: orphan parent "nowhere" of "x"', $this->checks()[$check][1]);
             file_put_contents($dir . '/hu.places.csv', "id,name,kind
 x,Aa,canonical
 ");
