@@ -185,6 +185,15 @@ final class ActiveLearningTest extends TestCase
         self::assertEqualsWithDelta(0.0, NextLabels::distance(0.99, 0.99, 0.5), 1e-9);
         self::assertSame(12.0, NextLabels::logit(1.0));
     }
+    public function testNextLabelsStopsWhenOnlyPairsOfUsedUpRowsAreLeft(): void
+    {
+        $c = static fn(string $a, string $b): array => ['a' => $a, 'b' => $b, 'p' => 0.99, 'levels' => '{0,0}', 'version' => null];
+
+        $picked = NextLabels::select([$c('1', '2'), $c('1', '3'), $c('1', '4')], 10, 0.99, 0.5);
+
+        self::assertSame([['1', '2'], ['1', '3']], array_map(static fn(array $p): array => [$p['a'], $p['b']], $picked));
+    }
+
     public function testALevelTheModelHasNoParametersForIsNoPatternAndIsLeftOutOfTheCounts(): void
     {
         $names = ["name" => ["exact", "weird"], "place" => ["exact", "other", "missing"]];
