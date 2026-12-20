@@ -106,14 +106,19 @@ final class CompositeDoctrineTest extends TestCase
         self::assertCount(1, $this->fuzzphony->in('order_lines')->query('widget gizmo')->get()->hits, 'the removed line left the index');
     }
 
+    /** @param array<string, int|string>|null $parts */
+    private static function hit(string $id, ?array $parts): Hit
+    {
+        return new Hit('parts', $id, 1.0, new \Fuzzphony\Core\Search\ScoreBreakdown(), idParts: $parts);
+    }
+
     public function testAHitWithoutKeyPartsOrWithAPartThatIsNoValueOfItsFieldIsSkipped(): void
     {
         $this->em->persist(new Part('acme', 5, 'steady widget'));
         $this->em->flush();
         $this->em->clear();
         $good = $this->fuzzphony->in('parts')->query('steady')->get()->hits[0];
-        $hit = static fn(string $id, ?array $parts): Hit => new Hit('parts', $id, 1.0, new \Fuzzphony\Core\Search\ScoreBreakdown(), idParts: $parts);
-        $result = new \Fuzzphony\Core\Search\SearchResult([$hit('x1', null), $hit('x2', ['tenant' => 'acme']), $hit('x3', ['tenant' => 'acme', 'no' => 'not a number']), $good], 4, false, 0.0, false, [], 10, 0);
+        $result = new \Fuzzphony\Core\Search\SearchResult([self::hit('x1', null), self::hit('x2', ['tenant' => 'acme']), self::hit('x3', ['tenant' => 'acme', 'no' => 'not a number']), $good], 4, false, 0.0, false, [], 10, 0);
 
         $loaded = new EntityLoader($this->em, $this->fuzzphony)->load($result, Part::class);
 

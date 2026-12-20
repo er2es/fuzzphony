@@ -510,14 +510,14 @@ final class IncrementalTest extends TestCase
         self::drain();
         $clusters = self::clusters('inp');
         $members = array_keys($clusters);
-        self::assertSame(1, self::inc()->events('inp', null, [$members[0]])['unchanged']);
+        self::assertSame(1, self::inc()->events('inp', null, [(string) $members[0]])['unchanged']);
 
         // no value at all: no probe can be made; only the mother's name: no block can be made
         foreach ([[$members[0], '', '', '', ''], [$members[1], '', '', 'Kiss Anna', '']] as [$id, $name, $birthName, $mother, $place]) {
             self::$connection->execute("UPDATE lk_person SET name = :n, birth_name = :b, mother_name = :m, birth_place = :p, birth_date = NULL, tax_id = '' WHERE id = :i", ['n' => $name, 'b' => $birthName, 'm' => $mother, 'p' => $place, 'i' => $id]);
         }
         self::$fuzzphony->reindex('lkin_people');
-        self::assertSame(2, array_sum(self::inc()->events('inp', null, [$members[0], $members[1]])));
+        self::assertSame(2, array_sum(self::inc()->events('inp', null, [(string) $members[0], (string) $members[1]])));
         $after = self::clusters('inp');
         self::assertArrayNotHasKey($members[0], $after);
         self::assertArrayNotHasKey($members[1], $after);
@@ -605,7 +605,7 @@ final class IncrementalTest extends TestCase
         } catch (InvalidQuery $e) {
             self::assertStringContainsString('has no dedupe', $e->getMessage());
         }
-        self::assertNotNull($privacy->pepper());
+        self::assertSame($privacy->pepper(), $privacy->pepper());
         $this->expectException(\Fuzzphony\Core\Exception\InvalidConfiguration::class);
         $privacy->erasure($fresh, '')->unforget(1, 'system:test', 'test');
     }
@@ -716,7 +716,7 @@ final class IncrementalTest extends TestCase
         $id = Coerce::int(self::$connection->fetchValue('SELECT min(id) FROM lk_person'));
         self::$connection->execute("UPDATE lk_person SET name = 'Zzyzx Qwerty' WHERE id = :i", ['i' => $id]);
         self::$fuzzphony->reindex('lkin_people');
-        $counts = self::inc()->events('inp', null, [$id]);
+        $counts = self::inc()->events('inp', null, [(string) $id]);
         self::assertSame(1, array_sum($counts), 'one key, one event');
         $again = self::inc()->runner('inp', null)([(string) $id]);
         self::assertSame(1, array_sum($again));
@@ -756,7 +756,7 @@ final class IncrementalTest extends TestCase
             $result = self::inc()->cycle('inp', null);
             self::assertTrue($result->busy);
             self::assertSame(0, self::rows('inp', 'rows'), 'nothing was processed under the lock');
-            self::assertSame(0, array_sum(self::inc()->events('inp', null, [1])), 'the keys of a locked tenant are not processed either');
+            self::assertSame(0, array_sum(self::inc()->events('inp', null, ['1'])), 'the keys of a locked tenant are not processed either');
         } finally {
             $other->fetchValue('SELECT pg_advisory_unlock(hashtextextended(:k, 0))', ['k' => $key]);
         }

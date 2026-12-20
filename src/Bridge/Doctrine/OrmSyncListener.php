@@ -80,7 +80,7 @@ final class OrmSyncListener
     {
         $class = $entity::class;
         if (!$manager instanceof EntityManagerInterface) {
-            return;
+            return; // @codeCoverageIgnore
         }
         $keys = [];
         foreach ($this->registry->allFor($class) as $index) {

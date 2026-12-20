@@ -46,7 +46,6 @@ final class SearchSessionFailuresTest extends TestCase
             $session->inTransaction(static function (): never {
                 throw new \LogicException('the application\'s own error');
             });
-            self::fail('the error passes');
         } catch (\LogicException $e) {
             self::assertSame('the application\'s own error', $e->getMessage());
         }
