@@ -263,8 +263,8 @@ final readonly class EventProcessor
         }
         try {
             $probe = Probe::of($this->x->profile, $this->fields, $this->x->pack, $input, $this->also);
-        // a probe with nothing usable to ask: the key has no candidates
-        // @codeCoverageIgnoreStart
+            // a probe with nothing usable to ask: the key has no candidates
+            // @codeCoverageIgnoreStart
         } catch (InvalidQuery) {
             return [];
         }
