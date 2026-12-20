@@ -396,7 +396,7 @@ final class GdprTest extends TestCase
     public function testReclusteringHonoursVetoesAndDecisionsAndDissolvesWhatIsLeftAlone(): void
     {
         $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a' AND status = 'done'", self::t('runs')));
-        self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND id BETWEEN 61 AND 73", self::t('clusters')));
+        self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND id BETWEEN 61 AND 73 OR id >= 100001", self::t('clusters')));
         $cluster = static function (int $id, array $members) use ($run): void {
             foreach ($members as $m) {
                 self::$connection->execute(sprintf("INSERT INTO %s (tenant, id, cluster_id, run_id) VALUES ('string:a', :i, :c, :r)", self::t('clusters')), ['i' => $m, 'c' => $id, 'r' => $run]);
@@ -419,6 +419,11 @@ final class GdprTest extends TestCase
         $cluster(9003, [71, 72, 73]);
         $pair(71, 73, 'm');
         $pair(72, 73, 'm');
+        // a chain of 55 rows is more than the largest cluster (50): what is left after a forget is cut again
+        $cluster(9004, range(100001, 100055));
+        for ($i = 100001; $i < 100055; ++$i) {
+            $pair($i, $i + 1, 'm');
+        }
         try {
             $report = $q->forget(63);
             self::assertFalse($report->clusterDissolved);
@@ -428,12 +433,14 @@ final class GdprTest extends TestCase
             $dissolved = $q->forget(73);
             self::assertTrue($dissolved->clusterDissolved, 'two rows with nothing between them are no cluster');
             self::assertNull($q->clusterOf(71));
+            $q->forget(100055);
+            self::assertGreaterThan(0, self::scalar(sprintf("SELECT count(*) FROM %s WHERE tenant = 'string:a' AND guard_cut", self::t('clusters'))), 'the rows of a cut edge are marked');
         } finally {
-            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND cluster_id IN (9002, 9003)", self::t('clusters')));
-            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND cluster_id IN (9002, 9003)", self::t('cluster_ids')));
-            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND (a >= 61 AND a <= 73 OR a = 900061)", self::t('pairs')));
-            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND (a >= 61 AND a <= 73 OR a = 900061)", self::t('decisions')));
-            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest IN (decode(:d1, 'hex'), decode(:d2, 'hex'))", self::t('erased')), ['d1' => self::digest('string:a', '63'), 'd2' => self::digest('string:a', '73')]);
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND cluster_id IN (9002, 9003, 9004)", self::t('clusters')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND cluster_id IN (9002, 9003, 9004)", self::t('cluster_ids')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND (a >= 61 AND a <= 73 OR a = 900061 OR a >= 100001)", self::t('pairs')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND (a >= 61 AND a <= 73 OR a = 900061 OR a >= 100001)", self::t('decisions')));
+            self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest IN (decode(:d1, 'hex'), decode(:d2, 'hex'), decode(:d3, 'hex'))", self::t('erased')), ['d1' => self::digest('string:a', '63'), 'd2' => self::digest('string:a', '73'), 'd3' => self::digest('string:a', '100055')]);
         }
     }
 
@@ -1042,9 +1049,10 @@ final class GdprTest extends TestCase
                 return;
             }
             $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a'", self::t('runs')));
-            foreach ([[111, 112], [112, 113]] as [$x, $y]) {
+            foreach ([[109, 111], [111, 112], [112, 113], [113, 114]] as [$x, $y]) {
                 self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
             }
+            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', 109, 114, :r, 0.01, 'v', '{0,0,0,0,0}', 3)", self::t('pairs')), ['r' => $run]);
             $child = new ChildProcess([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], dirname(__DIR__, 3), PostgresTestCase::childEnv());
             $child->waitForOutput("locked\n");
         });
@@ -1055,6 +1063,7 @@ final class GdprTest extends TestCase
         $cluster = static fn(int $id): ?int => ($v = self::$connection->fetchValue(sprintf("SELECT cluster_id FROM %s WHERE tenant = 'string:a' AND id = :i", self::t('clusters')), ['i' => $id])) === null ? null : Coerce::int($v);
         self::assertNull($cluster(112));
         self::assertTrue($cluster(111) === null || $cluster(111) !== $cluster(113), 'no link through the erased person survives');
+        self::assertSame([$cluster(109), $cluster(113)], [$cluster(111), $cluster(114)], 'each side of the bridge stays together');
         self::assertSame([], self::remnants('string:a', '112', []));
         self::$connection->execute(sprintf("DELETE FROM %s WHERE tenant = 'string:a' AND digest = decode(:d, 'hex')", self::t('erased')), ['d' => self::digest('string:a', '112')]);
     }
