@@ -397,6 +397,11 @@ final class IncrementalTest extends TestCase
         self::$fuzzphony->refresh('lkin_people', [900002]);
         self::drain();
         self::assertSame(0, self::rows('inp', 'pairs', sprintf('a = %1$d OR b = %1$d', $member)));
+        // a mistaken objection: the key is off the block list and the next cycle looks at its row again
+        $privacy = new \Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy(self::$fuzzphony, self::$connection, self::$profiles);
+        self::assertTrue($privacy->erasure(self::$profiles->get('inp'), '')->unforget($member, 'system:test', 'command'));
+        self::drain();
+        self::assertArrayHasKey($member, self::clusters('inp'), 'the row is clustered again');
     }
 
     public function testABatchRunTakesOverAndLaterChangesAreReplayedOnTopOfIt(): void

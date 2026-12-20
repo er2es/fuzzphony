@@ -597,6 +597,25 @@ final class GdprTest extends TestCase
         }
     }
 
+    public function testATenantIsNotOffboardedWhileItsDedupeRunRuns(): void
+    {
+        $refused = null;
+        self::dedupe('a', static function (string $phase) use (&$refused): void {
+            if ($phase !== 'score' || $refused !== null) {
+                return;
+            }
+            $other = new LinkagePrivacy(self::fuzzphony(), PostgresTestCase::connect(), self::profiles(self::fuzzphony()));
+            try {
+                $other->erasure(self::profiles(self::fuzzphony())->get('gdp'), 'string:a')->offboard('system:test', 'command', true);
+                $refused = '';
+            } catch (InvalidQuery $e) {
+                $refused = $e->getMessage();
+            }
+        });
+
+        self::assertStringContainsString('is running for this tenant: offboard after it ends', (string) $refused);
+    }
+
     public function testAPurgeOfDecisionsAndClustersByAgeIsCountedAndADryRunChangesNothing(): void
     {
         $runs = self::t('runs');
