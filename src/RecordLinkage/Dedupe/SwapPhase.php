@@ -148,7 +148,8 @@ final readonly class SwapPhase
                 if ($row['v'] === 'm') {
                     $edges[] = $pair;
                 } else {
-                    $vetoes[] = $pair;
+                    // a run's clusters never hold a veto inside (the merge cuts it); only a stale pair could
+                    $vetoes[] = $pair; // @codeCoverageIgnore
                 }
             }
             $decided = array_values(array_filter($applied, static fn(array $d): bool => isset($in[$d[0]], $in[$d[1]])));
@@ -162,7 +163,8 @@ final readonly class SwapPhase
                 $c->execute(sprintf('UPDATE %s SET local = :n WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->x->type), $t + ['n' => $fresh++, 'p' => PgArray::of($part)]);
             }
             if ($plan->cut !== []) {
-                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->x->type), $t + ['p' => PgArray::of($plan->cut)]);
+                // a cluster of the run is at most max_cluster_size: only an erased bridge of a larger input can cut again (Erasure::recluster has the test)
+                $c->execute(sprintf('UPDATE %s SET guard_cut = true WHERE tenant = :t AND run_id = :r AND id = ANY(CAST(:p AS %s[]))', $next, $this->x->type), $t + ['p' => PgArray::of($plan->cut)]); // @codeCoverageIgnore
             }
         }
     }

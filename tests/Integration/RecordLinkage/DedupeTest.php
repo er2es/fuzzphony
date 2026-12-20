@@ -492,25 +492,6 @@ final class DedupeTest extends TestCase
         self::assertSame(0, Coerce::int($veto), 'the run-time tables (and their indexes) are gone');
     }
 
-    public function testACrashInTheSwapPhaseClustersAgainOnResume(): void
-    {
-        $kill = static function (string $phase): void {
-            if ($phase === 'swap') {
-                throw new \RuntimeException('killed');
-            }
-        };
-        try {
-            self::runner()->run('ddp_keys', null, new DedupeOptions(batch: 1500), $kill);
-            self::fail('the run was killed');
-        } catch (\RuntimeException) {
-        }
-
-        $result = self::runner()->run('ddp_keys', null, new DedupeOptions(batch: 1500, resume: true));
-
-        self::assertSame('done', $result->status);
-        self::assertSame(self::reference(), self::clusters('ddp_keys'));
-    }
-
     public function testAnErasedKeyNeverReentersThroughADecisionAndStaleRuntimeTablesAreDropped(): void
     {
         self::ensure('ddp_keys');

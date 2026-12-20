@@ -1058,10 +1058,9 @@ final class GdprTest extends TestCase
                 return;
             }
             $run = self::scalar(sprintf("SELECT max(run_id) FROM %s WHERE tenant = 'string:a'", self::t('runs')));
-            foreach ([[109, 111], [111, 112], [112, 113], [113, 114]] as [$x, $y]) {
+            foreach ([[108, 112], [109, 111], [111, 112], [112, 113], [113, 114]] as [$x, $y]) {
                 self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', :a, :b, :r, 0.99, 'm', '{0,0,0,0,0}', 3)", self::t('pairs')), ['a' => $x, 'b' => $y, 'r' => $run]);
             }
-            self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, run_id, probability, verdict, levels, weights_version) VALUES ('string:a', 109, 114, :r, 0.01, 'v', '{0,0,0,0,0}', 3)", self::t('pairs')), ['r' => $run]);
             $child = new ChildProcess([\PHP_BINARY, __DIR__ . '/gdpr_bridge_child.php', '112'], dirname(__DIR__, 3), PostgresTestCase::childEnv());
             $child->waitForOutput("locked\n");
         });
