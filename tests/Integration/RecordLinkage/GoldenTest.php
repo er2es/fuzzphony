@@ -620,6 +620,9 @@ final class GoldenTest extends TestCase
         $out = $tester->getDisplay();
         self::assertStringContainsString('"rule": "manual"', $out);
         self::assertSame('system:' . LinkageGoldenCommand::NAME, self::$connection->fetchValue(sprintf("SELECT actor FROM %s", self::t('golden_override'))));
+        $subject = new CommandTester(new \Fuzzphony\Bundle\Command\LinkageSubjectCommand(self::linker()));
+        self::assertSame(0, $subject->execute(['profile' => 'gld', 'key' => '1', '--tenant' => 'a']));
+        self::assertStringContainsString('Golden record overrides', $subject->getDisplay());
         self::assertSame(0, $tester->execute(['profile' => 'gld', 'key' => '1', '--tenant' => 'a', '--field' => ['city']]));
         self::assertStringContainsString('Debrecen', $tester->getDisplay());
         self::assertSame(0, $tester->execute(['profile' => 'gld', 'key' => '5', '--tenant' => 'a']));
