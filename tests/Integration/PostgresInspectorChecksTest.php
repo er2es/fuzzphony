@@ -39,6 +39,27 @@ final class PostgresInspectorChecksTest extends TestCase
         }
     }
 
+    public function testPreparedTransactionsAreNamedAndAnOlderSchemaWithoutTheNewColumnsIsLeftAlone(): void
+    {
+        $this->fuzzphony(Indexes::products('queue'));
+        $answers = static fn(string $sql): ?array => match (true) {
+            str_contains($sql, 'AS age') => [['n' => 3, 'rebuild' => false, 'age' => 500]],
+            str_contains($sql, 'FROM pg_prepared_xacts') => [['n' => 2, 'open_for' => 90]],
+            default => null,
+        };
+        $olderSchema = static fn(string $sql): mixed => str_contains($sql, "attname = 'bad_rows'") || str_contains($sql, "attname = 'attempts'") ? [false] : null;
+        $connection = new InterceptingConnection(PostgresTestCase::connect(), fetchAll: $answers, fetchValue: $olderSchema);
+
+        $checks = $this->inspector($connection)->inspect(Indexes::products('queue'), new InspectOptions(maxQueueAgeSeconds: 60))->checks;
+        $queue = array_values(array_filter($checks, static fn(Check $c): bool => $c->name === 'Sync queue'));
+
+        self::assertCount(1, $queue);
+        self::assertStringContainsString('2 prepared transactions (oldest 90s, see pg_prepared_xacts)', $queue[0]->message);
+        $log = array_values(array_filter($checks, static fn(Check $c): bool => $c->name === 'Shared change log'));
+        self::assertNotSame([], $log);
+        self::assertStringNotContainsString('could not be applied', $log[0]->message);
+    }
+
     private function fuzzphony(IndexDefinition $index): Fuzzphony
     {
         $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]));

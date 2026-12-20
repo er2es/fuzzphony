@@ -64,6 +64,29 @@ final class CjkSearchTest extends TestCase
         $this->fuzzphony->reindex('cjk_products');
     }
 
+    public function testTheDoctorChecksTheCjkFunctionsAndTheFoldOfThePhpSide(): void
+    {
+        $checks = [];
+        foreach ($this->fuzzphony->inspect('cjk_products')->checks as $check) {
+            $checks[$check->name] = $check;
+        }
+
+        foreach (['CJK fold function', 'CJK tokens function', 'CJK jamo function', 'CJK normaliser function'] as $name) {
+            self::assertSame(\Fuzzphony\Core\Inspection\CheckStatus::Ok, $checks[$name]->status ?? null, $name);
+        }
+        self::assertArrayNotHasKey('CJK fold function (cjk_zh)', $checks);
+        self::assertSame(extension_loaded('intl') ? \Fuzzphony\Core\Inspection\CheckStatus::Ok : \Fuzzphony\Core\Inspection\CheckStatus::Warning, $checks['CJK fold (PHP)']->status);
+
+        $this->connection->execute('DROP TABLE IF EXISTS fz_cjk_doc, fuzzphony_cjk_zh, fuzzphony_cjk_zh__next, fuzzphony_cjk_zh__changes CASCADE');
+        $this->connection->execute('CREATE TABLE fz_cjk_doc (id bigint PRIMARY KEY, title text NOT NULL)');
+        $zh = IndexDefinition::builder('cjk_zh')->fromTable('fz_cjk_doc')->field('title', 'A', analyzer: 'cjk_zh')->language('simple')->sync('manual')->build();
+        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$zh]));
+        $fuzzphony->schema()->apply($this->connection);
+        $names = array_map(static fn($c): string => $c->name, $fuzzphony->inspect('cjk_zh')->checks);
+        self::assertContains('CJK fold function (cjk_zh)', $names);
+        self::assertContains('CJK tokens function (cjk_zh)', $names);
+    }
+
     /** @return iterable<string, array{string, list<int>}> */
     public static function queries(): iterable
     {
