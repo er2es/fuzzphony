@@ -928,7 +928,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         foreach ($index->manyFields() as $field) {
             $many = $field->many;
             if ($many === null) {
-                continue;
+                // manyFields() only holds fields with many
+                continue; // @codeCoverageIgnore
             }
             $selected = '';
             $stored = '';

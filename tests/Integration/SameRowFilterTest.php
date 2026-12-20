@@ -161,6 +161,7 @@ final class SameRowFilterTest extends TestCase
         self::assertSame([self::X, self::Y, self::Z], self::ids(self::exact($f->in('srcust')->query('fő utca'))->whereNull('city', false)->manyMatch('single')->get()));
         self::assertSame([self::Z], self::ids(self::exact($f->in('srcust')->query('fő utca'))->where('kind', 'company')->manyMatch('single')->get()));
         self::assertSame([], self::ids(self::exact($f->in('srcust')->query('fő utca'))->whereNull('city')->manyMatch('single')->get()));
+        self::assertSame([], self::ids(self::exact($f->in('srcust')->query('fő utca'))->whereIn('city', [])->manyMatch('single')->get()), 'IN () finds nothing');
     }
 
     public function testWithoutTheSingleModeOrTheOptionTheStatementsAreTheDefaultOnes(): void
