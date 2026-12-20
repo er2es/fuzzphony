@@ -59,6 +59,18 @@ final class DoctorCommandReportTest extends TestCase
         self::assertStringContainsString('Index "products" (definition class App\ProductAdminIndex)', $tester->getDisplay(true));
     }
 
+    public function testACompositeKeyIndexGetsItsDefinitionLevelChecks(): void
+    {
+        $engine = self::createStub(Engine::class);
+        $engine->method('inspect')->willReturnCallback(static fn(IndexDefinition $index): InspectionReport => new InspectionReport($index->name, [Check::ok('Table', 'fine')]));
+        $lines = IndexDefinition::builder('lines')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->build();
+        $tester = new CommandTester(new DoctorCommand(new Fuzzphony($engine, new IndexRegistry([$lines]))));
+
+        $tester->execute([], ['interactive' => false]);
+
+        self::assertMatchesRegularExpression('/Composite key\s+id \(order_id, line_no\)/', $tester->getDisplay(true));
+    }
+
     /** @return iterable<string, array{list<Check>, bool, string, int}> */
     public static function outcomes(): iterable
     {

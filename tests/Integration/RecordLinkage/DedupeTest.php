@@ -897,11 +897,16 @@ final class DedupeTest extends TestCase
     {
         $reference = self::reference();
         $refusals = [];
-        $command = static function (int $part, int $of) use (&$refusals): array {
+        $codes = [];
+        $command = static function (int $part, int $of) use (&$refusals, &$codes): array {
             $options = new DedupeOptions(batch: 1500);
             $spec = ScorePartition::parse(($part + 1) . "/" . $of);
             self::runner()->scorePart("ddp_par", null, $spec, $options);
             self::runner()->scorePart("ddp_par", null, $spec, $options); // already done: nothing is scored again
+            // the same thing through the console command a child process runs (prints nothing)
+            $tester = new CommandTester(new LinkageDedupeCommand(self::runner(), self::$profiles));
+            $codes[] = $tester->execute(["profile" => "ddp_par", "--score-part" => ($part + 1) . "/" . $of, "--batch" => "1500"]);
+            self::assertSame("", $tester->getDisplay());
             if ($part === 0) {
                 try {
                     self::runner()->scorePart("ddp_par", null, ScorePartition::parse("1/7"), $options);
@@ -918,5 +923,6 @@ final class DedupeTest extends TestCase
         self::assertSame($reference, self::clusters("ddp_par"));
         self::assertCount(1, $refusals);
         self::assertStringContainsString("is not set up: the run was restarted meanwhile.", $refusals[0]);
+        self::assertSame([0, 0, 0], $codes);
     }
 }
