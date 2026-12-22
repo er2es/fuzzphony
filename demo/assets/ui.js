@@ -30,6 +30,18 @@ const make = (tag, className, text) => {
     return el;
 };
 
+/** An icon of the page's sprite (templates/_sprite.html.twig). */
+const icon = (id, cls = '') => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', ('icon ' + cls).trim());
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#' + id);
+    svg.append(use);
+
+    return svg;
+};
+
 /** Shows a message for `timeout` ms (default 8 s; hovering or focusing it pauses the clock). `action` is {label, run}: one button, e.g. Undo. kind: ok | bad */
 export function toast(message, { action = null, timeout = 8000, kind = 'ok' } = {}) {
     const host = document.getElementById('toasts');
@@ -38,18 +50,27 @@ export function toast(message, { action = null, timeout = 8000, kind = 'ok' } = 
     }
     const el = make('div', 'toast is-' + kind);
     el.setAttribute('role', kind === 'bad' ? 'alert' : 'status');
-    el.append(make('span', 'toast-text', message));
+    el.append(icon(kind === 'bad' ? 'i-info' : 'i-check', 'toast-icon'), make('span', 'toast-text', message));
     let timer = null;
     const close = () => {
         clearTimeout(timer);
         el.remove();
     };
+    // the hairline under the toast runs as long as the clock (a CSS animation; its length is set through the CSSOM, so there is no style attribute and the CSP stays strict)
+    el.style.setProperty('--toast-ms', timeout + 'ms');
     const start = () => {
         clearTimeout(timer);
         timer = setTimeout(close, timeout);
+        el.classList.remove('is-timing');
+        void el.offsetWidth;
+        el.classList.add('is-timing');
+    };
+    const pause = () => {
+        clearTimeout(timer);
+        el.classList.remove('is-timing');
     };
     if (action) {
-        const button = make('button', 'small', action.label);
+        const button = make('button', 'toast-action', action.label);
         button.type = 'button';
         button.addEventListener('click', () => {
             close();
@@ -57,13 +78,14 @@ export function toast(message, { action = null, timeout = 8000, kind = 'ok' } = 
         });
         el.append(button);
     }
-    const dismiss = make('button', 'toast-x', '×');
+    const dismiss = make('button', 'toast-x');
+    dismiss.append(icon('i-clear'));
     dismiss.type = 'button';
     dismiss.setAttribute('aria-label', t('dismiss'));
     dismiss.addEventListener('click', close);
     el.append(dismiss);
-    el.addEventListener('mouseenter', () => clearTimeout(timer));
-    el.addEventListener('focusin', () => clearTimeout(timer));
+    el.addEventListener('mouseenter', pause);
+    el.addEventListener('focusin', pause);
     el.addEventListener('mouseleave', start);
     el.addEventListener('focusout', start);
     host.append(el);

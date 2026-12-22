@@ -276,10 +276,23 @@ joined source, `many` and `code` fields, `returnable` and column-aware watches, 
 
 ## The stack
 
+### PHP 8.6 and Symfony 8.2 (1.2.5)
+
+The demo runs on PHP 8.6 and Symfony 8.2 (the library itself still supports PHP 8.4 to 8.6 and Symfony 7.4, 8.1, 8.2: nothing under `src/` is 8.2-only). What the demo uses of the new releases:
+
+- **Relative listener ordering** (`#[AsEventListener(before: ..., after: ...)]`) instead of numeric priorities: the request id and timer listener runs before the locale listener, the public rate limit after the router (it needs the matched route). `bin/console debug:event-dispatcher kernel.request` shows the resulting order.
+- **AssetMapper subresource integrity** (`framework.asset_mapper.importmap_integrity_algorithms: [sha384]`): every module of the importmap carries a hash, the browser refuses a changed file.
+- **JSON Schema for the configuration**: in the dev environment Symfony 8.2 writes `config/schema.json` next to `config/reference.php` on every container build (`APP_ENV=dev bin/console cache:clear`); point the editor's YAML schema setting at it for autocompletion of `framework:`, `fuzzphony:` and the other trees. The file is generated, so it is not committed.
+- **PHP 8.6 `clamp()`** for the page numbers of the Places and Linkage pages.
+- Not used, on purpose: `#[RateLimit]` (the 429 answers are custom fragments and one limiter is counted only on a cache miss), targeted `Cache-Control` / `Cache-Status` (every page carries a per-request CSP nonce and a language, so nothing is publicly cacheable), HTTP Recorder (no outgoing HTTP).
+- The official PHP 8.6 `fpm` image is a **ZTS** build without `mbstring` (the `nts` images have no php-fpm); the Dockerfile adds `mbstring` (`docker-php-ext-install`).
+
+### Services
+
 | Service | Image | Role |
 |---|---|---|
 | `web` | nginx (unprivileged) | serves the compiled, fingerprinted assets (gzip, 1-year `immutable` cache), proxies everything else to `php` (a 502/503/504 shows a self-refreshing "demo is starting" page, `docker/nginx/starting.html`, so `web` need not wait for `php`); security headers, timeouts, `/healthz` |
-| `php` | php-fpm 8.5 (Alpine), with `ext-intl` | the Symfony app, `APP_ENV=prod`; dynamic pool of up to 16 children, opcache without timestamp checks + preload |
+| `php` | php-fpm 8.6 (Alpine, the official ZTS build; `mbstring` is added by the Dockerfile, the 8.6 image no longer has it), with `ext-intl` | the Symfony app, `APP_ENV=prod`; dynamic pool of up to 16 children, opcache without timestamp checks + preload |
 | `worker` | same image | `fuzzphony:worker`, drains the sync queue; recycled hourly, stops on SIGTERM after the current batch |
 | `init` | same image | one-shot bootstrap: wait for the database, seed only if `bench_product` / `lang_product` / `demo_synonym_entry` / `demo_note` are missing, `fuzzphony:schema --apply` (creates the `fuzzphony` schema: every index table, the sync queue and the version table live there, the catalogue stays in `public`), reindex each index only if it is empty, build the vocabulary of an index that has none yet, `fuzzphony:doctor`. `php` and `worker` start only after it succeeded |
 | `db` | postgres 18 | named volume `pgdata`, tuned for the demo (see `command:`, incl. `jit=off`), healthcheck; PHP-FPM keeps persistent connections. See [production runtime checklist](../docs/production.md) |
