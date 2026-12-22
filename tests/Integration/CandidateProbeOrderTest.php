@@ -11,9 +11,9 @@ use Fuzzphony\Core\Ranking\Thresholds;
 use Fuzzphony\Core\Ranking\TypoThresholds;
 use Fuzzphony\Core\Registry\IndexRegistry;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\SearchSession;
-use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Sql\FuzzyQueryCompiler;
 use Fuzzphony\Tests\Conformance\EngineConformanceTestCase;
 use Fuzzphony\Tests\Fixtures\Indexes;
@@ -58,7 +58,13 @@ final class CandidateProbeOrderTest extends TestCase
         }
     }
 
-    /** The loop as it was before the order changed. @return array<string, list<int|string>> */
+    /**
+     * The loop as it was before the order changed.
+     *
+     * @param list<\Fuzzphony\Core\Query\Filter\Condition> $conditions
+     *
+     * @return array<string, list<int|string>>
+     */
     private function earlier(FuzzyQueryCompiler $fuzzy, \Fuzzphony\Core\Query\Ast\Node $root, int $cap, array $conditions): array
     {
         $candidates = [];

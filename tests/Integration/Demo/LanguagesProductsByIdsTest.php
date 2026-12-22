@@ -17,6 +17,7 @@ final class LanguagesProductsByIdsTest extends TestCase
 {
     private Connection $db;
 
+    #[\Override]
     protected function setUp(): void
     {
         $dsn = PostgresTestCase::dsn();
