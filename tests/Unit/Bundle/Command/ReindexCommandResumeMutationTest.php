@@ -167,7 +167,20 @@ final class ReindexCommandResumeMutationTest extends TestCase
         self::assertStringContainsString('--from for "lines":', $tester->getDisplay(true));
     }
 
-    public function testACompositeFromIsHandedOverAsItsCanonicalTextAndASimpleOneAsATypedId(): void
+    public function testACompositeFromIsHandedOverAsItsCanonicalText(): void
+    {
+        $lines = IndexDefinition::builder('lines')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->build();
+
+        self::assertSame(['lines' => '7|3'], $this->resumedFrom('lines', '7|3', $lines));
+    }
+
+    public function testASimpleFromIsHandedOverAsATypedId(): void
+    {
+        self::assertSame(['products' => 12], $this->resumedFrom('products', '12', Indexes::products()));
+    }
+
+    /** @return array<string, int|string|null> what the engine was asked to resume after, per index */
+    private function resumedFrom(string $index, string $from, IndexDefinition $definition): array
     {
         $resumed = [];
         $engine = self::createStub(Engine::class);
@@ -177,13 +190,9 @@ final class ReindexCommandResumeMutationTest extends TestCase
 
             return [];
         });
-        $lines = IndexDefinition::builder('lines')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->build();
-        $tester = $this->tester($engine, $lines, Indexes::products());
+        $this->tester($engine, $definition)->execute([$index, '--from' => $from, '--in-place' => true], ['interactive' => false]);
 
-        $tester->execute(['lines', '--from' => '7|3', '--in-place' => true], ['interactive' => false]);
-        $tester->execute(['products', '--from' => '12', '--in-place' => true], ['interactive' => false]);
-
-        self::assertSame(['lines' => '7|3', 'products' => 12], $resumed);
+        return $resumed;
     }
 
     public function testThePerSourceCountsArePrintedAfterAMultiSourceReindex(): void
