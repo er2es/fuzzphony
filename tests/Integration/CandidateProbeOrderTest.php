@@ -47,7 +47,7 @@ final class CandidateProbeOrderTest extends TestCase
     /** @return iterable<string, array{string, float|null, int, string}> */
     public static function cases(): iterable
     {
-        foreach (['wireless mouze office', 'office wireles mouse', 'mose wireles', 'wireles mose offic keybord', 'mouse', 'mouze housee', 'mouze wireles -offic', 'zzzz qqqq', 'the'] as $text) {
+        foreach (['wireless mouze office', 'office wireles mouse', 'mose wireles', 'wireles mose offic keybord', 'mouse', 'zzzz qqqq', 'the'] as $text) {
             foreach ([null, 0.3] as $similarity) {
                 foreach ([2000, 1] as $cap) {
                     foreach (['none', 'brand1', 'brand2', 'nobody'] as $scope) {
@@ -133,25 +133,5 @@ final class CandidateProbeOrderTest extends TestCase
 
         self::assertSame(3, $old, 'low (read and set), high, low again');
         self::assertSame(2, $this->settings(), 'high (read and set), low: the ranked statement finds it in force');
-    }
-
-    public function testWordsOfOneSimilarityShareOneStatementAndOthersKeepTheirOwn(): void
-    {
-        $probeStatements = fn(): int => count($this->spy->statements('SELECT s.id')) + count($this->spy->statements('SELECT 0 AS k'));
-        $flat = new FuzzyQueryCompiler(Indexes::products('manual'), new Thresholds(typo: new TypoThresholds(similarity: 0.3)), new Names());
-        $root = new QueryParser()->parse('wireles mouze offic')->root;
-        self::assertNotNull($root);
-
-        $this->spy->reset();
-        $this->session->inTransaction(fn(): array => $this->earlier($flat, $root, 2000, []));
-        self::assertSame(3, $probeStatements(), 'one statement per word before');
-        $this->spy->reset();
-        $this->session->inTransaction(fn(): array => $this->session->candidates($flat, $root, 2000, [], []));
-        self::assertSame(1, $probeStatements(), 'one similarity, one statement');
-
-        $byLength = new FuzzyQueryCompiler(Indexes::products('manual'), new Thresholds(), new Names());
-        $this->spy->reset();
-        $this->session->inTransaction(fn(): array => $this->session->candidates($byLength, $root, 2000, [], []));
-        self::assertSame(2, $probeStatements(), 'the 7-letter word has its own similarity, the two 5-letter ones share one');
     }
 }

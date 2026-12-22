@@ -349,10 +349,11 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
      */
     private function readableNorm(IndexDefinition $index, string $vocabulary, string $prefix): ?string
     {
+        $function = $this->names->normFunction($index->hasCjk());
         if (!$this->session->callerMayHoldTransaction()) {
             try {
                 $row = $this->connection->fetchAll(
-                    sprintf("SELECT to_regclass(:a) IS NOT NULL AND has_table_privilege(to_regclass(:b), 'SELECT') AS ok, %s(:p) AS n", $this->names->normFunction($index->hasCjk())),
+                    sprintf("SELECT to_regclass(:a) IS NOT NULL AND has_table_privilege(to_regclass(:b), 'SELECT') AS ok, %s(:p) AS n", $function),
                     ['a' => $vocabulary, 'b' => $vocabulary, 'p' => $prefix],
                 )[0] ?? [];
 
@@ -365,7 +366,7 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
             return null;
         }
 
-        return Coerce::str($this->connection->fetchValue(sprintf('SELECT %s(:p)', $this->names->normFunction($index->hasCjk())), ['p' => $prefix]));
+        return Coerce::str($this->connection->fetchValue(sprintf('SELECT %s(:p)', $function), ['p' => $prefix]));
     }
 
     /** Whether the table exists and this role may read it. */
