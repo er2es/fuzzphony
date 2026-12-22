@@ -30,7 +30,7 @@ final class DoctorCommandChecksMutationTest extends TestCase
     private function engine(): Engine
     {
         $engine = self::createStub(Engine::class);
-        $engine->method('inspect')->willReturnCallback(static fn(IndexDefinition $index): InspectionReport => new InspectionReport($index->name, [Check::ok('Engine check', 'fine')]));
+        $engine->method('inspect')->willReturnCallback(static fn(IndexDefinition $index): InspectionReport => new InspectionReport($index->name, [Check::ok('Engine check', 'fine'), Check::ok('Second check', 'fine')]));
 
         return $engine;
     }
@@ -54,7 +54,7 @@ final class DoctorCommandChecksMutationTest extends TestCase
 
     public function testEveryOptionalCheckIsAppendedInOrderAfterTheEnginesOwn(): void
     {
-        $index = IndexDefinition::builder('people')->fromTable('people_t', ['a', 'b'])->field('name', 'A', fuzzy: true)->field('secret', 'B', granted: 'ROLE_X')->sync('manual')->build();
+        $index = IndexDefinition::builder('people')->fromTable('people_t', ['a', 'b'])->field('name', 'A', fuzzy: true)->field('secret', 'B', granted: 'ROLE_X')->sync('queue')->build();
         $registry = new IndexRegistry([$index]);
         $profiles = new ProfileRegistry($registry);
         $profiles->register(ProfileLoader::fromArray('p', ['index' => 'people', 'locales' => ['en'], 'compare' => ['name' => ['comparator' => 'person_name']], 'block' => ['name']]), 'test');
@@ -70,14 +70,14 @@ final class DoctorCommandChecksMutationTest extends TestCase
 
         $names = $this->checkNames($tester);
 
-        self::assertSame(['Engine check', 'Authorization', 'Composite key', 'Linkage "p" profile', 'Linkage "p" weights', 'Database locale', 'Server build'], $names);
+        self::assertSame(['Engine check', 'Second check', 'Authorization', 'Composite key', 'Composite triggers', 'Linkage "p" profile', 'Linkage "p" weights', 'Database locale', 'Server build'], $names);
     }
 
     public function testNothingIsAddedWithoutTheOptionalChecks(): void
     {
         $tester = new CommandTester(new DoctorCommand(new Fuzzphony($this->engine(), new IndexRegistry([Indexes::products('manual')]))));
 
-        self::assertSame(['Engine check'], $this->checkNames($tester));
+        self::assertSame(['Engine check', 'Second check'], $this->checkNames($tester));
     }
 
     public function testAnApplicationThatDoesNotSayAnythingHasAuthorizationOn(): void
@@ -85,7 +85,7 @@ final class DoctorCommandChecksMutationTest extends TestCase
         $guarded = IndexDefinition::builder('guarded')->fromTable('t')->field('name', 'A')->field('secret', 'B', granted: 'ROLE_X')->sync('manual')->build();
         $tester = new CommandTester(new DoctorCommand(new Fuzzphony($this->engine(), new IndexRegistry([$guarded]))));
 
-        self::assertSame(['Engine check'], $this->checkNames($tester));
+        self::assertSame(['Engine check', 'Second check'], $this->checkNames($tester));
     }
 
     public function testTheAuthorizationErrorCarriesItsExactTextAndFix(): void

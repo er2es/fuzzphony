@@ -70,7 +70,7 @@ final class CompositeKeyChecksMutationTest extends TestCase
 
     public function testATableWatchedTwiceByOneIndexIsReportedOnce(): void
     {
-        $a = IndexDefinition::builder('a')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->watch('order_line', 'SELECT :order_id, :line_no', ['order_id', 'line_no'])->build();
+        $a = IndexDefinition::builder('a')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->watch('order_line', 'SELECT :order_id, :line_no', ['order_id', 'line_no'])->watch('order_line', 'SELECT :order_id, :line_no WHERE true', ['order_id', 'line_no'])->build();
         $b = IndexDefinition::builder('b')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->build();
 
         $warnings = array_values(array_filter(self::messages($a, [$a, $b]), static fn(string $m): bool => str_contains($m, 'also watched')));

@@ -142,4 +142,61 @@ final class ReindexCommandResumeMutationTest extends TestCase
             ['fuzzphony.reindex.documents', ['index' => 'mixed', 'source' => 'company'], 1],
         ], $calls);
     }
+
+    public function testAMultiSourceIndexWithoutTheSourceNamesItsSources(): void
+    {
+        $multi = IndexDefinition::builder('mixed')->source('person', 'SELECT id, name FROM person')->source('company', 'SELECT id, name FROM company')->field('name', 'A')->sync('manual')->build();
+        $tester = $this->tester(self::createStub(Engine::class), $multi);
+
+        $status = $tester->execute(['--source' => 'vendor'], ['interactive' => false]);
+
+        self::assertSame(Command::SUCCESS, $status);
+        self::assertStringContainsString('"mixed" has no source "vendor" (its sources: person, company): skipped.', $tester->getDisplay(true));
+    }
+
+    public function testAMalformedCompositeFromIsRefusedBeforeAnythingRuns(): void
+    {
+        $lines = IndexDefinition::builder('lines')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->build();
+        $engine = self::createStub(Engine::class);
+        $engine->method('sourceIds')->willReturnCallback(static fn(): array => throw new \LogicException('the engine must not be asked'));
+        $tester = $this->tester($engine, $lines);
+
+        $status = $tester->execute(['--from' => 'not-a-key'], ['interactive' => false]);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('--from for "lines":', $tester->getDisplay(true));
+    }
+
+    public function testACompositeFromIsHandedOverAsItsCanonicalTextAndASimpleOneAsATypedId(): void
+    {
+        $resumed = [];
+        $engine = self::createStub(Engine::class);
+        $engine->method('beginRebuild')->willReturn(false);
+        $engine->method('sourceIds')->willReturnCallback(static function (IndexDefinition $index, int|string|null $after) use (&$resumed): array {
+            $resumed[$index->name] = $after;
+
+            return [];
+        });
+        $lines = IndexDefinition::builder('lines')->fromTable('order_line', ['order_id', 'line_no'])->sync('queue')->field('note', 'A')->build();
+        $tester = $this->tester($engine, $lines, Indexes::products());
+
+        $tester->execute(['lines', '--from' => '7|3', '--in-place' => true], ['interactive' => false]);
+        $tester->execute(['products', '--from' => '12', '--in-place' => true], ['interactive' => false]);
+
+        self::assertSame(['lines' => '7|3', 'products' => 12], $resumed);
+    }
+
+    public function testThePerSourceCountsArePrintedAfterAMultiSourceReindex(): void
+    {
+        $multi = IndexDefinition::builder('mixed')->source('person', 'SELECT id, name FROM person')->source('company', 'SELECT id, name FROM company')->field('name', 'A')->sync('manual')->build();
+        $engine = self::createStub(Engine::class);
+        $engine->method('beginRebuild')->willReturn(false);
+        $engine->method('sourceIds')->willReturnOnConsecutiveCalls(['person:1', 'person:2', 'company:1'], []);
+        $engine->method('refresh')->willReturn(3);
+        $tester = $this->tester($engine, $multi);
+
+        $tester->execute(['--in-place' => true], ['interactive' => false]);
+
+        self::assertStringContainsString("  source \"person\": 2 documents\n  source \"company\": 1 documents\n", $tester->getDisplay(true));
+    }
 }
