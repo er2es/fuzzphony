@@ -79,3 +79,5 @@ framework:
         # and dynamic import, so the polyfill is dead weight (and its own CSP self-test is
         # exactly the "data:" console warning you'd otherwise see on every page load).
         importmap_polyfill: false
+        # Subresource integrity (Symfony 8.2): the importmap carries a sha384 hash of every module and the preload links match, so a changed or tampered file is refused by the browser.
+        importmap_integrity_algorithms: [sha384]

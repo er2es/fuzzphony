@@ -8,7 +8,7 @@
 #        Symfony cache are baked in; no composer, no dev tooling)
 #   web  nginx serving the compiled assets and proxying the rest to php-fpm
 #   dev  php + composer for docker-compose.dev.yml (source bind-mounted, APP_ENV=dev)
-ARG PHP_IMAGE=php:8.5.14-fpm-alpine3.24@sha256:a2e3eff0287fa0ad8a5758f9d3d732e46099feaea05847271ccbf3acc909abcf
+ARG PHP_IMAGE=php:8.6.1-fpm-alpine3.24@sha256:82ad7bbdce820fac7963de97e5958966135b69d5967cd9745dfe6c49256ea03d
 ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.31.6-alpine3.24@sha256:b9241c6e7b8e9a862f129d8d4199ab64b10390949a78bdd5603379b32c844083
 ARG COMPOSER_IMAGE=composer:2.10.3@sha256:9715c7f69044da2a212a5fbde29ee7da24e364d426560ae6367b060236f847d7
 

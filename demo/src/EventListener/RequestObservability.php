@@ -36,7 +36,7 @@ final class RequestObservability
         private readonly bool $log,
     ) {}
 
-    #[AsEventListener(priority: 4096)]
+    #[AsEventListener(before: UiLocaleListener::class)] // first of the app: the request id and the timer start before anything else of ours
     public function onRequest(RequestEvent $event): void
     {
         if (!$event->isMainRequest()) {
