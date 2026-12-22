@@ -37,7 +37,7 @@ deptrac analyse --config-file=deptrac.yaml   # the layer rules (docs/architectur
 
 `composer test` and `composer qa` run the unit tests only. Without `FUZZPHONY_TEST_DSN` (which `composer test:db` builds from `FUZZPHONY_TEST_PORT`, default 5432) the integration tests are skipped, and a skipped test looks green: read the summary
 for "skipped". The whole suite takes a few minutes, mostly the `#[Group('slow')]` tests (independence sweeps over thousands of
-rows); one CI leg runs them with coverage. CI also runs PHP 8.4 / 8.5, PostgreSQL 15 to 18, Symfony 7.4 LTS / 8.1 (8.2 in development, as an early warning) and the lowest allowed dependencies.
+rows); one CI leg runs them with coverage. CI also runs PHP 8.4 / 8.5 / 8.6, PostgreSQL 15 to 18, Symfony 7.4 LTS / 8.1 / 8.2 (8.3 in development, as an early warning) and the lowest allowed dependencies.
 
 The integration tests drop and recreate tables, so `PostgresTestCase::dsn()` refuses a database whose name doesn't contain "test" (case-insensitive substring; a DSN without `dbname=` is refused too). This is a hard failure, not a skip, and it stops `FUZZPHONY_TEST_DSN` from being pointed at a real database.
 

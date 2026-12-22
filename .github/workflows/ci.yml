@@ -47,17 +47,21 @@ jobs:
     strategy:
       fail-fast: false
       # A diagonal, not the full product: Symfony only touches the bundle and PostgreSQL only the engine, so every PHP
-      # version meets two PostgreSQL versions, every PostgreSQL version from 15 to 18 runs once, and Symfony 7.4 (LTS) and
-      # 8.1 (the releases the composer constraint allows) both run on both PHP versions. A release leaves the constraint
-      # and this list together, with a note in the CHANGELOG. The next Symfony minor is its own job below.
+      # version (8.4, 8.5, 8.6) meets at least two PostgreSQL versions, every PostgreSQL version from 15 to 18 runs at least
+      # once, and every Symfony release the composer constraint allows (7.4 LTS, 8.1, 8.2) runs on at least two PHP versions;
+      # the newest pair, PHP 8.6 with Symfony 8.2, is the one the demo runs on. A release leaves the constraint and this list
+      # together, with a note in the CHANGELOG. The next Symfony minor is its own job below.
       # The `coverage` leg runs everything (the `slow` group too) with pcov and uploads the report; the others skip `slow`.
       matrix:
         include:
           - { php: '8.4', postgres: '15', symfony: '7.4' }
           - { php: '8.4', postgres: '18', symfony: '7.4', coverage: true }
+          - { php: '8.4', postgres: '17', symfony: '8.2' }
           - { php: '8.5', postgres: '16', symfony: '7.4' }
-          - { php: '8.5', postgres: '17', symfony: '7.4' }
-          - { php: '8.5', postgres: '18', symfony: '8.1' }
+          - { php: '8.5', postgres: '17', symfony: '8.1' }
+          - { php: '8.5', postgres: '18', symfony: '8.2' }
+          - { php: '8.6', postgres: '15', symfony: '8.2' }
+          - { php: '8.6', postgres: '18', symfony: '8.1' }
     env:
       FUZZPHONY_TEST_DSN: "pgsql:host=127.0.0.1;port=5441;dbname=fuzzphony_test;user=fuzzphony;password=fuzzphony"
     steps:
@@ -106,8 +110,8 @@ jobs:
           $p = 100 * (int) $m["coveredstatements"] / max(1, (int) $m["statements"]);
           printf("Line coverage: %.2f%%\n", $p); exit($p < 90 ? 1 : 0);'
 
-  # The next Symfony minor (8.2, still in development), as an early warning: it may fail without turning a pull request red,
-  # and `ci-ok` does not wait for it. A failure here means "look before 8.2 is released", not "the library is broken".
+  # The next Symfony minor (8.3, still in development), as an early warning: it may fail without turning a pull request red,
+  # and `ci-ok` does not wait for it. A failure here means "look before 8.3 is released", not "the library is broken".
   symfony-next:
     needs: validate
     timeout-minutes: 30
@@ -122,11 +126,11 @@ jobs:
           php-version: '8.5'
           extensions: pdo_pgsql, mbstring
           coverage: none
-      - name: Pin Symfony 8.2 (development)
+      - name: Pin Symfony 8.3 (development)
         run: |
           composer config minimum-stability dev
           composer config prefer-stable true
-          composer require --dev --no-update "symfony/console:8.2.x-dev" "symfony/framework-bundle:8.2.x-dev" "symfony/messenger:8.2.x-dev" "symfony/yaml:8.2.x-dev"
+          composer require --dev --no-update "symfony/console:8.3.x-dev" "symfony/framework-bundle:8.3.x-dev" "symfony/messenger:8.3.x-dev" "symfony/yaml:8.3.x-dev"
       - run: composer update --no-progress --prefer-dist
       - run: tools/ci-pg-servers.sh 18
       - run: vendor/bin/paratest --processes=4 --no-progress
