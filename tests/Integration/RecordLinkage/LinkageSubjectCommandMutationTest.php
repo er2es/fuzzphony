@@ -40,7 +40,7 @@ final class LinkageSubjectCommandMutationTest extends TestCase
         return $tester;
     }
 
-    private static function seed(): void
+    private static function seedSubject(): void
     {
         $query = self::linker()->profile('mus')->asSystem()->forTenant('a');
         $query->decide(1, 2, ReviewDecision::Same, 'a note');
@@ -63,7 +63,7 @@ final class LinkageSubjectCommandMutationTest extends TestCase
 
     public function testThePairsReviewDecisionsAndAuditAreListedWithEveryColumn(): void
     {
-        self::seed();
+        self::seedSubject();
         $out = self::flat(self::subject('1'));
 
         self::assertStringContainsString('Pairs (last completed run) other P verdict fields 2 1.0000 match name=exact, birth_place=exact, birth_date=exact, tax_id=exact_valid Review', $out);
@@ -74,7 +74,7 @@ final class LinkageSubjectCommandMutationTest extends TestCase
 
     public function testTheGoldenOverridesTheMembershipTrailAndTheLedgerAreListed(): void
     {
-        self::seed();
+        self::seedSubject();
         $out = self::flat(self::subject('1'));
 
         self::assertMatchesRegularExpression('/Golden record overrides field actor at name system:x \d{4}-[\d:TZ.-]+ Membership trail seq at action cluster other P event \d+ \d{4}-[\d:TZ.-]+ join 7 2 0\.9700 joined \d+ \d{4}-[\d:TZ.-]+ leave - - left Incremental ledger: seen \d{4}-[\d:TZ.-]+, waiting to be processed\.$/', $out);
@@ -102,7 +102,7 @@ final class LinkageSubjectCommandMutationTest extends TestCase
 
     public function testTheJsonReportIsPrettyPrintedWithoutTheTables(): void
     {
-        self::seed();
+        self::seedSubject();
         $tester = self::subject('1', ['--json' => true]);
 
         self::assertStringStartsWith("{\n    \"key\": 1,\n    \"profile\": \"mus\",\n    \"erased\": null,", $tester->getDisplay());

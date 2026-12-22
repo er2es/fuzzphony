@@ -122,6 +122,25 @@ trait MutationWorld
         $fz->reindex('lkmu_people');
         $profiles = self::profiles($fz);
         DedupeSchema::plan(self::$names, $profiles, $fz)->apply(self::$connection);
+        self::seedWorld();
+    }
+
+    /** Wipes everything linkage stored for the profiles `mup` and `mus` and builds it again (weights v3, a finished dedupe run per tenant): a test that changes data starts here. */
+    private static function resetWorld(): void
+    {
+        foreach (['mup' => DedupeSchema::objects(), 'mus' => [...DedupeSchema::objects(), 'rows', 'rows_next', 'state', 'membership_log', 'golden_override']] as $name => $objects) {
+            foreach ($objects as $object) {
+                self::$connection->execute(sprintf('DELETE FROM %s', self::$names->linkageDedupe($name, $object)));
+            }
+        }
+        self::$connection->execute(sprintf('DELETE FROM %s', self::$names->linkageWeights()));
+        self::seedWorld();
+    }
+
+    private static function seedWorld(): void
+    {
+        $fz = self::fuzzphony();
+        $profiles = self::profiles($fz);
         $definition = $profiles->get('mup');
         $model = Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.1);
         foreach (['mup', 'mus'] as $name) {
