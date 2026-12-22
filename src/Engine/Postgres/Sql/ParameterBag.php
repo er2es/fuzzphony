@@ -10,9 +10,12 @@ final class ParameterBag
     /** @var array<string, scalar|null> */
     private array $params = [];
 
+    /** @param string $prefix the placeholder names are this and a running number: bags with different prefixes can share one statement */
+    public function __construct(private readonly string $prefix = 'p') {}
+
     public function add(bool|int|float|string|null $value): string
     {
-        $name = 'p' . count($this->params);
+        $name = $this->prefix . count($this->params);
         $this->params[$name] = $value;
 
         return ':' . $name;

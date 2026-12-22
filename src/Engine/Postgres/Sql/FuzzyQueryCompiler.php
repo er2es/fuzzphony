@@ -144,10 +144,11 @@ final class FuzzyQueryCompiler
      *
      * @param list<string>         $emptyQueries leaf tsqueries the text configuration reduces to nothing (stop words)
      * @param list<Condition>      $conditions   the search's conditions, tenant included; none: no extra predicate
+     * @param bool                 $distinctParameters placeholder names that differ from probe to probe (so that statements can be joined)
      *
      * @return array<string, array{sql: string, params: array<string, scalar|null>, similarity: float}> by candidateKey()
      */
-    public function probes(Node $node, int $cap, array $emptyQueries = [], array $conditions = [], ?float $above = null): array
+    public function probes(Node $node, int $cap, array $emptyQueries = [], array $conditions = [], ?float $above = null, bool $distinctParameters = false): array
     {
         $probes = [];
         $leaves = $this->trigramLeaves($node, $emptyQueries);
@@ -166,7 +167,8 @@ final class FuzzyQueryCompiler
                     continue;
                 }
             }
-            $params = new ParameterBag();
+            // distinct parameter names (the second probe's are p1_0, not p0) let probes of one similarity share a statement (SearchSession::candidates())
+            $params = new ParameterBag($distinctParameters && $probes !== [] ? 'p' . count($probes) . '_' : 'p');
             $norm = sprintf('%s(%s)', $this->names->normFunction($this->index->hasCjk()), $params->add($needle));
             $threshold = $this->thresholds->typo->similarity === null ? self::similaritySql($norm, $this->isPrefix($leaf)) : null;
             $where = $this->trigram($leaf, $norm, $threshold)['condition'];

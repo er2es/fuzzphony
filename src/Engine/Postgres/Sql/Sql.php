@@ -25,6 +25,22 @@ final class Sql
         return str_contains($value, '\\') ? "E'" . str_replace('\\', '\\\\', $quoted) . "'" : "'" . $quoted . "'";
     }
 
+    /**
+     * The statements, each of which returns a column `id`, as one that returns the ids tagged with the position of their statement
+     * (`k`, from 0): every one keeps its own LIMIT and plan. The statements must not share a placeholder name.
+     *
+     * @param list<string> $statements
+     */
+    public static function taggedUnion(array $statements): string
+    {
+        $branches = [];
+        foreach ($statements as $n => $statement) {
+            $branches[] = 'SELECT ' . $n . ' AS k, b' . $n . ".id FROM (\n" . $statement . "\n) AS b" . $n;
+        }
+
+        return implode("\nUNION ALL\n", $branches);
+    }
+
     public static function float(float $value): string
     {
         if (!is_finite($value)) {

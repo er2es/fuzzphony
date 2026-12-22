@@ -11,6 +11,7 @@ use Fuzzphony\Core\Query\Ast\Node;
 use Fuzzphony\Core\Query\Filter\Condition;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Sql\FuzzyQueryCompiler;
+use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
  * @internal The connection of the searches of one engine and the pg_trgm settings they need.
@@ -218,18 +219,34 @@ final class SearchSession
      */
     public function candidates(FuzzyQueryCompiler $fuzzy, Node $root, int $cap, array $emptyQueries, array $conditions, ?float $above = null): array
     {
-        $probes = $fuzzy->probes($root, $cap, $emptyQueries, $conditions, $above);
+        $probes = $fuzzy->probes($root, $cap, $emptyQueries, $conditions, $above, true);
         // Probed from the highest similarity to the lowest (words of equal similarity in query order: usort is stable): the pg_trgm setting changes only
         // when the value does, and the ranked statement that follows runs at the lowest of them, which is where the probes end.
+        // Words of one similarity are asked in one statement (a UNION ALL of their probes, each with its own LIMIT and its own plan).
         $order = array_keys($probes);
         usort($order, static fn(string|int $x, string|int $y): int => $probes[$y]['similarity'] <=> $probes[$x]['similarity']);
-        $found = [];
+        $groups = [];
         foreach ($order as $key) {
-            $probe = $probes[$key];
-            $ids = array_map(static fn(array $row): int|string => is_int($row['id']) ? $row['id'] : Coerce::str($row['id']), $this->runProbe($probe['sql'], $probe['params'], $probe['similarity']));
-            sort($ids); // the probe has no order: the ids are bound into statements (explain() shows them), which must not follow the heap
-            if (count($ids) <= $cap) {
-                $found[$key] = $ids;
+            $groups[(string) $probes[$key]['similarity']][] = $key;
+        }
+        $found = [];
+        foreach ($groups as $keys) {
+            $params = [];
+            $statements = [];
+            foreach ($keys as $key) {
+                $statements[] = $probes[$key]['sql'];
+                $params += $probes[$key]['params'];
+            }
+            $rows = $this->runProbe(count($keys) === 1 ? $statements[0] : Sql::taggedUnion($statements), $params, $probes[$keys[0]]['similarity']);
+            $ids = array_fill_keys(array_keys($keys), []);
+            foreach ($rows as $row) {
+                $ids[count($keys) === 1 ? 0 : Coerce::int($row['k'])][] = is_int($row['id']) ? $row['id'] : Coerce::str($row['id']);
+            }
+            foreach ($keys as $n => $key) {
+                sort($ids[$n]); // the probe has no order: the ids are bound into statements (explain() shows them), which must not follow the heap
+                if (count($ids[$n]) <= $cap) {
+                    $found[$key] = $ids[$n];
+                }
             }
         }
         $candidates = [];
