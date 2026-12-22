@@ -36,7 +36,7 @@ final class RequestObservability
         private readonly bool $log,
     ) {}
 
-    #[AsEventListener(before: UiLocaleListener::class)] // first of the app: the request id and the timer start before anything else of ours
+    #[AsEventListener(priority: 4096)] // before the router (32): a 404 also gets its request id and timer
     public function onRequest(RequestEvent $event): void
     {
         if (!$event->isMainRequest()) {
