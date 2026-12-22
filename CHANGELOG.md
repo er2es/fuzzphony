@@ -11,6 +11,21 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-22
+
+A test-only release: no library behaviour change and no schema change. A full local mutation run on 1.2.3 (29,395 mutants) scored 93.75 %. New tests lower the number of escaped mutants by a net 335 on the 129 files that were re-measured, which puts the score near 95 %.
+
+### Tests
+
+- **Escaped mutants down by a net 335** (more were killed; see the notes below for the ones that newly show as escaped) with new behaviour tests for the console commands (exact output, exit codes, option defaults), the bundle wiring and config tree, the definition validator and loader, the gazetteer and its loader, the inspector, the evaluator, the CJK marker and others. No `infection-ignore` annotation was added; mutants that cannot change behaviour were left alone.
+- **The membership log's merge, split and block-list paths are covered by a real test**; their `@codeCoverageIgnore` marks are gone.
+- **Fixed a race in `SchemaFilterTest`:** introspecting the whole schema failed with `Unknown database type "_text"` when another test had just created a table with an array column. PostgreSQL array types are now mapped.
+
+### Notes
+
+- The mutation score of 1.2.3 is 93.75 % (killed ÷ killed + escaped). The score after this release, 94.96 %, is computed from that full run plus targeted re-runs on the 129 files that had three or more escaped mutants, not from a second full run. About 500 escaped mutants appeared in the database-backed linkage classes (privacy, erasure, decision store) that the first run had counted as skipped; they are open work, so the badge shows the lower, rounded-down 94 %.
+- Demo dependencies refreshed (twig/html-extra 3.32.1).
+
 ## [1.2.3] - 2026-12-20
 
 No library behaviour change and no schema change. The demo image moves to the newest PHP 8.5, and the test suite closes its coverage gaps: line coverage of `src/` goes from 97.3 % to 99.96 % in a full run (the last eight lines were closed afterwards).
@@ -1816,7 +1831,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.3...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/er2es/fuzzphony/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/er2es/fuzzphony/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/er2es/fuzzphony/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/er2es/fuzzphony/compare/v1.2.0...v1.2.1

@@ -1,0 +1,1744 @@
+{
+    "services": {
+        "Fuzzphony\\Bundle\\ApiPlatform\\FuzzphonySearchFilter": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony",
+                    "invalid": 1
+                },
+                "q",
+                "default",
+                500,
+                {
+                    "ref": "fuzzphony.actor_resolver",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "api_platform.filter": [
+                    []
+                ]
+            },
+            "autowire": true
+        },
+        "Fuzzphony\\Bundle\\Command\\AnalyticsCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\DoctorCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                null,
+                "fz",
+                true,
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Engine\\Postgres\\Inspection\\PrivilegeCheck",
+                        "arguments": [
+                            {
+                                "ref": "fuzzphony.connection.admin",
+                                "invalid": 1
+                            },
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Grants",
+                                    "arguments": [
+                                        {
+                                            "inline": {
+                                                "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                                                "arguments": [
+                                                    "ext",
+                                                    "fz"
+                                                ]
+                                            }
+                                        },
+                                        true,
+                                        true,
+                                        {
+                                            "inline": {
+                                                "class": "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeProfiles",
+                                                "arguments": [
+                                                    {
+                                                        "ref": "fuzzphony.linkage.profiles",
+                                                        "invalid": 1
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "inline": {
+                                                "class": "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeProfiles",
+                                                "arguments": [
+                                                    {
+                                                        "ref": "fuzzphony.linkage.profiles",
+                                                        "invalid": 1
+                                                    },
+                                                    true
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "inline": {
+                                                "class": "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeProfiles",
+                                                "arguments": [
+                                                    {
+                                                        "ref": "fuzzphony.linkage.profiles",
+                                                        "invalid": 1
+                                                    },
+                                                    false,
+                                                    true
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "search": {
+                                    "ref": "fuzzphony.connection",
+                                    "invalid": 1
+                                },
+                                "worker": {
+                                    "ref": "fuzzphony.connection.worker",
+                                    "invalid": 1
+                                },
+                                "admin": {
+                                    "ref": "fuzzphony.connection.admin",
+                                    "invalid": 1
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Doctor\\LinkageDoctor",
+                        "arguments": [
+                            {
+                                "ref": "fuzzphony.admin",
+                                "invalid": 1
+                            },
+                            {
+                                "ref": "fuzzphony.linkage.profiles",
+                                "invalid": 1
+                            },
+                            {
+                                "ref": "fuzzphony.connection.admin",
+                                "invalid": 1
+                            },
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                                    "arguments": [
+                                        "ext",
+                                        "fz"
+                                    ]
+                                }
+                            },
+                            {
+                                "ref": "fuzzphony.linkage.privacy",
+                                "invalid": 1
+                            }
+                        ]
+                    }
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Engine\\Postgres\\Inspection\\ServerBuildCheck",
+                        "arguments": [
+                            {
+                                "ref": "fuzzphony.connection.admin",
+                                "invalid": 1
+                            }
+                        ]
+                    }
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Engine\\Postgres\\Inspection\\DatabaseLocaleCheck",
+                        "arguments": [
+                            {
+                                "ref": "fuzzphony.connection.admin",
+                                "invalid": 1
+                            }
+                        ]
+                    }
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageAdviseCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.store",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.trainer",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageAuditCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.privacy",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageDecideCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageDecideWhereCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageDedupeCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.dedupe",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageErasedCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.privacy",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageEvaluateCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.operator",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageForgetCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.privacy",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageGoldenCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageGoldenExportCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageIncrementalCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.incremental",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageMatchCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.operator",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageNextLabelsCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkagePlacesCheckCommand": {
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkagePlacesCompareCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkagePurgeCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.privacy",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageRefitCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.store",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.trainer",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageReviewCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageSubjectCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageTrainCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.trainer",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.store",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.freshness",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Training\\TrainOptions",
+                        "arguments": {
+                            "$frequencyFloor": 60,
+                            "$frequentValues": true
+                        }
+                    }
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageWeightsCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.store",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.trainer",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\LinkageWhyCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.linker.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\ReindexCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\SchemaCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Grants",
+                        "arguments": [
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                                    "arguments": [
+                                        "ext",
+                                        "fz"
+                                    ]
+                                }
+                            },
+                            true,
+                            true,
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeProfiles",
+                                    "arguments": [
+                                        {
+                                            "ref": "fuzzphony.linkage.profiles",
+                                            "invalid": 1
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeProfiles",
+                                    "arguments": [
+                                        {
+                                            "ref": "fuzzphony.linkage.profiles",
+                                            "invalid": 1
+                                        },
+                                        true
+                                    ]
+                                }
+                            },
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeProfiles",
+                                    "arguments": [
+                                        {
+                                            "ref": "fuzzphony.linkage.profiles",
+                                            "invalid": 1
+                                        },
+                                        false,
+                                        true
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Core\\Schema\\SchemaPlan",
+                        "factory": [
+                            "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeSchema",
+                            "plan"
+                        ],
+                        "arguments": [
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                                    "arguments": [
+                                        "ext",
+                                        "fz"
+                                    ]
+                                }
+                            },
+                            {
+                                "ref": "fuzzphony.linkage.profiles",
+                                "invalid": 1
+                            },
+                            {
+                                "ref": "fuzzphony.admin",
+                                "invalid": 1
+                            },
+                            {
+                                "ref": "fuzzphony.linkage.pepper",
+                                "invalid": 1
+                            }
+                        ]
+                    }
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\SearchCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.operator",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\SearchLogForgetCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\SearchLogPurgeCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                33
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\VocabularyPruneCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\WizardCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.introspector",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.engine",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Command\\WorkerCommand": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony.worker",
+                    "invalid": 1
+                },
+                77,
+                2.5,
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                [
+                    {
+                        "ref": "fuzzphony.linkage.retrain",
+                        "invalid": 1
+                    },
+                    {
+                        "ref": "fuzzphony.linkage.purge",
+                        "invalid": 1
+                    },
+                    {
+                        "ref": "fuzzphony.linkage.incremental_job",
+                        "invalid": 1
+                    }
+                ]
+            ],
+            "tags": {
+                "console.command": [
+                    []
+                ]
+            }
+        },
+        "Fuzzphony\\Bundle\\Twig\\SearchComponent": {
+            "arguments": [
+                {
+                    "ref": "fuzzphony",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.actor_resolver",
+                    "invalid": 1
+                }
+            ],
+            "autoconfigure": true
+        },
+        "doctrine.dbal.admin_connection": {
+            "class": "Doctrine\\DBAL\\Connection",
+            "public": true,
+            "synthetic": true
+        },
+        "doctrine.dbal.default_connection": {
+            "class": "Doctrine\\DBAL\\Connection",
+            "public": true,
+            "synthetic": true
+        },
+        "doctrine.dbal.worker_connection": {
+            "class": "Doctrine\\DBAL\\Connection",
+            "public": true,
+            "synthetic": true
+        },
+        "fuzzphony": {
+            "class": "Fuzzphony\\Core\\Fuzzphony",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.engine",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.registry",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.search_gate",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.actor_resolver": {
+            "class": "Fuzzphony\\Bundle\\Security\\RequestIpActorResolver",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.actor_resolver.inner",
+                    "invalid": 1
+                },
+                {
+                    "ref": "request_stack",
+                    "invalid": 1
+                }
+            ],
+            "public": true
+        },
+        "fuzzphony.actor_resolver.inner": {
+            "class": "Fuzzphony\\Bundle\\Security\\PropertyPathActorResolver",
+            "arguments": [
+                {
+                    "ref": "security.token_storage",
+                    "invalid": 1
+                },
+                {
+                    "ref": "property_accessor",
+                    "invalid": 1
+                },
+                "account.id",
+                "userIdentifier"
+            ],
+            "public": true
+        },
+        "fuzzphony.admin": {
+            "class": "Fuzzphony\\Core\\Fuzzphony",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.engine.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.registry",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.search_gate",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.connection": {
+            "class": "Fuzzphony\\Bridge\\Doctrine\\DbalConnection",
+            "arguments": [
+                {
+                    "ref": "doctrine.dbal.default_connection",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.connection.admin": {
+            "class": "Fuzzphony\\Bridge\\Doctrine\\DbalConnection",
+            "arguments": [
+                {
+                    "ref": "doctrine.dbal.admin_connection",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.connection.worker": {
+            "class": "Fuzzphony\\Bridge\\Doctrine\\DbalConnection",
+            "arguments": [
+                {
+                    "ref": "doctrine.dbal.worker_connection",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.engine": {
+            "class": "Fuzzphony\\Engine\\Postgres\\PostgresEngine",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.connection",
+                    "invalid": 1
+                },
+                "ext",
+                "fz",
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                true,
+                33,
+                {
+                    "ref": "fuzzphony.linkage.index_requirements",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.engine.admin": {
+            "class": "Fuzzphony\\Engine\\Postgres\\PostgresEngine",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                "ext",
+                "fz",
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                true,
+                33,
+                {
+                    "ref": "fuzzphony.linkage.index_requirements",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.engine.worker": {
+            "class": "Fuzzphony\\Engine\\Postgres\\PostgresEngine",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.connection.worker",
+                    "invalid": 1
+                },
+                "ext",
+                "fz",
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                true,
+                33,
+                {
+                    "ref": "fuzzphony.linkage.index_requirements",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.exception_listener": {
+            "class": "Fuzzphony\\Bundle\\EventListener\\SearchExceptionListener",
+            "tags": {
+                "kernel.event_listener": [
+                    {
+                        "event": "kernel.exception",
+                        "priority": 64
+                    }
+                ]
+            }
+        },
+        "fuzzphony.guard.authorization": {
+            "class": "Fuzzphony\\Bundle\\Security\\AuthorizationGuard",
+            "arguments": [
+                {
+                    "ref": "security.authorization_checker",
+                    "invalid": 1
+                },
+                {
+                    "ref": "security.token_storage",
+                    "invalid": 1
+                },
+                "ROLE_SEARCH"
+            ]
+        },
+        "fuzzphony.guard.rate_limit": {
+            "class": "Fuzzphony\\Bundle\\Security\\RateLimitGuard",
+            "arguments": [
+                {
+                    "ref": "limiter.search",
+                    "invalid": 1
+                },
+                "user",
+                "%kernel.secret%",
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                {
+                    "ref": "logger",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.introspector": {
+            "class": "Fuzzphony\\Engine\\Postgres\\Wizard\\PostgresIntrospector",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.connection",
+                    "invalid": 1
+                },
+                "fz"
+            ]
+        },
+        "fuzzphony.linkage.authorizer": {
+            "class": "Fuzzphony\\Bundle\\Security\\LinkAuthorization",
+            "arguments": [
+                {
+                    "ref": "security.authorization_checker",
+                    "invalid": 1
+                },
+                {
+                    "ref": "security.token_storage",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.linkage.dedupe": {
+            "class": "Fuzzphony\\RecordLinkage\\Dedupe\\DedupeRun",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Weights\\PostgresWeights",
+                        "arguments": [
+                            {
+                                "ref": "fuzzphony.connection.admin",
+                                "invalid": 1
+                            },
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                                    "arguments": [
+                                        "ext",
+                                        "fz"
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "ref": "fuzzphony.linkage.pepper",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.linkage.freshness": {
+            "class": "Fuzzphony\\RecordLinkage\\Weights\\Freshness",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                        "arguments": [
+                            "ext",
+                            "fz"
+                        ]
+                    }
+                }
+            ]
+        },
+        "fuzzphony.linkage.incremental": {
+            "class": "Fuzzphony\\RecordLinkage\\Incremental\\IncrementalRun",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Weights\\PostgresWeights",
+                        "arguments": [
+                            {
+                                "ref": "fuzzphony.connection.admin",
+                                "invalid": 1
+                            },
+                            {
+                                "inline": {
+                                    "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                                    "arguments": [
+                                        "ext",
+                                        "fz"
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "ref": "fuzzphony.linkage.pepper",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.linkage.incremental_job": {
+            "class": "Fuzzphony\\RecordLinkage\\Maintenance\\LinkageIncrementalJob",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.incremental",
+                    "invalid": 1
+                },
+                {
+                    "ref": "logger",
+                    "invalid": 2
+                }
+            ],
+            "tags": {
+                "monolog.logger": [
+                    {
+                        "channel": "fuzzphony"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.linkage.index_requirements": {
+            "class": "Fuzzphony\\RecordLinkage\\Lookup\\LinkageIndexes",
+            "arguments": [
+                {
+                    "closure": [
+                        {
+                            "ref": "fuzzphony.linkage.profiles",
+                            "invalid": 1
+                        }
+                    ]
+                }
+            ]
+        },
+        "fuzzphony.linkage.linker": {
+            "class": "Fuzzphony\\RecordLinkage\\Linker",
+            "arguments": [
+                {
+                    "ref": "fuzzphony",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.weights",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.authorizer",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.worker",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.pepper",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.linkage.linker.admin": {
+            "class": "Fuzzphony\\RecordLinkage\\Linker",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.operator",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.weights",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                null,
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.pepper",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.linkage.linker.operator": {
+            "class": "Fuzzphony\\RecordLinkage\\Linker",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.operator",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.weights",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                null
+            ]
+        },
+        "fuzzphony.linkage.pepper": {
+            "class": "Fuzzphony\\RecordLinkage\\Privacy\\Pepper",
+            "arguments": [
+                "p"
+            ]
+        },
+        "fuzzphony.linkage.privacy": {
+            "class": "Fuzzphony\\RecordLinkage\\Privacy\\LinkagePrivacy",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Privacy\\Retention",
+                        "arguments": [
+                            400,
+                            12,
+                            90,
+                            500,
+                            800,
+                            5000,
+                            77
+                        ]
+                    }
+                },
+                {
+                    "ref": "fuzzphony.linkage.pepper",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.linkage.profiles": {
+            "class": "Fuzzphony\\RecordLinkage\\Definition\\ProfileRegistry",
+            "factory": [
+                "Fuzzphony\\RecordLinkage\\Definition\\ProfileRegistryFactory",
+                "create"
+            ],
+            "arguments": [
+                {
+                    "ref": "fuzzphony.registry",
+                    "invalid": 1
+                },
+                {
+                    "people": {
+                        "index": "people",
+                        "locales": [
+                            "hu",
+                            "en"
+                        ],
+                        "compare": {
+                            "name": {
+                                "comparator": "person_name"
+                            },
+                            "born": {
+                                "comparator": "date"
+                            }
+                        },
+                        "block": [
+                            "born"
+                        ]
+                    }
+                },
+                [
+                    "/loc/a",
+                    "/loc/b"
+                ],
+                {
+                    "tagged_iterator": "fuzzphony.link_profile"
+                },
+                [
+                    "/gaz/a"
+                ]
+            ]
+        },
+        "fuzzphony.linkage.purge": {
+            "class": "Fuzzphony\\RecordLinkage\\Maintenance\\PurgeJob",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.linkage.privacy",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Maintenance\\RetrainSchedule",
+                        "arguments": [
+                            1800,
+                            1,
+                            "01:00-03:00",
+                            "fuzzphony.linkage.retention"
+                        ]
+                    }
+                },
+                {
+                    "ref": "logger",
+                    "invalid": 2
+                }
+            ],
+            "tags": {
+                "monolog.logger": [
+                    {
+                        "channel": "fuzzphony"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.linkage.retrain": {
+            "class": "Fuzzphony\\RecordLinkage\\Maintenance\\RetrainJob",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.trainer",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.store",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.freshness",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Maintenance\\RetrainSchedule",
+                        "arguments": [
+                            600,
+                            3,
+                            "02:00-05:00"
+                        ]
+                    }
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\RecordLinkage\\Training\\TrainOptions",
+                        "arguments": {
+                            "$frequencyFloor": 60,
+                            "$frequentValues": true
+                        }
+                    }
+                },
+                {
+                    "ref": "logger",
+                    "invalid": 2
+                }
+            ],
+            "tags": {
+                "monolog.logger": [
+                    {
+                        "channel": "fuzzphony"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.linkage.store": {
+            "class": "Fuzzphony\\RecordLinkage\\Weights\\WeightsStore",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                        "arguments": [
+                            "ext",
+                            "fz"
+                        ]
+                    }
+                }
+            ]
+        },
+        "fuzzphony.linkage.trainer": {
+            "class": "Fuzzphony\\RecordLinkage\\Training\\Trainer",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.connection.admin",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.linkage.profiles",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.linkage.weights": {
+            "class": "Fuzzphony\\RecordLinkage\\Weights\\PostgresWeights",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.connection",
+                    "invalid": 1
+                },
+                {
+                    "inline": {
+                        "class": "Fuzzphony\\Engine\\Postgres\\Schema\\Names",
+                        "arguments": [
+                            "ext",
+                            "fz"
+                        ]
+                    }
+                }
+            ],
+            "tags": {
+                "kernel.reset": [
+                    {
+                        "method": "resetCaches"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.messenger.refresh_handler": {
+            "class": "Fuzzphony\\Bundle\\Messenger\\RefreshDocumentsHandler",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.worker",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "messenger.message_handler": [
+                    []
+                ]
+            }
+        },
+        "fuzzphony.metrics": {
+            "class": "Fuzzphony\\Core\\Observability\\MetricsCollector",
+            "factory": [
+                "Fuzzphony\\Bundle\\Observability\\MetricsCollectorFactory",
+                "create"
+            ],
+            "arguments": [
+                {
+                    "ref": "logger",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "monolog.logger": [
+                    {
+                        "channel": "fuzzphony"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.operator": {
+            "class": "Fuzzphony\\Core\\Fuzzphony",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.engine",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.registry",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.search_gate.operator",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.refresh_dispatcher": {
+            "class": "Fuzzphony\\Core\\Sync\\ImmediateRefreshDispatcher",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.engine",
+                    "invalid": 1
+                }
+            ]
+        },
+        "fuzzphony.registry": {
+            "class": "Fuzzphony\\Core\\Registry\\IndexRegistry",
+            "factory": [
+                "Fuzzphony\\Bundle\\Registry\\RegistryFactory",
+                "create"
+            ],
+            "arguments": [
+                [],
+                null,
+                {
+                    "ref": "cache.system",
+                    "invalid": 2
+                },
+                false,
+                "/work",
+                true,
+                {
+                    "tagged_iterator": "fuzzphony.index_definition"
+                },
+                {
+                    "tagged_iterator": "fuzzphony.definition_provider"
+                }
+            ]
+        },
+        "fuzzphony.registry_cache_warmer": {
+            "class": "Fuzzphony\\Bundle\\Registry\\RegistryCacheWarmer",
+            "arguments": [
+                [],
+                null,
+                {
+                    "ref": "cache.system",
+                    "invalid": 2
+                },
+                "/work",
+                true,
+                {
+                    "tagged_iterator": "fuzzphony.index_definition"
+                }
+            ],
+            "tags": {
+                "kernel.cache_warmer": [
+                    []
+                ]
+            }
+        },
+        "fuzzphony.search_gate": {
+            "class": "Fuzzphony\\Core\\Search\\SearchGate",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                {
+                    "ref": "logger",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.search_log",
+                    "invalid": 1
+                },
+                null,
+                [
+                    {
+                        "ref": "fuzzphony.guard.authorization",
+                        "invalid": 1
+                    },
+                    {
+                        "ref": "fuzzphony.guard.rate_limit",
+                        "invalid": 1
+                    }
+                ],
+                "masked",
+                {
+                    "ref": "fuzzphony.actor_resolver",
+                    "invalid": 1
+                },
+                true
+            ],
+            "tags": {
+                "monolog.logger": [
+                    {
+                        "channel": "fuzzphony"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.search_gate.operator": {
+            "class": "Fuzzphony\\Core\\Search\\SearchGate",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                {
+                    "ref": "logger",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.search_log",
+                    "invalid": 1
+                },
+                null,
+                [],
+                "masked",
+                null,
+                true
+            ],
+            "tags": {
+                "monolog.logger": [
+                    {
+                        "channel": "fuzzphony"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.search_log": {
+            "class": "Fuzzphony\\Bundle\\Analytics\\BufferedSearchLog",
+            "arguments": [
+                {
+                    "closure": [
+                        {
+                            "ref": "fuzzphony.engine",
+                            "invalid": 1
+                        }
+                    ]
+                },
+                {
+                    "ref": "fuzzphony.metrics",
+                    "invalid": 1
+                },
+                {
+                    "ref": "logger",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "monolog.logger": [
+                    {
+                        "channel": "fuzzphony"
+                    }
+                ],
+                "kernel.reset": [
+                    {
+                        "method": "reset"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.search_log_flush_listener": {
+            "class": "Fuzzphony\\Bundle\\EventListener\\SearchLogFlushListener",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.search_log",
+                    "invalid": 1
+                }
+            ],
+            "tags": {
+                "kernel.event_listener": [
+                    {
+                        "event": "kernel.terminate"
+                    },
+                    {
+                        "event": "console.terminate"
+                    }
+                ]
+            }
+        },
+        "fuzzphony.worker": {
+            "class": "Fuzzphony\\Core\\Fuzzphony",
+            "arguments": [
+                {
+                    "ref": "fuzzphony.engine.worker",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.registry",
+                    "invalid": 1
+                },
+                {
+                    "ref": "fuzzphony.search_gate",
+                    "invalid": 1
+                }
+            ]
+        },
+        "logger": {
+            "class": "Psr\\Log\\LoggerInterface",
+            "public": true,
+            "synthetic": true
+        },
+        "service_container": {
+            "class": "Symfony\\Component\\DependencyInjection\\ContainerInterface",
+            "public": true,
+            "synthetic": true
+        }
+    },
+    "aliases": {
+        "Fuzzphony\\Core\\Database\\Connection": "fuzzphony.connection",
+        "Fuzzphony\\Core\\Engine\\Engine": "fuzzphony.engine (public)",
+        "Fuzzphony\\Core\\Fuzzphony": "fuzzphony (public)",
+        "Fuzzphony\\Core\\Observability\\MetricsCollector": "fuzzphony.metrics",
+        "Fuzzphony\\Core\\Registry\\IndexRegistry": "fuzzphony.registry",
+        "Fuzzphony\\Core\\Search\\ActorResolver": "fuzzphony.actor_resolver (public)",
+        "Fuzzphony\\Core\\Search\\SearchGate": "fuzzphony.search_gate",
+        "Fuzzphony\\Core\\Sync\\RefreshDispatcher": "fuzzphony.refresh_dispatcher",
+        "Fuzzphony\\Core\\Wizard\\SourceIntrospector": "fuzzphony.introspector",
+        "Fuzzphony\\RecordLinkage\\Definition\\ProfileRegistry": "fuzzphony.linkage.profiles (public)",
+        "Fuzzphony\\RecordLinkage\\Linker": "fuzzphony.linkage.linker (public)",
+        "Fuzzphony\\RecordLinkage\\Weights\\WeightsProvider": "fuzzphony.linkage.weights"
+    }
+}
