@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\Tests\Integration\RecordLinkage;
+
+use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Observability\NullMetricsCollector;
+use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
+use Fuzzphony\RecordLinkage\Dedupe\DedupeSchema;
+use Fuzzphony\RecordLinkage\Definition\ComparatorFactory;
+use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
+use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
+use Fuzzphony\RecordLinkage\Linker;
+use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Scoring\Model;
+use Fuzzphony\RecordLinkage\Training\Trainer;
+use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
+use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Fuzzphony\Tests\Integration\PostgresTestCase;
+
+/**
+ * A small tenant-scoped linkage world for the command mutation tests (the same shape as the active learning test): nine people in two tenants,
+ * profile `mup` with dedupe, trained priors (version 3, active) per tenant and a finished dedupe run. The using class is a TestCase.
+ */
+trait MutationWorld
+{
+    use LinkageFixture;
+    private const array PROFILE = [
+        'index' => 'lkmu_people', 'locales' => ['hu', 'en'],
+        'compare' => [
+            'name' => ['comparator' => 'person_name', 'also_against' => 'birth_name'],
+            'birth_place' => 'place', 'birth_date' => 'date', 'tax_id' => ['comparator' => 'identifier', 'scheme' => 'hu.tax_id'],
+        ],
+        'block' => ['tax_id', ['key' => 'birth_date', 'swapped' => true, 'with' => 'name'], 'name'],
+        'thresholds' => ['match' => 0.9, 'review' => 0.3],
+        'dedupe' => true,
+    ];
+
+    private static Connection $connection;
+    private static Names $names;
+
+    #[\Override]
+    public static function setUpBeforeClass(): void
+    {
+        self::$connection = PostgresTestCase::connect();
+        self::$names = new Names();
+        self::dropAll();
+        self::$connection->execute('CREATE TABLE fz_lkmu_person (id bigint PRIMARY KEY, tenant text NOT NULL, name text, birth_name text, birth_place text, birth_date date, tax_id text)');
+        $rows = [
+            [1, 'a', 'Kovács János', '', 'Budapest', '1975-03-12', '8123456786'],
+            [2, 'a', 'Kovacs Janos', '', 'Budapest', '1975-03-12', '8123456786'],
+            [3, 'a', 'Kovácsné Nagy Éva', 'Nagy Éva', 'Debrecen', '1980-05-06', ''],
+            [4, 'a', 'Nagy Éva', 'Nagy Éva', 'Debrecen', '1980-06-05', ''],
+            [5, 'a', 'Szabó István', '', 'Szeged', '1990-01-01', ''],
+            [6, 'a', 'Szabo Pista', '', 'Szeged', '1990-01-01', ''],
+            [7, 'a', 'Szabó István', '', 'Szeged', '1990-01-02', ''],
+            [1001, 'b', 'Kovács János', '', 'Budapest', '1975-03-12', '8123456786'],
+            [1002, 'b', 'Kovacs Janos', '', 'Budapest', '1975-03-12', '8123456786'],
+        ];
+        foreach ($rows as $row) {
+            self::$connection->execute('INSERT INTO fz_lkmu_person VALUES (:a, :b, :c, :d, :e, CAST(:f AS date), :g)', ['a' => $row[0], 'b' => $row[1], 'c' => $row[2], 'd' => $row[3], 'e' => $row[4], 'f' => $row[5], 'g' => $row[6]]);
+        }
+        $fz = self::fuzzphony();
+        $fz->schema()->apply(self::$connection);
+        $fz->reindex('lkmu_people');
+        $profiles = self::profiles($fz);
+        DedupeSchema::plan(self::$names, $profiles, $fz)->apply(self::$connection);
+        $definition = $profiles->get('mup');
+        $model = Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.1);
+        foreach (['string:a', 'string:b'] as $tenant) {
+            self::$connection->execute(
+                sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('mup', :t, 3, true, 'lkmu_people', 150, 1, CAST(:j AS jsonb), '{}')", self::$names->linkageWeights()),
+                ['t' => $tenant, 'j' => json_encode(WeightsStore::encode($model, []), \JSON_THROW_ON_ERROR)],
+            );
+        }
+        foreach (['a', 'b'] as $tenant) {
+            $result = new DedupeRun($fz, self::$connection, $profiles, new PostgresWeights(self::$connection, self::$names))->run('mup', $tenant);
+            self::assertSame('done', $result->status);
+        }
+    }
+
+    #[\Override]
+    public static function tearDownAfterClass(): void
+    {
+        self::dropAll();
+    }
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        self::$access = null;
+        self::$records = [];
+    }
+
+    private static function dropAll(): void
+    {
+        $tables = ['fz_lkmu_person', self::$names->linkageWeights(), self::$names->linkageMeta()];
+        foreach (DedupeSchema::objects() as $object) {
+            $tables[] = self::$names->linkageDedupe('mup', $object);
+        }
+        self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe('mup', 'cluster_seq')));
+        self::$connection->execute('DROP TABLE IF EXISTS ' . implode(', ', $tables) . ' CASCADE');
+        self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkmu_people, fuzzphony_lkmu_people__vocab, fuzzphony_lkmu_people__next, fuzzphony_lkmu_people__changes CASCADE');
+    }
+
+    #[\Override]
+    private static function index(): IndexDefinition
+    {
+        return IndexDefinition::builder('lkmu_people')->fromTable('fz_lkmu_person')
+            ->field('name', 'A', fuzzy: true)->field('birth_name', 'B', fuzzy: true)->field('birth_place', 'C', fuzzy: true)
+            ->filter('birth_date', 'date')->filter('tax_id', 'string')->filter('tenant', 'string')->tenant('tenant')
+            ->language('hungarian')->sync('manual')->build();
+    }
+
+    #[\Override]
+    private static function db(): Connection
+    {
+        return self::$connection;
+    }
+
+    private static function profiles(Fuzzphony $fz): ProfileRegistry
+    {
+        $profiles = new ProfileRegistry($fz->registry());
+        $profiles->register(ProfileLoader::fromArray('mup', self::PROFILE), 'test');
+        $profiles->register(ProfileLoader::fromArray('mup_plain', ['dedupe' => false] + self::PROFILE), 'test');
+
+        return $profiles;
+    }
+
+    private static function linker(): Linker
+    {
+        $fz = self::fuzzphony();
+
+        return new Linker($fz, self::profiles($fz), new PostgresWeights(self::$connection, self::$names), new NullMetricsCollector(), null, self::$connection, self::$connection);
+    }
+
+    /** @return array{WeightsStore, Trainer, ProfileRegistry} */
+    private static function tuning(): array
+    {
+        $fz = self::fuzzphony();
+        $profiles = self::profiles($fz);
+
+        return [new WeightsStore(self::$connection, self::$names), new Trainer($fz, self::$connection, $profiles), $profiles];
+    }
+
+    private static function n(string $sql): int
+    {
+        return Coerce::int(self::$connection->fetchValue($sql));
+    }
+
+    /** Synthetic decisions of tenant a on keys that are no rows (the labels only carry the levels the reviewer saw). */
+    private static function seedLabels(int $same, int $different, int $version = 3, int $offset = 0): void
+    {
+        $definition = self::profiles(self::fuzzphony())->get('mup');
+        $levels = array_map(static fn($c): array => $c->levels(), array_values(ComparatorFactory::build($definition, PackLoader::load($definition->locales))));
+        $best = array_map(static fn(array $l): int => 0, $levels);
+        $worst = array_map(static fn(array $l): int => count($l) - 2, $levels);
+        $table = self::$names->linkageDedupe('mup', 'decisions');
+        for ($i = 0; $i < $same + $different; ++$i) {
+            $isSame = $i < $same;
+            $pattern = $isSame ? $best : $worst;
+            if ($i % 4 === 0) {
+                $pattern[0] = $isSame ? 1 : count($levels[0]) - 3;
+            }
+            self::$connection->execute(
+                sprintf("INSERT INTO %s (tenant, a, b, decision, actor, levels, probability, weights_version) VALUES ('string:a', :a, :b, :d, 'system:test', CAST(:l AS smallint[]), :p, :w)", $table),
+                ['a' => 5000 + $offset + 2 * $i, 'b' => 5001 + $offset + 2 * $i, 'd' => $isSame ? 's' : 'd', 'l' => '{' . implode(',', $pattern) . '}', 'p' => $isSame ? 0.95 : 0.05, 'w' => $version],
+            );
+        }
+    }
+
+    private static function clearLabels(): void
+    {
+        self::$connection->execute(sprintf('DELETE FROM %s WHERE a >= 5000', self::$names->linkageDedupe('mup', 'decisions')));
+    }
+}
