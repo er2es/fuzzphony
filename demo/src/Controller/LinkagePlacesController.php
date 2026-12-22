@@ -51,7 +51,7 @@ final class LinkagePlacesController extends AbstractController
             $rows = array_filter($rows, static fn(array $r): bool => str_contains(mb_strtolower($r['id'] . ' ' . $r['name'] . ' ' . $r['parent']), $needle));
         }
         $pages = max(1, (int) ceil(count($rows) / self::PER_PAGE));
-        $page = min($pages, max(1, $request->query->getInt('page', 1)));
+        $page = clamp($request->query->getInt('page', 1), 1, $pages); // PHP 8.6
         $shown = array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true);
         // what the bare rows hide: the other names of the same id (the same place) and the name of the containing place
         $names = [];
