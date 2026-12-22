@@ -528,12 +528,25 @@
     .help-list dd { margin: 0; }
     @media (max-width: 36rem) { .help-list > div { grid-template-columns: 1fr; gap: .15rem; } }
 
-    /* top right, under the toolbar: a toast at the bottom would cover the footer (the language switch, the page tools) */
-    .toasts { position: fixed; z-index: 90; top: 3.75rem; right: .75rem; display: grid; gap: .5rem; width: min(26rem, calc(100vw - 1.5rem)); pointer-events: none; }
-    .toast { pointer-events: auto; display: flex; align-items: center; gap: var(--space-2); padding: .6rem .75rem .6rem 1rem; border-radius: var(--r-group); background: var(--surface); color: var(--label); box-shadow: var(--shadow-2), var(--ring); border-left: 4px solid var(--ok); animation: panel-in var(--t-base) var(--ease); }
-    .toast.is-bad { border-left-color: var(--bad); }
-    .toast-text { flex: 1; min-width: 0; }
-    .toast-x { min-width: 2rem; padding: 0; background: none; font-size: var(--text-lg); color: var(--label-2); }
+    /* bottom centre, above the footer: an inverted pill (dark in the light scheme, light in the dark one) with a status icon, the action as a text button and a hairline that runs down with the clock */
+    .toasts { position: fixed; z-index: 90; bottom: 3.75rem; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: .5rem; width: min(30rem, calc(100vw - 1.5rem)); pointer-events: none; }
+    .toast { --toast-bg: light-dark(#1d1d1f, #f5f5f7); --toast-fg: light-dark(#f5f5f7, #1d1d1f); --toast-tint: light-dark(#5ac776, #1a7f37); --toast-link: light-dark(#cfc7ff, #5b3cc4); position: relative; overflow: hidden; pointer-events: auto; display: flex; align-items: center; gap: .6rem; max-width: 100%; padding: .55rem .5rem .55rem .85rem; border-radius: 1rem; background: var(--toast-bg); color: var(--toast-fg); box-shadow: 0 2px 4px rgb(0 0 0 / .12), 0 14px 36px rgb(0 0 0 / .28); animation: toast-in var(--t-base) var(--ease); }
+    .toast.is-bad { --toast-tint: light-dark(#ff9a93, #cf222e); }
+    .toast.is-info { --toast-tint: light-dark(#a99cff, #5b3cc4); }
+    .toast-icon { flex: none; box-sizing: content-box; width: 1rem; height: 1rem; padding: .25rem; border-radius: 50%; color: var(--toast-bg); background: var(--toast-tint); }
+    .toast-text { flex: 1; min-width: 0; line-height: 1.35; }
+    .toast button { min-width: 2rem; min-height: 2rem; padding: 0 .6rem; background: none; color: var(--toast-fg); font-weight: 600; }
+    .toast button:hover { background: color-mix(in srgb, var(--toast-fg) 14%, transparent); }
+    .toast .toast-action { color: var(--toast-link); }
+    .toast .toast-x { padding: 0; font-weight: 400; opacity: .8; }
+    .toast .toast-x .icon { width: 1rem; height: 1rem; }
+    .sg-toasts { display: grid; gap: .6rem; justify-items: start; }
+    .toast::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--toast-tint); transform-origin: left; transform: scaleX(0); }
+    .toast.is-timing::after { animation: toast-run var(--toast-ms, 8s) linear forwards; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(.75rem) scale(.98); } }
+    @keyframes toast-run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+    @media (prefers-reduced-motion: reduce) { .toast { animation: none; } .toast.is-timing::after { animation: none; } }
+    @media (forced-colors: active) { .toast { border: 1px solid CanvasText; } .toast-icon { forced-color-adjust: none; background: Highlight; color: HighlightText; } .toast::after { background: Highlight; } }
 
     .retry-banner { position: sticky; top: 3.25rem; z-index: 65; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); max-width: 70rem; margin: .5rem auto 0; padding: .6rem 1rem; border-radius: var(--r-group); background: var(--surface); color: var(--label); box-shadow: var(--shadow-2), var(--ring); border-left: 4px solid var(--bad); }
     .retry-banner[hidden] { display: none; }

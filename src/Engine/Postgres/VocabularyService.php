@@ -158,12 +158,8 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
 
         return $this->guard->run('suggest', function () use ($index, $vocabulary, $prefix, $limit): array {
             // a vocabulary the schema has not created yet, or one this role may not read, suggests nothing instead of failing
-            if (!$this->canRead($vocabulary)) {
-                return [];
-            }
-            // normalised like the words are, then bound as a constant pattern, so the planner can use the prefix index
-            $norm = Coerce::str($this->connection->fetchValue(sprintf('SELECT %s(:p)', $this->names->normFunction($index->hasCjk())), ['p' => $prefix]));
-            if ($norm === '') {
+            $norm = $this->readableNorm($index, $vocabulary, $prefix);
+            if ($norm === null || $norm === '') {
                 return [];
             }
             $rows = $this->connection->fetchAll(
@@ -344,6 +340,33 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         }
 
         return $row[$m];
+    }
+
+    /**
+     * The prefix normalised like the words are, or null when the vocabulary cannot be read: the check and the normalising are one round
+     * trip (the function is immutable and does not read the table). Where a failing statement would abort a transaction of the caller,
+     * and when it fails (the schema's function is missing), the two statements run one after the other as they always did.
+     */
+    private function readableNorm(IndexDefinition $index, string $vocabulary, string $prefix): ?string
+    {
+        $function = $this->names->normFunction($index->hasCjk());
+        if (!$this->session->callerMayHoldTransaction()) {
+            try {
+                $row = $this->connection->fetchAll(
+                    sprintf("SELECT to_regclass(:a) IS NOT NULL AND has_table_privilege(to_regclass(:b), 'SELECT') AS ok, %s(:p) AS n", $function),
+                    ['a' => $vocabulary, 'b' => $vocabulary, 'p' => $prefix],
+                )[0] ?? [];
+
+                return ($row['ok'] ?? false) === true ? Coerce::str($row['n'] ?? '') : null;
+            } catch (\Throwable) {
+                // fall through: the separate statements decide (an unreadable vocabulary suggests nothing, any other failure is raised by them)
+            }
+        }
+        if (!$this->canRead($vocabulary)) {
+            return null;
+        }
+
+        return Coerce::str($this->connection->fetchValue(sprintf('SELECT %s(:p)', $function), ['p' => $prefix]));
     }
 
     /** Whether the table exists and this role may read it. */

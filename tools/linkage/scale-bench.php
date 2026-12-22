@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Scale benchmark of the record linkage on the generator's data (spec .superpowers/v099/spec-scale-1.1.3.md). A dev tool: it changes nothing
+ * Scale benchmark of the record linkage on the generator's data. A dev tool: it changes nothing
  * for an install without a linkage profile, and refuses any database whose name does not start with fz_scale or lk_.
  *
  *   php tools/linkage/scale-bench.php --rows=1000000 [--profile=person|company|both] [--steps=gen,verify,index,lookup,train,dedupe,writes,doctor,lookup_trigram]

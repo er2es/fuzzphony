@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5e7ecbd4a6dd87786da646bee53b85ea",
+    "content-hash": "82cdb575ca227e3d7c2cbe027b9a8277",
     "packages": [
         {
             "name": "composer/semver",
@@ -608,11 +608,11 @@
         },
         {
             "name": "fuzzphony/fuzzphony",
-            "version": "124.x-dev",
+            "version": "125.x-dev",
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "f22a47bdfcb3c393aeef56bea8abdd788d886652"
+                "reference": "eb65cadf7fe4898d1b32938084fa2688cb3b27ba"
             },
             "require": {
                 "ext-mbstring": "*",

@@ -23,7 +23,7 @@
     "src/Engine/Postgres/Sql/FuzzyQueryCompiler.php": 1,
     "src/Engine/Postgres/Sql/SearchSqlBuilder.php": 13,
     "src/Engine/Postgres/TextConfigCache.php": 1,
-    "src/Engine/Postgres/VocabularyService.php": 6,
+    "src/Engine/Postgres/VocabularyService.php": 7,
     "src/Engine/Postgres/Wizard/PostgresIntrospector.php": 1,
     "src/RecordLinkage/Dedupe/ClusterIdCarryOver.php": 9,
     "src/RecordLinkage/Dedupe/ClusterPhase.php": 9,

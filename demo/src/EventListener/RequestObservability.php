@@ -36,7 +36,7 @@ final class RequestObservability
         private readonly bool $log,
     ) {}
 
-    #[AsEventListener(priority: 4096)]
+    #[AsEventListener(priority: 4096)] // before the router (32): a 404 also gets its request id and timer
     public function onRequest(RequestEvent $event): void
     {
         if (!$event->isMainRequest()) {

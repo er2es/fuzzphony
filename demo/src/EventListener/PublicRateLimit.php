@@ -23,7 +23,7 @@ final readonly class PublicRateLimit
         private RateLimiterFactoryInterface $limiter,
     ) {}
 
-    #[AsEventListener(priority: 16)]
+    #[AsEventListener(priority: 16)] // after the router (32, needs the matched _route), before the firewall (8)
     public function __invoke(RequestEvent $event): void
     {
         $request = $event->getRequest();

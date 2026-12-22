@@ -11,6 +11,17 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-22
+
+The demo moves to PHP 8.6 and Symfony 8.2, the continuous-integration matrix covers both, and two spots of the library need one database statement fewer. No schema change, no change in any result.
+
+### Changed
+
+- **Demo on PHP 8.6.1 and Symfony 8.2.2.** The official `php:8.6-fpm-alpine` image has no `mbstring` (the Dockerfile now installs it) and is a thread-safe (ZTS) build; the image is pinned by digest. AssetMapper adds subresource-integrity hashes, the page numbers use `clamp()`, and the config's JSON Schema is documented in the [demo README](demo/README.md).
+- **Demo: a redesigned toast** (an inverted pill with a status icon, a text Undo action and a hairline that counts down the auto-dismiss), with its variants on the `/styleguide` page.
+- **CI tests PHP 8.4, 8.5 and 8.6 with Symfony 7.4 LTS, 8.1 and 8.2** (the released 8.2.x, not the development branch); the early-warning job moves to Symfony 8.3. The README badge names the three Symfony versions.
+- **Fewer database statements, same results:** `Fuzzphony::complete()` reads the vocabulary with one statement fewer, and a typo search runs its candidate probes from the highest similarity to the lowest, so the similarity setting is changed less often. Inside a caller's transaction the previous statements still run. The demo's suggest dropdown loads only the hit rows, and its compose files no longer send `SET NAMES` on every connection (the database is UTF-8).
+
 ## [1.2.4] - 2026-12-22
 
 A test-only release: no library behaviour change and no schema change. A full local mutation run on 1.2.3 (29,395 mutants) scored 93.75 %. New tests lower the number of escaped mutants by a net 335 on the 129 files that were re-measured, which puts the score near 95 %.
@@ -1831,7 +1842,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/er2es/fuzzphony/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/er2es/fuzzphony/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/er2es/fuzzphony/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/er2es/fuzzphony/compare/v1.2.1...v1.2.2

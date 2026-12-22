@@ -31,7 +31,7 @@ final readonly class ClusterView
         $key = isset($filters[$filter]) ? $filter : 'largest';
         $rows = $key === 'largest' ? $all : array_values(array_filter($all, static fn(array $c): bool => $c[$key]));
         $pages = max(1, (int) ceil(count($rows) / LinkageRuns::PAGE));
-        $page = min(max(1, $page), $pages);
+        $page = clamp($page, 1, $pages); // PHP 8.6
         $rows = array_slice($rows, ($page - 1) * LinkageRuns::PAGE, LinkageRuns::PAGE);
         foreach ($rows as $i => $c) {
             $rows[$i]['members'] = $c['id'] === $open ? $this->runs->members($profile, $c['id']) : [];
