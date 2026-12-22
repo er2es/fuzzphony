@@ -80,11 +80,11 @@ final class PostgresEngineSuggestionDetailsTest extends TestCase
         $explain = static fn(): int => count($fuzzphony->in('products')->query('wireless mouse')->thresholds(['typo' => ['mode' => 'always'], 'rescue' => ['did_you_mean' => false, 'correct_when_empty' => false]])->explain()->plan);
 
         self::assertGreaterThan(0, $explain());
-        self::assertSame(4, self::setConfigStatements($spy), 'each of the two words is probed, the search sets the threshold, explain() sets it again');
+        self::assertSame(3, self::setConfigStatements($spy), 'the words are probed highest similarity first, so the second one needs no new setting; the search sets the threshold, explain() sets it again');
 
         $spy->reset();
         $spy->transactional($explain);
-        self::assertSame(6, self::setConfigStatements($spy), 'the search shares one savepoint (set, put back once); explain() sets its threshold and puts the previous value back');
+        self::assertSame(5, self::setConfigStatements($spy), 'the search shares one savepoint (set, put back once); explain() sets its threshold and puts the previous value back');
     }
 
     public function testAWordIsMeasuredInCharactersNotBytes(): void

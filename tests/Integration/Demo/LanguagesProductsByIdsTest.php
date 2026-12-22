@@ -10,6 +10,7 @@ use Doctrine\DBAL\DriverManager;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/../../../demo/src/Service/Examples.php';
 require_once __DIR__ . '/../../../demo/src/Service/Languages.php';
 
 /** The demo's suggest dropdown reads only the products it shows, and they are the rows the whole-language read had for those ids. */
