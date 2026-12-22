@@ -87,6 +87,6 @@ final class LinkageNextLabelsCommandMutationTest extends TestCase
 
         self::assertSame('Pairs to show (1 to 50)', $command->getDefinition()->getOption('limit')->getDescription());
         self::assertSame('10', $command->getDefinition()->getOption('limit')->getDefault());
-        self::assertSame(['mup'], new CommandCompletionTester($command)->complete(['']));
+        self::assertSame(['mup', 'mus'], new CommandCompletionTester($command)->complete(['']));
     }
 }

@@ -25,6 +25,7 @@ use Fuzzphony\RecordLinkage\Definition\ProfileLoader;
 use Fuzzphony\RecordLinkage\Definition\ProfileRegistry;
 use Fuzzphony\RecordLinkage\Linker;
 use Fuzzphony\RecordLinkage\Locale\PackLoader;
+use Fuzzphony\RecordLinkage\Privacy\LinkagePrivacy;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Training\Trainer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
@@ -89,6 +90,8 @@ trait MutationWorld
         'thresholds' => ['match' => 0.9, 'review' => 0.3],
         'dedupe' => true,
     ];
+    /** the same, with golden records and incremental linkage: its dedupe schema has the override, membership and ledger tables */
+    private const array FULL = ['dedupe' => ['golden' => true, 'incremental' => true]] + self::PROFILE;
 
     private static Connection $connection;
     private static Names $names;
@@ -121,15 +124,17 @@ trait MutationWorld
         DedupeSchema::plan(self::$names, $profiles, $fz)->apply(self::$connection);
         $definition = $profiles->get('mup');
         $model = Model::fromPriors(ComparatorFactory::build($definition, PackLoader::load($definition->locales)), 0.1);
-        foreach (['string:a', 'string:b'] as $tenant) {
-            self::$connection->execute(
-                sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES ('mup', :t, 3, true, 'lkmu_people', 150, 1, CAST(:j AS jsonb), '{}')", self::$names->linkageWeights()),
-                ['t' => $tenant, 'j' => json_encode(WeightsStore::encode($model, []), \JSON_THROW_ON_ERROR)],
-            );
-        }
-        foreach (['a', 'b'] as $tenant) {
-            $result = new DedupeRun($fz, self::$connection, $profiles, new PostgresWeights(self::$connection, self::$names))->run('mup', $tenant);
-            self::assertSame('done', $result->status);
+        foreach (['mup', 'mus'] as $name) {
+            foreach (['string:a', 'string:b'] as $tenant) {
+                self::$connection->execute(
+                    sprintf("INSERT INTO %s (profile, tenant, version, active, index_name, rows_at_train, seed, params, stats) VALUES (:p, :t, 3, true, 'lkmu_people', 150, 1, CAST(:j AS jsonb), '{}')", self::$names->linkageWeights()),
+                    ['p' => $name, 't' => $tenant, 'j' => json_encode(WeightsStore::encode($model, []), \JSON_THROW_ON_ERROR)],
+                );
+            }
+            foreach (['a', 'b'] as $tenant) {
+                $result = new DedupeRun($fz, self::$connection, $profiles, new PostgresWeights(self::$connection, self::$names))->run($name, $tenant);
+                self::assertSame('done', $result->status);
+            }
         }
     }
 
@@ -150,10 +155,12 @@ trait MutationWorld
     private static function dropAll(): void
     {
         $tables = ['fz_lkmu_person', self::$names->linkageWeights(), self::$names->linkageMeta()];
-        foreach (DedupeSchema::objects() as $object) {
-            $tables[] = self::$names->linkageDedupe('mup', $object);
+        foreach (['mup', 'mus'] as $name) {
+            foreach ([...DedupeSchema::objects(), 'rows', 'rows_next', 'state', 'membership_log', 'golden_override'] as $object) {
+                $tables[] = self::$names->linkageDedupe($name, $object);
+            }
+            self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe($name, 'cluster_seq')));
         }
-        self::$connection->execute(sprintf('DROP SEQUENCE IF EXISTS %s', self::$names->linkageDedupe('mup', 'cluster_seq')));
         self::$connection->execute('DROP TABLE IF EXISTS ' . implode(', ', $tables) . ' CASCADE');
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkmu_people, fuzzphony_lkmu_people__vocab, fuzzphony_lkmu_people__next, fuzzphony_lkmu_people__changes CASCADE');
     }
@@ -175,6 +182,7 @@ trait MutationWorld
     {
         $profiles = new ProfileRegistry($fz->registry());
         $profiles->register(ProfileLoader::fromArray('mup', self::PROFILE), 'test');
+        $profiles->register(ProfileLoader::fromArray('mus', self::FULL), 'test');
         $profiles->register(ProfileLoader::fromArray('mup_plain', ['dedupe' => false] + self::PROFILE), 'test');
 
         return $profiles;
@@ -185,6 +193,13 @@ trait MutationWorld
         $fz = self::fuzzphony();
 
         return new Linker($fz, self::profiles($fz), new PostgresWeights(self::$connection, self::$names), new NullMetricsCollector(), null, self::$connection, self::$connection);
+    }
+
+    private static function privacy(): LinkagePrivacy
+    {
+        $fz = self::fuzzphony();
+
+        return new LinkagePrivacy($fz, self::$connection, self::profiles($fz));
     }
 
     /** @return array{WeightsStore, Trainer, ProfileRegistry} */

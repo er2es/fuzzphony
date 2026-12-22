@@ -149,6 +149,6 @@ final class LinkageRefitCommandMutationTest extends TestCase
         self::assertSame('30', $definition->getOption('min-per-class')->getDefault());
         self::assertSame('text', $definition->getOption('format')->getDefault());
         self::assertSame('Share of the labels held back for the check (0.05 to 0.5)', $definition->getOption('holdout')->getDescription());
-        self::assertSame(['mup'], new CommandCompletionTester($command)->complete(['']));
+        self::assertSame(['mup', 'mus'], new CommandCompletionTester($command)->complete(['']));
     }
 }

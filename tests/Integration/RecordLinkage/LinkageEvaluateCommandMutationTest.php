@@ -224,6 +224,6 @@ final class LinkageEvaluateCommandMutationTest extends TestCase
 
     public function testTheCompletionOffersTheProfiles(): void
     {
-        self::assertSame(['mup', 'mup_plain'], new CommandCompletionTester(new LinkageEvaluateCommand(self::linker()))->complete(['']));
+        self::assertSame(['mup', 'mus', 'mup_plain'], new CommandCompletionTester(new LinkageEvaluateCommand(self::linker()))->complete(['']));
     }
 }

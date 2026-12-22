@@ -198,6 +198,6 @@ final class LinkageMatchCommandMutationTest extends TestCase
 
     public function testTheCompletionOffersEveryProfile(): void
     {
-        self::assertSame(['mup', 'mup_plain'], new CommandCompletionTester(new LinkageMatchCommand(self::linker()))->complete(['']));
+        self::assertSame(['mup', 'mus', 'mup_plain'], new CommandCompletionTester(new LinkageMatchCommand(self::linker()))->complete(['']));
     }
 }

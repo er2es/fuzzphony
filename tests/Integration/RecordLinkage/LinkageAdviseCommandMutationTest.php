@@ -150,6 +150,6 @@ final class LinkageAdviseCommandMutationTest extends TestCase
         self::assertSame('0.95', $definition->getOption('target-recall')->getDefault());
         self::assertSame('30', $definition->getOption('min-per-class')->getDefault());
         self::assertSame('text', $definition->getOption('format')->getDefault());
-        self::assertSame(['mup'], new CommandCompletionTester($command)->complete(['']));
+        self::assertSame(['mup', 'mus'], new CommandCompletionTester($command)->complete(['']));
     }
 }
