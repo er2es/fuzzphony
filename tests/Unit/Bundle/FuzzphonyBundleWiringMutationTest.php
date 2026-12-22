@@ -66,6 +66,8 @@ final class FuzzphonyBundleWiringMutationTest extends TestCase
     public function testTheServiceGraphMatchesTheReviewedSnapshot(string $name, array $config): void
     {
         $actual = json_encode($this->dump($config), \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR) . "\n";
+        // The snapshots were recorded with the project at /work; keep the test independent of the checkout path.
+        $actual = str_replace(json_encode(dirname(__DIR__, 3), \JSON_UNESCAPED_SLASHES), '"/work"', $actual);
         $file = __DIR__ . '/snapshots/wiring-' . $name . '.json';
         if (getenv('FUZZPHONY_WRITE_SNAPSHOTS') === '1') {
             file_put_contents($file, $actual);
