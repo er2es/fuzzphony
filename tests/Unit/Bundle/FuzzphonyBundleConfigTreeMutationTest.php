@@ -15,7 +15,11 @@ use Symfony\Component\DependencyInjection\Extension\ConfigurationExtensionInterf
 /** The limits and defaults of fuzzphony.linkage.retrain, training and retention: each boundary value on both sides. */
 final class FuzzphonyBundleConfigTreeMutationTest extends TestCase
 {
-    /** @return array<string, mixed> the processed linkage section for `$section: $value` (e.g. retention: {audit_days: 0}) */
+    /**
+     * @param array<string, mixed> $value
+     *
+     * @return array<string, mixed> the processed linkage section for `$section: $value` (e.g. retention: {audit_days: 0})
+     */
     private function process(string $section, array $value): array
     {
         $extension = new FuzzphonyBundle()->getContainerExtension();
@@ -25,9 +29,11 @@ final class FuzzphonyBundleConfigTreeMutationTest extends TestCase
         $config = new Processor()->processConfiguration($configuration, [['linkage' => ['pepper' => 'p', ...($section === 'training' ? ['training' => ['frequent_values' => $value]] : [$section => $value])]]]);
         $linkage = $config['linkage'];
         self::assertIsArray($linkage);
-        $result = $section === 'training' ? $linkage['training']['frequent_values'] : $linkage[$section];
+        $training = $linkage['training'] ?? null;
+        $result = $section === 'training' ? (is_array($training) ? $training['frequent_values'] : null) : $linkage[$section];
         self::assertIsArray($result);
 
+        /** @var array<string, mixed> $result */
         return $result;
     }
 

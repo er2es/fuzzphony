@@ -103,7 +103,7 @@ final class LinkagePlacesCheckCommandMutationTest extends TestCase
     {
         $tester = $this->check("id,name,kind,parent\nx:a,Alpha,canonical,\nx:a,Alfa,alias,\n", false);
 
-        self::assertMatchesRegularExpression('/^2 row\(s\), \d+ usable name\(s\), fingerprint [0-9a-f]{16}\.$/m', $tester->getDisplay());
+        self::assertMatchesRegularExpression('/^2 row\(s\), \d+ usable name\(s\), fingerprint [0-9a-f]{16}\.\r?$/m', $tester->getDisplay());
         self::assertStringContainsString('[OK] The gazetteer is sound.', self::flat($tester));
     }
 
