@@ -218,12 +218,24 @@ final class SearchSession
      */
     public function candidates(FuzzyQueryCompiler $fuzzy, Node $root, int $cap, array $emptyQueries, array $conditions, ?float $above = null): array
     {
-        $candidates = [];
-        foreach ($fuzzy->probes($root, $cap, $emptyQueries, $conditions, $above) as $key => $probe) {
+        $probes = $fuzzy->probes($root, $cap, $emptyQueries, $conditions, $above);
+        // Probed from the highest similarity to the lowest (words of equal similarity in query order: usort is stable): the pg_trgm setting changes only
+        // when the value does, and the ranked statement that follows runs at the lowest of them, which is where the probes end.
+        $order = array_keys($probes);
+        usort($order, static fn(string|int $x, string|int $y): int => $probes[$y]['similarity'] <=> $probes[$x]['similarity']);
+        $found = [];
+        foreach ($order as $key) {
+            $probe = $probes[$key];
             $ids = array_map(static fn(array $row): int|string => is_int($row['id']) ? $row['id'] : Coerce::str($row['id']), $this->runProbe($probe['sql'], $probe['params'], $probe['similarity']));
             sort($ids); // the probe has no order: the ids are bound into statements (explain() shows them), which must not follow the heap
             if (count($ids) <= $cap) {
-                $candidates[$key] = $ids;
+                $found[$key] = $ids;
+            }
+        }
+        $candidates = [];
+        foreach (array_keys($probes) as $key) { // as the query has them: the statement that binds the ids lists them in this order
+            if (isset($found[$key])) {
+                $candidates[$key] = $found[$key];
             }
         }
 
