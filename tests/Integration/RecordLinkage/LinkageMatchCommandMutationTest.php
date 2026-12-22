@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
 use Fuzzphony\Bundle\Command\LinkageMatchCommand;
+use Fuzzphony\Core\Search\Actor;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -109,19 +109,24 @@ final class LinkageMatchCommandMutationTest extends TestCase
         self::assertStringStartsWith("{\n    \"profile\"", self::match(self::SZABO + ['--format' => 'json'])->getDisplay());
     }
 
+    private static function actor(): Actor
+    {
+        return self::$actors[0];
+    }
+
     public function testTheActorIsTheGivenTenantAndUserAndTheLogIsOffUnlessAsked(): void
     {
         self::$actors = [];
         self::$records = [];
         self::match(self::SZABO + ['--user' => 'u']);
-        self::assertSame('a', self::$actors[0]->tenant);
-        self::assertSame('u', self::$actors[0]->user);
+        self::assertSame('a', self::actor()->tenant);
+        self::assertSame('u', self::actor()->user);
         self::assertSame([], self::$records, 'a command lookup is not logged by default');
 
         self::$actors = [];
         self::match(self::SZABO);
-        self::assertSame('a', self::$actors[0]->tenant);
-        self::assertNull(self::$actors[0]->user);
+        self::assertSame('a', self::actor()->tenant);
+        self::assertNull(self::actor()->user);
 
         self::match(self::SZABO + ['--log' => true]);
         self::assertCount(1, self::$records);
@@ -139,10 +144,10 @@ final class LinkageMatchCommandMutationTest extends TestCase
     public function testTheProbeComesFromTheJsonOptionAndTheSetOptionsWin(): void
     {
         $tester = self::match(['--probe' => '{"name":"Kovács János","birth_date":null}', '-s' => ['birth_date=1975-03-12'], '--json' => true]);
+        /** @var array{candidates: list<array{id: int}>} $json */
         $json = json_decode($tester->getDisplay(), true);
 
         self::assertSame(0, $tester->getStatusCode());
-        self::assertIsArray($json);
         self::assertSame(1, $json['candidates'][0]['id']);
 
         $ignored = self::match(['--probe' => '{"name":"Kovács János","birth_date":null}']);

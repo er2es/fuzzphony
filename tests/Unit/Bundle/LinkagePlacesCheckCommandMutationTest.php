@@ -67,6 +67,7 @@ final class LinkagePlacesCheckCommandMutationTest extends TestCase
     public function testAMalformedFileGivesTheMessageAndAListOfViolations(): void
     {
         $tester = $this->check("id,name,kind\na,A,bogus\n", true);
+        /** @var array{error: string, violations: list<string>} $out */
         $out = json_decode($tester->getDisplay(), true);
 
         self::assertSame(1, $tester->getStatusCode());
@@ -88,6 +89,7 @@ final class LinkagePlacesCheckCommandMutationTest extends TestCase
     public function testAGoodFileIsReportedWithItsFourFacts(): void
     {
         $tester = $this->check("id,name,kind,parent\nx:a,Alpha,canonical,\nx:a,Alfa,alias,\n", true);
+        /** @var array{rows: int, names: int, fingerprint: string, warnings: list<string>} $out */
         $out = json_decode($tester->getDisplay(), true);
 
         self::assertSame(0, $tester->getStatusCode());

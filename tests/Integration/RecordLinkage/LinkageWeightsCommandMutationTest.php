@@ -8,7 +8,6 @@ use Fuzzphony\Bundle\Command\LinkageWeightsCommand;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Training\TrainingResult;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -95,7 +94,7 @@ final class LinkageWeightsCommandMutationTest extends TestCase
         $stats = $base->stats;
         unset($stats['converged'], $stats['fallbacks']);
         self::$store->save(self::trained());
-        self::$store->save(new TrainingResult('person', $base->index, '', $base->model, $base->hashes, 1200, 42, $stats), false);
+        self::$store->save(new TrainingResult('person', $base->index, '', $base->model, $base->hashes, 1200, 42, $stats), false); // @phpstan-ignore argument.type
 
         self::assertMatchesRegularExpression('/ - 2 \d{4}-[\d:TZ-]+ 1200 42 0\.1000 no - 1 yes /', self::flat(self::weights([])));
         $tester = self::weights(['--activate' => '2']);

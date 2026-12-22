@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
 use Fuzzphony\Bundle\Command\LinkageDecideWhereCommand;
+use Fuzzphony\Core\Support\Coerce;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -28,7 +29,7 @@ final class LinkageDecideWhereCommandMutationTest extends TestCase
     {
         $privacy = self::privacy();
         $tenant = $privacy->tenantKey($privacy->dedupeProfiles('mus')[0], 'a');
-        $run = (int) self::$connection->fetchValue(sprintf('SELECT max(run_id) FROM %s WHERE tenant = :t', self::$names->linkageDedupe('mus', 'runs')), ['t' => $tenant]);
+        $run = Coerce::int(self::$connection->fetchValue(sprintf('SELECT max(run_id) FROM %s WHERE tenant = :t', self::$names->linkageDedupe('mus', 'runs')), ['t' => $tenant]));
         foreach ([[1, 2, 0.8], [3, 4, 0.5], [5, 6, 0.35]] as [$a, $b, $p]) {
             self::$connection->execute(sprintf('INSERT INTO %s (tenant, a, b, run_id, probability) VALUES (:t, :a, :b, :r, :p)', self::$names->linkageDedupe('mus', 'review')), ['t' => $tenant, 'a' => $a, 'b' => $b, 'r' => $run, 'p' => $p]);
         }
@@ -110,7 +111,7 @@ final class LinkageDecideWhereCommandMutationTest extends TestCase
         self::assertStringContainsString('3 pair(s) selected (to be decided "same"), 3 changed', self::flat($tester));
         self::assertSame(3, self::decisions());
         self::assertContains(self::$connection->fetchValue(sprintf('SELECT note FROM %s LIMIT 1', self::$names->linkageDedupe('mus', 'decisions'))), ['bulk: checked by hand', null]);
-        self::assertSame(['system:' . LinkageDecideWhereCommand::NAME], array_unique(array_column(self::$connection->fetchAll(sprintf('SELECT actor FROM %s', self::$names->linkageDedupe('mus', 'decisions'))), 'actor')));
+        self::assertSame(['system:' . LinkageDecideWhereCommand::NAME], array_unique(array_map(static fn(array $r): string => Coerce::str($r['actor']), self::$connection->fetchAll(sprintf('SELECT actor FROM %s', self::$names->linkageDedupe('mus', 'decisions'))))));
     }
 
     public function testWithoutANoteTheBulkMarkerIsStoredAlone(): void
@@ -193,7 +194,7 @@ final class LinkageDecideWhereCommandMutationTest extends TestCase
     {
         $privacy = self::privacy();
         $tenant = $privacy->tenantKey($privacy->dedupeProfiles('mus')[0], 'a');
-        $run = (int) self::$connection->fetchValue(sprintf('SELECT max(run_id) FROM %s WHERE tenant = :t', self::$names->linkageDedupe('mus', 'runs')), ['t' => $tenant]);
+        $run = Coerce::int(self::$connection->fetchValue(sprintf('SELECT max(run_id) FROM %s WHERE tenant = :t', self::$names->linkageDedupe('mus', 'runs')), ['t' => $tenant]));
         self::$connection->execute(sprintf('INSERT INTO %s (tenant, a, b, run_id, probability) VALUES (:t, 2, 3, :r, 0.4)', self::$names->linkageDedupe('mus', 'review')), ['t' => $tenant, 'r' => $run]);
         self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) VALUES (:t, 1, 3, 'd', 'someone')", self::$names->linkageDedupe('mus', 'decisions')), ['t' => $tenant]);
         $tester = self::decide(['--apply' => true, '--probability' => ['>=0.4']]);

@@ -52,6 +52,11 @@ final class LinkagePlacesCompareCommandMutationTest extends TestCase
         return $out;
     }
 
+    /**
+     * @param list<string> $locales
+     * @param list<string> $localePaths
+     * @param list<string> $gazetteerPaths
+     */
     private function registry(array $locales, array $localePaths = [], array $gazetteerPaths = []): ProfileRegistry
     {
         $index = IndexDefinition::builder('people')->fromTable('p')->field('name', 'A', fuzzy: true)->build();
@@ -85,6 +90,7 @@ final class LinkagePlacesCompareCommandMutationTest extends TestCase
         $tester = new CommandTester(new LinkagePlacesCompareCommand());
 
         self::assertSame(0, $tester->execute(['--pair' => ['Leeds|Bradford|x'], '--locale' => ['en'], '--format' => 'json']));
+        /** @var array<int, array{b: string}> $pair */
         $pair = $this->json($tester)['pairs'];
         self::assertIsArray($pair);
         self::assertSame('Bradford|x', $pair[0]['b']);
@@ -95,6 +101,7 @@ final class LinkagePlacesCompareCommandMutationTest extends TestCase
         $tester = new CommandTester(new LinkagePlacesCompareCommand());
 
         self::assertSame(0, $tester->execute(['a' => 'Vienna', 'b' => 'Wien', '--locale' => ['en'], '--path' => [$this->dir . '/en'], '--format' => 'json', '--pair' => ['Leeds|Bradford', 'Leeds|Lieds', 'Leeds|']]));
+        /** @var array<int, array{with: array{similarity: float}, without: array{similarity: float}}> $pairs */
         $pairs = $this->json($tester)['pairs'];
         self::assertIsArray($pairs);
         self::assertEqualsWithDelta(0.75, $pairs[0]['without']['similarity'], 1e-12);
@@ -111,6 +118,7 @@ final class LinkagePlacesCompareCommandMutationTest extends TestCase
         $tester = new CommandTester(new LinkagePlacesCompareCommand());
 
         self::assertSame(0, $tester->execute(['a' => 'Leeds', 'b' => 'Lieds', '--locale' => ['en'], '--path' => [$this->dir . '/en'], '--format' => 'json', '--pair' => ['Lieds|Leeds']]));
+        /** @var array<int, array{a_label: ?string, b_label: ?string}> $pairs */
         $pairs = $this->json($tester)['pairs'];
         self::assertIsArray($pairs);
         self::assertSame('leeds', $pairs[0]['a_label']);

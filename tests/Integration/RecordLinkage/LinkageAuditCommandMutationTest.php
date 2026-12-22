@@ -6,6 +6,7 @@ namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
 use Fuzzphony\Bundle\Command\LinkageAuditCommand;
 use Fuzzphony\Bundle\Command\LinkageForgetCommand;
+use Fuzzphony\Core\Support\Coerce;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -71,7 +72,7 @@ final class LinkageAuditCommandMutationTest extends TestCase
         $newest = self::$connection->fetchAll(sprintf("SELECT seq, encode(row_hash, 'hex') AS h FROM %s WHERE tenant = :t ORDER BY seq DESC LIMIT 1", self::log()), ['t' => self::tenant()])[0];
 
         self::assertSame(0, $tester->getStatusCode());
-        self::assertSame($newest['seq'] . ':' . $newest['h'] . "\n", $tester->getDisplay());
+        self::assertSame(Coerce::str($newest['seq']) . ':' . Coerce::str($newest['h']) . "\n", $tester->getDisplay());
     }
 
     public function testNoChainedRowYetIsAWarningNotAnAnchor(): void
@@ -107,7 +108,7 @@ final class LinkageAuditCommandMutationTest extends TestCase
         $count = self::$connection->fetchValue(sprintf("SELECT count(*) FROM %s WHERE tenant = :t AND row_hash IS NOT NULL", self::log()), ['t' => self::tenant()]);
 
         self::assertSame(0, $tester->getStatusCode());
-        self::assertSame('[OK] ' . $count . ' audit row(s) verified.', trim(self::flat($tester)));
+        self::assertSame('[OK] ' . Coerce::int($count) . ' audit row(s) verified.', trim(self::flat($tester)));
     }
 
     public function testRowsWithoutAHashAreCounted(): void
@@ -154,10 +155,10 @@ final class LinkageAuditCommandMutationTest extends TestCase
     {
         self::chain();
         [$seq, $hash] = explode(':', self::anchor());
-        $tester = self::audit(['--check-anchor' => ($seq + 1000) . ':' . $hash]);
+        $tester = self::audit(['--check-anchor' => (Coerce::int($seq) + 1000) . ':' . $hash]);
 
         self::assertSame(1, $tester->getStatusCode());
-        self::assertStringContainsString('audit row ' . ($seq + 1000) . ' is gone', self::flat($tester));
+        self::assertStringContainsString('audit row ' . (Coerce::int($seq) + 1000) . ' is gone', self::flat($tester));
     }
 
     public function testTheAnchorSeqIsTakenFromTheFirstGroup(): void
@@ -167,9 +168,9 @@ final class LinkageAuditCommandMutationTest extends TestCase
         $rows = self::$connection->fetchAll(sprintf("SELECT seq, encode(row_hash, 'hex') AS h FROM %s WHERE tenant = :t AND row_hash IS NOT NULL ORDER BY seq", self::log()), ['t' => self::tenant()]);
         $other = $rows[0];
 
-        self::assertNotSame((int) $seq, (int) $other['seq']);
-        self::assertSame(1, self::audit(['--check-anchor' => $other['seq'] . ':' . $hash])->getStatusCode());
-        self::assertSame(0, self::audit(['--check-anchor' => $other['seq'] . ':' . $other['h']])->getStatusCode());
+        self::assertNotSame((int) $seq, Coerce::int($other['seq']));
+        self::assertSame(1, self::audit(['--check-anchor' => Coerce::str($other['seq']) . ':' . $hash])->getStatusCode());
+        self::assertSame(0, self::audit(['--check-anchor' => Coerce::str($other['seq']) . ':' . Coerce::str($other['h'])])->getStatusCode());
     }
 
     public function testATamperedRowBreaksTheChainAtItsSeqAndCountsTheRowsBeforeIt(): void
@@ -177,7 +178,7 @@ final class LinkageAuditCommandMutationTest extends TestCase
         self::chain();
         $rows = self::$connection->fetchAll(sprintf("SELECT seq FROM %s WHERE tenant = :t AND row_hash IS NOT NULL ORDER BY seq", self::log()), ['t' => self::tenant()]);
         self::assertGreaterThanOrEqual(3, count($rows));
-        $broken = $rows[2]['seq'];
+        $broken = Coerce::int($rows[2]['seq']);
         self::$connection->execute(sprintf("UPDATE %s SET actor = 'mallory' WHERE tenant = :t AND seq = %d", self::log(), $broken), ['t' => self::tenant()]);
         $tester = self::audit([]);
 

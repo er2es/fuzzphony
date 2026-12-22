@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
 use Fuzzphony\Bundle\Command\LinkageReviewCommand;
+use Fuzzphony\Core\Support\Coerce;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -23,7 +24,7 @@ final class LinkageReviewCommandMutationTest extends TestCase
         self::resetWorld();
         $privacy = self::privacy();
         $tenant = $privacy->tenantKey($privacy->dedupeProfiles('mus')[0], 'a');
-        $run = (int) self::$connection->fetchValue(sprintf('SELECT max(run_id) FROM %s WHERE tenant = :t', self::$names->linkageDedupe('mus', 'runs')), ['t' => $tenant]);
+        $run = Coerce::int(self::$connection->fetchValue(sprintf('SELECT max(run_id) FROM %s WHERE tenant = :t', self::$names->linkageDedupe('mus', 'runs')), ['t' => $tenant]));
         // 1~2 scored 0.8 with a previous decision, 3~4 not scored and guard cut, 5~6 scored 0.35
         foreach ([[1, 2, '0.8', 'false', "'d'"], [3, 4, 'NULL', 'true', 'NULL'], [5, 6, '0.35', 'false', 'NULL']] as [$a, $b, $p, $cut, $prev]) {
             self::$connection->execute(sprintf('INSERT INTO %s (tenant, a, b, run_id, probability, guard_cut, previous, levels, weights_version) VALUES (:t, %d, %d, :r, %s, %s, %s, ARRAY[1,1,1,1,1,1]::smallint[], 3)', self::$names->linkageDedupe('mus', 'review'), $a, $b, $p, $cut, $prev), ['t' => $tenant, 'r' => $run]);
@@ -77,7 +78,7 @@ final class LinkageReviewCommandMutationTest extends TestCase
         $first = self::review(['--limit' => '1']);
         self::assertSame(1, substr_count($first->getDisplay(), ' field '));
         self::assertSame(1, preg_match('/^Next page: --after=(\S+)$/m', $first->getDisplay(), $m));
-        $second = self::review(['--limit' => '1', '--after' => $m[1]]);
+        $second = self::review(['--limit' => '1', '--after' => $m[1] ?? '']);
 
         self::assertSame(0, $second->getStatusCode());
         self::assertStringNotContainsString('3 ~ 4', $second->getDisplay());
@@ -109,6 +110,7 @@ final class LinkageReviewCommandMutationTest extends TestCase
     {
         $tester = self::review(['--json' => true, '--limit' => '2']);
         $display = $tester->getDisplay();
+        /** @var array{pairs: list<array<string, mixed>>, next: ?string} $page */
         $page = json_decode($display, true);
 
         self::assertSame(0, $tester->getStatusCode());

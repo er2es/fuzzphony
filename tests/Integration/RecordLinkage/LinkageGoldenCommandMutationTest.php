@@ -39,7 +39,7 @@ final class LinkageGoldenCommandMutationTest extends TestCase
     {
         self::assertSame(1, preg_match('/^Cluster (\d+), 2 members$/m', self::golden([])->getDisplay(), $m));
 
-        return $m[1];
+        return $m[1] ?? '';
     }
 
     public function testTheTableNamesTheClusterAndEveryFieldWithItsSource(): void
@@ -105,7 +105,7 @@ final class LinkageGoldenCommandMutationTest extends TestCase
         ] as $options) {
             $tester = self::golden($options);
 
-            self::assertSame(1, $tester->getStatusCode(), json_encode($options));
+            self::assertSame(1, $tester->getStatusCode(), (string) json_encode($options));
             self::assertStringContainsString('--cluster takes a cluster id (digits) and replaces the key; it cannot be combined with a key, --override or --clear-override.', self::flat($tester));
         }
     }
@@ -157,7 +157,9 @@ final class LinkageGoldenCommandMutationTest extends TestCase
 
         self::assertSame(0, $tester->getStatusCode());
         self::assertStringStartsWith("{\n    \"cluster_id\": ", $display);
-        self::assertSame('Kovács János', json_decode($display, true)['fields']['name']['value']);
+        /** @var array{fields: array{name: array{value: string}}} $golden */
+        $golden = json_decode($display, true);
+        self::assertSame('Kovács János', $golden['fields']['name']['value']);
         self::assertStringNotContainsString('Cluster ', $display);
         self::assertStringNotContainsString('\u', $display);
     }

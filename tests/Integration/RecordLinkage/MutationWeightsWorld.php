@@ -105,7 +105,7 @@ trait MutationWeightsWorld
     /**
      * @param array<string, string> $fallbacks
      * @param list<string>          $warnings
-     * @param array<string, mixed>  $passes
+     * @param array<string, array{pairs: int, lambda: float, iterations: int, converged: bool, free: list<string>}> $passes
      */
     private static function trained(string $profile = 'person', string $tenant = '', float $lambda = 0.1, bool $converged = true, array $fallbacks = [], array $warnings = [], ?array $passes = null): TrainingResult
     {

@@ -31,10 +31,19 @@ final class LinkageGoldenExportCommandMutationTest extends TestCase
         return $tester;
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<array{cluster_id: int, size: int, fields: array<string, array{value: string}>}> */
     private static function lines(CommandTester $tester): array
     {
-        return array_map(static fn(string $l): array => (array) json_decode($l, true), array_values(array_filter(explode("\n", $tester->getDisplay()))));
+        $lines = [];
+        foreach (explode("\n", $tester->getDisplay()) as $line) {
+            if ($line !== '') {
+                /** @var array{cluster_id: int, size: int, fields: array<string, array{value: string}>} $record */
+                $record = json_decode($line, true);
+                $lines[] = $record;
+            }
+        }
+
+        return $lines;
     }
 
     private static function flat(CommandTester $tester): string

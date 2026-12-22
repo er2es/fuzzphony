@@ -51,7 +51,7 @@ final class LinkageErasedCommandMutationTest extends TestCase
     /** @param list<string> $keys */
     private static function forget(array $keys): void
     {
-        (new CommandTester(new LinkageForgetCommand(self::linker(), self::privacy())))->execute(['profile' => 'mus', '--tenant' => 'a', 'keys' => $keys]);
+        new CommandTester(new LinkageForgetCommand(self::linker(), self::privacy()))->execute(['profile' => 'mus', '--tenant' => 'a', 'keys' => $keys]);
     }
 
     public function testNeitherOrBothOptionsAreInvalid(): void

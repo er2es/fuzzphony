@@ -7,7 +7,6 @@ namespace Fuzzphony\Tests\Integration\RecordLinkage;
 use Fuzzphony\Bundle\Command\LinkageTrainCommand;
 use Fuzzphony\RecordLinkage\Weights\Freshness;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -41,7 +40,7 @@ final class LinkageTrainCommandMutationTest extends TestCase
         self::assertSame(0, $tester->getStatusCode());
         self::assertMatchesRegularExpression('/^1200 rows, sample 600, 3000 random pairs, \d+ candidate pairs, lambda 0\.\d{4}, (\d+\.\d) s Field Level m u Weight \(bits\) name exact 0\.\d{4} 0\.\d{6} [+-]\d+\.\d\d same_tokens /', $out);
         self::assertSame(1, preg_match('/, lambda 0\.\d{4}, (\d+\.\d) s /', $out, $seconds));
-        self::assertLessThanOrEqual($elapsed + 0.5, (float) $seconds[1], 'the training time is the elapsed time in seconds');
+        self::assertLessThanOrEqual($elapsed + 0.5, (float) ($seconds[1] ?? ''), 'the training time is the elapsed time in seconds');
         self::assertMatchesRegularExpression('/birth_date exact 0\.\d{4} 0\.\d{6} [+-]\d+\.\d\d swapped /', $out);
         self::assertMatchesRegularExpression('/Frequent values \(term-frequency adjusted\): name \d+ Pass Pairs Iterations Converged Lambda tax_id [1-9]\d* [1-9]\d* yes 1\.0000 name [1-9]\d* [1-9]\d* yes 0\.(?!0000)\d{4} /', $out);
         self::assertStringContainsString('[NOTE] Dry run: nothing was stored.', $out);
