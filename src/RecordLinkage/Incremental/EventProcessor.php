@@ -324,7 +324,7 @@ final readonly class EventProcessor
         // a key on the block list leaves no trail either (the log names rows, so a forgotten one is removed from it)
         $listed = $c->fetchValue(sprintf('SELECT EXISTS (SELECT 1 FROM %s e WHERE e.tenant = :e AND e.digest = %s)', $this->x->t('erased'), Fingerprint::digestSql($this->x->erasureSalt, 'CAST(:ef AS text)', 'CAST(:k AS text)')), ['e' => $this->x->tenantKey, 'ef' => $this->x->tenantKey, 'k' => $key] + $this->x->erasureParams) === true;
         if ($listed) {
-            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND (id = %2$s OR other = %2$s)', $this->x->t('membership_log'), $this->tables->keyExpr('k')), $t); // @codeCoverageIgnore
+            $c->execute(sprintf('DELETE FROM %s WHERE tenant = :t AND (id = %2$s OR other = %2$s)', $this->x->t('membership_log'), $this->tables->keyExpr('k')), $t);
         }
         if ($old !== null) {
             $this->recluster($c, $live, $members, null, 'delete', $key, Coerce::int($old));
@@ -524,8 +524,8 @@ final readonly class EventProcessor
             $action = match (true) {
                 $old === null => isset($fresh[$new]) ? 'create' : 'join',
                 $new === null => 'leave',
-                ($successor[$old] ?? null) === $new => 'merge', // @codeCoverageIgnore
-                default => 'split', // @codeCoverageIgnore
+                ($successor[$old] ?? null) === $new => 'merge',
+                default => 'split',
             };
             $best = null;
             if ($key === $focus && $new !== null) {
