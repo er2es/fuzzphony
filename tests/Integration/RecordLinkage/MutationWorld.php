@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\RecordLinkage;
 
+use Fuzzphony\Core\Analytics\SearchLog;
+use Fuzzphony\Core\Analytics\SearchRecord;
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Observability\NullMetricsCollector;
+use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Search\Access;
+use Fuzzphony\Core\Search\Actor;
+use Fuzzphony\Core\Search\SearchGate;
+use Fuzzphony\Core\Search\SearchGuard;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
-use Fuzzphony\Core\Observability\NullMetricsCollector;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\RecordLinkage\Dedupe\DedupeRun;
@@ -29,7 +37,48 @@ use Fuzzphony\Tests\Integration\PostgresTestCase;
  */
 trait MutationWorld
 {
-    use LinkageFixture;
+    /** @var list<string>|null the index fields the guard lets the viewer see (null = every one) */
+    public static ?array $access = null;
+    /** @var list<SearchRecord> */
+    public static array $records = [];
+    /** @var list<Actor> every actor the guard was asked about */
+    public static array $actors = [];
+
+    private static function fuzzphony(): Fuzzphony
+    {
+        $guard = new class (static fn(): ?array => self::$access, static function (Actor $actor): void {
+            self::$actors[] = $actor;
+        }) implements SearchGuard {
+            /**
+             * @param \Closure(): (list<string>|null) $access
+             * @param \Closure(Actor): void $seen
+             */
+            public function __construct(private readonly \Closure $access, private readonly \Closure $seen) {}
+
+            #[\Override]
+            public function check(IndexDefinition $index, Actor $actor, bool $charge = true): Access
+            {
+                ($this->seen)($actor);
+                $fields = ($this->access)();
+
+                return $fields === null ? Access::all() : Access::only($fields);
+            }
+        };
+        $log = new class (static function (SearchRecord $r): void {
+            self::$records[] = $r;
+        }) implements SearchLog {
+            /** @param \Closure(SearchRecord): void $sink */
+            public function __construct(private readonly \Closure $sink) {}
+
+            #[\Override]
+            public function record(SearchRecord $record): void
+            {
+                ($this->sink)($record);
+            }
+        };
+
+        return new Fuzzphony(new PostgresEngine(self::db()), new IndexRegistry([self::index()]), new SearchGate(new NullMetricsCollector(), null, $log, guards: [$guard]));
+    }
     private const array PROFILE = [
         'index' => 'lkmu_people', 'locales' => ['hu', 'en'],
         'compare' => [
@@ -95,6 +144,7 @@ trait MutationWorld
     {
         self::$access = null;
         self::$records = [];
+        self::$actors = [];
     }
 
     private static function dropAll(): void
@@ -108,7 +158,6 @@ trait MutationWorld
         self::$connection->execute('DROP TABLE IF EXISTS fuzzphony_lkmu_people, fuzzphony_lkmu_people__vocab, fuzzphony_lkmu_people__next, fuzzphony_lkmu_people__changes CASCADE');
     }
 
-    #[\Override]
     private static function index(): IndexDefinition
     {
         return IndexDefinition::builder('lkmu_people')->fromTable('fz_lkmu_person')
@@ -117,7 +166,6 @@ trait MutationWorld
             ->language('hungarian')->sync('manual')->build();
     }
 
-    #[\Override]
     private static function db(): Connection
     {
         return self::$connection;
