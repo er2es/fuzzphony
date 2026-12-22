@@ -1,7 +1,7 @@
 name: Release assets
 
 # On a version tag: a source tarball, a CycloneDX SBOM (fuzzphony-<version>.sbom.cdx.json: the composer.lock files of the library and the demo), their SHA256SUMS and a signed build provenance attestation (Sigstore, keyless), attached to the
-# GitHub release that .superpowers/release.sh creates. Only GITHUB_TOKEN is used; no secret, no personal token.
+# GitHub release that the maintainer's release script creates. Only GITHUB_TOKEN is used; no secret, no personal token.
 # Verify a download with:  gh attestation verify fuzzphony-<version>.tar.gz (the SBOM the same way) --repo er2es/fuzzphony
 on:
   push:

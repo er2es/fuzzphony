@@ -609,7 +609,7 @@ review queue and from the matches is a better yardstick than random pairs, which
 
 `scale-bench.php` measures the lookup, the training, the batch dedupe, the write cost of the trigger and the doctor on the generator's data at **1M rows** (persons + companies,
 3 : 1). A dev tool: nothing here runs or changes anything for an install without a `linkage:` profile, and the tool refuses a database whose name does not start with
-`fz_scale` or `lk_`. The method is in `.superpowers/v099/spec-scale-1.1.3.md`, the numbers in `docs/benchmarks.md`.
+`fz_scale` or `lk_`. The numbers are in `docs/benchmarks.md`.
 
 The dedupe candidate analysis at 1M persons (89,017,904 candidate pairs; why `block_cap` is the lever) is in [docs/benchmarks.md](../../docs/benchmarks.md#where-the-1m-dedupe-candidates-come-from).
 
