@@ -154,7 +154,7 @@ trait MutationWorld
     }
 
     /** Synthetic decisions of tenant a on keys that are no rows (the labels only carry the levels the reviewer saw). */
-    private static function seedLabels(int $same, int $different, int $version = 3, int $offset = 0): void
+    private static function seedLabels(int $same, int $different, int $version = 3, int $offset = 0, bool $invert = false): void
     {
         $definition = self::profiles(self::fuzzphony())->get('mup');
         $levels = array_map(static fn($c): array => $c->levels(), array_values(ComparatorFactory::build($definition, PackLoader::load($definition->locales))));
@@ -163,9 +163,9 @@ trait MutationWorld
         $table = self::$names->linkageDedupe('mup', 'decisions');
         for ($i = 0; $i < $same + $different; ++$i) {
             $isSame = $i < $same;
-            $pattern = $isSame ? $best : $worst;
+            $pattern = $isSame !== $invert ? $best : $worst;
             if ($i % 4 === 0) {
-                $pattern[0] = $isSame ? 1 : count($levels[0]) - 3;
+                $pattern[0] = $isSame !== $invert ? 1 : count($levels[0]) - 3;
             }
             self::$connection->execute(
                 sprintf("INSERT INTO %s (tenant, a, b, decision, actor, levels, probability, weights_version) VALUES ('string:a', :a, :b, :d, 'system:test', CAST(:l AS smallint[]), :p, :w)", $table),
