@@ -17,9 +17,10 @@ FROM ${COMPOSER_IMAGE} AS composer
 # ---------------------------------------------------------------------------------------------------------------
 FROM ${PHP_IMAGE} AS base
 RUN set -eux; \
-    apk add --no-cache libpq postgresql-client fcgi icu-libs; \
-    apk add --no-cache --virtual .build-deps $PHPIZE_DEPS postgresql-dev icu-dev; \
-    docker-php-ext-install -j"$(nproc)" pdo_pgsql pcntl intl; \
+    apk add --no-cache libpq postgresql-client fcgi icu-libs oniguruma; \
+    apk add --no-cache --virtual .build-deps $PHPIZE_DEPS postgresql-dev icu-dev oniguruma-dev; \
+    # mbstring is no longer part of the official 8.6 image (it was built in up to 8.5)
+    docker-php-ext-install -j"$(nproc)" pdo_pgsql pcntl intl mbstring; \
     apk del .build-deps; \
     rm -f /usr/local/etc/php-fpm.d/*.conf /usr/local/etc/php-fpm.d/*.default; \
     addgroup -g 10001 -S app; \
