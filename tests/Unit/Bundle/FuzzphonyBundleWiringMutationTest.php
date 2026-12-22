@@ -138,6 +138,24 @@ final class FuzzphonyBundleWiringMutationTest extends TestCase
         self::assertCount(3, $worker);
     }
 
+    public function testMissingValuesOfARawConfigurationFallBackToTheDocumentedDefaults(): void
+    {
+        $container = $this->container();
+        $instanceof = [];
+        $configurator = new ContainerConfigurator($container, new PhpFileLoader($container, new FileLocator()), $instanceof, __FILE__, __FILE__);
+        new FuzzphonyBundle()->loadExtension(['linkage' => ['pepper' => 'p', 'retrain' => [], 'retention' => [], 'training' => ['frequent_values' => []]]], $configurator, $container);
+
+        $arguments = static function (mixed $inline): array {
+            self::assertInstanceOf(Definition::class, $inline);
+
+            return $inline->getArguments();
+        };
+        self::assertSame([3600, 1, null], $arguments($container->getDefinition('fuzzphony.linkage.retrain')->getArgument(5)));
+        self::assertSame([3600, 1, null, 'fuzzphony.linkage.retention'], $arguments($container->getDefinition('fuzzphony.linkage.purge')->getArgument(1)));
+        self::assertSame(['$frequencyFloor' => 50, '$frequentValues' => true], $arguments($container->getDefinition('fuzzphony.linkage.retrain')->getArgument(6)));
+        self::assertSame([730, 30, 180, null, null, 10000, 365], $arguments($container->getDefinition('fuzzphony.linkage.privacy')->getArgument(3)));
+    }
+
     private function container(): ContainerBuilder
     {
         $container = new ContainerBuilder();
