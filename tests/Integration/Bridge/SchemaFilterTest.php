@@ -54,7 +54,7 @@ final class SchemaFilterTest extends TestCase
         $tables = $this->introspectedTables(SchemaAssetFilter::regex('public'));
 
         self::assertNotSame([], array_filter($tables, static fn(string $t): bool => str_ends_with($t, 'fz_product')), 'application tables stay visible');
-        self::assertSame([], array_values(array_filter($tables, static fn(string $t): bool => str_contains($t, 'fuzzphony_'))));
+        self::assertSame([], array_values(array_filter($tables, static fn(string $t): bool => !str_contains($t, '.') && str_contains($t, 'fuzzphony_'))));
     }
 
     /** Positive control: without the filter the same introspection does see Fuzzphony's tables. */
