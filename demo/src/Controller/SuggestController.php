@@ -56,7 +56,7 @@ final class SuggestController extends AbstractController
                 } else {
                     $found = $search->get();
                     $code = array_search($index, array_column(Languages::LANGUAGES, 'index'), true);
-                    $rows = $code !== false ? $languages->products((string) array_keys(Languages::LANGUAGES)[$code]) : [];
+                    $rows = $code !== false ? $languages->productsByIds((string) array_keys(Languages::LANGUAGES)[$code], $found->ids()) : [];
                     foreach ($found->hits as $hit) {
                         if (isset($rows[$hit->id])) {
                             $style = $styles->of($rows[$hit->id]['category']);

@@ -232,4 +232,24 @@ final readonly class Languages
 
         return array_column($rows, null, 'id');
     }
+
+    /**
+     * @param list<int|string> $ids
+     *
+     * @return array<int, array{id: int, name: string, description: string, category: string}> only the named products of one language
+     */
+    public function productsByIds(string $code, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        /** @var list<array{id: int, name: string, description: string, category: string}> $rows */
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT id, name, description, category FROM lang_product WHERE lang = :lang AND id IN (:ids)',
+            ['lang' => $code, 'ids' => array_map('intval', $ids)],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+
+        return array_column($rows, null, 'id');
+    }
 }
