@@ -53,4 +53,40 @@ final class VocabularyRoundTripsTest extends TestCase
         self::assertSame([], $this->fuzzphony->complete('products', '   '));
         self::assertLessThanOrEqual(1, count($this->spy->log));
     }
+
+    public function testWithoutTheNormalisingFunctionAndTheTableItStillSuggestsNothing(): void
+    {
+        $connection = PostgresTestCase::connect();
+        $connection->execute('DROP TABLE "fuzzphony_products__vocab"');
+        $connection->execute('DROP FUNCTION fuzzphony_norm(text) CASCADE');
+        try {
+            self::assertSame([], $this->fuzzphony->complete('products', 'mou'), 'the old answer for an unreadable vocabulary, not an error');
+            self::assertCount(2, $this->spy->log, 'the combined statement failed, the separate check answered');
+        } finally {
+            $this->fuzzphony->schema()->apply($connection);
+        }
+    }
+
+    public function testWithTheTableButWithoutTheFunctionTheFailureIsStillRaised(): void
+    {
+        $connection = PostgresTestCase::connect();
+        $connection->execute('DROP FUNCTION fuzzphony_norm(text) CASCADE');
+        try {
+            $this->expectException(\Throwable::class);
+            $this->fuzzphony->complete('products', 'mou');
+        } finally {
+            $this->fuzzphony->schema()->apply($connection);
+        }
+    }
+
+    public function testInsideACallersTransactionTheStatementsStaySeparate(): void
+    {
+        $connection = PostgresTestCase::connect();
+        $inside = new InterceptingConnection($connection);
+        $fuzzphony = new Fuzzphony(new PostgresEngine($inside), new IndexRegistry([Indexes::products('manual')]));
+        $connection->transactional(function () use ($fuzzphony, $inside): void {
+            self::assertContains('mouse', $fuzzphony->complete('products', 'mou'));
+            self::assertCount(3, $inside->log, 'a failing combined statement would abort the caller\'s transaction');
+        });
+    }
 }
