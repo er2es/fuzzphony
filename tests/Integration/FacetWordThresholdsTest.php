@@ -44,8 +44,8 @@ final class FacetWordThresholdsTest extends TestCase
         $result = $this->search('television | telly');
 
         $probes = $this->probes();
-        // the page's two words, then the facet's one word that needs more than television's similarity
-        self::assertSame([['television'], ['telly'], ['telly']], array_map(static fn(array $entry): array => [array_values($entry[1])[0]], $probes));
+        // the page's two words (highest similarity first), then the facet's one word that needs more than television's similarity
+        self::assertSame([['telly'], ['television'], ['telly']], array_map(static fn(array $entry): array => [array_values($entry[1])[0]], $probes));
         self::assertStringNotContainsString('in_stock', $probes[2][0], 'the facet leaves its filter out');
         $facet = $this->facetSql();
         self::assertStringContainsString('s.id = ANY(q.id', $facet);

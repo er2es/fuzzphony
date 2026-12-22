@@ -99,7 +99,9 @@ final class PostgresEngineBehaviourTest extends TestCase
         $this->connection->execute('TRUNCATE "fuzzphony_products__vocab"');
         $this->connection->execute("INSERT INTO \"fuzzphony_products__vocab\" (word, freq) VALUES ('a_b%!x', 2), ('axbyzx', 5), ('a_b%zx', 4), ('a_bq!x', 1), ('a!_b%!y', 3)");
         // the normaliser would turn the three symbols into spaces; a normaliser that keeps them must not make them wildcards
-        $spy = $this->spy(fetchValue: static fn(string $sql): ?array => str_contains($sql, 'fuzzphony_norm"(:p)') ? ['a_b%!'] : null);
+        $spy = $this->spy(
+            fetchAll: static fn(string $sql): ?array => str_contains($sql, 'fuzzphony_norm"(:p)') ? [['ok' => true, 'n' => 'a_b%!']] : null,
+        );
 
         self::assertSame(['a_b%!x'], new PostgresEngine($spy)->suggestWords($this->index, 'a_b%!', 10));
     }
