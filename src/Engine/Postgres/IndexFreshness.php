@@ -20,20 +20,34 @@ final readonly class IndexFreshness
 {
     private const int BATCH = 500;
 
+    /** Of ten milliseconds each, for the transactions of others. */
+    private const int WAITS = 10;
+
     public function __construct(private Connection $connection, private Names $names, private Engine $engine) {}
 
     /** @param float $seconds how long the waiting changes may take */
     public function catchUp(IndexDefinition $index, float $seconds = 0.5): Freshness
     {
         $state = $this->state($index);
-        if (!$state->searchable()) {
+        if ($state !== Freshness::Current) {
             return $state;
         }
         $deadline = microtime(true) + $seconds;
-        while ($this->engine->processQueue($index, self::BATCH) > 0 && microtime(true) < $deadline) {
+        for ($waits = 0; $waits < self::WAITS;) {
+            if ($this->engine->processQueue($index, self::BATCH) === 0) {
+                if ($this->engine->queueSize($index) === 0) {
+                    return Freshness::Current;
+                }
+                // a transaction that has written and not ended yet holds back the changes after it: nearly all end within milliseconds
+                ++$waits;
+                usleep(10_000);
+            }
+            if (microtime(true) >= $deadline) {
+                break;
+            }
         }
 
-        return $state === Freshness::Current && $this->engine->queueSize($index) > 0 ? Freshness::Behind : $state;
+        return $this->engine->queueSize($index) > 0 ? Freshness::Behind : Freshness::Current;
     }
 
     /** What the records of the schema say, without the changes that are waiting. */

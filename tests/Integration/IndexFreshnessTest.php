@@ -64,6 +64,25 @@ final class IndexFreshnessTest extends TestCase
         self::assertSame(Freshness::NotApplied, $freshness->catchUp($index), 'its table is gone');
     }
 
+    public function testAnotherTransactionThatIsStillWritingIsWaitedForBriefly(): void
+    {
+        $index = self::index('name');
+        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]));
+        $fuzzphony->schema()->apply($this->connection);
+        $fuzzphony->reindex('fz_fresh');
+        $freshness = new IndexFreshness($this->connection, new Names(), $fuzzphony->engine());
+
+        $other = PostgresTestCase::connect();
+        $other->transactional(function (Connection $other) use ($freshness, $index): void {
+            $other->execute("UPDATE fz_fresh SET name = 'later' WHERE id = 1");
+            $this->connection->execute("UPDATE fz_fresh SET name = 'saved' WHERE id = 2");
+            $start = microtime(true);
+            self::assertSame(Freshness::Behind, $freshness->catchUp($index), 'a saved row must not be missing from a search');
+            self::assertLessThan(0.5, microtime(true) - $start);
+        });
+        self::assertSame(Freshness::Current, $freshness->catchUp($index));
+    }
+
     private static function index(string ...$fields): IndexDefinition
     {
         $builder = IndexDefinition::builder('fz_fresh')->fromTable('fz_fresh')->language('simple');
