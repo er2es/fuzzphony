@@ -164,6 +164,7 @@ abstract class ListScenarios extends AdminTestCase
         yield 'fields set by the dashboard' => ['/office/review', 'wireless', 'wirelses', ['Fits small hands', 'Fits big hands too']];
         yield 'a controller that needs a request' => ['/admin/memo', 'shopping', 'shoping', ['Shopping list']];
         yield 'a controller that asks for the user' => ['/admin/ticket', 'printer', 'pritner', ['Printer is offline']];
+        yield 'a query with an own select()' => ['/admin/own-select-item', 'mouse', 'mosue', ['Mouse pad', 'Wired mouse', 'Wireless mouse']];
         yield 'an association' => [self::ITEMS, 'lighting', 'ligthing', ['Desk lamp', 'Floor lamp']];
         yield 'an association of an association' => [self::ITEMS, 'household', 'housheold', ['100% cotton towel', 'Café table', 'Crème brûlée torch', 'Desk lamp', 'Floor lamp', 'Garden bench']];
         yield 'many tags' => [self::ITEMS, 'handmade', 'hanmdade', ['Desk lamp', 'Wireless mouse']];

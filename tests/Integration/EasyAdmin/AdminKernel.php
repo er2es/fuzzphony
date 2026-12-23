@@ -10,6 +10,7 @@ use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use Fuzzphony\Bundle\FuzzphonyBundle;
 use Fuzzphony\Core\Observability\LoggingMetricsCollector;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\ApplicationListener;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Controller\ShopController;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\BadgeNumberType;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\MigrateCommand;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\NotDeletedFilter;
@@ -39,6 +40,9 @@ final class AdminKernel extends Kernel
 {
     use MicroKernelTrait;
 
+    /** The environment with a database user for each task (docs/roles.md), on the connections `default`, `worker` and `admin`. */
+    public const string ROLES = 'roles';
+
     private const string FIXTURES = __DIR__ . '/../../Fixtures/EasyAdmin';
 
     private static ?string $source = null;
@@ -53,6 +57,12 @@ final class AdminKernel extends Kernel
         if (!is_dir($this->scratch)) {
             new Filesystem()->remove($own); // made with other packages or from an older source
         }
+    }
+
+    /** The database user of a role; the admin is the user of the tests. */
+    public static function role(string $role): string
+    {
+        return PostgresTestCase::role('ea_' . $role);
     }
 
     /** What a container is made of: the packages, and the state of the source (nothing else notices a change outside debug mode). */
@@ -112,6 +122,7 @@ final class AdminKernel extends Kernel
 
     protected function configureContainer(ContainerConfigurator $container): void
     {
+        $container->parameters()->set('.container.dumper.inline_factories', true); // one file instead of a file per service
         $container->extension('framework', [
             'secret' => 'fuzzphony-easyadmin',
             'test' => true,
@@ -134,9 +145,14 @@ final class AdminKernel extends Kernel
         ]);
         $container->extension('twig_component', ['anonymous_template_directory' => 'components/', 'defaults' => []]);
         $database = DoctrineTestCase::dbalParams(PostgresTestCase::dsn()) + ['server_version' => '15.0'];
+        $connections = ['default' => $database, 'remote' => $database];
+        if ($this->environment === self::ROLES) {
+            $connections += ['admin' => $database, 'worker' => ['user' => self::role('worker')] + $database];
+            $connections['default'] = ['user' => self::role('search')] + $database;
+        }
         $mapping = static fn(string $directory): array => ['type' => 'attribute', 'dir' => self::FIXTURES . '/' . $directory, 'prefix' => 'Fuzzphony\\Tests\\Fixtures\\EasyAdmin\\' . $directory, 'is_bundle' => false];
         $container->extension('doctrine', [
-            'dbal' => ['default_connection' => 'default', 'types' => ['badge_number' => BadgeNumberType::class], 'connections' => ['default' => $database, 'remote' => $database]],
+            'dbal' => ['default_connection' => 'default', 'types' => ['badge_number' => BadgeNumberType::class], 'connections' => $connections],
             'orm' => ['default_entity_manager' => 'default', 'entity_managers' => [
                 'default' => [
                     'connection' => 'default',
@@ -160,5 +176,6 @@ final class AdminKernel extends Kernel
     protected function configureRoutes(RoutingConfigurator $routes): void
     {
         $routes->import('.', 'easyadmin.routes');
+        $routes->add('shop', '/shop')->controller(ShopController::class);
     }
 }
