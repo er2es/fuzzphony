@@ -17,6 +17,8 @@ enum Freshness: string
     case Locale = 'the locale of the database knows ASCII letters only: see bin/console fuzzphony:doctor';
     /** MySQL, SQLite, or an old PostgreSQL. */
     case Unsupported = 'the database is not PostgreSQL 15 or later';
+    /** The doctor names the missing rights and how to give them. */
+    case Denied = 'this database user may not read the index: see bin/console fuzzphony:doctor';
     /** Its tables are missing or of another definition. */
     case NotApplied = 'the index is missing or outdated';
 }

@@ -32,6 +32,12 @@ final class ErrorSummary
         return null;
     }
 
+    /** Whether the database user lacks the right to do it. */
+    public static function denied(\Throwable $e): bool
+    {
+        return self::sqlState($e) === '42501';
+    }
+
     /** `PDOException (SQLSTATE 22P02)`: the class of the innermost failure and its SQLSTATE. */
     public static function describe(\Throwable $e): string
     {

@@ -14,6 +14,7 @@ use Fuzzphony\Core\Inspection\Check;
 use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
+use Fuzzphony\Core\Support\ErrorSummary;
 use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\Inspection\DatabaseLocaleCheck;
@@ -106,9 +107,19 @@ final class DoctorCommand extends Command
             $admin = str_starts_with($index->name, AdminIndexes::PREFIX) ? $this->adminFreshness?->state($index) : null;
             // the list works without its index, only slower and without typing mistakes: a warning, and nothing else about it matters yet
             $missing = $admin === Freshness::NotApplied || $admin === Freshness::NotFilled;
-            $report = $missing
-                ? new InspectionReport($index->name, [Check::warning('EasyAdmin search', sprintf('EasyAdmin\'s own search answers this list: %s', $admin->value ?? ''), 'bin/console fuzzphony:easyadmin --apply')])
-                : $this->fuzzphony->engine()->inspect($index, $options);
+            $denied = false;
+            try {
+                $report = $missing
+                    ? new InspectionReport($index->name, [Check::warning('EasyAdmin search', sprintf('EasyAdmin\'s own search answers this list: %s', $admin->value ?? ''), 'bin/console fuzzphony:easyadmin --apply')])
+                    : $this->fuzzphony->engine()->inspect($index, $options);
+            } catch (\Throwable $e) {
+                if (!ErrorSummary::denied($e)) {
+                    throw $e;
+                }
+                // the checks read the index and its source; without the rights to do so the privileges are what there is to tell
+                $denied = true;
+                $report = new InspectionReport($index->name, [Check::error('Access', 'The database user of the doctor may not read everything it checks.', 'give it the rights "Privileges" names, or run the doctor as the admin role (docs/roles.md)')]);
+            }
             if (!$this->authorizationEnabled && $index->hasGrantedField()) {
                 $report = new InspectionReport($report->index, [...$report->checks, Check::error('Authorization', RegistryFactory::GRANTED_WITHOUT_AUTHORIZATION, 'set fuzzphony.authorization.enabled: true')]);
             }
@@ -119,7 +130,7 @@ final class DoctorCommand extends Command
             if ($this->privileges !== null && !$missing) {
                 $report = new InspectionReport($report->index, [...$report->checks, $this->privileges->check($index)]);
             }
-            $linkage = $this->linkage?->checks($index) ?? [];
+            $linkage = $denied ? [] : $this->linkage?->checks($index) ?? [];
             if ($linkage !== []) {
                 $report = new InspectionReport($report->index, [...$report->checks, ...$linkage]);
             }
@@ -133,7 +144,7 @@ final class DoctorCommand extends Command
                 $report = new InspectionReport($report->index, [...$report->checks, $this->serverBuild->check()]);
             }
             if ($format === 'prometheus') {
-                $queueCheckOk = !$missing;
+                $queueCheckOk = !$missing && !$denied;
                 foreach ($report->checks as $check) {
                     $checkLines[] = sprintf('fuzzphony_doctor_check{index="%s",check="%s"} %d', self::label($index->name), self::label($check->name), $check->status === CheckStatus::Ok ? 1 : 0);
                     if ($check->name === 'Sync queue' && $check->status === CheckStatus::Error) {

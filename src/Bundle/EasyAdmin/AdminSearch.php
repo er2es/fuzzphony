@@ -46,6 +46,17 @@ final class AdminSearch
     private string $condition = '';
     private string $written = '';
 
+    /**
+     * The order of what is listed, and whether it chose among more rows or words than it takes: then another list has another best.
+     *
+     * @var (\Closure(list<string>|null): array<int|string, int>)|null
+     */
+    private ?\Closure $order = null;
+    private bool $chosen = false;
+
+    /** @var array<int|string, int> the ids typed as they are, before all others */
+    private array $typed = [];
+
     /** @param list<string> $fields the fields of the index EasyAdmin searches for this user: nothing here reads another one */
     public function __construct(
         private readonly Fuzzphony $fuzzphony,
@@ -71,13 +82,13 @@ final class AdminSearch
         $list = clone $query;
         self::keepUsed($list, [], static fn(): QueryBuilder => $list->where(new Andx([$condition, ...($widened ? [] : $foreign)])));
         [$condition, $parameters, $order] = $this->settle($list, $condition, [], fn(?array $rows): array => $this->ranked($this->text(), $rows)) ?? $this->closest($list) ?? [$condition, [], []];
-        $order = array_fill_keys(array_map(strtolower(...), $typedIds), -1) + $order;
+        $this->typed = array_fill_keys(array_map(strtolower(...), $typedIds), -1);
 
         return function () use ($query, $foreign, $widened, $condition, $parameters, $order): void {
             self::keepUsed($query, $parameters, static fn(): QueryBuilder => $query->where($widened ? new Orx([$condition, ...$foreign]) : new Andx([$condition, ...$foreign])));
             $this->condition = $condition;
             if ($this->search->getCustomSort() === []) {
-                RankedIds::order($query, $this->idField, $order, self::ORDER);
+                RankedIds::order($query, $this->idField, $this->typed + $order, self::ORDER);
             }
             $this->written = self::restrictions($query);
         };
@@ -95,6 +106,27 @@ final class AdminSearch
         } else {
             $query->setParameters(new ArrayCollection(array_values($query->getParameters()->filter(static fn(Parameter $p): bool => $p->getName() !== self::ORDER)->toArray())));
         }
+    }
+
+    /**
+     * The best rows were chosen before the list had all its conditions: the best of those it has now.
+     *
+     * @return (\Closure(): void)|null null when the order is right as it is
+     */
+    public function rank(QueryBuilder $query): ?\Closure
+    {
+        if (!$this->chosen || $this->order === null || $query->getParameter(self::ORDER) === null || $this->written === self::restrictions($query)) {
+            return null;
+        }
+        $rows = $this->listed($query, $this->condition, [], self::KNOWN + 1);
+        if ($rows === [] || count($rows) > self::KNOWN) {
+            return null;
+        }
+        $order = RankedIds::parameter($this->typed + ($this->order)($rows));
+
+        return static function () use ($query, $order): void {
+            $query->setParameter(self::ORDER, $order);
+        };
     }
 
     /**
@@ -161,14 +193,16 @@ final class AdminSearch
     /**
      * The rows of the list under a condition, and their order; null when there are none.
      *
-     * @param array<string, string>                 $parameters
+     * @param array<string, string>                              $parameters
      * @param \Closure(list<string>|null): array<int|string, int> $order the ids of the rows, null when there are too many to know them
+     * @param (\Closure(list<string>|null): array<int|string, int>)|null $again the order when the list has changed; null = the same
      *
      * @return array{string, array<string, string>, array<int|string, int>}|null
      */
-    private function settle(QueryBuilder $list, string $condition, array $parameters, \Closure $order): ?array
+    private function settle(QueryBuilder $list, string $condition, array $parameters, \Closure $order, ?\Closure $again = null): ?array
     {
         $rows = $this->listed($list, $condition, $parameters, self::KNOWN + 1);
+        $this->order = $again ?? $order;
 
         return match (true) {
             $rows === [] => null,
@@ -189,7 +223,13 @@ final class AdminSearch
             $hits = $this->ranked($this->text(), $rows, $similar); // rows of others may have taken the places
         }
 
-        return $hits === [] ? null : $this->settle($list, $this->rows($list), [self::ROWS => Sql::arrayLiteral(array_keys($hits))], static fn(): array => $hits);
+        return $hits === [] ? null : $this->settle(
+            $list,
+            $this->rows($list),
+            [self::ROWS => Sql::arrayLiteral(array_keys($hits))],
+            static fn(): array => $hits,
+            fn(?array $rows): array => $this->ranked($this->text(), $rows, $similar),
+        );
     }
 
     /**
@@ -274,6 +314,7 @@ final class AdminSearch
             $positions[$hit->id] = $position;
             $last = $score;
         }
+        $this->chosen = $this->chosen || count($positions) === self::RANKED;
 
         return $positions;
     }
@@ -294,6 +335,7 @@ final class AdminSearch
             if ($near === []) {
                 return self::plain($word);
             }
+            $this->chosen = $this->chosen || count($near) > self::SPELLINGS;
 
             return '(' . implode(' | ', array_map(static fn(string $one): string => $one . '*', array_slice(count($near) > self::SPELLINGS ? $this->present($near, $rows) : $near, 0, self::SPELLINGS))) . ')';
         }, $words);
