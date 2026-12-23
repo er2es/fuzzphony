@@ -13,6 +13,7 @@ use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Family;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
@@ -83,7 +84,10 @@ final class EntitySourceTest extends TestCase
 
     public static function dropTables(Connection $connection): void
     {
-        $connection->execute('DROP TABLE IF EXISTS ea_item_tag, ea_review, ea_item, ea_family, ea_sale, "order", fuzzphony_ea_items CASCADE');
+        // every table of tests/Fixtures/EasyAdmin, whatever is added there
+        foreach ($connection->fetchAll("SELECT CAST(c.oid::regclass AS text) AS name FROM pg_class AS c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND (starts_with(c.relname, 'ea_') OR c.relname IN ('order', 'fuzzphony_ea_items'))") as ['name' => $name]) {
+            $connection->execute(sprintf('DROP TABLE %s CASCADE', Coerce::str($name)));
+        }
     }
 
     #[TestWith(['trigger'])]

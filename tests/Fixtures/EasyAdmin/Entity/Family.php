@@ -23,6 +23,8 @@ class Family
         public ?Family $parent = null,
         #[ORM\Column]
         public string $apiToken = 'tok-quicksilver',
+        #[ORM\Column]
+        public bool $deleted = false,
     ) {}
 
     #[\Override]

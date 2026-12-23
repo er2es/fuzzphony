@@ -17,5 +17,7 @@ class Tag
         public string $id,
         #[ORM\Column(name: '`labelText`')]
         public string $label,
+        #[ORM\Column]
+        public bool $deleted = false,
     ) {}
 }
