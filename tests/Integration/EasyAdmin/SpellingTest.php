@@ -38,11 +38,13 @@ final class SpellingTest extends AdminTestCase
         yield 'an e-mail address' => ['/admin/login', 'alice.wlaker@example.com', ['Alice Walker']];
         yield 'an e-mail address nobody has' => ['/admin/login', 'nobody@example.com', []];
         yield 'a phrase nobody has written' => [self::ITEMS, '"desk mouse"', []];
+        yield 'the words of a row, but not as a phrase' => [self::ITEMS, '"mouse wired"', []];
         yield 'one word anywhere is enough' => ['/admin/any-terms-item', 'mosue zzzqqq', $mice];
         yield 'any of two mistyped words' => ['/admin/any-terms-item', 'mosue enciclopedia', [...$mice, 'Encyclopedia']];
         yield 'a word that is nowhere, beside a right one' => [self::ITEMS, 'mouse zzzqqq', []];
         yield 'words of two rows' => [self::ITEMS, 'wired keyboard', []];
         yield 'three letters' => [self::ITEMS, 'mgu', []];
+        yield 'a word with a digit' => [self::ITEMS, 'playstaton5', []];
         yield 'a code: one digit off is another code' => [self::ITEMS, 'KB-3009', []];
         yield 'a long text' => [self::ITEMS, 'batery', []];
         yield 'a list of words in one property' => ['/admin/memo', 'mlik', []];
@@ -56,6 +58,13 @@ final class SpellingTest extends AdminTestCase
         $found = self::on()->search($list, $typed);
         self::assertEqualsCanonicalizing($rows, $found->rows);
         self::assertSame(count($rows), $found->total);
+    }
+
+    /** Which texts of an association a Doctrine filter hides is not in the index: EasyAdmin searches them itself, as they are typed. */
+    public function testTheTextOfAFilteredAssociationIsFoundAsItIs(): void
+    {
+        self::assertSame(['Desk lamp', 'Floor lamp'], self::on()->search(self::ITEMS, 'lighting', ['app' => 'not_deleted'])->rows);
+        self::assertSame([], self::on()->search(self::ITEMS, 'ligthing', ['app' => 'not_deleted'])->rows);
     }
 
     /**

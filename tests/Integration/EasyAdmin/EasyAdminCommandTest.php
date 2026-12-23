@@ -118,7 +118,7 @@ final class EasyAdminCommandTest extends AdminTestCase
 
         $output = $changed->console(self::COMMAND, ['--apply' => true]);
         self::assertMatchesRegularExpression('/^easyadmin_family: 6 rows indexed$/m', $output);
-        self::assertMatchesRegularExpression('/^easyadmin_voucher: removed, its controller is gone$/m', $output);
+        self::assertMatchesRegularExpression('/^easyadmin_voucher: removed, no list uses it any more$/m', $output);
         self::assertSame('ready', $changed->state(Item::class)['state']);
         self::assertSame("EasyAdmin's own search: excluded by the configuration", $changed->state(Voucher::class)['state']);
         self::assertSame(0, Coerce::int(self::database()->fetchValue("SELECT count(*) FROM pg_class WHERE relname LIKE 'fuzzphony\\_easyadmin\\_voucher%'")));
@@ -146,13 +146,40 @@ final class EasyAdminCommandTest extends AdminTestCase
         self::assertSame(self::MISSING, self::on()->state(Memo::class)['state']);
     }
 
+    /** The option is off again. The command is still there: it leaves nothing in the database that saves would go on writing to. */
+    public function testSwitchedOffItRemovesWhatItMade(): void
+    {
+        self::rowsChanged();
+        self::assertStringNotContainsString('removed', self::off()->console(self::COMMAND));
+        self::assertSame('ready', self::on()->state(Item::class)['state'], 'Nothing happens without --apply.');
+
+        self::assertMatchesRegularExpression('/^easyadmin_family: removed, no list uses it any more$/m', self::off()->console(self::COMMAND, ['--apply' => true]));
+        self::assertSame([], self::database()->fetchAll("SELECT relname FROM pg_class WHERE relname LIKE 'fuzzphony\\_easyadmin\\_%' UNION ALL SELECT tgname FROM pg_trigger WHERE tgname LIKE 'fuzzphony%'"));
+        self::assertSame(37, self::database()->execute('UPDATE ea_item SET price = price + 1'));
+        self::assertSame(0, self::database()->fetchValue('SELECT count(*) FROM fuzzphony_watch_log'));
+        self::assertStringNotContainsString('removed', self::off()->console(self::COMMAND, ['--apply' => true]));
+    }
+
+    /** An index of the application for its own pages, over the same table and under a name like ours. */
+    public function testAnIndexOfTheApplicationIsLeftAlone(): void
+    {
+        $app = self::app(['easyadmin' => true, 'indexes' => ['easyadmin_shop' => ['source' => ['table' => 'ea_item'], 'fields' => ['product_name' => ['fuzzy' => true]]]]]);
+        $app->console('fuzzphony:schema', ['index' => 'easyadmin_shop', '--apply' => true]);
+        $app->console('fuzzphony:reindex', ['index' => 'easyadmin_shop']);
+
+        self::assertStringNotContainsString('easyadmin_shop', $app->console(self::COMMAND, ['--apply' => true]));
+        self::assertSame(37, self::database()->fetchValue('SELECT count(*) FROM fuzzphony_easyadmin_shop'));
+        self::assertEqualsCanonicalizing(['Mouse pad', 'Wired mouse', 'Wireless mouse'], $app->search('/admin/item', 'mosue')->rows);
+        self::assertStringContainsString('easyadmin_shop: removed', self::on()->console(self::COMMAND, ['--apply' => true]), 'Not in the configuration any more.');
+    }
+
     /** Two servers that are deployed at the same moment. */
     public function testOneProcessDoesTheWork(): void
     {
         self::database()->execute("DELETE FROM fuzzphony_meta WHERE index_name = 'easyadmin_voucher'");
         $other = self::database();
         $other->execute("SELECT pg_advisory_lock(hashtextextended('fuzzphony:public:easyadmin', 0))");
-        self::assertStringNotContainsString('indexed', self::on()->console(self::COMMAND, ['--apply' => true]));
+        self::assertStringContainsString('another process is making the indexes at this moment', self::on()->console(self::COMMAND, ['--apply' => true]));
         self::assertSame(self::MISSING, self::on()->state(Voucher::class)['state']);
 
         $other->execute("SELECT pg_advisory_unlock(hashtextextended('fuzzphony:public:easyadmin', 0))");
