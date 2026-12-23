@@ -189,6 +189,9 @@ final readonly class AdminSearchListener
      */
     private function ranked(IndexDefinition $index, array $fields, string $text, bool $similar = false): array
     {
+        if ($text === '') {
+            return []; // signs only: a search without words would list everything
+        }
         $result = $this->fuzzphony->in($index->name)->query($text)->asYouType()->restrictedToFields(...$fields)
             ->thresholds(['typo' => ['mode' => $similar ? 'fallback' : 'never'], 'rescue' => ['drop_unmatched' => false, 'did_you_mean' => false, 'correct_when_empty' => false]])
             ->unlogged()->limit(self::RANKED)->get();
