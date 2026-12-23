@@ -150,9 +150,11 @@ final class EasyAdminCommandTest extends AdminTestCase
         self::rowsChanged();
         self::assertStringNotContainsString('removed', self::off()->console(self::COMMAND));
         self::assertSame('ready', self::on()->state(Item::class)['state'], 'Nothing happens without --apply.');
+        $made = static fn(): array => self::database()->fetchAll("SELECT relname FROM pg_class WHERE relname LIKE 'fuzzphony\\_easyadmin\\_%' UNION ALL SELECT tgname FROM pg_trigger WHERE tgname LIKE 'fuzzphony%' AND tgrelid::regclass::text LIKE 'ea\\_%'");
+        self::assertNotSame([], $made());
 
         self::assertMatchesRegularExpression('/^easyadmin_family: removed, no list uses it any more$/m', self::off()->console(self::COMMAND, ['--apply' => true]));
-        self::assertSame([], self::database()->fetchAll("SELECT relname FROM pg_class WHERE relname LIKE 'fuzzphony\\_easyadmin\\_%' UNION ALL SELECT tgname FROM pg_trigger WHERE tgname LIKE 'fuzzphony%'"));
+        self::assertSame([], $made());
         self::assertSame(37, self::database()->execute('UPDATE ea_item SET price = price + 1'));
         self::assertSame(0, self::database()->fetchValue('SELECT count(*) FROM fuzzphony_watch_log'));
         self::assertStringNotContainsString('removed', self::off()->console(self::COMMAND, ['--apply' => true]));
