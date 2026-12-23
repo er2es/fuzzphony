@@ -35,10 +35,14 @@ final class SpellingTest extends AdminTestCase
         yield 'a digit and a word that is not right' => [self::ITEMS, '1 mosue', $mice];
         yield 'accents left out too' => [self::ITEMS, 'creme brulle', ['Crème brûlée torch']];
         yield 'Cyrillic letters' => [self::ITEMS, 'настолная', ['Настольная лампа']];
+        yield 'an e-mail address' => ['/admin/login', 'alice.wlaker@example.com', ['Alice Walker']];
+        yield 'an e-mail address nobody has' => ['/admin/login', 'nobody@example.com', []];
+        yield 'a phrase nobody has written' => [self::ITEMS, '"desk mouse"', []];
         yield 'one word anywhere is enough' => ['/admin/any-terms-item', 'mosue zzzqqq', $mice];
         yield 'any of two mistyped words' => ['/admin/any-terms-item', 'mosue enciclopedia', [...$mice, 'Encyclopedia']];
         yield 'a word that is nowhere, beside a right one' => [self::ITEMS, 'mouse zzzqqq', []];
         yield 'words of two rows' => [self::ITEMS, 'wired keyboard', []];
+        yield 'three letters' => [self::ITEMS, 'mgu', []];
         yield 'a code: one digit off is another code' => [self::ITEMS, 'KB-3009', []];
         yield 'a long text' => [self::ITEMS, 'batery', []];
         yield 'a list of words in one property' => ['/admin/memo', 'mlik', []];

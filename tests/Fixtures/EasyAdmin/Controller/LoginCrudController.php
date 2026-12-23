@@ -25,7 +25,7 @@ final class LoginCrudController extends ListCrudController
     public function configureCrud(Crud $crud): Crud
     {
         return parent::configureCrud($crud)->setSearchFields([
-            'id', 'name', 'shippingNote', 'spinner', 'hotplate',
+            'id', 'name', 'email', 'shippingNote', 'spinner', 'hotplate',
             'apiToken.value', 'password', 'pwd', 'passphrase', 'credentials', 'accessKey', 'recoveryCode', 'pin', 'cvv', 'otp',
         ]);
     }

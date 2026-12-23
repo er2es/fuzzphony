@@ -46,6 +46,8 @@ final class ParityTest extends AdminTestCase
         yield 'zeros before an id and a price' => ['0007', 3];
         yield 'a price' => ['120', 2];
         yield 'a word and a number' => ['mouse 25', 1];
+        yield 'an e-mail address' => ['alice.walker@example.com', 1, '/admin/login'];
+        yield 'a part of e-mail addresses' => ['@example.com', 3, '/admin/login'];
         yield 'a number and a word' => ['1 mouse', 3];
         yield 'a number that is too large for an id' => ['99999999999999999999', 0];
         yield 'one letter' => ['a', 24];

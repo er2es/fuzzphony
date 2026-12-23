@@ -130,7 +130,7 @@ final class HiddenTextsTest extends AdminTestCase
 
     public function testNoSecretIsIndexedThoughAControllerSearchesIt(): void
     {
-        self::assertSame(['name', 'shippingNote', 'spinner', 'hotplate'], self::on()->state(Login::class)['fields']);
+        self::assertSame(['name', 'email', 'shippingNote', 'spinner', 'hotplate'], self::on()->state(Login::class)['fields']);
     }
 
     public function testASecretIsInNoIndex(): void

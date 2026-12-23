@@ -288,6 +288,27 @@ abstract class ListScenarios extends AdminTestCase
         }
     }
 
+    /** The list is searched, every row is ticked, and the button above the list is clicked. */
+    public function testTheFoundRowsAreDeletedTogether(): void
+    {
+        self::rowsChanged();
+        $texts = static::spellings('keyboard', 'keybaord');
+        $browser = static::admin()->browser();
+        $page = $browser->request('GET', self::ITEMS, ['query' => end($texts)]);
+        $button = $page->filter('a.action-batchDelete');
+        $browser->request('POST', (string) $button->attr('data-action-url'), [
+            'batchActionName' => $button->attr('data-action-name'),
+            'entityFqcn' => $button->attr('data-entity-fqcn'),
+            'batchActionUrl' => $button->attr('data-action-url'),
+            'batchActionCsrfToken' => $button->attr('data-action-csrf-token'),
+            'batchActionEntityIds' => $page->filter('input.form-batch-checkbox')->extract(['value']),
+        ]);
+
+        self::assertSame(302, $browser->getResponse()->getStatusCode());
+        self::assertSame(33, static::admin()->list(self::ITEMS)->total);
+        self::assertFinds([], self::ITEMS, 'keyboard', 'keybaord');
+    }
+
     public function testARowIsFoundAsTheAdminSavedIt(): void
     {
         self::rowsChanged();

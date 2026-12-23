@@ -47,6 +47,19 @@ final class FallbackTest extends AdminTestCase
         self::assertTheIndexAnswers();
     }
 
+    /** Every search works off some of the waiting changes; the worker all of them, in the background. */
+    public function testAfterAnImport(): void
+    {
+        self::database()->execute("INSERT INTO ea_contact (id, name) SELECT n, 'Imported ' || n FROM generate_series(2001, 5000) AS n");
+        self::on()->console('fuzzphony:worker', ['--once' => true]);
+        self::assertSame(0, self::database()->fetchValue('SELECT count(*) FROM (SELECT 1 FROM fuzzphony_queue UNION ALL SELECT 1 FROM fuzzphony_watch_log) AS waiting'));
+
+        self::on()->log()->lines = [];
+        self::assertSame(3000, self::on()->search('/admin/contact', 'imported')->total);
+        self::assertSame([], self::warnings());
+        self::database()->execute('DELETE FROM ea_contact WHERE id > 2000');
+    }
+
     public function testWithADamagedIndex(): void
     {
         $table = self::table();
