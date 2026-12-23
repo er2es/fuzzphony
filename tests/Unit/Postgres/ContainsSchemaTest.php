@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Unit\Postgres;
 
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\OpenClass;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
@@ -63,6 +66,20 @@ final class ContainsSchemaTest extends TestCase
         self::assertStringContainsString('"public"."fuzzphony_norm"(doc."fld_note"::text) AS nz2', $sql);
         self::assertStringContainsString("coalesce(concat_ws(' ', v.nz0), '')", $sql, 'fz holds the fuzzy field alone');
         self::assertStringContainsString("coalesce(v.nz2, '')", $sql);
+    }
+
+    public function testASearchSendsTheSameStatements(): void
+    {
+        $statements = static function (IndexDefinition $index): array {
+            $connection = new ScriptedConnection();
+            new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([$index]))->in('customers')->query('wagnr note:ketle inv-7')->get();
+
+            return [$connection->log, $connection->params];
+        };
+
+        $without = $statements(self::index([]));
+        self::assertStringContainsString('<%', json_encode($without, JSON_THROW_ON_ERROR), 'the typo-tolerant part is among them');
+        self::assertSame($without, $statements(self::index(['number', 'note'])));
     }
 
     /** The primary field's text is the exact column too: it is computed once, also when the field is not typo-tolerant. */

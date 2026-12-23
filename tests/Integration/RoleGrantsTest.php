@@ -21,6 +21,7 @@ use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Grants;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Sql\ContainsSql;
 use Fuzzphony\Tests\Conformance\EngineConformanceTestCase;
 use Fuzzphony\Tests\Fixtures\Indexes;
 use PHPUnit\Framework\TestCase;
@@ -254,6 +255,24 @@ final class RoleGrantsTest extends TestCase
         }
         $this->connection->execute('RESET ROLE');
         self::assertContains(1, $this->fuzzphony->in('products')->query('v9')->get()->ids(), 'the worker refreshed the sidecar row');
+    }
+
+    /** The index of the contains fields needs no grant of its own: the lookup reads the sidecar and calls the normaliser. */
+    public function testTheSearchRoleFindsAPartOfAWordTheWorkerRoleWrote(): void
+    {
+        $this->index = IndexDefinition::builder('products')->fromTable('fz_product')->field('name', 'A', contains: true)->field('description', 'D', contains: true)->build();
+        $this->fuzzphony = new Fuzzphony($this->engine, new IndexRegistry([$this->index]));
+        $this->applyAsSuperuser();
+        $this->grant('worker');
+        $this->grant('search');
+        $this->connection->execute("UPDATE fz_product SET description = 'signed by hand' WHERE id = 1");
+
+        $this->become('worker');
+        self::assertGreaterThan(0, new Worker($this->engine)->runOnce([$this->index], 100));
+        $this->connection->execute('RESET ROLE');
+        $this->become('search');
+        $sql = ContainsSql::ids($this->index, $this->names, [['term' => ':word', 'fields' => ['name', 'description']]], 'bigint');
+        self::assertSame([['id' => 1]], $this->connection->fetchAll($sql, ['word' => 'igne']));
     }
 
     public function testTheWorkerRoleRebuildsInPlaceAfterATruncate(): void
