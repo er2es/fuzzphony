@@ -25,15 +25,12 @@ final readonly class SearchConditions
     public function __construct(private array $fields, private string $id, private array $values) {}
 
     /**
-     * EasyAdmin's condition apart from those an earlier listener of the application added to it: only EasyAdmin's may be widened by hits.
+     * EasyAdmin's condition apart from those an earlier listener of the application added to it (with AND or, as an OR, with OR).
      *
-     * @return array{Andx|Orx, list<mixed>}
+     * @return array{Andx|Orx, list<string|\Stringable>}
      */
     public static function split(Andx|Orx $where): array
     {
-        if ($where instanceof Orx) {
-            return [$where, []];
-        }
         $search = $foreign = [];
         foreach ($where->getParts() as $part) {
             if (preg_match('/:query_for_|^0 = 1$/', (string) $part) === 1) {
@@ -43,7 +40,7 @@ final readonly class SearchConditions
             }
         }
 
-        return [new Andx($search), $foreign];
+        return [$where instanceof Orx ? new Orx($search) : new Andx($search), $foreign];
     }
 
     /**

@@ -42,7 +42,7 @@ final class RankedIdsTest extends TestCase
         $ids = array_reverse(self::CODES);
         $query = $this->em->getRepository(Coded::class)->createQueryBuilder('c');
         RankedIds::only($query, 'code', $ids, 'wanted');
-        RankedIds::order($query, 'code', $ids, 'wanted_order');
+        RankedIds::order($query, 'code', RankedIds::positions($ids), 'wanted_order');
 
         /** @var list<Coded> $rows */
         $rows = $query->getQuery()->getResult();
@@ -54,7 +54,7 @@ final class RankedIdsTest extends TestCase
         $ids = ['plain', 'NULL', '{braces}'];
         $query = $this->em->getRepository(Coded::class)->createQueryBuilder('c');
         RankedIds::only($query, 'code', $ids, 'wanted');
-        RankedIds::order($query, 'code', $ids, 'wanted_order');
+        RankedIds::order($query, 'code', RankedIds::positions($ids), 'wanted_order');
         $query->addOrderBy('c.code', 'ASC')->setFirstResult(1)->setMaxResults(2);
 
         $page = new Paginator($query);
@@ -65,6 +65,18 @@ final class RankedIdsTest extends TestCase
             $codes[] = $row->code;
         }
         self::assertSame(['NULL', '{braces}'], $codes);
+    }
+
+    public function testIdsOfOnePositionKeepTheOrderAddedLater(): void
+    {
+        $query = $this->em->getRepository(Coded::class)->createQueryBuilder('c');
+        RankedIds::only($query, 'code', ['NULL', 'plain', '{braces}'], 'wanted');
+        RankedIds::order($query, 'code', ['NULL' => 1, '{braces}' => 0, 'plain' => 1], 'wanted_order');
+        $query->addOrderBy('c.code', 'DESC');
+
+        /** @var list<Coded> $rows */
+        $rows = $query->getQuery()->getResult();
+        self::assertSame(['{braces}', 'plain', 'NULL'], array_map(static fn(Coded $row): string => $row->code, $rows));
     }
 
     public function testNoIdsMatchNothing(): void

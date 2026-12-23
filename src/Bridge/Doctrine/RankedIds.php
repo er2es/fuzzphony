@@ -27,16 +27,34 @@ final readonly class RankedIds
     }
 
     /**
-     * Replaces the order of the query by the order of the ids; what is ordered later (addOrderBy) breaks ties.
+     * Replaces the order of the query by the position of each id; what is ordered later (addOrderBy) breaks ties.
      *
-     * @param list<int|string> $ids
+     * @param array<int|string, int> $positions id => position; the same number twice is a tie
      */
-    public static function order(QueryBuilder $query, string $idField, array $ids, string $parameter): void
+    public static function order(QueryBuilder $query, string $idField, array $positions, string $parameter): void
     {
         $query->getEntityManager()->getConfiguration()->addCustomNumericFunction(self::RANK, RankFunction::class);
         $query
             ->addSelect(sprintf('%s(%s.%s, :%s) AS HIDDEN fuzzphony_rank', self::RANK, $query->getRootAliases()[0], $idField, $parameter))
-            ->setParameter($parameter, json_encode(array_flip(array_reverse(array_map(strval(...), $ids), true)), JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR))
+            ->setParameter($parameter, self::parameter($positions))
             ->orderBy('fuzzphony_rank');
+    }
+
+    /** @param array<int|string, int> $positions */
+    public static function parameter(array $positions): string
+    {
+        return json_encode($positions, JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * A list of ids, best first, as positions.
+     *
+     * @param list<int|string> $ids
+     *
+     * @return array<int|string, int>
+     */
+    public static function positions(array $ids): array
+    {
+        return array_flip(array_reverse($ids, true));
     }
 }

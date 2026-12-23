@@ -7,7 +7,7 @@ namespace Fuzzphony\Bundle;
 use Composer\InstalledVersions;
 use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Controller\CrudControllerInterface;
-use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
+use EasyCorp\Bundle\EasyAdminBundle\Contracts\Orm\EntityPaginatorInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Event\AfterEntitySearchEvent;
 use Fuzzphony\Bridge\Doctrine\DbalConnection;
 use Fuzzphony\Bridge\Doctrine\DoctrineIndexDiscovery;
@@ -51,6 +51,7 @@ use Fuzzphony\Bundle\Command\WizardCommand;
 use Fuzzphony\Bundle\Command\WorkerCommand;
 use Fuzzphony\Bundle\EasyAdmin\AdminIndexes;
 use Fuzzphony\Bundle\EasyAdmin\AdminIndexSetup;
+use Fuzzphony\Bundle\EasyAdmin\AdminPaginator;
 use Fuzzphony\Bundle\EasyAdmin\AdminSearchListener;
 use Fuzzphony\Bundle\EasyAdmin\SetupAfterMigration;
 use Fuzzphony\Bundle\EasyAdmin\SetupAfterSearch;
@@ -950,8 +951,8 @@ final class FuzzphonyBundle extends AbstractBundle
         $services->set('fuzzphony.easyadmin.indexes', AdminIndexes::class)
             ->args([
                 service('doctrine'),
-                tagged_locator(EasyAdminBundle::TAG_CRUD_CONTROLLER),
-                tagged_locator(EasyAdminBundle::TAG_DASHBOARD_CONTROLLER),
+                tagged_locator('ea.crud_controller'),
+                tagged_locator('ea.dashboard_controller'),
                 $settings->connectionName,
                 Coerce::str($config['language'] ?? 'simple'),
                 $exclude,
@@ -979,9 +980,12 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         $services->set('fuzzphony.easyadmin.search_listener', AdminSearchListener::class)
             // the operator's searches run no guard: EasyAdmin has checked who may open the list, and says which fields this user may search
-            ->args([service('fuzzphony.easyadmin.indexes'), service('fuzzphony.operator'), service('fuzzphony.engine'), $freshness($settings->hasSeparateWorker() ? '.worker' : ''), service('logger')->nullOnInvalid(), $developing ? service('fuzzphony.easyadmin.setup_after_search') : null])
+            ->args([service('fuzzphony.easyadmin.indexes'), service('fuzzphony.operator'), service('fuzzphony.engine'), $freshness($settings->hasSeparateWorker() ? '.worker' : ''), service('logger')->nullOnInvalid(), $developing ? service('fuzzphony.easyadmin.setup_after_search') : null, service('fuzzphony.metrics')])
             ->tag('monolog.logger', ['channel' => 'fuzzphony'])
             ->tag('kernel.event_listener', ['event' => AfterEntitySearchEvent::class, 'priority' => 100]); // before the application's listeners: they add to our condition, as they did to EasyAdmin's
+        $services->set('fuzzphony.easyadmin.paginator', AdminPaginator::class)
+            ->decorate(EntityPaginatorInterface::class)
+            ->args([service('.inner'), service('fuzzphony.easyadmin.search_listener')]);
         if ($setup !== 'manual') {
             $services->set('fuzzphony.easyadmin.setup_after_migration', SetupAfterMigration::class)
                 ->args([service('fuzzphony.easyadmin.setup')])
