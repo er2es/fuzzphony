@@ -9,7 +9,7 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
-## [1.2.7] - Unreleased
+## [1.2.7] - 2026-12-23
 
 The search box of EasyAdmin lists can be answered by Fuzzphony, with one line of configuration. Nothing changes for an application that does not switch it on.
 
@@ -30,7 +30,8 @@ The search box of EasyAdmin lists can be answered by Fuzzphony, with one line of
 
 ### Fixed
 
-- **`fuzzphony:doctor` says in one sentence that the database is not PostgreSQL 15 or later**, instead of failing with an SQL error.
+- **`fuzzphony:doctor` says in one sentence that the database is not PostgreSQL 15 or later, or that its database user may not read an index** (with the command that
+  prints the missing rights), instead of failing with an SQL error.
 - **`sync: trigger`: a table named by several watches of one index followed only the last of them**, so some changes of related rows never reached the index. Run
   `bin/console fuzzphony:schema --apply` and reindex if a watched table appears more than once in a definition (see [UPGRADE](UPGRADE.md)).
 - **Doctrine: a column name with upper-case letters that is not quoted in the mapping is found.** PostgreSQL stores it in lower case, and the attribute definitions looked for it as it was written.
