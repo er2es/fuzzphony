@@ -42,7 +42,8 @@ That is all. `bin/console fuzzphony:easyadmin` without an option lists your cont
 index is ready. As a guide, the command takes about 20 seconds for a table of 200,000 customers. The admin can be used while it runs: a list
 without an index is searched by EasyAdmin itself.
 
-To switch it off again, set `easyadmin: false`: the lists use EasyAdmin's own search at once.
+To switch it off again, set `easyadmin: false`: the lists use EasyAdmin's own search at once. Then run `bin/console fuzzphony:easyadmin --apply`
+once more: with the option off it removes the indexes and their triggers.
 
 ## What changes for the person searching
 
@@ -155,8 +156,9 @@ all of them: count on about a minute for a million short rows.
   in the background.
 - **Migrations run as another database user than the application** ([roles](roles.md)): saving goes on without a break, because the setup lets
   everyone who may write the table write the change log too. Reading the index is not granted by itself: until it is, EasyAdmin's own search
-  answers, and `bin/console fuzzphony:doctor`, run as the application, names the missing rights and the command that prints them
-  (`fuzzphony:schema --dump-grants`). `ALTER DEFAULT PRIVILEGES` does it once for all later lists. With `fuzzphony.connections` configured, the setup
+  answers, and `bin/console fuzzphony:doctor`, run as the application, names the missing rights and the commands that print them:
+  `fuzzphony:schema --dump-grants`, once with `--role=search` and once with `--role=worker`, because the application also works off the waiting
+  changes. `ALTER DEFAULT PRIVILEGES` for the tables of the migration user does it once for all later lists. With `fuzzphony.connections` configured, the setup
   uses the `admin` connection and the queue the `worker` connection.
 
 ## When a list has no index
@@ -174,7 +176,7 @@ The doctor's exit code stays 0, because the admin works. If a deployment should 
 `bin/console fuzzphony:doctor --strict`: the exit code is then 1. Neither setting changes what the person searching sees.
 
 The reasons: `not_applied` (the index is missing, or the search fields have changed), `not_filled`, `behind` (many changes are still waiting,
-for example after an import), `locale` (see [below](#when-something-looks-wrong)), `unsupported` (the database is not PostgreSQL 15 or later),
+for example after an import), `denied` (the application's database user may not read the index: see [deployment](#deployment)), `locale` (see [below](#when-something-looks-wrong)), `unsupported` (the database is not PostgreSQL 15 or later),
 and `error` (the exception is in the log line).
 
 ## Options
@@ -195,21 +197,22 @@ fuzzphony:
 - **Some lists keep EasyAdmin's own search**, and `fuzzphony:easyadmin` says why: an entity with a composite id, with JOINED inheritance,
   or without a text property, and a controller with `setSearchFields(null)`.
 - **One and two letter words are not looked up in the index.** They are searched as before, at about the speed of before.
-- **Words of up to three letters, numbers and codes are not corrected**: too many others are one letter or digit away.
+- **Words of up to three letters and words with a digit are not corrected**: too many others are one letter or digit away.
 - **A text of more than 32 words or 255 characters** is left to EasyAdmin's own search.
 - **A word that is only similar lists 1,000 rows at most.** Rows with the typed text or its closest spelling have no limit. In a longer
   list the 1,000 best rows come first and the others follow in the order of the list.
 - **EasyAdmin 5: a menu item with `setDefaultSort()` orders the list by that column**, not by the best match. EasyAdmin puts the sorting in
   the link, so it looks like a click on the column header.
 - **The highlighting in the list is EasyAdmin's**: it marks the typed words, so a row found through a typing mistake has none.
-- Each index is a second copy of the searched texts, with the disk space that takes.
+- **An index takes disk space**, several times that of the table it searches: 205 MB for the name, e-mail address, phone number and notes of
+  200,000 customers, whose table has 31 MB.
 
 ## When something looks wrong
 
 | You see | Why, and what to do |
 |---|---|
 | Typing mistakes are not forgiven, everything else works | EasyAdmin's own search is answering. `bin/console fuzzphony:easyadmin` shows the state of each list; `--apply` repairs it. See [when a list has no index](#when-a-list-has-no-index). |
-| The log says `permission denied for table fuzzphony_...` | The application's database user may not read the index: see [deployment](#deployment). |
+| The state says that this database user may not read the index | Migrations run as another database user: see [deployment](#deployment). |
 | The state says that the database knows only ASCII letters | The database was created with the `C` locale: see [production](production.md). EasyAdmin's own search goes on answering. |
 | `doctrine:migrations:diff` wants to drop the index tables | Your connection has its own `schema_filter`: `fuzzphony:doctor` prints the one to use. |
 | A list is ordered by a column instead of the best match | A click on a column or, in EasyAdmin 5, the menu item's `setDefaultSort()`. |

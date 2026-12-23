@@ -51,6 +51,17 @@ final class ContainsSqlTest extends TestCase
         );
     }
 
+    /** Only a typo-tolerant field may hold a word that looks like it: a code that is nearly the same is another code. */
+    public function testASimilarWordIsEnoughWhereTyposAreForgiven(): void
+    {
+        $index = IndexDefinition::builder('customers')->fromTable('customer')->language('simple')
+            ->field('name', fuzzy: true, contains: true)->field('phone', fuzzy: false, code: true, contains: true)->build();
+        $sql = ContainsSql::ids($index, new Names(), [['term' => ':a', 'fields' => ['name', 'phone'], 'alike' => 0.35]], 'bigint');
+
+        self::assertStringContainsString('OR "public".strict_word_similarity(nullif("public"."fuzzphony_norm"(:a), \'\'), s."z_name") >= 0.35 OR s."z_phone" LIKE', $sql);
+        self::assertSame(1, substr_count($sql, 'strict_word_similarity'));
+    }
+
     public function testNothingToLookForOrNowhereToLookFindsNothing(): void
     {
         self::assertStringEndsWith(' AS s WHERE false', ContainsSql::ids(self::index(), new Names(), [], 'bigint'));

@@ -13,6 +13,7 @@ use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /** An index says "ready" only when it holds every row as it is. */
@@ -80,6 +81,39 @@ final class IndexFreshnessTest extends TestCase
         $states['filled again'] = $freshness->catchUp($index);
 
         self::assertSame(['truncated' => 'NotFilled', 'one row waits, the others do not' => 'NotFilled', 'dropped and made again' => 'NotFilled', 'filled again' => 'Current'], array_map(static fn(Freshness $state): string => $state->name, $states));
+    }
+
+    /** The first search after it reads the row that waits, and the index is not empty any more: it must not pass for complete. */
+    public function testAnIndexThatLostItsRowsStaysNotFilled(): void
+    {
+        [$fuzzphony, $freshness, $index] = $this->filled();
+        $this->connection->execute('TRUNCATE fuzzphony_fz_fresh');
+        $this->connection->execute("UPDATE fz_fresh SET name = 'changed' WHERE id = 1");
+
+        self::assertSame(['NotFilled', 'NotFilled', 'NotFilled'], [$freshness->catchUp($index)->name, $freshness->catchUp($index)->name, $freshness->state($index)->name]);
+        $fuzzphony->reindex('fz_fresh');
+        self::assertSame(Freshness::Current, $freshness->catchUp($index));
+    }
+
+    /** While a change waits nobody can tell whether the others are missing: it is asked again when none does. */
+    #[TestWith([false, 'NotFilled'])]
+    #[TestWith([true, 'Current'])]
+    public function testAnEmptyIndexIsDoubtedUntilNothingWaits(bool $emptyTable, string $then): void
+    {
+        if ($emptyTable) {
+            $this->connection->execute('DELETE FROM fz_fresh');
+        }
+        [, $freshness, $index] = $this->filled();
+        $this->connection->execute('TRUNCATE fuzzphony_fz_fresh');
+        $this->connection->execute("INSERT INTO fz_fresh (id, name) VALUES (90001, 'before')");
+        $other = PostgresTestCase::connect();
+        $other->transactional(function (Connection $other) use ($freshness, $index): void {
+            $other->execute("INSERT INTO fz_fresh (id, name) VALUES (90002, 'later')");
+            $this->connection->execute("INSERT INTO fz_fresh (id, name) VALUES (90003, 'saved')");
+            self::assertSame(['Behind', 'Behind'], [$freshness->catchUp($index)->name, $freshness->catchUp($index)->name]);
+        });
+
+        self::assertSame([$then, $then], [$freshness->catchUp($index)->name, $freshness->catchUp($index)->name]);
     }
 
     public function testTheFirstRowsOfAnEmptyTableAreFound(): void
