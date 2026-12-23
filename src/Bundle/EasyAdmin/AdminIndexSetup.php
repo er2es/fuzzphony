@@ -7,13 +7,18 @@ namespace Fuzzphony\Bundle\EasyAdmin;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Definition\Watch;
 use Fuzzphony\Core\Fuzzphony;
+use Fuzzphony\Core\Schema\SchemaPlan;
+use Fuzzphony\Core\Schema\Statement;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Sync\ReindexOptions;
 use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\Inspection\ServerVersion;
 use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Sql\Ident;
+use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
  * @internal Creates and fills the automatic indexes that are missing or outdated, and removes those whose controller is gone. What is
@@ -96,6 +101,7 @@ final readonly class AdminIndexSetup
             $rows -= $missing ? $count : 0;
         }
         if (!$missing) {
+            $this->connection->execute($this->letWritersLog($index)->sql); // a database user added since
             if ($index->hasFuzzy()) {
                 $this->fuzzphony->engine()->rebuildVocabulary($index); // the words of the rows added since, for the closest spelling
             }
@@ -103,7 +109,7 @@ final readonly class AdminIndexSetup
             return null;
         }
         if ($state === Freshness::NotApplied) {
-            $this->fuzzphony->schema($index->name)->apply($this->connection);
+            new SchemaPlan([...$this->fuzzphony->schema($index->name)->statements, $this->letWritersLog($index)])->apply($this->connection);
             if ($this->freshness->state($index) !== Freshness::NotFilled) {
                 return $index->name . ': updated';
             }
@@ -117,6 +123,43 @@ final readonly class AdminIndexSetup
                 $report(sprintf('%s: %d rows so far', $index->name, $written));
             }
         }))->written);
+    }
+
+    /**
+     * Often a migration runs as the owner of the tables and the application as a user with fewer rights. The trigger writes the change log
+     * as the user who saves, so everyone who may write the table may add to the log, from the transaction that creates the trigger on:
+     * otherwise every save would fail until somebody grants it. Reading the index is not granted here (docs/roles.md).
+     */
+    private function letWritersLog(IndexDefinition $index): Statement
+    {
+        $tables = array_unique(array_map(static fn(Watch $watch): string => sprintf('to_regclass(%s)', Sql::string(Ident::quote($watch->table))), $index->effectiveWatches()));
+
+        return new Statement(sprintf(
+            <<<'SQL'
+                DO $fuzzphony$
+                DECLARE
+                    r record;
+                BEGIN
+                    FOR r IN SELECT DISTINCT a.grantee, CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS name
+                               FROM pg_class AS c CROSS JOIN LATERAL (
+                                   SELECT x.grantee, x.privilege_type FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) AS x
+                                   UNION ALL SELECT x.grantee, x.privilege_type FROM pg_attribute AS t CROSS JOIN LATERAL aclexplode(t.attacl) AS x WHERE t.attrelid = c.oid
+                               ) AS a
+                              WHERE c.oid IN (%1$s) AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE') LOOP
+                        IF NOT has_schema_privilege(r.grantee, %2$s, 'USAGE') THEN
+                            EXECUTE 'GRANT USAGE ON SCHEMA ' || quote_ident(%2$s) || ' TO ' || r.name;
+                        END IF;
+                        IF NOT has_table_privilege(r.grantee, %3$s, 'INSERT') THEN
+                            EXECUTE 'GRANT INSERT ON ' || %3$s || ' TO ' || r.name;
+                        END IF;
+                    END LOOP;
+                END
+                $fuzzphony$
+                SQL,
+            implode(', ', $tables),
+            Sql::string($this->names->schema),
+            Sql::string($this->names->watchLog()),
+        ), 'Everyone who may write the table may add to the change log');
     }
 
     /** @return list<string> */

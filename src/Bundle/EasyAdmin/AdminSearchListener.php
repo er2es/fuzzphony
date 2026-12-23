@@ -85,7 +85,12 @@ final readonly class AdminSearchListener
 
     private function fellBack(string $entity, string $reason, string $message, ?\Throwable $e = null): void
     {
-        $this->metrics->increment('fuzzphony.easyadmin.fallback', ['index' => $this->indexes->of($entity)->index->name ?? '', 'reason' => $reason]);
+        try {
+            $index = $this->indexes->of($entity)->index->name ?? '';
+        } catch (\Throwable) {
+            $index = ''; // the definitions themselves are what failed
+        }
+        $this->metrics->increment('fuzzphony.easyadmin.fallback', ['index' => $index, 'reason' => $reason]);
         $this->logger?->warning('EasyAdmin\'s own search answers for {entity}: {reason}. bin/console fuzzphony:easyadmin shows the state of every list.', ['entity' => $entity, 'reason' => $message] + ($e === null ? [] : ['exception' => $e]));
     }
 
