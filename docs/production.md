@@ -73,6 +73,18 @@ a stuck logical-replication slot consumer or a prepared transaction (`pg_prepare
 the worker runs. When the backlog is old the doctor names the oldest open transaction (`pid`, xid, state, age) and the prepared transactions;
 end the session (`pg_terminate_backend`) or `ROLLBACK PREPARED` it. Set `idle_in_transaction_session_timeout` for the application roles.
 
+## Backup and restore
+
+`pg_dump` carries the whole of Fuzzphony: index tables, queue, change log, positions and triggers, all from one snapshot, so a restored database needs no
+reindex. The change log is ordered by transaction ids, and a new cluster starts those from the beginning: the next worker cycle notices that the restored
+positions are ahead of the cluster and reads the log from its start (up to 1.2.5 the queue sync stopped silently until the ids caught up). So after a restore:
+
+1. Start the worker (or run `bin/console fuzzphony:worker --once`) soon, before the new cluster has handed out as many transaction ids as the old one had.
+2. Check with `bin/console fuzzphony:doctor` that nothing keeps waiting in "Sync queue".
+
+A physical copy (`pg_basebackup`, a promoted replica, `pg_upgrade`) keeps the transaction ids; nothing to do. Record linkage has its own step, the erasure
+block list: see [backups and restore](linkage-privacy.md#backups-and-restore).
+
 ## Worker batch size
 
 One batch is one transaction and one refresh. Draining 100,000 queued ids after a `VACUUM` took (one machine, noisy):

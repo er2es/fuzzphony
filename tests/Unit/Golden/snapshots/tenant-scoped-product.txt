@@ -58,6 +58,8 @@ BEGIN
         RETURN 0;
     END IF;
 
+    PERFORM 1 FROM "public"."fuzzphony_tenant_scoped_products" AS s WHERE s.id = ANY(p_ids) ORDER BY s.id FOR UPDATE;
+
     INSERT INTO "public"."fuzzphony_tenant_scoped_products" AS s ("id", "tsv", "tsv_capped", "fz", "exact", "t_name", "field_map", "f_account_id", "indexed_at")
     SELECT DISTINCT ON (doc.fz_id)
         doc.fz_id,
@@ -204,6 +206,10 @@ DECLARE
     v_key text;
     v_done boolean := false;
 BEGIN
+    IF EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w WHERE w.index_name = 'tenant_scoped_products' AND w.cur_xid > pg_snapshot_xmax(pg_current_snapshot())::text::bigint) THEN
+        UPDATE "public"."fuzzphony_watch_log" SET xid = 0 WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())::text::bigint;
+        UPDATE "public"."fuzzphony_watches" SET cur_xid = 0;
+    END IF;
     -- nothing logged past the cursor: no row lock, so an idle drain writes nothing and spends no transaction id
     SELECT w.cur_xid INTO v_lo FROM "public"."fuzzphony_watches" AS w WHERE w.index_name = 'tenant_scoped_products' AND w.watch_no = 0
        AND EXISTS (SELECT 1 FROM "public"."fuzzphony_watch_log" AS e WHERE e.tbl = '"tenant_scoped_product"' AND e.xid >= w.cur_xid AND e.xid < v_hi) FOR UPDATE OF w SKIP LOCKED;
@@ -536,13 +542,13 @@ DO $fuzzphony$ BEGIN IF to_regclass('"public"."fuzzphony_meta"') IS NOT NULL THE
 -- result: null
 
 ### drainChanges
-SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)
+SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index) OR EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w WHERE w.index_name = :index AND w.cur_xid > pg_snapshot_xmax(pg_current_snapshot())::text::bigint)
 -- params: {"index":"tenant_scoped_products"}
 
 -- result: 0
 
 ### processQueue
-SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)
+SELECT EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index) OR EXISTS (SELECT 1 FROM "public"."fuzzphony_watches" AS w WHERE w.index_name = :index AND w.cur_xid > pg_snapshot_xmax(pg_current_snapshot())::text::bigint)
 -- params: {"index":"tenant_scoped_products"}
 
 BEGIN
@@ -571,7 +577,7 @@ COMMIT
 SELECT count(*) FROM "public"."fuzzphony_queue" WHERE index_name = :index
 -- params: {"index":"tenant_scoped_products"}
 
-SELECT count(*) FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index
+SELECT count(*) FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= CASE WHEN w.cur_xid > pg_snapshot_xmax(pg_current_snapshot())::text::bigint THEN 0 ELSE w.cur_xid END WHERE w.index_name = :index
 -- params: {"index":"tenant_scoped_products"}
 
 -- result: 0
@@ -580,7 +586,7 @@ SELECT count(*) FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_
 SELECT count(*) FILTER (WHERE attempts > 0 AND doc_id <> '*') AS failing, coalesce(extract(epoch FROM now() - min(queued_at)), 0)::bigint AS oldest FROM "public"."fuzzphony_queue" WHERE index_name = :index
 -- params: {"index":"tenant_scoped_products"}
 
-SELECT count(l.tbl) AS entries, coalesce(extract(epoch FROM now() - min(l.at)), 0)::bigint AS oldest FROM "public"."fuzzphony_watches" AS w LEFT JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index
+SELECT count(l.tbl) AS entries, coalesce(extract(epoch FROM now() - min(l.at)), 0)::bigint AS oldest FROM "public"."fuzzphony_watches" AS w LEFT JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= CASE WHEN w.cur_xid > pg_snapshot_xmax(pg_current_snapshot())::text::bigint THEN 0 ELSE w.cur_xid END WHERE w.index_name = :index
 -- params: {"index":"tenant_scoped_products"}
 
 SELECT coalesce(sum(bad_rows), 0)::bigint FROM "public"."fuzzphony_watches" WHERE index_name = :index
@@ -589,7 +595,7 @@ SELECT coalesce(sum(bad_rows), 0)::bigint FROM "public"."fuzzphony_watches" WHER
 -- result: {"fuzzphony.watch.bad_rows":0.0}
 
 ### pendingChanges
-SELECT count(*) FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index
+SELECT count(*) FROM "public"."fuzzphony_watches" AS w JOIN "public"."fuzzphony_watch_log" AS l ON l.tbl = w.tbl AND l.xid >= CASE WHEN w.cur_xid > pg_snapshot_xmax(pg_current_snapshot())::text::bigint THEN 0 ELSE w.cur_xid END WHERE w.index_name = :index
 -- params: {"index":"tenant_scoped_products"}
 
 -- result: 0

@@ -831,7 +831,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     IF p_ids IS NULL OR cardinality(p_ids) = 0 THEN
                         RETURN 0;
                     END IF;
-
+                %15$s
                     INSERT INTO %3$s AS s (%4$s)
                     SELECT DISTINCT ON (doc.fz_id)
                         %5$s
@@ -873,6 +873,11 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
             // `fz_id = ANY(p_ids)` would search the whole array for every document (hashed only for a constant array, not in the
             // generic plan PL/pgSQL settles on after a few calls): quadratic in the batch size
             $composite ? '' : "\n    WHERE doc.fz_id = ANY(p_ids)",
+            // The next statement reads the source with a new snapshot, so what a concurrent refresh of the same document has waited for is
+            // seen: without the lock the INSERT reads first, waits on the conflict and then writes the state from before the wait.
+            // ponytail: a document that is not in the index yet has no row to lock; two transactions that both make it appear can still
+            // miss each other's change (advisory locks per id would exhaust the lock table on a large batch).
+            $shadow ? '' : sprintf("\n    PERFORM 1 FROM %s AS s WHERE s.id = ANY(p_ids) ORDER BY s.id FOR UPDATE;\n", $this->names->sidecar($index)),
         );
     }
 
@@ -1217,6 +1222,12 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         );
     }
 
+    /**
+     * A trigger that queues a document which is queued already locks the queue row until the writer commits (DO NOTHING would not): a
+     * worker skips it meanwhile, instead of taking the document and refreshing it from the state before the change.
+     */
+    private const string ENQUEUE_CONFLICT = 'ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;';
+
     private function syncFunction(IndexDefinition $index, Watch $watch): string
     {
         $columns = $this->relevantColumns($index, $watch);
@@ -1244,7 +1255,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                     WatchSql::present($index, $watch->source),
                 )
                 : sprintf(
-                    "INSERT INTO %s (index_name, doc_id)\n        SELECT %s, %s FROM (%s) AS %s WHERE %s\n        ON CONFLICT (index_name, doc_id) DO NOTHING;",
+                    "INSERT INTO %s (index_name, doc_id)\n        SELECT DISTINCT %s, %s FROM (%s) AS %s WHERE %s ORDER BY 2\n        " . self::ENQUEUE_CONFLICT,
                     $this->names->queue(),
                     Sql::string($index->name),
                     $this->keyExpression($index, $watch, true),
@@ -1439,7 +1450,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
                 $where,
             )
             : sprintf(
-                "INSERT INTO %s (index_name, doc_id)\n        SELECT DISTINCT %s, %s FROM %s WHERE %s\n        ON CONFLICT (index_name, doc_id) DO NOTHING;",
+                "INSERT INTO %s (index_name, doc_id)\n        SELECT DISTINCT %s, %s FROM %s WHERE %s ORDER BY 2\n        " . self::ENQUEUE_CONFLICT,
                 $this->names->queue(),
                 Sql::string($index->name),
                 $this->keyExpression($index, $watch, true),

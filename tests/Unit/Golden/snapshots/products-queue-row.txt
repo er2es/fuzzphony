@@ -97,6 +97,8 @@ BEGIN
         RETURN 0;
     END IF;
 
+    PERFORM 1 FROM "public"."fuzzphony_products" AS s WHERE s.id = ANY(p_ids) ORDER BY s.id FOR UPDATE;
+
     INSERT INTO "public"."fuzzphony_products" AS s ("id", "tsv", "tsv_capped", "fz", "exact", "t_name", "z_name", "t_brand", "z_brand", "t_description", "field_map", "boost", "recency_at", "f_price", "f_in_stock", "f_published_at", "f_brand_id", "indexed_at")
     SELECT DISTINCT ON (doc.fz_id)
         doc.fz_id,
@@ -260,13 +262,13 @@ BEGIN
     END IF;
     IF TG_OP <> 'DELETE' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'products', a.doc_id::text FROM (SELECT NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'products', a.doc_id::text FROM (SELECT NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     IF TG_OP <> 'INSERT' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'products', a.doc_id::text FROM (SELECT OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'products', a.doc_id::text FROM (SELECT OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     RETURN NULL;
 END
@@ -312,13 +314,13 @@ BEGIN
     END IF;
     IF TG_OP <> 'DELETE' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'products', a.doc_id::text FROM (SELECT id FROM fz_product WHERE brand_id = NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'products', a.doc_id::text FROM (SELECT id FROM fz_product WHERE brand_id = NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     IF TG_OP <> 'INSERT' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'products', a.doc_id::text FROM (SELECT id FROM fz_product WHERE brand_id = OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'products', a.doc_id::text FROM (SELECT id FROM fz_product WHERE brand_id = OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     RETURN NULL;
 END

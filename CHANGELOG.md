@@ -11,6 +11,15 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [Unreleased]
 
+Four fixes for changes that could be missed by the index when several things happened at the same moment. Run `bin/console fuzzphony:schema --apply` (see [UPGRADE](UPGRADE.md)): the fixes are in the installed functions.
+
+### Fixed
+
+- **`sync: trigger` and in-place reindexing: a concurrent change of the same document is no longer overwritten.** Two transactions that inserted rows of one document (two lines of one order) could leave the first one's text out of the index. The refresh now locks the documents before it reads the source.
+- **A change of an already queued document is no longer lost** with `trigger_level: row` and with a composite id, when a worker took the document before the writer committed.
+- **Queue sync goes on after a `pg_dump` restore into another cluster.** It stopped silently, with the doctor showing an empty queue, until the new cluster's transaction ids caught up. See [backup and restore](docs/production.md#backup-and-restore).
+- **Several workers: a change drained while another worker splits a failing batch is no longer dropped** from the queue.
+
 ## [1.2.5] - 2026-12-22
 
 The demo moves to PHP 8.6 and Symfony 8.2, the continuous-integration matrix covers both, and two spots of the library need one database statement fewer. No schema change, no change in any result.
