@@ -124,7 +124,7 @@ final class DoctorCommand extends Command
                 $report = new InspectionReport($report->index, [...$report->checks, $this->serverBuild->check()]);
             }
             if ($format === 'prometheus') {
-                $queueCheckOk = true;
+                $queueCheckOk = !$missing;
                 foreach ($report->checks as $check) {
                     $checkLines[] = sprintf('fuzzphony_doctor_check{index="%s",check="%s"} %d', self::label($index->name), self::label($check->name), $check->status === CheckStatus::Ok ? 1 : 0);
                     if ($check->name === 'Sync queue' && $check->status === CheckStatus::Error) {

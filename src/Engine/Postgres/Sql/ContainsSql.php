@@ -18,23 +18,26 @@ final class ContainsSql
      * one space), so a word that is only signs finds nothing. A word of fewer than three letters is found too, but the index does not help.
      *
      * @param list<array{term: string, fields: list<string>, any?: bool}> $words  every word must be in one of its fields; term = an SQL
-     *                                                                            expression or placeholder, written once per field (with
-     *                                                                            `any` a text[], of which one is enough); fields = contains fields
+     *                                                                            expression or placeholder, written once per field; with
+     *                                                                            `any` it holds words of letters and digits with a space
+     *                                                                            between them, and one of them is enough
      * @param string                                                      $castTo the SQL type of the id (`text` for a composite id and for several sources)
      */
     public static function ids(IndexDefinition $index, Names $names, array $words, string $castTo): string
     {
         $conditions = [];
         foreach ($words as $word) {
-            $any = $word['any'] ?? false;
-            // a word that is empty after normalisation is NULL here: LIKE NULL matches nothing, LIKE '%%' would match everything
-            $pattern = sprintf("nullif(%s(%s), '')", $names->normFunction($index->hasCjk()), $any ? 'a.word' : $word['term']);
-            foreach (['\\', '%', '_'] as $special) {
-                $pattern = sprintf('replace(%s, %s, %s)', $pattern, Sql::string($special), Sql::string('\\' . $special));
-            }
-            $pattern = "'%' || " . $pattern . " || '%'";
-            if ($any) {
-                $pattern = sprintf('ANY (ARRAY(SELECT %s FROM unnest(%s) AS a(word)))', $pattern, $word['term']);
+            $norm = sprintf("nullif(%s(%s), '')", $names->normFunction($index->hasCjk()), $word['term']);
+            if ($word['any'] ?? false) {
+                // immutable functions of the parameter only: the planner sees the patterns, which a subquery would hide from it
+                $pattern = sprintf("ANY (string_to_array('%%' || replace(%s, ' ', '%% %%') || '%%', ' '))", $norm);
+            } else {
+                // a word that is empty after normalisation is NULL here: LIKE NULL matches nothing, LIKE '%%' would match everything
+                $pattern = $norm;
+                foreach (['\\', '%', '_'] as $special) {
+                    $pattern = sprintf('replace(%s, %s, %s)', $pattern, Sql::string($special), Sql::string('\\' . $special));
+                }
+                $pattern = "'%' || " . $pattern . " || '%'";
             }
             $fields = [];
             foreach ($word['fields'] as $field) {

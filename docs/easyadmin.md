@@ -175,7 +175,8 @@ property of the entity is searched, as in EasyAdmin.
 - **PostgreSQL only**, and only for entities on the database connection Fuzzphony uses.
 - **Some lists keep EasyAdmin's own search**, and `fuzzphony:easyadmin` says why: an entity with a composite id, with JOINED inheritance,
   or without a text property, and a controller with `setSearchFields(null)`.
-- **One and two letter words are not looked up in the index.** They are searched as before, at the speed of before.
+- **One and two letter words are not looked up in the index.** They are searched as before, at about the speed of before.
+- **Words of up to three letters and words with a digit are not corrected**: too many other words are one letter away.
 - **A word that is only similar lists 1,000 rows at most.** Rows with the typed text or its closest spelling have no limit. In a longer
   list the 1,000 best rows come first and the others follow in the order of the list.
 - **EasyAdmin 5: a menu item with `setDefaultSort()` orders the list by that column**, not by the best match. EasyAdmin puts the sorting in
