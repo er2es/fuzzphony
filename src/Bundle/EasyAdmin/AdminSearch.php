@@ -75,7 +75,7 @@ final class AdminSearch
             if ($this->search->getCustomSort() === []) {
                 RankedIds::order($query, $this->idField, $order, self::ORDER);
             }
-            $this->where = Coerce::str($query->getDQLPart('where'));
+            $this->where = self::where($query);
         };
     }
 
@@ -87,7 +87,7 @@ final class AdminSearch
      */
     public function again(QueryBuilder $query): ?\Closure
     {
-        if ($this->where === Coerce::str($query->getDQLPart('where')) || ($closest = $this->closest($query)) === null) {
+        if ($this->where === self::where($query) || ($closest = $this->closest($query)) === null) {
             return null;
         }
         [$condition, $parameters, $order] = $closest;
@@ -98,6 +98,13 @@ final class AdminSearch
                 $query->setParameter(self::ORDER, RankedIds::parameter($order));
             }
         };
+    }
+
+    private static function where(QueryBuilder $query): string
+    {
+        $where = $query->getDQLPart('where');
+
+        return is_string($where) || $where instanceof \Stringable ? (string) $where : '';
     }
 
     /**

@@ -107,14 +107,17 @@ final readonly class AdminSearchListener
             $this->setup?->later($admin->index);
         }
         if ($state !== Freshness::Current) {
-            $this->fellBack($admin->entity, strtolower($state->name), $state->value);
+            $this->fellBack($admin->entity, strtolower((string) preg_replace('/\B[A-Z]/', '_$0', $state->name)), $state->value);
 
             return null;
         }
-        $search = $this->searches[$query] = new AdminSearch($this->fuzzphony, $this->engine, $admin->index, $fields, $event->getSearchDto(), $alias, $idField);
+        $search = new AdminSearch($this->fuzzphony, $this->engine, $admin->index, $fields, $event->getSearchDto(), $alias, $idField);
         $typed = array_filter(array_map(static fn(string $parameter): mixed => $values[$parameter] ?? null, $conditions->typedIds($where)), is_scalar(...));
 
-        return $search->first($query, $conditions->rewrite($where, static fn(Lookup $part): string => $search->lookup($query, $part)), $foreign, $where instanceof Orx, array_values(array_map(Coerce::str(...), $typed)));
+        $change = $search->first($query, $conditions->rewrite($where, static fn(Lookup $part): string => $search->lookup($query, $part)), $foreign, $where instanceof Orx, array_values(array_map(Coerce::str(...), $typed)));
+        $this->searches[$query] = $search;
+
+        return $change;
     }
 
     /**

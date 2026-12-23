@@ -8,6 +8,7 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Sync\ReindexOptions;
 use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
@@ -64,13 +65,38 @@ final class IndexFreshnessTest extends TestCase
         self::assertSame(Freshness::NotApplied, $freshness->catchUp($index), 'its table is gone');
     }
 
+    public function testAnIndexThatLostItsRowsIsNotFilled(): void
+    {
+        [$fuzzphony, $freshness, $index] = $this->filled();
+        $states = [];
+        $this->connection->execute('TRUNCATE fuzzphony_fz_fresh');
+        $states['truncated'] = $freshness->catchUp($index);
+        $this->connection->execute("UPDATE fz_fresh SET name = 'changed' WHERE id = 1");
+        $states['one row waits, the others do not'] = $freshness->catchUp($index);
+        $this->connection->execute('DROP TABLE fuzzphony_fz_fresh');
+        $fuzzphony->schema('fz_fresh')->apply($this->connection);
+        $states['dropped and made again'] = $freshness->catchUp($index);
+        $fuzzphony->reindex('fz_fresh');
+        $states['filled again'] = $freshness->catchUp($index);
+
+        self::assertSame(['truncated' => 'NotFilled', 'one row waits, the others do not' => 'NotFilled', 'dropped and made again' => 'NotFilled', 'filled again' => 'Current'], array_map(static fn(Freshness $state): string => $state->name, $states));
+    }
+
+    public function testTheFirstRowsOfAnEmptyTableAreFound(): void
+    {
+        $this->connection->execute('DELETE FROM fz_fresh');
+        [, $freshness, $index] = $this->filled();
+        $states = [$freshness->catchUp($index)->name];
+        $this->connection->execute("INSERT INTO fz_fresh (id, name) VALUES (1, 'first')");
+        $states[] = $freshness->catchUp($index)->name;
+
+        self::assertSame(['Current', 'Current'], $states);
+        self::assertSame(1, $this->connection->fetchValue('SELECT count(*) FROM fuzzphony_fz_fresh'));
+    }
+
     public function testAnotherTransactionThatIsStillWritingIsWaitedForBriefly(): void
     {
-        $index = self::index('name');
-        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]));
-        $fuzzphony->schema()->apply($this->connection);
-        $fuzzphony->reindex('fz_fresh');
-        $freshness = new IndexFreshness($this->connection, new Names(), $fuzzphony->engine());
+        [, $freshness, $index] = $this->filled();
 
         $other = PostgresTestCase::connect();
         $other->transactional(function (Connection $other) use ($freshness, $index): void {
@@ -81,6 +107,17 @@ final class IndexFreshnessTest extends TestCase
             self::assertLessThan(0.5, microtime(true) - $start);
         });
         self::assertSame(Freshness::Current, $freshness->catchUp($index));
+    }
+
+    /** @return array{Fuzzphony, IndexFreshness, IndexDefinition} */
+    private function filled(): array
+    {
+        $index = self::index('name');
+        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]));
+        $fuzzphony->schema()->apply($this->connection);
+        $fuzzphony->reindex('fz_fresh', new ReindexOptions(pruneEmpty: true));
+
+        return [$fuzzphony, new IndexFreshness($this->connection, new Names(), $fuzzphony->engine()), $index];
     }
 
     private static function index(string ...$fields): IndexDefinition

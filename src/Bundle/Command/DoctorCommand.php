@@ -14,6 +14,8 @@ use Fuzzphony\Core\Inspection\Check;
 use Fuzzphony\Core\Inspection\CheckStatus;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Inspection\InspectOptions;
+use Fuzzphony\Engine\Postgres\Freshness;
+use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\Inspection\DatabaseLocaleCheck;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
 use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
@@ -51,6 +53,8 @@ final class DoctorCommand extends Command
         private readonly ?DatabaseLocaleCheck $databaseLocale = null,
         /** The installed EasyAdmin; null = the EasyAdmin bridge is off. */
         private readonly ?string $easyAdmin = null,
+        /** The state of the indexes of the EasyAdmin bridge; set together with $easyAdmin. */
+        private readonly ?IndexFreshness $adminFreshness = null,
     ) {
         parent::__construct();
     }
@@ -90,7 +94,12 @@ final class DoctorCommand extends Command
         $queueLines = [];
 
         foreach (IndexArgument::resolve($this->fuzzphony, $input) as $index) {
-            $report = $this->fuzzphony->engine()->inspect($index, $options);
+            $admin = str_starts_with($index->name, AdminIndexes::PREFIX) ? $this->adminFreshness?->state($index) : null;
+            // the list works without its index, only slower and without typing mistakes: a warning, and nothing else about it matters yet
+            $missing = $admin === Freshness::NotApplied || $admin === Freshness::NotFilled;
+            $report = $missing
+                ? new InspectionReport($index->name, [Check::warning('EasyAdmin search', sprintf('EasyAdmin\'s own search answers this list: %s', $admin->value ?? ''), 'bin/console fuzzphony:easyadmin --apply')])
+                : $this->fuzzphony->engine()->inspect($index, $options);
             if (!$this->authorizationEnabled && $index->hasGrantedField()) {
                 $report = new InspectionReport($report->index, [...$report->checks, Check::error('Authorization', RegistryFactory::GRANTED_WITHOUT_AUTHORIZATION, 'set fuzzphony.authorization.enabled: true')]);
             }
@@ -98,7 +107,7 @@ final class DoctorCommand extends Command
             if ($composite !== []) {
                 $report = new InspectionReport($report->index, [...$report->checks, ...$composite]);
             }
-            if ($this->privileges !== null) {
+            if ($this->privileges !== null && !$missing) {
                 $report = new InspectionReport($report->index, [...$report->checks, $this->privileges->check($index)]);
             }
             $linkage = $this->linkage?->checks($index) ?? [];

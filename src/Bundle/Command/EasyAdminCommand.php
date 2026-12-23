@@ -13,6 +13,7 @@ use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -43,14 +44,12 @@ final class EasyAdminCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $done = $input->getOption('apply') === true ? $this->setup->run() : [];
+        $json = $input->getOption('format') === 'json';
+        $done = $input->getOption('apply') === true ? $this->setup->run(report: $json ? null : static fn(string $line) => $io->writeln(OutputFormatter::escape($line))) : [];
         $lists = array_values(array_map($this->describe(...), $this->indexes->all()));
-        if ($input->getOption('format') === 'json') {
+        if ($json) {
             $output->writeln(json_encode(['lists' => $lists, 'done' => $done], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES));
         } else {
-            foreach ($done as $line) {
-                $io->writeln($line);
-            }
             $version = VersionCheck::of($this->version);
             if ($version->status === CheckStatus::Warning) {
                 $io->warning($version->message . ' ' . $version->fix);
