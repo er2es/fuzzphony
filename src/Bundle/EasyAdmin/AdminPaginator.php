@@ -23,7 +23,12 @@ final readonly class AdminPaginator implements EntityPaginatorInterface
         $this->search->finish($queryBuilder);
         $paginator = $this->paginator->paginate($paginatorDto, $queryBuilder);
 
-        return $paginator->getNumResults() === 0 && $this->search->retry($queryBuilder) ? $this->paginator->paginate($paginatorDto, $queryBuilder) : $paginator;
+        if ($paginator->getNumResults() === 0 && $this->search->retry($queryBuilder)) {
+            $paginator = $this->paginator->paginate($paginatorDto, $queryBuilder);
+        }
+        $this->search->highlight($queryBuilder, $paginator->getResults() ?? []);
+
+        return $paginator;
     }
 
     #[\Override]

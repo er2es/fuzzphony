@@ -42,10 +42,11 @@ final readonly class AdminIndexSetup
     /**
      * @param int|null                      $rows   index at most this many rows in this run and leave larger tables to the command; null = everything
      * @param (\Closure(string): void)|null $report a line as soon as something is done, and now and then while a large index is filled
+     * @param bool                          $remove remove the indexes no list uses any more; false = say so
      *
      * @return list<string> what was done, a line per index; empty when everything was ready
      */
-    public function run(?int $rows = null, ?\Closure $report = null): array
+    public function run(?int $rows = null, ?\Closure $report = null, bool $remove = true): array
     {
         $problem = ServerVersion::problem($this->connection);
         if ($problem !== null) {
@@ -55,7 +56,7 @@ final readonly class AdminIndexSetup
             return [$line];
         }
 
-        $done = $this->alone(function () use ($rows, $report): array {
+        $done = $this->alone(function () use ($rows, $report, $remove): array {
             $done = [];
             foreach ($this->indexes->definitions() as $index) {
                 try {
@@ -68,7 +69,7 @@ final readonly class AdminIndexSetup
                     $report?->__invoke($line);
                 }
             }
-            foreach ($this->removeOrphans() as $line) {
+            foreach ($this->orphans($remove) as $line) {
                 $done[] = $line;
                 $report?->__invoke($line);
             }
@@ -96,8 +97,12 @@ final readonly class AdminIndexSetup
     /** @param int|null $rows how many rows may still be indexed; less by those of this index afterwards */
     private function prepare(IndexDefinition $index, ?int &$rows, ?\Closure $report = null): ?string
     {
-        $state = $this->freshness->catchUp($index); // not state(): changes that wait would hide that the index has lost its rows
+        // not state(): changes that wait would hide that the index has lost its rows; without a limit all of them, whatever an import has left
+        $state = $this->freshness->catchUp($index, ...($rows === null ? [\INF] : []));
         $missing = $state === Freshness::NotApplied || $state === Freshness::NotFilled;
+        if (!$missing) {
+            $this->connection->execute($this->letWritersLog($index)->sql); // a database user added since: also when the table is too large for the rest
+        }
         if ($rows !== null) {
             $count = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM (SELECT 1 FROM (%s) AS s LIMIT %d) AS c', $index->source->query, $rows + 1)));
             if ($count > $rows) {
@@ -106,7 +111,6 @@ final readonly class AdminIndexSetup
             $rows -= $missing ? $count : 0;
         }
         if (!$missing) {
-            $this->connection->execute($this->letWritersLog($index)->sql); // a database user added since
             if ($index->hasFuzzy()) {
                 $this->fuzzphony->engine()->rebuildVocabulary($index); // the words of the rows added since, for the closest spelling
             }
@@ -167,27 +171,35 @@ final readonly class AdminIndexSetup
         ), 'Everyone who may write the table may add to the change log');
     }
 
-    /** @return list<string> */
-    private function removeOrphans(): array
+    /**
+     * The indexes no list uses any more. Whether another application on this database uses one cannot be told, so it takes the command.
+     *
+     * @return list<string>
+     */
+    private function orphans(bool $remove): array
     {
         if ($this->connection->fetchValue('SELECT to_regclass(:meta)', ['meta' => $this->names->meta()]) === null) {
             return []; // nothing was ever made here
         }
         $known = array_map(static fn(IndexDefinition $index): string => $index->name, [...$this->indexes->definitions()]);
         $applied = array_column($this->connection->fetchAll(sprintf("SELECT index_name FROM %s WHERE starts_with(index_name, :prefix)", $this->names->meta()), ['prefix' => AdminIndexes::PREFIX]), 'index_name');
-        $removed = [];
+        $lines = [];
         foreach (array_diff(array_map(Coerce::str(...), $applied), $known) as $name) {
             if ($this->fuzzphony->registry()->has($name)) {
                 continue; // an index of the application that happens to have such a name
+            }
+            if (!$remove) {
+                $lines[] = $name . ': no list of this application uses it any more. bin/console fuzzphony:easyadmin --apply removes it';
+                continue;
             }
             // the definition is gone; the names of its objects follow from its own name and the type of its id
             foreach (IdType::cases() as $type) {
                 $this->fuzzphony->engine()->dropSchema(IndexDefinition::builder($name)->fromTable('gone')->idType($type)->field('gone')->build())->apply($this->connection);
             }
-            $removed[] = $name . ': removed, no list uses it any more';
+            $lines[] = $name . ': removed, no list uses it any more';
         }
 
-        return $removed;
+        return $lines;
     }
 
     /**

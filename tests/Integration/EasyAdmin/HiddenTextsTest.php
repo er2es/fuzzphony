@@ -84,7 +84,7 @@ final class HiddenTextsTest extends AdminTestCase
             $answers = [];
             foreach ($typed as $one) {
                 $found = self::on()->search($list, $one, $parameters, $user);
-                $answers[$one] = sprintf('%d, %d rows: %s', $found->status, $found->total, implode(', ', $found->rows));
+                $answers[$one] = sprintf('%d, %d rows: %s; marked: %s', $found->status, $found->total, implode(', ', $found->rows), implode(' ', $found->corrected));
             }
             $listed[] = $answers;
         }
@@ -119,13 +119,13 @@ final class HiddenTextsTest extends AdminTestCase
             self::on()->console('fuzzphony:easyadmin', ['--apply' => true]); // it learns the hidden words too
             foreach (['orchid', 'orhcid', 'mosue', 'britanikka', 'photografie'] as $typed) {
                 $found = self::on()->search($list, $typed, $parameters);
-                $listed[$owner][$typed] = sprintf('%d rows: %s', $found->total, implode(', ', $found->rows));
+                $listed[$owner][$typed] = sprintf('%d rows: %s; marked: %s', $found->total, implode(', ', $found->rows), implode(' ', $found->corrected));
             }
         }
 
         self::assertSame($listed['boss'], $listed['clerk']);
-        self::assertSame('2 rows: Orchid house, A long story about an orchid shop', $listed['boss']['orhcid'] ?? null);
-        self::assertSame('1 rows: Photography for beginners', $listed['boss']['photografie'] ?? null, 'Too far for a typing mistake: found by its likeness.');
+        self::assertSame('2 rows: Orchid house, A long story about an orchid shop; marked: orchid', $listed['boss']['orhcid'] ?? null);
+        self::assertSame('1 rows: Photography for beginners; marked: photography', $listed['boss']['photografie'] ?? null, 'Too far for a typing mistake: found by its likeness.');
     }
 
     public function testNoSecretIsIndexedThoughAControllerSearchesIt(): void

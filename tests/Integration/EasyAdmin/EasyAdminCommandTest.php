@@ -9,6 +9,7 @@ use Fuzzphony\Tests\Fixtures\EasyAdmin\Controller\ArchivedItemCrudController;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Controller\ItemCrudController;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Archive\Item as ArchivedItem;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\AuditLog;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Contact;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Depot;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Memo;
@@ -104,6 +105,40 @@ final class EasyAdminCommandTest extends AdminTestCase
         self::assertSame([['Abernathy'], []], $search());
         self::on()->console(self::COMMAND, ['--apply' => true]);
         self::assertSame([['Abernathy'], ['Quince']], $search());
+    }
+
+    /** An import has written more rows than a search works off: the command does, and says how many wait until it has. */
+    public function testItWorksOffAnImport(): void
+    {
+        self::rowsChanged();
+        self::database()->execute("INSERT INTO ea_contact (id, name) SELECT n, 'Imported' FROM generate_series(10001, 40000) AS n");
+        $before = self::on()->state(Contact::class);
+        self::assertSame(['ready', 30_000], [$before['state'], $before['waiting']]);
+        self::assertMatchesRegularExpression('/state\s+ready, 30000 changes are waiting\b/', self::on()->console(self::COMMAND));
+
+        self::assertSame(30_000, self::database()->fetchValue('SELECT count(*) FROM fuzzphony_watch_log'));
+        self::on()->console(self::COMMAND, ['--apply' => true]);
+        self::assertSame(['ready', 0], [self::on()->state(Contact::class)['state'], self::on()->state(Contact::class)['waiting']]);
+        self::assertSame(30_000 + AdminData::CONTACTS, self::database()->fetchValue('SELECT count(*) FROM fuzzphony_easyadmin_contact'));
+    }
+
+    /** Two applications on one database, each in its own schema: neither touches the index of the other, and both see every change. */
+    public function testTwoApplicationsWithTheirOwnSchemas(): void
+    {
+        self::rowsChanged();
+        self::database()->execute('DROP SCHEMA IF EXISTS ea_second CASCADE');
+        $second = self::app(['schema' => 'ea_second', 'easyadmin' => ['exclude' => [Voucher::class]]]);
+        try {
+            self::assertStringNotContainsString('removed', $second->console(self::COMMAND, ['--apply' => true]));
+            self::database()->execute("UPDATE ea_item SET product_name = 'Telescope' WHERE id = 1");
+            foreach (['the first' => self::on(), 'the second' => $second] as $name => $app) {
+                self::assertSame('ready', $app->state(Item::class)['state']);
+                self::assertSame(['Telescope'], $app->search('/admin/item', 'telecsope')->rows, $name);
+            }
+            self::assertSame('ready', self::on()->state(Voucher::class)['state']);
+        } finally {
+            self::database()->execute('DROP SCHEMA IF EXISTS ea_second CASCADE');
+        }
     }
 
     /** Fields that have changed and a controller that is gone: here the options change them. */

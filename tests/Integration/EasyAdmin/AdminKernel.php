@@ -145,7 +145,10 @@ final class AdminKernel extends Kernel
             'firewalls' => ['main' => ['provider' => 'staff', 'http_basic' => [], 'logout' => ['path' => '/logout']]],
         ]);
         $container->extension('twig_component', ['anonymous_template_directory' => 'components/', 'defaults' => []]);
-        $database = DoctrineTestCase::dbalParams(PostgresTestCase::dsn()) + ['server_version' => '15.0'];
+        $database = DoctrineTestCase::dbalParams(PostgresTestCase::dsn()) + [
+            'server_version' => '15.0',
+            'mapping_types' => ['_text' => 'string'], // doctrine:schema:update reads every table, those another test class has left too
+        ];
         $connections = ['default' => $database, 'remote' => $database];
         if ($this->environment === self::ROLES) {
             $connections += ['admin' => $database, 'worker' => ['user' => self::role('worker')] + $database];

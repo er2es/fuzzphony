@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\EasyAdmin;
 
+use Fuzzphony\Core\Database\PdoConnection;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Contact;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Family;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
+use Fuzzphony\Tests\Integration\Bridge\DoctrineTestCase;
+use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /** When the index of a list is made, and when it is not. */
@@ -15,6 +18,7 @@ final class SetupTest extends AdminTestCase
 {
     private const string MISTYPED = 'mosue';
     private const array FOUND = ['Mouse pad', 'Wired mouse', 'Wireless mouse'];
+    private const string USER = 'fuzzphony_ea_added';
     private const string MISSING = 'not set up: run bin/console fuzzphony:easyadmin --apply';
 
     #[\Override]
@@ -57,6 +61,45 @@ final class SetupTest extends AdminTestCase
         self::assertSame(self::MISSING, self::on()->state(Contact::class)['state']);
         self::assertSame(AdminData::CONTACTS, self::on()->search('/admin/contact', 'common')->total);
         self::assertSame('ready', self::on()->state(Item::class)['state'], 'The small tables after it have their index.');
+    }
+
+    /** The table has its index, but is too large for a migration to look at: a database user added since saves rows all the same. */
+    public function testAMigrationLetsANewUserSaveToALargeTable(): void
+    {
+        self::on()->console('fuzzphony:easyadmin', ['--apply' => true]);
+        self::database()->execute("INSERT INTO ea_contact (id, name) SELECT n, 'Another' FROM generate_series(10001, 110001) AS n");
+        self::dropUser();
+        self::database()->execute(sprintf("CREATE ROLE %s LOGIN PASSWORD '%s'", self::USER, Coerce::str(DoctrineTestCase::dbalParams(PostgresTestCase::dsn())['password'] ?? '')));
+        self::database()->execute('GRANT SELECT, UPDATE ON ea_contact TO ' . self::USER);
+        try {
+            self::on()->console('doctrine:migrations:migrate');
+            $user = PdoConnection::fromDsn((string) preg_replace('/user=[^;]*/', 'user=' . self::USER, PostgresTestCase::dsn()));
+            self::assertSame(1, $user->execute("UPDATE ea_contact SET name = 'Saved' WHERE id = 1"));
+        } finally {
+            unset($user);
+            self::dropUser();
+        }
+    }
+
+    /** An application that has another list, or none: the index may be that of another application on this database. */
+    public function testAMigrationRemovesNoIndex(): void
+    {
+        self::on()->console('fuzzphony:easyadmin', ['--apply' => true]);
+        foreach (['auto', 'migrations'] as $setup) {
+            $other = self::app(['easyadmin' => ['exclude' => [Item::class], 'setup' => $setup]]);
+            $output = $other->console('doctrine:migrations:migrate');
+
+            self::assertMatchesRegularExpression('/^Fuzzphony, EasyAdmin search: easyadmin_item_\w+: no list of this application uses it any more. bin\/console fuzzphony:easyadmin --apply removes it/m', $output);
+            self::assertSame('ready', self::on()->state(Item::class)['state']);
+        }
+    }
+
+    private static function dropUser(): void
+    {
+        if (self::database()->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :name', ['name' => self::USER]) !== null) {
+            self::database()->execute('DROP OWNED BY ' . self::USER);
+            self::database()->execute('DROP ROLE ' . self::USER);
+        }
     }
 
     /** @return iterable<string, array{string, array<string, mixed>}> */
