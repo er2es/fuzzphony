@@ -24,7 +24,7 @@ final class VoucherCrudController extends ListCrudController
     #[\Override]
     public function configureCrud(Crud $crud): Crud
     {
-        return parent::configureCrud($crud)->setDefaultSort(['title' => 'ASC']);
+        return parent::configureCrud($crud)->setDefaultSort(['title' => 'DESC']);
     }
 
     #[\Override]

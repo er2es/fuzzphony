@@ -13,6 +13,7 @@ use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\AuditLog;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Customer;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Depot;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Family;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Invoice;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Memo;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Review;
@@ -151,6 +152,9 @@ final class AdminData
         yield new Supplier('Hughes Metal Works');
         yield new Depot('North depot', new Address('Győr', '9021'));
         yield new Depot('South depot', new Address('Pécs', '7621'));
+        yield new Invoice('Walter Hughes', 'boss');
+        yield new Invoice('Katalin Wagner', 'boss');
+        yield new Invoice('Huges Brothers', 'clerk');
         yield new Memo('Shopping list', ['milk', 'bread'], 'Quentin');
         yield new Memo('Meeting notes', ['budget', 'salary'], 'Beatrix');
         yield new Sale(42);
