@@ -521,7 +521,8 @@ $fuzzphony->reindex('products');
 Every object Fuzzphony creates (sidecar tables, the sync queue, the version table, helper functions, text search configurations and stop-word
 dictionaries) lives in one schema, `public` by default. `Fuzzphony::postgres($connection, $indexes, schema: 'fuzzphony')` (bundle: `fuzzphony.schema`)
 puts them in their own schema; `fuzzphony:schema --apply` creates it. Triggers stay on your tables (PostgreSQL attaches a trigger to its table) and call
-the schema-qualified sync function.
+the schema-qualified sync function. Two applications on one database take a schema each and may watch the same tables; with `sync: trigger` or
+`trigger_level: row` the trigger is named after the index, so give their indexes different names.
 
 Every statement names its objects with their schema, so neither Fuzzphony's schema nor the extensions' schema has to be on the `search_path`. The generated functions are pinned: the normaliser runs with `search_path = pg_catalog, pg_temp`, the refresh and sync functions with the `search_path` of the session that ran `schema --apply` (`SET search_path FROM CURRENT`), so your source query and watch SQL resolve their tables through it. The setting is kept as written: with the default `"$user", public`, `$user` is evaluated each time as the role that wrote the row (the functions are `SECURITY INVOKER`), so a role with a schema of its own name can shadow an unqualified source table. Qualify your source tables, or apply with an explicit `search_path`, if that matters. Only highlighting and `fuzzphony:reindex` run your source query in the calling session, which must see your source tables.
 

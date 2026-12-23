@@ -725,7 +725,7 @@ final readonly class PostgresInspector
     private function partitions(IndexDefinition $index, Watch $watch): array
     {
         $shared = SharedWatch::applies($index);
-        $trigger = $shared ? $this->names->watchTriggerName($watch->table, 'trn') : $this->names->triggerName($index, $watch, '_trn');
+        $trigger = $shared ? $this->sharedTriggers($watch)['trn'] : $this->names->triggerName($index, $watch, '_trn');
         $function = $shared ? $this->names->watchFunction($watch->table) : $this->names->syncFunction($index, $watch);
         $table = Sql::ident($watch->table);
         $label = 'Partitions of ' . $watch->table;
@@ -776,30 +776,48 @@ final readonly class PostgresInspector
         return $checks;
     }
 
+    /**
+     * The names of the shared triggers of a table, by kind. Where the Fuzzphony of another schema watches the table too, one of them has
+     * names of its own (fuzzphony_watch_install()): then the trigger is known by the function it calls.
+     *
+     * @return array{ins: string, upd: string, del: string, trn: string}
+     */
+    private function sharedTriggers(Watch $watch): array
+    {
+        $names = array_column($this->connection->fetchAll(
+            'SELECT right(tgname, 3) AS kind, tgname FROM pg_trigger WHERE tgrelid = to_regclass(:table) AND tgfoid = to_regprocedure(:function)',
+            ['table' => Sql::ident($watch->table), 'function' => $this->names->watchFunction($watch->table) . '()'],
+        ), 'tgname', 'kind');
+        $name = fn(string $kind): string => Coerce::str($names[$kind] ?? $this->names->watchTriggerName($watch->table, $kind));
+
+        return ['ins' => $name('ins'), 'upd' => $name('upd'), 'del' => $name('del'), 'trn' => $name('trn')];
+    }
+
     /** @return list<Check> */
     private function triggers(IndexDefinition $index): array
     {
         $checks = [];
         foreach ($index->effectiveWatches() as $watch) {
             $rows = $this->connection->fetchAll(
-                'SELECT tgname, tgenabled FROM pg_trigger WHERE tgrelid = to_regclass(:table) AND NOT tgisinternal',
-                ['table' => Sql::ident($watch->table)],
+                'SELECT tgname, tgenabled, tgfoid IS NOT DISTINCT FROM to_regprocedure(:function) AS shared FROM pg_trigger WHERE tgrelid = to_regclass(:table) AND NOT tgisinternal',
+                ['table' => Sql::ident($watch->table), 'function' => $this->names->watchFunction($watch->table) . '()'],
             );
             $state = array_column($rows, 'tgenabled', 'tgname');
             $label = 'Sync trigger on ' . $watch->table . ($watch->source !== null ? sprintf(' (%s)', $watch->source) : '');
             $shared = SharedWatch::applies($index);
-            $expected = $shared
-                ? array_map(fn(string $kind): string => $this->names->watchTriggerName($watch->table, $kind), ['ins', 'upd', 'del', 'trn'])
-                : array_keys($this->schema->triggerDefinitions($index, $watch));
+            $names = $shared ? $this->sharedTriggers($watch) : [];
+            $expected = $shared ? array_values($names) : array_keys($this->schema->triggerDefinitions($index, $watch));
+            // a trigger of that name may be the one of another Fuzzphony schema: it writes to the change log there
+            $ours = $shared ? array_column(array_filter($rows, static fn(array $row): bool => $row['shared'] === true), 'tgenabled', 'tgname') : $state;
 
-            $missing = array_values(array_filter($expected, static fn(string $t): bool => !isset($state[$t])));
+            $missing = array_values(array_filter($expected, static fn(string $t): bool => !isset($ours[$t])));
             $disabled = array_values(array_filter($expected, static fn(string $t): bool => ($state[$t] ?? null) === 'D'));
             $leftover = array_values(array_filter($shared ? $this->schema->allTriggerNames($index, $watch) : $this->schema->obsoleteTriggerNames($index, $watch), static fn(string $t): bool => isset($state[$t])));
 
             if ($missing !== []) {
                 // An index set up before the TRUNCATE trigger existed only lacks that one.
                 // (compared by name: Names::limit() hashes a long name, which then no longer ends in "_trn")
-                $truncateTrigger = $shared ? $this->names->watchTriggerName($watch->table, 'trn') : $this->names->triggerName($index, $watch, '_trn');
+                $truncateTrigger = $names['trn'] ?? $this->names->triggerName($index, $watch, '_trn');
                 $truncateOnly = array_all($missing, static fn(string $t): bool => $t === $truncateTrigger);
                 $checks[] = Check::error($label, sprintf(
                     $truncateOnly ? 'missing %s: a TRUNCATE of this table leaves stale documents in the index' : 'missing %s: changes to this table are not indexed',

@@ -24,6 +24,7 @@ use PHPUnit\Framework\TestCase;
 final class DedicatedSchemaTest extends TestCase
 {
     private const string SCHEMA = 'fuzzphony_s';
+    private const string OTHER = 'fuzzphony_o';
 
     private Connection $connection;
 
@@ -32,7 +33,7 @@ final class DedicatedSchemaTest extends TestCase
     {
         $this->connection = PostgresTestCase::connect();
         PostgresTestCase::createFixtures($this->connection, EngineConformanceTestCase::fixtureRows());
-        $this->connection->execute('DROP SCHEMA IF EXISTS ' . self::SCHEMA . ' CASCADE');
+        $this->connection->execute('DROP SCHEMA IF EXISTS ' . self::SCHEMA . ', ' . self::OTHER . ' CASCADE');
         $this->connection->execute('SET search_path TO public');
     }
 
@@ -40,7 +41,7 @@ final class DedicatedSchemaTest extends TestCase
     protected function tearDown(): void
     {
         $this->connection->execute('RESET search_path');
-        $this->connection->execute('DROP SCHEMA IF EXISTS ' . self::SCHEMA . ' CASCADE');
+        $this->connection->execute('DROP SCHEMA IF EXISTS ' . self::SCHEMA . ', ' . self::OTHER . ' CASCADE');
     }
 
     public function testEveryObjectLivesInTheConfiguredSchema(): void
@@ -118,6 +119,37 @@ final class DedicatedSchemaTest extends TestCase
         self::assertSame(0, Coerce::int($this->connection->fetchValue("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'fuzzphony\\_sync\\_products%'")));
     }
 
+    /** Two applications on one database: a table has a trigger name only once, so the second one took over the trigger of the first. */
+    public function testAnotherSchemaWatchesTheSameTable(): void
+    {
+        $here = $this->fuzzphony('queue');
+        $there = $this->fuzzphony('queue', self::OTHER);
+        $here->schema()->apply($this->connection); // again: neither takes the trigger back
+        $problems = static fn(Fuzzphony $one): array => array_map(static fn(Check $c): string => $c->name . ': ' . $c->message, $one->inspect('products')->problems());
+        $found = static function (Fuzzphony $one, string $word): array {
+            new Worker($one->engine())->runOnce([$one->registry()->get('products')]);
+
+            return $one->in('products')->query($word)->thresholds(['typo' => ['mode' => 'never']])->get()->ids();
+        };
+        foreach (['Zebra', 'Giraffe'] as $name) {
+            $this->connection->execute("UPDATE fz_brand SET name = '" . $name . "' WHERE id = 1");
+            self::assertEqualsCanonicalizing([1, 4], $found($here, $name));
+            self::assertEqualsCanonicalizing([1, 4], $found($there, $name));
+        }
+        self::assertSame([[], []], [$problems($here), $problems($there)]);
+
+        // the state an earlier version has left behind: a trigger of that name, and it calls the function of the other schema
+        $this->connection->execute(sprintf('CREATE OR REPLACE TRIGGER fuzzphony_watch__fz_brand_e21f3cf4__upd AFTER UPDATE ON fz_brand REFERENCING OLD TABLE AS fz_old NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s.fuzzphony_watch__fz_brand_e21f3cf4()', self::OTHER));
+        self::assertSame(['Sync trigger on fz_brand: missing fuzzphony_watch__fz_brand_e21f3cf4__upd: changes to this table are not indexed'], $problems($here));
+        $here->schema()->apply($this->connection);
+        self::assertSame([[], []], [$problems($here), $problems($there)]);
+
+        $there->engine()->dropSchema($there->registry()->get('products'))->apply($this->connection);
+        $this->connection->execute("UPDATE fz_brand SET name = 'Leopard' WHERE id = 1");
+        self::assertEqualsCanonicalizing([1, 4], $found($here, 'Leopard'));
+        self::assertSame(1, Coerce::int($this->connection->fetchValue("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'fz_brand'::regclass AND tgname LIKE '%\\_\\_upd'")));
+    }
+
     public function testTheDoctorFindsEverythingInTheSchema(): void
     {
         $report = $this->fuzzphony('queue')->inspect('products');
@@ -161,9 +193,9 @@ final class DedicatedSchemaTest extends TestCase
         self::assertStringStartsWith('"fuzzphony_s"."fuzzphony_english" keeps accented stop words', $checks['Text search configuration']->message);
     }
 
-    private function fuzzphony(string $sync): Fuzzphony
+    private function fuzzphony(string $sync, string $schema = self::SCHEMA): Fuzzphony
     {
-        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection, schema: self::SCHEMA), new IndexRegistry([Indexes::products($sync)]));
+        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection, schema: $schema), new IndexRegistry([Indexes::products($sync)]));
         $fuzzphony->schema()->apply($this->connection);
         $fuzzphony->reindex('products');
 
