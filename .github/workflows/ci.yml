@@ -51,14 +51,15 @@ jobs:
       # once, and every Symfony release the composer constraint allows (7.4 LTS, 8.1, 8.2) runs on at least two PHP versions;
       # the newest pair, PHP 8.6 with Symfony 8.2, is the one the demo runs on. A release leaves the constraint and this list
       # together, with a note in the CHANGELOG. The next Symfony minor is its own job below.
+      # EasyAdmin 5 is what composer installs; the legs with `easyadmin: '4'` run its tests with the other supported major.
       # The `coverage` leg runs everything (the `slow` group too) with pcov and uploads the report; the others skip `slow`.
       matrix:
         include:
-          - { php: '8.4', postgres: '15', symfony: '7.4' }
+          - { php: '8.4', postgres: '15', symfony: '7.4', easyadmin: '4' }
           - { php: '8.4', postgres: '18', symfony: '7.4', coverage: true }
           - { php: '8.4', postgres: '17', symfony: '8.2' }
           - { php: '8.5', postgres: '16', symfony: '7.4' }
-          - { php: '8.5', postgres: '17', symfony: '8.1' }
+          - { php: '8.5', postgres: '17', symfony: '8.1', easyadmin: '4' }
           - { php: '8.5', postgres: '18', symfony: '8.2' }
           - { php: '8.6', postgres: '15', symfony: '8.2' }
           - { php: '8.6', postgres: '18', symfony: '8.1' }
@@ -77,6 +78,9 @@ jobs:
           composer require --dev --no-update $(php -r '
           foreach (array_keys(json_decode(file_get_contents("composer.json"), true)["require-dev"]) as $p) {
           if (str_starts_with($p, "symfony/") && !str_starts_with($p, "symfony/ux-")) { echo $p . ":${{ matrix.symfony }}.* "; } }')
+      - name: Pin EasyAdmin ${{ matrix.easyadmin }}
+        if: ${{ matrix.easyadmin }}
+        run: composer require --dev --no-update "easycorp/easyadmin-bundle:^4.29.18"
       - run: composer install --no-progress --prefer-dist
       # Four PostgreSQL servers (ports 5441-5444, in memory) and four ParaTest workers, worker N on port 5440+N: a snapshot's xmin
       # is cluster-wide, so workers sharing one server delay each other's change-log drains and the queue-sync tests fail at random.

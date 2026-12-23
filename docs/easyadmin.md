@@ -150,7 +150,7 @@ all of them: count on about a minute for a million short rows.
 - **When a deployment has no migration**, run `bin/console fuzzphony:easyadmin --apply` once after it if a controller is new or its search
   fields have changed. It leaves alone what is ready, so it may be part of every deployment.
 - **Run it from time to time anyway** (nightly is plenty). It also teaches the index the words of the rows added since, which the correction
-  of typing mistakes uses. A word it has not learned yet is still found by its similarity, only less precisely.
+  of typing mistakes uses. A word it has not learned yet is found as it is written, and with a mistake when no word it knows is close.
 - **No worker is needed.** A change is written to a small queue in the same transaction as the save; the next search works it off first.
   After an import of many thousand rows EasyAdmin's own search answers until the queue is empty. `bin/console fuzzphony:worker` empties it
   in the background.

@@ -42,13 +42,14 @@ What is done and what may come next; no dates are promised. Back to the [README]
 - **1.1.7:** the CJK analyzer (Japanese, Chinese, Korean; experimental, opt-in), a place gazetteer, active-learning and golden-record screens in the demo, a start-page timer fix ([CHANGELOG](../CHANGELOG.md)).
 - **1.1.8:** the backward-compatibility preparation of record linkage (renamed types, options objects, a required pepper, one console option vocabulary, frozen linkage defaults in the BC baseline), a fix for restricted viewers on big tables, linkage demo changes ([CHANGELOG](../CHANGELOG.md), [UPGRADE](../UPGRADE.md#118)).
 
-## 1.1.9 to 1.2.6 (done)
+## 1.1.9 to 1.2.7 (done)
 
 - **1.1.9 and 1.2.0:** place gazetteer screens and a demo without page reloads, the OpenSSF Scorecard items.
 - **1.2.1 to 1.2.2:** fixes from a security, performance and operations review; a hardened demo (a strict content-security policy, rate limits, a Trivy scan, an SBOM on the release).
 - **1.2.3 to 1.2.4:** tests only (line coverage 99.96 %, fewer escaped mutants).
 - **1.2.5:** PHP 8.6 and Symfony 8.2 in CI and in the demo.
 - **1.2.6:** changes that concurrent transactions or a `pg_dump` restore could hide from the index; record-linkage fixes ([CHANGELOG](../CHANGELOG.md)).
+- **1.2.7:** [EasyAdmin](easyadmin.md): the search box of the admin lists, answered by an index, with one line of configuration.
 
 ## Next (planned, subject to change)
 
