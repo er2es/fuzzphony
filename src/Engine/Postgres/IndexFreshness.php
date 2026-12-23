@@ -50,7 +50,10 @@ final readonly class IndexFreshness
             $state === Freshness::Behind => self::DOUBT . Fingerprint::documents($index),
             default => Fingerprint::documents($index),
         };
-        $this->connection->execute(sprintf('UPDATE %s SET documents_hash = :hash WHERE index_name = :index AND documents_hash <> :hash', $this->names->meta()), ['hash' => $mark, 'index' => $index->name]);
+        $this->connection->execute(
+            sprintf('UPDATE %s SET documents_hash = :hash WHERE index_name = :index AND documents_hash <> :hash', $this->names->meta()),
+            ['hash' => $mark, 'index' => $index->name],
+        );
 
         return $lost ? Freshness::NotFilled : $state;
     }

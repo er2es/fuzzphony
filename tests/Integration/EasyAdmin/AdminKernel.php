@@ -152,16 +152,18 @@ final class AdminKernel extends Kernel
             $connections['default'] = ['user' => self::role('search')] + $database;
         }
         $mapping = static fn(string $directory): array => ['type' => 'attribute', 'dir' => self::FIXTURES . '/' . $directory, 'prefix' => 'Fuzzphony\\Tests\\Fixtures\\EasyAdmin\\' . $directory, 'is_bundle' => false];
+        // DoctrineBundle 2 with ORM 3 needs this option, DoctrineBundle 3 has no longer got it
+        $mode = version_compare((string) InstalledVersions::getVersion('doctrine/doctrine-bundle'), '3', '<') ? ['report_fields_where_declared' => true] : [];
         $container->extension('doctrine', [
             'dbal' => ['default_connection' => 'default', 'types' => ['badge_number' => BadgeNumberType::class], 'connections' => $connections],
             'orm' => ['default_entity_manager' => 'default', 'entity_managers' => [
-                'default' => [
+                'default' => $mode + [
                     'connection' => 'default',
                     'naming_strategy' => 'doctrine.orm.naming_strategy.underscore_number_aware',
                     'mappings' => ['Entity' => $mapping('Entity'), 'Ids' => $mapping('Ids')],
                     'filters' => ['not_deleted' => ['class' => NotDeletedFilter::class, 'enabled' => false]],
                 ],
-                'remote' => ['connection' => 'remote', 'mappings' => ['Remote' => $mapping('Remote')]],
+                'remote' => $mode + ['connection' => 'remote', 'mappings' => ['Remote' => $mapping('Remote')]],
             ]],
         ]);
         $container->extension('fuzzphony', $this->fuzzphony);
