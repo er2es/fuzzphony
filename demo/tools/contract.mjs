@@ -94,6 +94,9 @@ for (const [path, body] of [['/linkage/places/edit', 'locale=hu&action=reset&_to
         check('429 fragment is HTML with Retry-After', type(limited.r) === 'text/html' && /^[0-9]+$/.test(limited.r.headers.get('retry-after') ?? ''), `${type(limited.r)} ${limited.r.headers.get('retry-after')}`);
         check('429 fragment names the wait and is not a full page', /Try again in \d+ s/.test(limited.text) && !/<html/i.test(limited.text), limited.text.slice(0, 120));
     }
+    // the rows of the Benchmark page are measurements too and share that limit
+    const row = await get('/under-the-hood/benchmark/row/0');
+    check('/under-the-hood/benchmark/row shares the limit: 429 with Retry-After', row.status === 429 && /^[0-9]+$/.test(row.headers.get('retry-after') ?? ''), `${row.status} ${row.headers.get('retry-after')}`);
 }
 {
     let limited = null;

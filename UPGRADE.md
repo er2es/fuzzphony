@@ -4,7 +4,7 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
-## Unreleased (after 1.2.5)
+## 1.2.6
 
 Run `bin/console fuzzphony:schema --apply` and restart long-running workers: the refresh, trigger and drain functions are replaced. No reindex, no new privilege, no
 change of tables or indexes. The doctor does not report the old functions, so do not skip this step. An index whose documents went stale through one of the fixed cases

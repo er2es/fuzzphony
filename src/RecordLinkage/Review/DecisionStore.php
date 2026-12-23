@@ -546,7 +546,7 @@ final readonly class DecisionStore
     {
         $golden = $this->dedupe->golden ?? throw new InvalidQuery(sprintf('Linkage profile "%s" has no golden record: add `golden: true` to its dedupe.', $this->profile->name));
 
-        return new GoldenStore($this->read, $this->write, $this->names, $this->profile, $golden, $this->index, $this->tenantKey, $this->t('decision_log'), $this->dedupe->auditChain);
+        return new GoldenStore($this->read, $this->write, $this->names, $this->profile, $golden, $this->index, $this->fingerprints->tenant, $this->tenantKey, $this->t('decision_log'), $this->dedupe->auditChain);
     }
 
     /**

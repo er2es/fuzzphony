@@ -46,7 +46,7 @@ framework:
             limit: '%env(int:DEMO_RATE_SYNONYMS_LIMIT)%'
             interval: '%env(DEMO_RATE_SYNONYMS_INTERVAL)%'
             cache_pool: app.rate_limit_cache
-        # The Speed view's ILIKE bars (/speed/ilike): one request is a cold run plus five warm runs of two searches over the whole table; twenty a minute for each client address.
+        # The Speed view's ILIKE bars (/speed/ilike) and the rows of the Benchmark page: one request is a cold run plus five warm runs of two searches over the whole table; twenty a minute for each client address.
         fuzzphony_heavy:
             policy: fixed_window
             limit: '%env(int:DEMO_RATE_HEAVY_LIMIT)%'

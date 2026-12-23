@@ -197,7 +197,7 @@ final class LinkQuery
     }
 
     /**
-     * Every golden record of the tenant, one cluster at a time in cluster-id order, read in keyset pages (memory is one cluster, never the register); an
+     * Every golden record of the tenant, one cluster at a time in cluster-id order, read in keyset pages (memory is one page, never the register); an
      * erased key is in no cluster, so it is not in an export. The gate, rate limit and log run once, when the iteration starts. Meant for a batch
      * export (`fuzzphony:linkage:golden:export`); the records are as current as the last completed run.
      *
@@ -218,12 +218,9 @@ final class LinkQuery
 
             return $s->golden();
         });
-        for ($after = 0; ($ids = $store->clusterIdsAfter($after, $pageSize)) !== []; $after = $ids[array_key_last($ids)]) {
-            foreach ($ids as $id) {
-                $record = $store->byCluster($id, $fields, $allowed);
-                if ($record !== null) {
-                    yield $record;
-                }
+        for ($after = 0; ($page = $store->page($after, $pageSize, $fields, $allowed)) !== []; $after = $page[count($page) - 1]->clusterId) {
+            foreach ($page as $record) {
+                yield $record;
             }
         }
     }

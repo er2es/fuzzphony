@@ -230,6 +230,55 @@ final class RetrainJobTest extends TestCase
         self::assertStringContainsString('Linkage retraining skipped', implode("\n", $this->logger->lines));
     }
 
+    public function testAFailingTenantWaitsForTheNextCheckAndTheOtherTenantsGetTheirTurn(): void
+    {
+        $this->connection->execute("UPDATE fuzzphony_rtj_tenants SET f_tenant = CASE WHEN CAST(right(f_tax_id, 1) AS int) % 2 = 0 THEN 'a' ELSE 'b' END");
+        $this->profiles = new ProfileRegistry($this->fuzzphony->registry());
+        $this->profiles->register(ProfileLoader::fromArray('tenants', ['index' => 'rtj_tenants'] + self::PERSON), 'test');
+        $job = $this->job();
+        [$bad, $good] = new Freshness($this->fuzzphony, $this->profiles, $this->connection, $this->names)->assess($this->profiles->get('tenants'), $this->fuzzphony->definition('rtj_tenants'), [])->due();
+
+        $this->whileTrainingFails(sprintf("NEW.tenant = '%s'", $bad), static function () use ($job, $good): void {
+            self::assertStringStartsWith('Linkage retraining failed in the retraining of "tenants": ', Coerce::str($job->run()));
+            self::assertStringStartsWith('Retrained "tenants" (' . $good . '): version 1 activated', Coerce::str($job->run()), 'the next cycle takes the next tenant');
+            self::assertNull($job->run(), 'the failed one is not tried again in every worker cycle');
+        });
+
+        $this->now += 3_700;
+        self::assertStringStartsWith('Retrained "tenants" (' . $bad . '): version 1 activated', Coerce::str($job->run()), 'the next check tries it again');
+    }
+
+    public function testAProfileThatCannotBeCheckedDoesNotStopTheOtherProfiles(): void
+    {
+        $this->profiles->register(ProfileLoader::fromArray('tenants', ['index' => 'rtj_tenants'] + self::PERSON), 'test');
+        $job = $this->job();
+        $this->connection->execute('ALTER TABLE fuzzphony_rtj_people RENAME TO rtj_gone');
+        try {
+            self::assertStringStartsWith('Linkage retraining failed in the check: ', Coerce::str($job->run()));
+            self::assertStringStartsWith('Retrained "tenants" (string:a): version 1 activated', Coerce::str($job->run()));
+            self::assertNull($job->run());
+        } finally {
+            $this->connection->execute('ALTER TABLE rtj_gone RENAME TO fuzzphony_rtj_people');
+        }
+
+        $this->now += 3_700;
+        self::assertStringStartsWith('Retrained "person": version 1 activated', Coerce::str($job->run()));
+    }
+
+    /** @param \Closure(): void $work runs while storing a training that matches $when raises an error */
+    private function whileTrainingFails(string $when, \Closure $work): void
+    {
+        $weights = $this->names->linkageWeights();
+        $this->connection->execute("CREATE OR REPLACE FUNCTION rtj_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$");
+        $this->connection->execute(sprintf('CREATE TRIGGER rtj_fail BEFORE INSERT ON %s FOR EACH ROW WHEN (%s) EXECUTE FUNCTION rtj_fail()', $weights, $when));
+        try {
+            $work();
+        } finally {
+            $this->connection->execute(sprintf('DROP TRIGGER rtj_fail ON %s', $weights));
+            $this->connection->execute('DROP FUNCTION rtj_fail()');
+        }
+    }
+
     public function testTheWorkerRunsTheJobAndSurvivesAJobThatThrows(): void
     {
         $throwing = new class implements MaintenanceJob {

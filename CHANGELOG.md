@@ -9,9 +9,9 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
-## [Unreleased]
+## [1.2.6] - 2026-12-23
 
-Four fixes for changes that could be missed by the index when several things happened at the same moment. Run `bin/console fuzzphony:schema --apply` (see [UPGRADE](UPGRADE.md)): the fixes are in the installed functions.
+Fixes for changes that the index could miss when several things happened at the same moment, and for record linkage (experimental). Run `bin/console fuzzphony:schema --apply` (see [UPGRADE](UPGRADE.md)): the sync fixes are in the installed functions.
 
 ### Fixed
 
@@ -19,6 +19,14 @@ Four fixes for changes that could be missed by the index when several things hap
 - **A change of an already queued document is no longer lost** with `trigger_level: row` and with a composite id, when a worker took the document before the writer committed.
 - **Queue sync goes on after a `pg_dump` restore into another cluster.** It stopped silently, with the doctor showing an empty queue, until the new cluster's transaction ids caught up. See [backup and restore](docs/production.md#backup-and-restore).
 - **Several workers: a change drained while another worker splits a failing batch is no longer dropped** from the queue.
+- **Linkage, golden records: a member whose row moved to another tenant no longer shows that tenant's value.** Until the next dedupe run the cluster still names the row; its values are now read only while the row belongs to the tenant.
+- **Linkage, retraining: one failing training no longer blocks the others.** It was repeated in every worker cycle; now it waits for the next check (as documented) and the other profiles and tenants get their turn.
+- **Linkage, incremental: rows that keep failing no longer hold up the rest.** They run last and after a pause that grows to about an hour, and a failing delete is tried once per cycle. See [incremental clustering](docs/linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in).
+- **Demo: the rows of the Benchmark page count against the measurement limit** (20 a minute for each address, shared with the Speed view); a refusal is a `429` with `Retry-After`.
+
+### Changed
+
+- **Linkage: the golden export reads a page of clusters with three statements** instead of two or three for every cluster. Same records, same order; `goldenExport()` holds one page (200 clusters) in memory.
 
 ## [1.2.5] - 2026-12-22
 
@@ -1851,7 +1859,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.5...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.6...HEAD
+[1.2.6]: https://github.com/er2es/fuzzphony/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/er2es/fuzzphony/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/er2es/fuzzphony/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/er2es/fuzzphony/compare/v1.2.2...v1.2.3

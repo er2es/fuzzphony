@@ -27,7 +27,7 @@ final readonly class RowFingerprints
         ProfileDefinition $profile,
         private IndexDefinition $index,
         LocalePack $pack,
-        private bool|int|float|string|null $tenant,
+        public bool|int|float|string|null $tenant,
     ) {
         [$this->select, $columns, $alt] = new Blocking($index, $names, $profile, $pack)->select($profile->fields());
         $values = [];

@@ -36,6 +36,7 @@ use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
  *   changes   sidecar rows whose fingerprint differs from the ledger: from the watermark minus the overlap (window), or everywhere after a reindex,
  *             on the first cycle of a tenant, or after a replay from nothing; more than max_backlog of them = parked, "run a batch" (above that size a batch is cheaper)
  *   deletes   every `delete_every` seconds: ledger rows whose source row is gone or erased
+ *   failed    rows whose event failed before, last (they never take the time of the others) and after a pause that grows with every failure in a row
  *   state     the watermark moves to the newest indexed_at seen once the scan is drained; the batch swap resets it to its own (DedupeRun)
  *
  * Events run in transactions of `batch` rows under the profile's mutation lock (try-lock: a busy tenant is skipped, never waited for).
@@ -131,17 +132,17 @@ final readonly class IncrementalRun
         $limit = $inc->maxBacklog ?? $inc->backlogLimit($scan->rows($c));
         $busy = false;
 
-        // 1 dirty rows
+        $retries = $scan->failed($c, self::PAGE); // read before this cycle's own failures, run last
+
+        // 1 dirty rows, each once
+        $after = null;
         while (!$due()) {
-            $keys = $scan->dirty($c, self::PAGE);
-            $failed = $result->failures;
+            $keys = $scan->dirty($c, self::PAGE, $after);
             if ($keys === [] || !$this->run($x, $processor, $keys, $inc, $result)) {
                 $busy = $keys !== [];
                 break;
             }
-            if ($result->failures > $failed) {
-                break; // a key that fails stays dirty: do not spin on it inside the slice
-            }
+            $after = $keys[count($keys) - 1];
         }
         // 2 the changes, after the backlog check
         $drained = false;
@@ -195,6 +196,10 @@ final readonly class IncrementalRun
             if ($all) {
                 $c->execute(sprintf('UPDATE %s SET deletes_at = now() WHERE tenant = :t', $x->t('state')), $tt);
             }
+        }
+        // 4 the rows that failed before
+        if (!$busy && $retries !== [] && !$due()) {
+            $busy = !$this->run($x, $processor, $retries, $inc, $result);
         }
         $c->execute(
             sprintf('UPDATE %s SET cycle_at = now(), stats = CAST(:s AS jsonb) WHERE tenant = :t', $x->t('state')),
@@ -265,7 +270,7 @@ final readonly class IncrementalRun
         $sidecar = $x->names->sidecar($x->index);
 
         return $this->connection->execute(
-            sprintf('UPDATE %s r SET fp = NULL WHERE r.tenant = :t AND EXISTS (SELECT 1 FROM %s s WHERE s.id = r.id AND %s%s)', $x->t('rows'), $sidecar, $x->fingerprints->tenantCondition('w'), $since === null ? '' : ' AND s.indexed_at > CAST(:since AS timestamptz)'),
+            sprintf('UPDATE %s r SET fp = NULL, fp_version = DEFAULT WHERE r.tenant = :t AND EXISTS (SELECT 1 FROM %s s WHERE s.id = r.id AND %s%s)', $x->t('rows'), $sidecar, $x->fingerprints->tenantCondition('w'), $since === null ? '' : ' AND s.indexed_at > CAST(:since AS timestamptz)'),
             $tt + $x->tenantParams('w') + ($since === null ? [] : ['since' => $since->format('Y-m-d H:i:s.uP')]),
         );
     }
@@ -314,7 +319,7 @@ final readonly class IncrementalRun
 
     /**
      * Runs the keys in transactions of `batch` events under the tenant's mutation lock. A busy lock stops the cycle (false); a transaction that fails is
-     * redone one key at a time and the failing key is counted (its ledger row stays, so the next cycle tries it again).
+     * redone one key at a time and the failing key is counted (its ledger row stays, so a later cycle tries it again).
      *
      * @param list<string> $keys
      */
@@ -365,11 +370,11 @@ final readonly class IncrementalRun
         }
     }
 
-    /** A failed key is marked dirty (fp NULL), so the next cycle tries it again even when the change scan's watermark has passed it. */
+    /** A failed key is marked (fp NULL and the failures in a row), so a later cycle tries it again even when the change scan's watermark has passed it. */
     private function retry(RunContext $x, string $key): void
     {
         try {
-            Ledger::markDirty($this->connection, new LinkageTables($x->names, $x->profile, $x->index), $x->tenantKey, [$key]);
+            Ledger::markFailed($this->connection, new LinkageTables($x->names, $x->profile, $x->index), $x->tenantKey, $key);
         } catch (\Exception) {
             // the mark is best effort: the failure itself is already counted
         }

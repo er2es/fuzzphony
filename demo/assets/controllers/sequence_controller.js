@@ -19,6 +19,9 @@ export default class extends Controller {
             for (const [index, row] of rows.entries()) {
                 this.labelTarget.textContent = `Running ${index + 1} of ${rows.length}: ${row.dataset.label}…`;
                 const response = await fetch(row.dataset.src, { signal: this.abort.signal, headers: { 'X-Requested-With': 'fetch' } });
+                if (response.status === 429) {
+                    return this.finish(await response.text(), true); // the demo's sentence, with the seconds to wait
+                }
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }

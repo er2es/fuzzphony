@@ -31,7 +31,7 @@ fuzzphony:
 - A run that did not converge is stored but **not activated** (the active version stays); the doctor shows it. A version is activated
   in one transaction, so a lookup sees the old or the new one, never none. Five old versions are kept.
 - A failing training never stops the worker: it is logged (monolog channel `fuzzphony`, class and SQLSTATE only, never row values),
-  printed by the worker, and retried at the next check.
+  printed by the worker, and retried at the next check; the other profiles and tenants get their turn in the meantime.
 - `fuzzphony:doctor` shows the last automatic training (time, version, activated or not).
 - Without `linkage:` the worker knows nothing about linkage.
 
@@ -95,6 +95,10 @@ log with the deciding edge and the weights version: `fuzzphony:linkage:why perso
 "same" decision joins it, and both survive the next batch. A decision whose row changed is not applied (`on_change: suspend`, the default of an incremental profile; `keep` applies it anyway) and the pair
 returns to the review queue with its previous decision, as in a batch run. A key on the erasure block list never enters: a forget removes its ledger
 row and log rows, candidates on the list are skipped, and the forget re-clusters its cluster as before.
+
+**A row whose event fails** (an error in one row's data, for example) is counted, logged and tried again: by the next cycle, then after a pause that
+doubles with every failure in a row, up to a little over an hour. Failed rows run last in a cycle, so they do not hold up the others; a change of the row, a decision
+about it or `--force` makes it due at once. It counts as "waiting" in `fuzzphony:doctor` until it succeeds.
 
 **Batch and incremental together.** The batch run records the watermark (its start minus the overlap) and its key phase fingerprints every row as
 it reads it. At the swap, under the lock every cluster mutation takes, the ledger is replaced and the watermark reset: every change since the run

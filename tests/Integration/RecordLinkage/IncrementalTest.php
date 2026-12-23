@@ -692,6 +692,95 @@ final class IncrementalTest extends TestCase
         self::assertSame(1, self::rows('inp', 'rows', "id = $x AND fp IS NOT NULL"), 'the failed row is processed by a later cycle');
     }
 
+    public function testRowsThatAlwaysFailDoNotKeepTheOthersWaiting(): void
+    {
+        self::batch('inp');
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        $last = Coerce::int(self::$connection->fetchValue(sprintf('SELECT max(id) FROM %s', $rows)));
+        self::$connection->execute(sprintf('UPDATE %1$s SET fp = NULL WHERE id = %2$d OR id IN (SELECT id FROM %1$s ORDER BY id LIMIT 500)', $rows, $last));
+        // out of the window of the changed rows: only the marks lead to them
+        self::$connection->execute("UPDATE fuzzphony_lkin_people SET indexed_at = indexed_at - interval '1 hour'");
+
+        $this->whileEventsFail("NEW.id < $last", static function () use ($last): void {
+            self::assertSame(500, self::inc()->cycle('inp', null, 3600.0)->failures, 'a page of rows that fail, each tried once');
+            self::assertSame(1, self::rows('inp', 'rows', "id = $last AND fp IS NOT NULL"), 'the row behind them is processed');
+        });
+    }
+
+    public function testARowThatKeepsFailingIsTriedAgainAfterAPauseThatGrows(): void
+    {
+        self::batch('inp');
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        $x = Coerce::int(self::$connection->fetchValue(sprintf('SELECT min(id) FROM %s', $rows)));
+        self::$connection->execute("UPDATE $rows SET fp = NULL WHERE id = $x");
+        self::$connection->execute("UPDATE fuzzphony_lkin_people SET indexed_at = indexed_at - interval '1 minute' WHERE id = $x");
+
+        $this->whileEventsFail("NEW.id = $x", static function () use ($rows, $x): void {
+            self::assertSame(1, self::failures());
+            self::assertSame(1, self::failures(), 'a first failure can be a passing one: the next cycle tries again');
+
+            // five failures in a row, the last one just now: the next try is 15 seconds away, also for the scan of the changed rows
+            self::$connection->execute("UPDATE $rows SET fp_version = -5, seen_at = now() WHERE id = $x");
+            self::assertSame(0, self::failures());
+            self::assertSame(1, self::inc()->status('inp', null)['dirty'], 'it still counts as waiting');
+            self::$connection->execute("UPDATE $rows SET seen_at = now() - interval '16 seconds' WHERE id = $x");
+            self::assertSame(1, self::failures());
+            self::assertSame(1, self::rows('inp', 'rows', "id = $x AND fp_version = -6"));
+
+            // a change of the row itself is looked at right away
+            self::$connection->execute("UPDATE fuzzphony_lkin_people SET indexed_at = clock_timestamp() WHERE id = $x");
+            self::assertSame(1, self::failures());
+            // and so is a decision about it, or a forced replay
+            self::inc()->reset('inp', null, new \DateTimeImmutable('-1 minute'), true);
+            self::assertSame(1, self::failures());
+        });
+
+        self::$connection->execute("UPDATE $rows SET seen_at = now() - interval '2 hours' WHERE id = $x");
+        self::drain();
+        self::assertSame(1, self::rows('inp', 'rows', "id = $x AND fp IS NOT NULL AND fp_version = 1"), 'processed once the fault is gone, the failures forgotten');
+    }
+
+    public function testADeleteThatFailsIsTriedOncePerCycle(): void
+    {
+        self::batch('inp');
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        $x = Coerce::int(self::$connection->fetchValue(sprintf('SELECT min(id) FROM %s', $rows)));
+        self::$connection->execute("DELETE FROM lk_person WHERE id = $x");
+        self::$connection->execute("DELETE FROM fuzzphony_lkin_people WHERE id = $x");
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'always'; END $$");
+        self::$connection->execute("CREATE TRIGGER incfix_delete BEFORE DELETE ON $rows FOR EACH ROW EXECUTE FUNCTION incfix_delete()");
+        try {
+            self::assertSame(1, self::inc()->cycle('inp', null, 2.0)->failures, 'not again and again until the slice is over');
+            self::assertSame(1, self::inc()->cycle('inp', null, 2.0)->failures, 'the next cycle tries it again');
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_delete ON $rows");
+            self::$connection->execute('DROP FUNCTION incfix_delete()');
+        }
+        self::$connection->execute("UPDATE $rows SET seen_at = now() - interval '2 hours' WHERE id = $x");
+        self::drain();
+        self::assertSame(0, self::rows('inp', 'rows', "id = $x"));
+    }
+
+    /** @phpstan-impure how many events of a whole cycle failed */
+    private static function failures(): int
+    {
+        return self::inc()->cycle('inp', null, 3600.0)->failures;
+    }
+
+    /** @param \Closure(): void $work runs while every event of a row that matches $when fails (marking the row as failed still works) */
+    private function whileEventsFail(string $when, \Closure $work): void
+    {
+        $rows = self::$names->linkageDedupe('inp', 'rows');
+        self::$connection->execute("CREATE OR REPLACE FUNCTION incfix_always() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'always'; END $$");
+        self::$connection->execute("CREATE TRIGGER incfix_always BEFORE INSERT OR UPDATE ON $rows FOR EACH ROW WHEN (NEW.fp IS NOT NULL AND $when) EXECUTE FUNCTION incfix_always()");
+        try {
+            $work();
+        } finally {
+            self::$connection->execute("DROP TRIGGER incfix_always ON $rows");
+            self::$connection->execute('DROP FUNCTION incfix_always()');
+        }
+    }
+
     public function testABatchSwapKeepsADirtyMark(): void
     {
         self::drain();
