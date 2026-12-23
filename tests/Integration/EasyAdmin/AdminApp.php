@@ -57,7 +57,7 @@ final readonly class AdminApp
      *
      * @param array<string, mixed> $input
      */
-    public function console(string $command, array $input = []): string
+    public function console(string $command, array $input = [], int $exitCode = 0): string
     {
         $kernel = new AdminKernel($this->fuzzphony, $this->environment);
         $application = new Application($kernel);
@@ -65,9 +65,24 @@ final readonly class AdminApp
         $console = new ApplicationTester($application);
         $exit = $console->run(['command' => $command] + $input, ['interactive' => false, 'capture_stderr_separately' => false]);
         $kernel->shutdown();
-        Assert::assertSame(0, $exit, $command . ': ' . $console->getDisplay());
+        Assert::assertSame($exitCode, $exit, $command . ': ' . $console->getDisplay());
 
-        return $console->getDisplay();
+        return $console->getDisplay(true);
+    }
+
+    /**
+     * What `fuzzphony:easyadmin --format=json` says about an entity.
+     *
+     * @param class-string $entity
+     *
+     * @return array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string}
+     */
+    public function state(string $entity): array
+    {
+        /** @var array{lists: list<array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string}>} $answer */
+        $answer = json_decode($this->console('fuzzphony:easyadmin', ['--format' => 'json']), true, flags: \JSON_THROW_ON_ERROR);
+
+        return array_column($answer['lists'], null, 'entity')[$entity];
     }
 
     public function entityManager(string $name = 'default'): EntityManagerInterface

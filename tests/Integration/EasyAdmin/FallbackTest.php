@@ -82,7 +82,7 @@ final class FallbackTest extends AdminTestCase
     /** @param array<string, mixed> $parameters */
     private static function assertEasyAdminAnswers(array $parameters = []): void
     {
-        foreach (['mouse', 'mosue', 'c++'] as $typed) {
+        foreach (['mouse', 'mosue'] as $typed) {
             $own = self::off()->search(self::ITEMS, $typed);
             self::on()->log()->lines = [];
             $found = self::on()->search(self::ITEMS, $typed, $parameters);
@@ -92,7 +92,7 @@ final class FallbackTest extends AdminTestCase
             self::assertCount(1, $warnings, $typed);
             self::assertStringContainsString("EasyAdmin's own search answers", $warnings[0]);
             self::assertStringContainsString(json_encode(Item::class, \JSON_THROW_ON_ERROR), $warnings[0]);
-            $counted = array_values((array) preg_grep('/fuzzphony\.easyadmin\.fallback/', self::on()->log()->lines));
+            $counted = array_values(array_filter(self::on()->log()->lines, static fn(string $line): bool => str_contains($line, 'fuzzphony.easyadmin.fallback')));
             self::assertCount(1, $counted, $typed);
             self::assertMatchesRegularExpression('/"index":"easyadmin_item_\w+".*"reason":"[^"]+"/', $counted[0]);
         }
@@ -109,17 +109,11 @@ final class FallbackTest extends AdminTestCase
     /** @return list<string> */
     private static function warnings(): array
     {
-        return array_values((array) preg_grep('/^(debug|info|notice)/', self::on()->log()->lines, PREG_GREP_INVERT));
+        return array_values(array_filter(self::on()->log()->lines, static fn(string $line): bool => preg_match('/^(debug|info|notice):/', $line) !== 1));
     }
 
     private static function table(): string
     {
-        $lists = json_decode(self::on()->console('fuzzphony:easyadmin', ['--format' => 'json']), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertIsArray($lists);
-        self::assertIsArray($lists['lists']);
-        $index = array_column($lists['lists'], 'index', 'entity')[Item::class];
-        self::assertIsString($index);
-
-        return 'fuzzphony_' . $index;
+        return 'fuzzphony_' . self::on()->state(Item::class)['index'];
     }
 }

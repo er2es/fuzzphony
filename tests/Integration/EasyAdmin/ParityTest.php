@@ -151,6 +151,7 @@ final class ParityTest extends AdminTestCase
     /** The page of the bridge, and the proof that its index has answered. */
     private function found(string $list, string $typed): Listing
     {
+        self::on()->log()->lines = [];
         $found = self::on()->search($list, $typed);
         self::assertSame(200, $found->status);
         self::assertSame(count($found->ids), $found->total);
