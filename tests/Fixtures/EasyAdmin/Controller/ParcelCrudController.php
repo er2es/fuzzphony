@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Fixtures\EasyAdmin\Controller;
 
+use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
-use Fuzzphony\Tests\Fixtures\EasyAdmin\Uid\Parcel;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\Parcel;
 
 /**
- * Ids that are objects.
+ * The id is a ULID.
  *
  * @extends ListCrudController<Parcel>
  */
@@ -18,6 +19,12 @@ final class ParcelCrudController extends ListCrudController
     public static function getEntityFqcn(): string
     {
         return Parcel::class;
+    }
+
+    #[\Override]
+    public function configureCrud(Crud $crud): Crud
+    {
+        return parent::configureCrud($crud)->setDefaultSort(['label' => 'ASC']);
     }
 
     #[\Override]

@@ -47,6 +47,8 @@ class Item
         public string $status = 'live',
         #[ORM\Column]
         public bool $deleted = false,
+        #[ORM\Column]
+        public string $purchaseNote = '',
     ) {
         $this->tags = new ArrayCollection();
         $this->reviews = new ArrayCollection();

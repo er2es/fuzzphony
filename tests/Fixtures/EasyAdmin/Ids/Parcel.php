@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Fuzzphony\Tests\Fixtures\EasyAdmin\Uid;
+namespace Fuzzphony\Tests\Fixtures\EasyAdmin\Ids;
 
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
-/** Its id and one more column are objects of symfony/uid (outside Entity/: their Doctrine types come with the DoctrineBundle). */
+/** Its id and one more column are objects of symfony/uid. */
 #[ORM\Entity]
 #[ORM\Table(name: 'ea_parcel')]
 class Parcel

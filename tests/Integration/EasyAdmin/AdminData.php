@@ -23,8 +23,11 @@ use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Tag;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Ticket;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Truck;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Voucher;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\Badge;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\BadgeNumber;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\Crate;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\Parcel;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Remote\Shipment;
-use Fuzzphony\Tests\Fixtures\EasyAdmin\Uid\Parcel;
 use Fuzzphony\Tests\Integration\Bridge\EntitySourceTest;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
@@ -35,6 +38,7 @@ final class AdminData
     public const string BESTSELLER = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
     public const string PARCEL = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
     public const string PARCEL_REFERENCE = '018f2c3e-7b6a-7c1d-8e2f-3a4b5c6d7e8f';
+    public const string CRATE = '018f2c3e-7b6a-7c1d-8e2f-3a4b5c6d7e90';
 
     /** The rows of the big table that share a word: more than Fuzzphony ranks. */
     public const int CONTACTS = 1100;
@@ -94,9 +98,9 @@ final class AdminData
             new Item('Compact keyboard', 'KB-3002', '', 80, $input),
             new Item('Adapter cable', 'AC-3100', '', 12, $computers, 'Connects any keyboard.'),
             $desk = new Item('Desk lamp', 'LA-4001', '', 40, $lighting),
-            new Item('Floor lamp', 'LA-4002', 'Quicksilver supplier', 90, $lighting),
+            new Item('Floor lamp', 'LA-4002', 'Quicksilver supplier', 90, $lighting, purchaseNote: 'Bought from Marmaduke'),
             new Item('Café table', 'TB-5001', '', 150, $garden),
-            new Item('Garden bench', 'TB-5002', 'A mouse plague in the warehouse', 230, $garden),
+            new Item('Garden bench', 'TB-5002', '', 230, $garden, purchaseNote: 'A mouse plague in the warehouse'),
             new Item('Crème brûlée torch', 'KT-6001', '', 30, $household),
             new Item('Straßenschild', 'SG-7001', '', 18),
             new Item('Æther speaker', 'SP-7002', '', 60),
@@ -162,5 +166,9 @@ final class AdminData
         yield new Voucher('WINTER-10', 'Winter sale');
         yield new Parcel(Ulid::fromString(self::PARCEL), Uuid::fromString(self::PARCEL_REFERENCE), 'Fragile glass');
         yield new Parcel(new Ulid(), Uuid::v7(), 'Heavy tools');
+        yield new Crate(Uuid::fromString(self::CRATE), 'Oranges from Valencia');
+        yield new Crate(Uuid::v4(), 'Lemons from Sicily');
+        yield new Badge(new BadgeNumber(7001), 'Night watchman');
+        yield new Badge(new BadgeNumber(7002), 'Delivery driver');
     }
 }
