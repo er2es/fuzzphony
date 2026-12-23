@@ -57,7 +57,7 @@ final readonly class FuzzphonySearchFilter implements FilterInterface
 
         RankedIds::only($queryBuilder, $idField, $matching, $queryNameGenerator->generateParameterName('fuzzphony_ids'));
         if ($matching !== []) {
-            RankedIds::order($queryBuilder, $idField, $matching, $queryNameGenerator->generateParameterName('fuzzphony_rank'));
+            RankedIds::order($queryBuilder, $idField, RankedIds::positions($matching), $queryNameGenerator->generateParameterName('fuzzphony_rank'));
         }
     }
 

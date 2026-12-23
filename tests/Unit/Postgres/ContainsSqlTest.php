@@ -41,6 +41,14 @@ final class ContainsSqlTest extends TestCase
         );
     }
 
+    public function testOneOfSeveralWordsIsEnough(): void
+    {
+        self::assertSame(
+            'SELECT CAST(s.id AS integer) FROM "public"."fuzzphony_customers" AS s WHERE (s."z_name" LIKE ANY (ARRAY(SELECT ' . str_replace('{name}', 'a.word', self::NAME) . ' FROM unnest(CAST({names} AS text[])) AS a(word))))',
+            ContainsSql::ids(self::index(), new Names(), [['term' => 'CAST({names} AS text[])', 'fields' => ['name'], 'any' => true]], 'integer'),
+        );
+    }
+
     public function testNothingToLookForOrNowhereToLookFindsNothing(): void
     {
         self::assertStringEndsWith(' AS s WHERE false', ContainsSql::ids(self::index(), new Names(), [], 'bigint'));
