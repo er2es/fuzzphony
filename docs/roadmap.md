@@ -41,47 +41,48 @@ What is done and what may come next; no dates are promised. Back to the [README]
 - **1.1.6:** active learning and a tuning advisor, the golden record export, demo bulk decisions ([CHANGELOG](../CHANGELOG.md)).
 - **1.1.7:** the CJK analyzer (Japanese, Chinese, Korean; experimental, opt-in), a place gazetteer, active-learning and golden-record screens in the demo, a start-page timer fix ([CHANGELOG](../CHANGELOG.md)).
 - **1.1.8:** the backward-compatibility preparation of record linkage (renamed types, options objects, a required pepper, one console option vocabulary, frozen linkage defaults in the BC baseline), a fix for restricted viewers on big tables, linkage demo changes ([CHANGELOG](../CHANGELOG.md), [UPGRADE](../UPGRADE.md#118)).
-  Next: **1.1.9**.
 
-## Release plan (planned, subject to change)
+## 1.1.9 to 1.2.6 (done)
+
+- **1.1.9 and 1.2.0:** place gazetteer screens and a demo without page reloads, the OpenSSF Scorecard items.
+- **1.2.1 to 1.2.2:** fixes from a security, performance and operations review; a hardened demo (a strict content-security policy, rate limits, a Trivy scan, an SBOM on the release).
+- **1.2.3 to 1.2.4:** tests only (line coverage 99.96 %, fewer escaped mutants).
+- **1.2.5:** PHP 8.6 and Symfony 8.2 in CI and in the demo.
+- **1.2.6:** changes that concurrent transactions or a `pg_dump` restore could hide from the index; record-linkage fixes ([CHANGELOG](../CHANGELOG.md)).
+
+## Next (planned, subject to change)
 
 | Release | Content |
 |---|---|
-| **1.1.6** | Active learning and a tuning advisor for record linkage, a study of the candidate cap for slow incremental events, the rest of the golden record (export, lookup by cluster id, clearing an override, `most_recent` by a filter). |
-| **1.1.7** | A place gazetteer; the CJK analyzer (opt-in, experimental, Japanese, Chinese and Korean) is in. |
-| **1.1.8** | Done: preparing the backward-compatibility promise of record linkage (the public API list, the baseline covering it, frozen defaults), a bug review. |
-| **1.1.9** | The OpenSSF Scorecard items and bug fixes. |
-| **1.2.0** | The demo without page reloads (Turbo Drive on every page), clearer Places and Live changes pages, and bug fixes found in a review of 1.1.9. No new library feature. |
-| **1.2.2** | Done: the demo's content-security policy without `'unsafe-inline'` (a per-request nonce for the importmap and the theme script; bar widths set by a Stimulus controller), a hardened demo (configurable rate limits, a Trivy scan, an SBOM on the release). |
-| **1.3.0** | Japanese search quality: a measurement of the CJK analyzer on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable word segmenter (Sudachi or MeCab style), off by default; the findings of the native-speaker reviews (the review kits are ready, no reviewer has been found yet); from the 1.2.1 review: an index for browse with boost and recency, dedupe memory and SQL clustering, one scan for facets, `@deprecated` markers, `logSearch` options precedence, smaller `SearchSqlBuilder` and bundle-extension functions. Record linkage **stays experimental and opt-in**: it is not under the backward-compatibility promise yet, and the real-data measurement it waits for is not scheduled. |
+| **1.3.0** | **Japanese search quality:** a measurement of the CJK analyzer on a real Japanese corpus (bigram against a segmenter) and an optional, pluggable word segmenter (Sudachi or MeCab style), off by default; reviews by native speakers (the [review kits](review-kits) are ready, no reviewer has been found yet). |
+| later | From the 1.2.1 review: an index for browse with boost and recency, one scan for facets, `@deprecated` markers, `logSearch` options precedence, smaller `SearchSqlBuilder` and bundle-extension functions. |
 | **2.0** | A candidate only: splitting the package into several (a monorepo). Not part of the 1.x line. |
 
-### 1.1.8: the backward-compatibility work that was deliberately deferred (done)
+## Record linkage: what may come
 
-Found in the public-API review; each item changed a name or an option and was done in 1.1.8. Record linkage did not enter the promise in 1.2.0 as first planned: it stays experimental (see the 1.3.0 row):
+[Record linkage](linkage.md) stays **opt-in and experimental**: nothing is built unless `linkage:` is configured, and it is not in the backward-compatibility
+promise yet. These are plans in no fixed order and without a release; what people ask for comes first.
 
-- **Console options, one vocabulary (done in 1.1.8, see [commands](commands.md#one-option-vocabulary)).** `--format` against `--json` (one of them everywhere a command prints structured output), `--force` against `--yes` (what confirms a destructive change), `--all` (its meaning differs between commands), `--p` of `linkage:decide-where` (a descriptive name); the old spelling keeps working for a release.
-- **An explicit pepper (done in 1.1.8).** The bundle's default pepper is the kernel secret, so rotating `APP_SECRET` changes it (see [the pepper](linkage-privacy.md#the-pepper)): make `fuzzphony.linkage.pepper` required (or default to an error) when linkage is configured, and document the migration.
-- **Named arguments.** Which optional parameters of `logSearch()`, `complete()`, `decideWhere()` and `forget()` are by-name only (enforced, not only documented).
+**Better matches**
 
-## Planned for 1.1.x and later (the details)
+- An address comparator (street, house number, postal code) and a numeric-closeness comparator (amounts, years).
+- More locale packs: German, Polish, Romanian, Slovak, and a Japanese one (family name first, readings, honorifics); a phonetic key if measurements ask for one.
+- Name changes (marriage, a renamed company) followed in the clustering, and companies that moved or were renamed without an identifier.
+- Places: blocking by the canonical place id, and importers (GeoNames) for the [gazetteer](linkage.md).
 
-New record-linkage features, in this order. Linkage stays **opt-in and experimental**: nothing is built unless `linkage:` is configured, and none of it is in the backward-compatibility promise yet.
+**Easier to use**
 
-1. **Scale hardening first.** A 1-million-row scale benchmark (`tools/linkage/scale-bench.php`, a dev tool), then act on what it shows: block-size caps and rarest-token blocking, a check that the trigger's
-   `AFTER UPDATE OF` column list is as narrow as it can be, an `EXPLAIN` check of the dedupe candidate query, and the cost of the doctor's drift detection.
-2. **Ergonomics and hardening.** `fuzzphony:linkage:explain` (why two given rows do or do not match), an opt-in shared weights fallback for tenants too
-   small to train, row-level security for the worker role, a re-keying tool for the erasure pepper, an address comparator, a numeric-closeness comparator,
-   more locale packs (German, Polish, Romanian, Slovak) and a phonetic key if measurements ask for one.
-3. **A golden record, further.** Incremental clustering (`dedupe.incremental`, [how it works](linkage-freshness.md#incremental-clustering-between-batch-runs-experimental-opt-in)) and the
-   golden record per cluster (`dedupe.golden`, computed on read, respects field visibility, [how it works](linkage.md#golden-record-experimental-opt-in)) are available as experimental opt-ins;
-   a bulk export and golden-value search are next. A name-change graph in the clustering and company rename and relocation handling without identifiers.
-4. **Active learning and a tuning advisor.** The review queue learns from the decisions made in it; a blocking advisor (`fuzzphony:linkage:tune`).
-5. **A place gazetteer** (aliases, historical names, districts): done in 1.1.7 as an opt-in (CSV files you bring); canonical-id blocking and importers (GeoNames) are later.
-6. **A simulator and a review screen.** The public-data runner is done (1.1.4); more metrics, a review screen (Symfony UX),
-   and a what-if threshold simulator (parallel scoring is done).
-7. **The CJK analyzer: done in 1.1.7** (`analyzer: cjk` / `cjk_zh` per field, bigram tokens, NFKC, kana and traditional-to-simplified fold, jamo typo path for Korean, opt-in, experimental; a fold option for
-   linkage comparators). Left: a review by native speakers of all three languages; a real word segmenter is on the "After 1.0" list.
+- A review screen for the queue of uncertain pairs: Symfony UX, or pages in EasyAdmin.
+- A what-if simulator: how many pairs a threshold would link, send to review or drop, before it is changed.
+- Search by golden value: find the cluster by the value its golden record shows.
+- A shared weights fallback (opt-in) for tenants too small to train their own.
+
+**Operations and privacy**
+
+- Row-level security for the worker role, and a re-keying tool for the erasure pepper.
+- Dedupe with less memory, with the clustering done in SQL.
+
+**Before it can be declared stable:** a measurement on real, consented data, and feedback from installations that use it.
 
 ## After 1.0
 
@@ -93,8 +94,6 @@ Ideas for the library, none decided:
 - A text search configuration per field (stemming in more than one language in one index).
 - A value boundary in a `many` field's vector, so a phrase cannot match across two values (it changes ranking and the index: needs a differential proof; `manyMatch('single')` covers it today).
 - Hybrid (lexical and semantic) search with pgvector.
-- A word segmenter for Japanese (TinySegmenter, MeCab or Sudachi) through a precomputed column, and a `ja` locale pack for record linkage (family name first,
-  readings, honorifics).
 
 And next to the demo: a Prometheus and Grafana stack, so the Prometheus collector and the dashboard are shown working end to end.
 
