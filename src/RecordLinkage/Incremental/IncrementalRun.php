@@ -129,7 +129,6 @@ final readonly class IncrementalRun
         $full = $state['wm'] === null || ($reindexed !== null && ($state['seen'] === null || $c->fetchValue('SELECT CAST(:a AS timestamptz) > CAST(:b AS timestamptz)', ['a' => $reindexed, 'b' => Coerce::str($state['seen'])]) === true));
         $from = $full ? null : $c->fetchValue('SELECT CAST(CAST(:w AS timestamptz) - make_interval(secs => ' . $inc->overlap . ') AS text)', ['w' => Coerce::str($state['wm'])]);
         $from = $from === null ? null : Coerce::str($from);
-        $limit = $inc->maxBacklog ?? $inc->backlogLimit($scan->rows($c));
         $busy = false;
 
         $retries = $scan->failed($c, self::PAGE); // read before this cycle's own failures, run last
@@ -147,11 +146,16 @@ final readonly class IncrementalRun
         // 2 the changes, after the backlog check
         $drained = false;
         if (!$busy && !$due()) {
-            if ($limit > 0 && $state['parked'] !== null && $state['recent'] === true && $state['parked'] === 'backlog') {
+            if ($inc->maxBacklog !== 0 && $state['parked'] !== null && $state['recent'] === true && $state['parked'] === 'backlog') {
                 return $result->parked('backlog');
             }
             $target = $scan->latest($c);
+            $limit = $inc->maxBacklog ?? $inc->backlogLimit(0);
             $backlog = $scan->count($c, $from, $target, $limit > 0 ? $limit : \PHP_INT_MAX - 1);
+            if ($inc->maxBacklog === null && $backlog > $limit) { // more than the least limit: only now the size of the index matters, which takes a count of all its rows
+                $limit = $inc->backlogLimit($scan->rows($c));
+                $backlog = $scan->count($c, $from, $target, $limit);
+            }
             if ($limit > 0 && $backlog > $limit) {
                 $this->park($x, 'backlog', $backlog);
 

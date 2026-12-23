@@ -31,6 +31,7 @@ use Fuzzphony\RecordLinkage\Review\ReviewDecision;
 use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Weights\InMemoryWeights;
 use Fuzzphony\RecordLinkage\Weights\Weights;
+use Fuzzphony\Tests\Integration\InterceptingConnection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
@@ -508,6 +509,11 @@ final class IncrementalTest extends TestCase
         self::assertSame('backlog', $result->parked, 'about 1 800 changes from empty: more than the default floor of 1 000');
         self::assertGreaterThan(1000, $result->backlog);
         self::assertSame(0, self::rows('inp_auto', 'rows'));
+
+        self::batch('inp_auto');
+        $connection = new InterceptingConnection(self::$connection);
+        self::assertNull(new IncrementalRun(self::$fuzzphony, $connection, self::$profiles, self::$weights)->cycle('inp_auto', null)->parked);
+        self::assertSame([], preg_grep('/^SELECT count\(\*\) FROM \S+ s WHERE/', array_column($connection->log, 0)), 'Few changes: nothing depends on the size of the index, so its rows are not counted.');
     }
 
     public function testAnUnchangedKeyIsNoOpAndARowWithNothingToLookUpLeavesItsCluster(): void
