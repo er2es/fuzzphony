@@ -37,6 +37,16 @@ class Item
         public int $price = 0,
         #[ORM\ManyToOne]
         public ?Family $family = null,
+        #[ORM\Column(type: 'text', nullable: true)]
+        public ?string $details = null,
+        #[ORM\Column(nullable: true)]
+        public ?string $brand = null,
+        #[ORM\Column]
+        public bool $active = true,
+        #[ORM\Column]
+        public string $status = 'live',
+        #[ORM\Column]
+        public bool $deleted = false,
     ) {
         $this->tags = new ArrayCollection();
         $this->reviews = new ArrayCollection();
