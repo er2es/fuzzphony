@@ -143,7 +143,7 @@ final class ContainsUpgradeTest extends TestCase
         self::assertSame([1], $off->in('cu')->query('wagnr')->get()->ids());
     }
 
-    /** @return iterable<string, array{list<array{list<string>, string, bool}>}> the contains fields, the weight of name, secret typo-tolerant */
+    /** @return iterable<string, array{non-empty-list<array{list<string>, string, bool}>}> the contains fields, the weight of name, secret typo-tolerant */
     public static function transitions(): iterable
     {
         yield 'the open field' => [[[[], 'A', true], [['name'], 'A', true]]];
@@ -158,7 +158,7 @@ final class ContainsUpgradeTest extends TestCase
      * Whatever the definition was before, and before its reindex too: who may search only the open fields finds nothing by the text of the
      * granted one, with a normal search or with a part of a word.
      *
-     * @param list<array{list<string>, string, bool}> $steps
+     * @param non-empty-list<array{list<string>, string, bool}> $steps
      */
     #[DataProvider('transitions')]
     public function testAGrantedFieldIsNeverFoundThroughAnother(array $steps): void
@@ -172,14 +172,16 @@ final class ContainsUpgradeTest extends TestCase
             $this->assertHidden($fuzzphony, $step[0], sprintf('step %d, after a refresh', $n));
             self::assertSame([1], $fuzzphony->in('cu')->query('wagner')->restrictedToFields('name', 'note')->get()->ids());
         }
+        [$contains, $weight, $secretFuzzy] = $steps[count($steps) - 1];
+        $fuzzphony = $this->fuzzphony($contains, $weight, $secretFuzzy, 'ROLE_X');
         $fuzzphony->reindex('cu');
-        $this->assertHidden($fuzzphony, $step[0], 'after the reindex');
+        $this->assertHidden($fuzzphony, $contains, 'after the reindex');
         self::assertSame([1], $fuzzphony->in('cu')->query('name:wagnr')->restrictedToFields('name', 'note')->get()->ids());
-        if (in_array('name', $step[0], true)) {
+        if (in_array('name', $contains, true)) {
             self::assertSame([1], $this->found($fuzzphony, ['name'], 'wagn'));
             self::assertSame([1, 3], $this->found($fuzzphony, ['name'], 'GNE'));
         }
-        if (in_array('secret', $step[0], true)) {
+        if (in_array('secret', $contains, true)) {
             self::assertSame([1], $this->found($fuzzphony, ['secret'], 'alru'));
         }
     }

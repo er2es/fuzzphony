@@ -699,7 +699,11 @@ final readonly class PostgresInspector
         $expected = array_keys($this->schema->indexes($index));
         foreach (array_keys($valid) as $name) {
             if (!in_array($name, $expected, true) && OpenClass::isOpenClassName($name)) {
-                $checks[] = Check::error('Index ' . $name, sprintf('STALE (built for other %s fields; no search uses it)', str_contains($name, '__' . OpenClass::CONTAINS) ? 'contains' : 'granted'), sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply"', $this->names->index($name)));
+                $checks[] = Check::error(
+                    'Index ' . $name,
+                    sprintf('STALE (built for other %s fields; no search uses it)', str_contains($name, '__' . OpenClass::CONTAINS) ? 'contains' : 'granted'),
+                    sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply"', $this->names->index($name)),
+                );
             } elseif (!in_array($name, $expected, true) && preg_match('/_' . IndexRequirements::NAME_TAIL . '$/', $name) === 1) {
                 $checks[] = Check::warning('Index ' . $name, 'STALE (a linkage trigram index no profile asks for; it costs every write)', sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply" (with linkage configured)', $this->names->index($name)));
             }

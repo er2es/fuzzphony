@@ -111,7 +111,7 @@ final class ContainsIndexKindsTest extends TestCase
         $fuzzphony = $this->install(IndexDefinition::builder(self::LONG)->fromTable('fz_ck_order')->field('title', 'A', contains: true)->sync('manual'));
         $indexes = fn(): array => array_column($this->connection->fetchAll("SELECT indexname FROM pg_indexes WHERE tablename = 'fuzzphony_" . self::LONG . "' ORDER BY indexname"), 'indexname');
         $before = $indexes();
-        self::assertCount(1, preg_grep('/__contains_fld_fz_[0-9a-f]{8}$/', $before) ?: []);
+        self::assertCount(1, array_filter($before, static fn(mixed $name): bool => preg_match('/__contains_fld_fz_[0-9a-f]{8}$/', Coerce::str($name)) === 1));
 
         $fuzzphony->schema()->apply($this->connection);
         self::assertSame($before, $indexes());
