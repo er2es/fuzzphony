@@ -9,6 +9,7 @@ use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use Fuzzphony\Bundle\FuzzphonyBundle;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\ApplicationListener;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\BadgeNumberType;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\NotDeletedFilter;
 use Fuzzphony\Tests\Integration\Bridge\DoctrineTestCase;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
@@ -133,12 +134,12 @@ final class AdminKernel extends Kernel
         $database = DoctrineTestCase::dbalParams(PostgresTestCase::dsn()) + ['server_version' => '15.0'];
         $mapping = static fn(string $directory): array => ['type' => 'attribute', 'dir' => self::FIXTURES . '/' . $directory, 'prefix' => 'Fuzzphony\\Tests\\Fixtures\\EasyAdmin\\' . $directory, 'is_bundle' => false];
         $container->extension('doctrine', [
-            'dbal' => ['default_connection' => 'default', 'connections' => ['default' => $database, 'remote' => $database]],
+            'dbal' => ['default_connection' => 'default', 'types' => ['badge_number' => BadgeNumberType::class], 'connections' => ['default' => $database, 'remote' => $database]],
             'orm' => ['default_entity_manager' => 'default', 'entity_managers' => [
                 'default' => [
                     'connection' => 'default',
                     'naming_strategy' => 'doctrine.orm.naming_strategy.underscore_number_aware',
-                    'mappings' => ['Entity' => $mapping('Entity'), 'Uid' => $mapping('Uid')],
+                    'mappings' => ['Entity' => $mapping('Entity'), 'Ids' => $mapping('Ids')],
                     'filters' => ['not_deleted' => ['class' => NotDeletedFilter::class, 'enabled' => false]],
                 ],
                 'remote' => ['connection' => 'remote', 'mappings' => ['Remote' => $mapping('Remote')]],

@@ -154,7 +154,9 @@ abstract class ListScenarios extends AdminTestCase
         yield 'the other kind of the same table' => ['/admin/supplier', 'wagner', 'wagnre', ['Wagner Timber']];
         yield 'both kinds together' => ['/admin/party', 'wagner', 'wagnre', ['Katalin Wagner', 'Wagner Timber']];
         yield 'another entity with the same short name' => ['/admin/archived-item', 'copper', 'coppre', ['Copper kettle']];
-        yield 'ids that are objects' => ['/admin/parcel', 'fragile', 'frgaile', ['Fragile glass']];
+        yield 'the id is a ULID' => ['/admin/parcel', 'fragile', 'frgaile', ['Fragile glass']];
+        yield 'the id is a UUID' => ['/admin/crate', 'oranges', 'ornages', ['Oranges from Valencia']];
+        yield 'the id has a type of the application' => ['/admin/badge', 'watchman', 'watchamn', ['Night watchman']];
         yield 'fields set by the dashboard' => ['/office/review', 'wireless', 'wirelses', ['Fits small hands', 'Fits big hands too']];
         yield 'a controller that needs a request' => ['/admin/memo', 'shopping', 'shoping', ['Shopping list']];
         yield 'a controller that asks for the user' => ['/admin/ticket', 'printer', 'pritner', ['Printer is offline']];
@@ -202,7 +204,9 @@ abstract class ListScenarios extends AdminTestCase
     /** @return iterable<string, array{string, string, string, list<string>, list<string>}> */
     public static function guardedTexts(): iterable
     {
-        yield 'a field' => ['/admin/guarded-item', 'quicksilver', 'quicksivler', ['Floor lamp'], []];
+        yield 'a field' => ['/admin/guarded-item', 'marmaduke', 'marmaudke', ['Floor lamp'], []];
+        yield 'a part of its text' => ['/admin/guarded-item', 'armadu', 'armadu', ['Floor lamp'], []];
+        yield 'a field whose name says it is secret' => ['/admin/guarded-item', 'quicksilver', 'quicksilver', ['Floor lamp'], []];
         yield 'an association' => ['/admin/guarded-item', 'lighting', 'ligthing', ['Desk lamp', 'Floor lamp'], []];
         yield 'a word that is also in a visible field' => ['/admin/guarded-item', 'mouse', 'mosue', ['Garden bench', 'Mouse pad', 'Wired mouse', 'Wireless mouse'], ['Mouse pad', 'Wired mouse', 'Wireless mouse']];
         yield 'search fields that depend on the user' => ['/admin/ticket', 'lawsuit', 'lawsuit', ['Printer is offline'], []];
