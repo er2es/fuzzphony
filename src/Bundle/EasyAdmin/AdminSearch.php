@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Fuzzphony\Bundle\EasyAdmin;
 
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\DBAL\Types\Type;
 use Doctrine\ORM\Query\Expr\Andx;
 use Doctrine\ORM\Query\Expr\Orx;
 use Doctrine\ORM\Query\Parameter;
@@ -55,24 +54,24 @@ final class AdminSearch
     ) {}
 
     /**
-     * @param list<mixed>  $foreign  conditions of the application that were there before
-     * @param list<string> $typedIds ids typed as they are: these rows come first
+     * @param list<string|\Stringable> $foreign  conditions of the application that were there before
+     * @param bool                     $widened  with OR: they list more rows, whatever was typed
+     * @param list<string>             $typedIds ids typed as they are: these rows come first
      *
      * @return \Closure(): void what to change in the query, once everything that can fail is done
      */
-    public function first(QueryBuilder $query, Andx|Orx|Lookup $found, array $foreign, array $typedIds): \Closure
+    public function first(QueryBuilder $query, Andx|Orx|Lookup $found, array $foreign, bool $widened, array $typedIds): \Closure
     {
         $condition = $found instanceof Lookup ? $this->lookup($query, $found) : '(' . $found . ')';
         $this->condition = $condition;
         $list = clone $query;
-        $list->where(new Andx([$condition, ...$foreign]));
+        self::keepUsed($list, [], static fn(): QueryBuilder => $list->where(new Andx([$condition, ...($widened ? [] : $foreign)])));
         [$condition, $parameters, $order] = $this->settle($list, $condition, [], fn(): array => $this->ranked($this->text())) ?? $this->closest($list) ?? [$condition, [], []];
         $order = array_fill_keys(array_map(strtolower(...), $typedIds), -1) + $order;
 
-        return function () use ($query, $foreign, $condition, $parameters, $order): void {
-            $query->where(new Andx([$condition, ...$foreign]));
+        return function () use ($query, $foreign, $widened, $condition, $parameters, $order): void {
+            self::keepUsed($query, $parameters, static fn(): QueryBuilder => $query->where($widened ? new Orx([$condition, ...$foreign]) : new Andx([$condition, ...$foreign])));
             $this->condition = $condition;
-            self::setParameters($query, $parameters);
             if ($this->search->getCustomSort() === []) {
                 RankedIds::order($query, $this->idField, $order, self::ORDER);
             }
@@ -174,24 +173,40 @@ final class AdminSearch
     private function listed(QueryBuilder $list, string $condition, array $parameters, int $limit = 1): array
     {
         $rows = clone $list;
-        $this->replace($rows->select($this->alias . '.' . $this->idField)->resetDQLPart('orderBy'), $condition, $parameters);
-        $connection = $list->getEntityManager()->getConnection();
-        $type = Type::getType((string) $list->getEntityManager()->getClassMetadata($list->getRootEntities()[0])->getTypeOfField($this->idField));
+        $this->replace($rows, $condition, $parameters, fn(): QueryBuilder => $rows->select($this->alias . '.' . $this->idField)->resetDQLPart('orderBy'));
 
-        return array_values(array_map(
-            static fn(mixed $id): string => Coerce::str($type->convertToDatabaseValue($id, $connection->getDatabasePlatform())),
-            $rows->setFirstResult(0)->setMaxResults($limit)->getQuery()->getSingleColumnResult(),
-        ));
+        // as the database has them, whatever object the entity makes of its id
+        return array_values(array_map(Coerce::str(...), $rows->setFirstResult(0)->setMaxResults($limit)->getQuery()->getSingleColumnResult()));
+    }
+
+    /**
+     * Another condition in place of ours. The parameters only the old one used go with it: Doctrine refuses a value nobody uses.
+     *
+     * @param array<string, string>            $parameters
+     * @param (\Closure(): QueryBuilder)|null $change
+     */
+    private function replace(QueryBuilder $query, string $condition, array $parameters, ?\Closure $change = null): void
+    {
+        $where = $query->getDQLPart('where');
+        self::keepUsed($query, $parameters, function () use ($query, $where, $condition, $change): void {
+            if (is_string($where) || is_object($where)) {
+                $query->add('where', $this->replaced($where, $condition));
+            }
+            $change?->__invoke();
+        });
     }
 
     /** @param array<string, string> $parameters */
-    private function replace(QueryBuilder $query, string $condition, array $parameters): void
+    private static function keepUsed(QueryBuilder $query, array $parameters, \Closure $change): void
     {
-        $where = $query->getDQLPart('where');
-        if (is_string($where) || is_object($where)) {
-            $query->add('where', $this->replaced($where, $condition));
+        $uses = static fn(string $dql, string $name): bool => preg_match('/:' . preg_quote($name, '/') . '\b/', $dql) === 1;
+        $before = $query->getDQL();
+        $change();
+        foreach ($parameters as $name => $value) {
+            $query->setParameter($name, $value);
         }
-        self::setParameters($query, $parameters);
+        $after = $query->getDQL();
+        $query->setParameters(new ArrayCollection(array_values($query->getParameters()->filter(static fn(Parameter $p): bool => $uses($after, $p->getName()) || !$uses($before, $p->getName()))->toArray())));
     }
 
     private function replaced(string|object $part, string $condition): string|object
@@ -202,22 +217,6 @@ final class AdminSearch
             is_string($part) => str_replace($this->condition, $condition, $part),
             default => $part,
         };
-    }
-
-    /**
-     * With EasyAdmin's and our parameters of the conditions that are gone removed: Doctrine refuses a value nobody uses.
-     *
-     * @param array<string, string> $parameters
-     */
-    private static function setParameters(QueryBuilder $query, array $parameters): void
-    {
-        foreach ($parameters as $name => $value) {
-            $query->setParameter($name, $value);
-        }
-        $dql = $query->getDQL();
-        $query->setParameters(new ArrayCollection(array_values($query->getParameters()->filter(
-            static fn(Parameter $p): bool => preg_match('/^(?:query_for_|fuzzphony_)/', $p->getName()) !== 1 || preg_match('/:' . preg_quote($p->getName(), '/') . '\b/', $dql) === 1,
-        )->toArray())));
     }
 
     /**

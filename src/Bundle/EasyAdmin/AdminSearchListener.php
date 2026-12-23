@@ -114,7 +114,7 @@ final readonly class AdminSearchListener
         $search = $this->searches[$query] = new AdminSearch($this->fuzzphony, $this->engine, $admin->index, $fields, $event->getSearchDto(), $alias, $idField);
         $typed = array_filter(array_map(static fn(string $parameter): mixed => $values[$parameter] ?? null, $conditions->typedIds($where)), is_scalar(...));
 
-        return $search->first($query, $conditions->rewrite($where, static fn(Lookup $part): string => $search->lookup($query, $part)), $foreign, array_values(array_map(Coerce::str(...), $typed)));
+        return $search->first($query, $conditions->rewrite($where, static fn(Lookup $part): string => $search->lookup($query, $part)), $foreign, $where instanceof Orx, array_values(array_map(Coerce::str(...), $typed)));
     }
 
     /**
