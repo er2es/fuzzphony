@@ -41,7 +41,7 @@ final class FallbackTest extends AdminTestCase
         $other = self::database();
         $other->execute('BEGIN');
         $other->execute("UPDATE ea_item SET price = price WHERE sku = 'PIN-1'");
-        self::database()->execute("UPDATE ea_item SET details = 'changed' WHERE sku = 'TV-8011'");
+        self::database()->execute("UPDATE ea_item SET details = concat(details, ' changed') WHERE sku = 'TV-8011'");
         self::assertEasyAdminAnswers();
 
         $other->execute('COMMIT');
@@ -78,7 +78,7 @@ final class FallbackTest extends AdminTestCase
         self::rowsChanged();
         self::database()->execute(sprintf('DROP TABLE %s CASCADE', self::table()));
         self::assertEasyAdminAnswers();
-        self::assertSame(1, self::database()->execute("UPDATE ea_item SET details = 'changed' WHERE sku = 'TV-8011'"), 'Rows are saved as before.');
+        self::assertSame(1, self::database()->execute("UPDATE ea_item SET details = concat(details, ' changed') WHERE sku = 'TV-8011'"), 'Rows are saved as before.');
 
         self::on()->console('fuzzphony:easyadmin', ['--apply' => true]);
         self::assertTheIndexAnswers();
@@ -89,7 +89,7 @@ final class FallbackTest extends AdminTestCase
     {
         self::database()->execute('TRUNCATE ' . self::table());
         self::assertEasyAdminAnswers();
-        self::database()->execute("UPDATE ea_item SET details = 'changed' WHERE sku = 'TV-8011'");
+        self::database()->execute("UPDATE ea_item SET details = concat(details, ' changed') WHERE sku = 'TV-8011'");
         self::assertEasyAdminAnswers();
 
         self::on()->console('fuzzphony:easyadmin', ['--apply' => true]);

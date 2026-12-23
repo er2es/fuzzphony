@@ -89,10 +89,10 @@ abstract class AdminTestCase extends TestCase
                 $app->close();
             }
         }
-        self::$apps = [];
-        if (self::$rows) {
+        if (self::$apps !== []) { // whatever the last test has done to the rows: the next class finds nothing of this one
             AdminData::drop(self::database());
-            self::$rows = false;
         }
+        self::$apps = [];
+        self::$rows = false;
     }
 }

@@ -197,7 +197,7 @@ fuzzphony:
   EasyAdmin's own search answers, a migration goes through, and `fuzzphony:doctor` and `fuzzphony:easyadmin --apply` say what is missing.
 - **Some lists keep EasyAdmin's own search**, and `fuzzphony:easyadmin` says why: an entity with a composite id, with JOINED inheritance,
   or without a text property, and a controller with `setSearchFields(null)`.
-- **One and two letter words are not looked up in the index.** They are searched as before, at about the speed of before.
+- **One and two letter words are not looked up in the index.** They are searched as before, and ranking the rows makes them somewhat slower.
 - **Words of up to three letters and words with a digit are not corrected**: too many others are one letter or digit away.
 - **A text of more than 32 words or 255 characters** is left to EasyAdmin's own search.
 - **A word that is only similar lists 1,000 rows at most.** Rows with the typed text or its closest spelling have no limit. In a longer
