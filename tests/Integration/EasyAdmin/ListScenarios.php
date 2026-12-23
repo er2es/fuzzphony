@@ -85,22 +85,26 @@ abstract class ListScenarios extends AdminTestCase
 
     public function testEveryRowIsOnExactlyOnePage(): void
     {
-        $seen = [];
-        for ($page = 1; $page <= 11; ++$page) {
-            $found = static::admin()->search('/admin/contact', 'common', ['page' => $page]);
-            self::assertSame(AdminData::CONTACTS, $found->total);
-            self::assertCount(100, $found->ids);
-            $seen = [...$seen, ...$found->ids];
+        foreach (static::spellings('common', 'comon') as $text) {
+            $seen = [];
+            for ($page = 1; $page <= 11; ++$page) {
+                $found = static::admin()->search('/admin/contact', $text, ['page' => $page]);
+                self::assertSame(AdminData::CONTACTS, $found->total, $text);
+                self::assertCount(100, $found->ids, $text);
+                $seen = [...$seen, ...$found->ids];
+            }
+            self::assertCount(AdminData::CONTACTS, array_unique($seen), $text);
         }
-        self::assertCount(AdminData::CONTACTS, array_unique($seen));
     }
 
-    public function testEveryPageOfASortedList(): void
+    public function testTheLastPageOfASortedList(): void
     {
-        $found = static::admin()->search('/admin/contact', 'common', ['sort' => ['name' => 'DESC'], 'page' => 11]);
-        self::assertSame(AdminData::CONTACTS, $found->total);
-        self::assertSame('Common contact 0100', $found->rows[0]);
-        self::assertSame('Common contact 0001', $found->rows[99]);
+        foreach (static::spellings('common', 'comon') as $text) {
+            $found = static::admin()->search('/admin/contact', $text, ['sort' => ['name' => 'DESC'], 'page' => 11]);
+            self::assertSame(AdminData::CONTACTS, $found->total, $text);
+            self::assertSame('Common contact 0100', $found->rows[0], $text);
+            self::assertSame('Common contact 0001', $found->rows[99], $text);
+        }
     }
 
     public function testTheAutocompleteOfAnAssociation(): void
@@ -237,6 +241,14 @@ abstract class ListScenarios extends AdminTestCase
     {
         self::assertFinds($expected, self::ITEMS, $typed, $typo);
         self::assertFinds([], self::ITEMS, $typed, $typo, ['app' => 'not_deleted']);
+    }
+
+    /** The clerk has an invoice for the "Huges Brothers". The boss does not see it, and finds Walter Hughes with the same mistake. */
+    public function testTheRowsOfAnotherTenantAreNotFoundAndDoNotCount(): void
+    {
+        self::assertFinds(['Walter Hughes'], '/admin/invoice', 'hughes', 'huges');
+        self::assertFinds(['Huges Brothers'], '/admin/invoice', 'huges', 'hugse', user: 'clerk');
+        self::assertFinds([], '/admin/invoice', 'brothers', 'borthers');
     }
 
     /** The first controller names every property, the second one the code alone. */
