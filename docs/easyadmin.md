@@ -18,7 +18,10 @@ composer require fuzzphony/fuzzphony
 Symfony Flex registers the bundle. Without Flex, add it to `config/bundles.php`:
 
 ```php
-Fuzzphony\Bundle\FuzzphonyBundle::class => ['all' => true],
+return [
+    // ...
+    Fuzzphony\Bundle\FuzzphonyBundle::class => ['all' => true],
+];
 ```
 
 Switch it on:
