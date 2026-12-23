@@ -9,6 +9,13 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [1.2.7] - Unreleased
+
+### Added
+
+- **Field option `contains`: a field can be found by any part of a word through an index** (`gner` finds "Wagner"), for the EasyAdmin integration; a normal
+  search does not use it yet. Off by default; to turn it on, run `fuzzphony:schema --apply` and `fuzzphony:reindex`. See [`contains` on a field](docs/configuration.md#contains-on-a-field).
+
 ## [1.2.6] - 2026-12-23
 
 Fixes for changes that the index could miss when several things happened at the same moment, and for record linkage (experimental). Run `bin/console fuzzphony:schema --apply` (see [UPGRADE](UPGRADE.md)): the sync fixes are in the installed functions.
@@ -1859,7 +1866,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.6...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.7...HEAD
+[1.2.7]: https://github.com/er2es/fuzzphony/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/er2es/fuzzphony/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/er2es/fuzzphony/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/er2es/fuzzphony/compare/v1.2.3...v1.2.4

@@ -118,10 +118,11 @@ Fuzzphony never alters your tables. Each index lives in its own table, `fuzzphon
 [Fuzzphony's schema](configuration.md#fuzzphonys-schema) (`public` unless configured; [ADR 0001](adr/0001-sidecar-table.md)); see [Index definitions](configuration.md#concepts) for its contents.
 
 Its columns: `tsv` (all fields' weighted vectors joined), `fz` (the fuzzy fields' normalised text), `exact` (the primary field's normalised
-text), one `t_<field>` per field (its own vector: field scoping, restricted viewers), one `z_<field>` per fuzzy field (its own normalised
-text), the filters' `f_<filter>` and the bookkeeping columns. A per-field column whose value another column of the row holds
-is written empty (`Names::sharedColumns()`): `t_<field>` of an index of one field (= `tsv`), `z_<field>` of the primary field (= `exact`)
-and of the only fuzzy field (= `fz`). The row's `field_map` (text, `Names::fieldMap()`) lists those pairs as the row was written
+text), one `t_<field>` per field (its own vector: field scoping, restricted viewers), one `z_<field>` per fuzzy or
+[`contains`](configuration.md#contains-on-a-field) field (its own normalised text), the filters' `f_<filter>` and the bookkeeping columns.
+A per-field column whose value another column of the row holds is written empty (`Names::sharedColumns()`): `t_<field>` of an index of one
+field (= `tsv`), `z_<field>` of the primary field (= `exact`) and of the only fuzzy field (= `fz`); a `contains` field always keeps its own,
+because the index of these fields is over it. The row's `field_map` (text, `Names::fieldMap()`) lists those pairs as the row was written
 (`t_name=tsv,z_name=exact`); each pair is a fact about that row whatever definition comes later. A reader takes the other column only
 for a row written with the current map (`CASE WHEN s.field_map = 'z_name=exact' THEN s.exact ELSE s."z_name" END`, built by
 `Names::fieldFuzzy()` / `fieldVector()`; an equality costs a row about as much as reading the column), and the row's own column for any
@@ -144,6 +145,11 @@ trigrams as `fz` for every row the current definition wrote, so the index would 
 viewer looks its typos up in `fz` (a superset; a row an earlier definition wrote may hold a now-granted field's text there until the
 reindex, which the recheck removes) and its words in `open_tsv`. Statements never name an index, only the expression it is over, so a
 process that still trusts a dropped one runs the same statement without it.
+
+An index with a `contains` field has one more, `...__contains_fld_fz_<hash>`: a trigram index over the `z_` columns of all `contains` fields
+(`OpenClass::containsIndex()`). `ContainsSql` asks it for `LIKE '%part%'` on the normalised text; no search statement uses it. Its name ends
+like those of the per-field indexes, so it is replaced like them: other `contains` fields give another hash, and the apply builds that index
+before it drops the old one.
 
 `fuzzphony_meta` (same schema) records, per index, the sidecar layout version, a hash of the
 definition it was applied with and a hash of the definition its documents were built from; `fuzzphony:doctor` compares them with the current definition.

@@ -41,7 +41,8 @@ The `fuzzphony:*` commands, the doctor and the configuration wizard. Back to the
 
 `fuzzphony:schema` without `--apply` only prints the SQL, so you can review it first. An index with a `granted` field gets two more
 indexes (`...__open_fz_<hash>`, `...__open_tsv_<hash>`, over its open fields; the trigram one only when a `granted` field is fuzzy, else it would copy `fz`; the hash follows their definition, so when the `granted` fields change the apply builds the new ones `CONCURRENTLY` and drops the old with `DROP INDEX CONCURRENTLY`, found by the end of the name at any length; a failed drop is a warning, run the apply again; `--dump-migration` leaves it out; the doctor reports an old one as stale until then); when the apply built or dropped one
-of them on a table that was there, the command asks you to restart long-running workers (they look these up once per process). See
+of them on a table that was there, the command asks you to restart long-running workers (they look these up once per process). The index of the
+[`contains`](configuration.md#contains-on-a-field) fields (`...__contains_fld_fz_<hash>`) is replaced in the same way and needs no restart. See
 [Reindexing and orphan pruning](sync.md#reindexing-and-orphan-pruning) for what `--no-prune` and
 `--prune-empty` are for.
 

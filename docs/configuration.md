@@ -7,7 +7,7 @@ How to describe an index, set up the Symfony bundle, and build the index. Back t
 An index definition has:
 
 - a source: a table, or any `SELECT` with joins;
-- searchable fields, each with a weight A–D, an optional `fuzzy` flag (typo tolerance) and an optional `code` flag (invoice numbers and SKUs, see [Codes and numbers](searching.md#codes-and-numbers));
+- searchable fields, each with a weight A–D, an optional `fuzzy` flag (typo tolerance), an optional `code` flag (invoice numbers and SKUs, see [Codes and numbers](searching.md#codes-and-numbers)) and an optional [`contains`](#contains-on-a-field) flag (any part of a word);
 - typed filters;
 - optional boost and recency columns;
 - ranking profiles and thresholds (see [Ranking and thresholds](ranking.md));
@@ -354,7 +354,7 @@ class Product
 `tenant` and `log` (`false` keeps the index out of the [search log](analytics.md#keeping-a-search-or-an-index-out-of-the-log)).
 
 An index name matches `[a-z_][a-z0-9_]*`, at most 48 characters, and must not contain `__` (two underscores): that is reserved for the objects of an
-index (`fuzzphony_<index>__tsv`, `__fz`, `__f_<filter>`, `__pkey`, `__open_...`, and its rebuild objects `__next`, `__changes`).
+index (`fuzzphony_<index>__tsv`, `__fz`, `__f_<filter>`, `__pkey`, `__open_...`, `__contains_...`, and its rebuild objects `__next`, `__changes`).
 
 Filter and field names are always snake_case, even on a camelCase property: `bool $inStock` becomes the filter `in_stock`.
 
@@ -651,6 +651,24 @@ the field's values as a list (no source column of that name is needed).
 `granted: ROLE_HR` marks a field that only some viewers may search and see: `#[SearchField('B', granted: 'ROLE_HR')]`, the builder's
 `->field('salary', 'B', granted: 'ROLE_HR')`, YAML `salary: { weight: B, granted: ROLE_HR }` (and the same key in a plain PHP array). It needs no schema
 change and no reindex, and does nothing until `authorization` is enabled.
+
+### `contains` on a field
+
+`contains: true` makes a field findable by any part of its text through an index: `gner` finds "Wagner", `0042` finds `INV-2024-0042`. It answers what
+`LIKE '%gner%'` asks, ignoring case and accents, without reading the whole table. Write `#[SearchField('A', contains: true)]`, the builder's
+`->field('name', 'A', contains: true)`, or YAML `name: { weight: A, contains: true }`. It is off by default and does not depend on `fuzzy`.
+
+**A normal search does not use it.** `->query('gner')` returns the same hits with the same scores with and without it, and no search option asks for it
+yet. It is there for the EasyAdmin integration, which must find every row that EasyAdmin's own `LIKE` search finds; elsewhere it only costs disk and a little time on every write.
+
+- The index works on groups of three letters or digits. A part of one or two is found too, but by reading the whole index table.
+- A sign counts as a space, in the text and in the part: `ab-12` asks for `ab 12`, `%` and `_` are not wildcards, and a part made only of signs finds nothing.
+- It can be combined with `fuzzy`, `code` and `granted`, with several sources and with a composite key. A `many` field and `analyzer: cjk` are refused
+  (CJK text is already searched by pairs of characters).
+- It costs a column with the field's normalised text and one trigram index over all `contains` fields ([measured](benchmarks.md#what-each-option-costs-in-disk)).
+- Turning it on or off changes the definition: run `fuzzphony:schema --apply`, then `fuzzphony:reindex`. Until the reindex is done, a part of a word does
+  not find the older documents, and a typo may miss them in a search limited to that field (`name:wagnr`) or for a viewer who may not see every field.
+  Every other search goes on as before.
 
 ### `analyzer: cjk` on a field
 
