@@ -95,7 +95,7 @@ final class EasyAdminCommandTest extends AdminTestCase
         self::assertSame($before, self::database()->fetchValue($filled));
     }
 
-    /** A new word is found by its likeness; the next run teaches it to the correction of typing mistakes, which is exact. */
+    /** The correction of typing mistakes takes the closest word it knows; the next run teaches it the words of the rows added since. */
     public function testItLearnsTheWordsOfNewRows(): void
     {
         self::database()->execute("INSERT INTO ea_contact (id, name) VALUES (5001, 'Abernethy')");
@@ -103,7 +103,7 @@ final class EasyAdminCommandTest extends AdminTestCase
         self::database()->execute("INSERT INTO ea_contact (id, name) VALUES (5002, 'Abernathy')");
         $search = static fn(): array => self::on()->search('/admin/contact', 'abernahty')->rows;
 
-        self::assertContains('Abernathy', $search());
+        self::assertSame(['Abernethy'], $search());
         self::on()->console(self::COMMAND, ['--apply' => true]);
         self::assertSame(['Abernathy'], $search());
     }
