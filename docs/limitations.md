@@ -52,7 +52,8 @@ What to do: set `typo.similarity` to a number to use one value for every word (i
 from the middle of a word only through typo tolerance: `phone` finds `smartphone` that way, but only in a fuzzy field, only while exact matching finds
 fewer than `typo.fallback_below` hits, and as a look-alike, never as a guarantee.
 
-What to do: if a column needs a guaranteed substring match (a part-number fragment), keep a `LIKE` (with a trigram index) on it next to Fuzzphony.
+What to do: if a column needs a guaranteed substring match (a part-number fragment), keep a `LIKE` (with a trigram index) on it next to Fuzzphony. The
+EasyAdmin integration does find any part of a word, through [`contains` fields](configuration.md#contains-on-a-field); `->query()` has no option for that yet.
 
 ### Codes with a hyphen before digits, a dot or a slash
 
