@@ -591,8 +591,8 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         if (is_array($config['easyadmin'] ?? null) && ($config['easyadmin']['enabled'] ?? false) === true) {
             $this->registerEasyAdmin($services, $builder, $settings, $config['easyadmin'], $hasOrm);
-        } elseif ($hasOrm && interface_exists(CrudControllerInterface::class)) {
-            // switched off: the command stays, to remove the indexes and triggers of the time before
+        } elseif ($hasOrm && array_key_exists('EasyAdminBundle', $builder->hasParameter('kernel.bundles') ? (array) $builder->getParameter('kernel.bundles') : [])) {
+            // switched off in an application with EasyAdmin: the command stays, to remove the indexes and triggers of the time before
             $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]);
             $admin = $settings->hasSeparateAdmin() ? '.admin' : '';
             $none = static fn() => inline_service(AdminIndexes::class)->args([service('doctrine'), tagged_locator('fuzzphony.none'), tagged_locator('fuzzphony.none'), $settings->connectionName]);

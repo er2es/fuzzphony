@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\Bundle;
 
+use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use Fuzzphony\Bundle\Command\EasyAdminCommand;
 use Fuzzphony\Bundle\FuzzphonyBundle;
 use Fuzzphony\Core\Exception\InvalidConfiguration;
@@ -29,6 +30,12 @@ final class FuzzphonyBundleEasyAdminTest extends TestCase
 
         self::assertSame([EasyAdminCommand::class], self::services($container));
         self::assertFalse($container->getDefinition(EasyAdminCommand::class)->getArgument(4));
+    }
+
+    /** The package may be there for another application of the repository, or without Doctrine: then there is nothing to clean up. */
+    public function testAnApplicationWithoutTheBundleOfEasyAdminGetsNoCommand(): void
+    {
+        self::assertSame([], self::services($this->load([], bundles: [])));
     }
 
     /** @return iterable<string, array{mixed, string, list<string>, 3?: int|null}> the option, the environment, the ways to an index, rows after a migration */
@@ -96,12 +103,16 @@ final class FuzzphonyBundleEasyAdminTest extends TestCase
         FuzzphonyBundle::assertEasyAdminPackage(false);
     }
 
-    /** @param array<string, mixed> $config */
-    private function load(array $config, string $environment = 'prod', bool $orm = true): ContainerBuilder
+    /**
+     * @param array<string, mixed>        $config
+     * @param array<string, class-string> $bundles
+     */
+    private function load(array $config, string $environment = 'prod', bool $orm = true, array $bundles = ['EasyAdminBundle' => EasyAdminBundle::class]): ContainerBuilder
     {
         $container = $this->kernelContainer();
         $container->setParameter('kernel.environment', $environment);
         $container->setParameter('fuzzphony.doctrine_orm', $orm);
+        $container->setParameter('kernel.bundles', $bundles);
         $extension = new FuzzphonyBundle()->getContainerExtension();
         self::assertNotNull($extension);
         $extension->load([$config], $container);
