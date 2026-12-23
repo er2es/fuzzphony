@@ -159,7 +159,7 @@ final class PublicApiTest extends TestCase
 
         self::assertSame([], $wrong);
         self::assertCount(121, self::PUBLIC);
-        self::assertCount(447, self::classes());
+        self::assertCount(451, self::classes());
     }
 
     public function testEveryExceptionTheLinkQueryDocumentsIsPublicApi(): void
