@@ -227,7 +227,13 @@ final readonly class Names
     public function syncFunctionName(IndexDefinition $index, Watch $watch): string
     {
         // the hash keeps `public.t` and `public_t` (and source "a__b" + table "c" from "a" + "b__c") apart, like watchFunctionName()
-        return self::limit(self::PREFIX . 'sync_' . $index->name . '__' . ($watch->source !== null ? $watch->source . '__' : '') . str_replace('.', '_', $watch->table) . '_' . substr(md5(Ident::quote($watch->table) . "|" . (string) $watch->source), 0, 8));
+        $table = Ident::quote($watch->table) . '|' . (string) $watch->source;
+        // a table watched several times (two associations to the same table) has a function per watch; the first keeps the name it always had
+        $same = array_values(array_filter($index->effectiveWatches(), static fn(Watch $w): bool => Ident::quote($w->table) . '|' . (string) $w->source === $table));
+        $identity = static fn(Watch $w): array => [$w->affectedIds, $w->keyColumn, $w->keyColumns, $w->columns];
+        $no = (int) array_find_key($same, static fn(Watch $w): bool => $identity($w) === $identity($watch));
+
+        return self::limit(self::PREFIX . 'sync_' . $index->name . '__' . ($watch->source !== null ? $watch->source . '__' : '') . str_replace('.', '_', $watch->table) . '_' . substr(md5($table . ($no > 0 ? '|' . $no : '')), 0, 8));
     }
 
     public function syncFunction(IndexDefinition $index, Watch $watch): string

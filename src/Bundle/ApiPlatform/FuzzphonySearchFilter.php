@@ -9,6 +9,7 @@ use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
 use Doctrine\ORM\QueryBuilder;
 use Fuzzphony\Bridge\Doctrine\EntityLoader;
+use Fuzzphony\Bridge\Doctrine\RankedIds;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Search\ActorResolver;
 use Fuzzphony\Core\Search\Hit;
@@ -50,30 +51,14 @@ final readonly class FuzzphonySearchFilter implements FilterInterface
             $search = $search->asActor($this->actors->resolve()); // an ActorRequired becomes a 403 in SearchExceptionListener
         }
         $result = $search->get();
-        $alias = $queryBuilder->getRootAliases()[0];
         $metadata = $queryBuilder->getEntityManager()->getClassMetadata($resourceClass);
         $idField = $metadata->getSingleIdentifierFieldName();
         $matching = EntityLoader::fittingIds($metadata, $idField, array_map(static fn(Hit $hit): int|string => $hit->id, EntityLoader::hitsOfClass($this->fuzzphony, $result->hits, $resourceClass))); // an id that cannot be an id of the entity matches nothing
 
-        if ($matching === []) {
-            $queryBuilder->andWhere('1 = 0');
-
-            return;
+        RankedIds::only($queryBuilder, $idField, $matching, $queryNameGenerator->generateParameterName('fuzzphony_ids'));
+        if ($matching !== []) {
+            RankedIds::order($queryBuilder, $idField, $matching, $queryNameGenerator->generateParameterName('fuzzphony_rank'));
         }
-
-        $ids = $queryNameGenerator->generateParameterName('fuzzphony_ids');
-        $queryBuilder->andWhere(sprintf('%s.%s IN (:%s)', $alias, $idField, $ids))->setParameter($ids, $matching);
-
-        // Keep Fuzzphony's order: CASE on the id, as a hidden select used for sorting.
-        $cases = [];
-        foreach ($matching as $position => $id) {
-            $parameter = $queryNameGenerator->generateParameterName('fuzzphony_rank');
-            $cases[] = sprintf('WHEN %s.%s = :%s THEN %d', $alias, $idField, $parameter, $position);
-            $queryBuilder->setParameter($parameter, $id);
-        }
-        $queryBuilder
-            ->addSelect(sprintf('(CASE %s ELSE %d END) AS HIDDEN fuzzphony_rank', implode(' ', $cases), count($cases)))
-            ->orderBy('fuzzphony_rank', 'ASC');
     }
 
     /** @return array<string, array{property?: string, type?: string, required?: bool, description?: string, strategy?: string, is_collection?: bool, schema?: array<string, mixed>}> */

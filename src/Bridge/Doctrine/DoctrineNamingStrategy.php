@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Bridge\Doctrine;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Fuzzphony\Core\Definition\CompositeKeyNaming;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\NamingStrategy;
@@ -21,7 +22,7 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
         $metadata = $this->entityManager->getClassMetadata($class);
         $schema = $metadata->getSchemaName();
 
-        return ($schema !== null && $schema !== '' ? $schema . '.' : '') . $metadata->getTableName();
+        return self::stored(($schema !== null && $schema !== '' ? $schema . '.' : '') . $metadata->getTableName(), $metadata->table['quoted'] ?? null);
     }
 
     #[\Override]
@@ -29,10 +30,10 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
     {
         $metadata = $this->entityManager->getClassMetadata($class);
         if ($metadata->hasField($property)) {
-            return $metadata->getColumnName($property);
+            return self::fieldColumn($metadata, $property);
         }
         if ($metadata->hasAssociation($property) && $metadata->isSingleValuedAssociation($property)) {
-            return $metadata->getSingleAssociationJoinColumnName($property);
+            return self::joinColumn($metadata, $property);
         }
 
         return $property;
@@ -47,7 +48,7 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
             throw new InvalidDefinition($class, [sprintf('%s has a composite identifier; Fuzzphony indexes need a single-column id.', $class)]);
         }
 
-        return $metadata->getColumnName($identifier[0]);
+        return self::fieldColumn($metadata, $identifier[0]);
     }
 
     /**
@@ -64,14 +65,36 @@ final readonly class DoctrineNamingStrategy implements NamingStrategy, Composite
                 // Doctrine itself refuses an identifier association with several join columns or to a composite id (MappingException)
                 $targetMetadata = $this->entityManager->getClassMetadata($metadata->getAssociationTargetClass($field));
                 $targetFields = $targetMetadata->getIdentifierFieldNames();
-                $columns[$metadata->getSingleAssociationJoinColumnName($field)] = self::type($targetMetadata->getTypeOfField($targetFields[0]));
+                $columns[self::joinColumn($metadata, $field)] = self::type($targetMetadata->getTypeOfField($targetFields[0]));
 
                 continue;
             }
-            $columns[$metadata->getColumnName($field)] = self::type($metadata->getTypeOfField($field));
+            $columns[self::fieldColumn($metadata, $field)] = self::type($metadata->getTypeOfField($field));
         }
 
         return $columns;
+    }
+
+    /**
+     * The name as PostgreSQL stores it: Doctrine writes a mapped name without backticks unquoted, which PostgreSQL folds to lower case.
+     *
+     * @internal
+     */
+    public static function stored(string $name, ?bool $quoted): string
+    {
+        return $quoted === true ? $name : strtolower($name);
+    }
+
+    /** @param ClassMetadata<object> $metadata */
+    private static function fieldColumn(ClassMetadata $metadata, string $field): string
+    {
+        return self::stored($metadata->getColumnName($field), $metadata->fieldMappings[$field]->quoted ?? null);
+    }
+
+    /** @param ClassMetadata<object> $metadata */
+    private static function joinColumn(ClassMetadata $metadata, string $association): string
+    {
+        return self::stored($metadata->getSingleAssociationJoinColumnName($association), $metadata->associationMappings[$association]->joinColumns[0]->quoted ?? null);
     }
 
     private static function type(?string $doctrineType): IdType
