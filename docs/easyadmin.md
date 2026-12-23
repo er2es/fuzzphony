@@ -192,7 +192,7 @@ property of the entity is searched, as in EasyAdmin.
 | The state says that the database knows only ASCII letters | The database was created with the `C` locale: see [production](production.md). EasyAdmin's own search goes on answering. |
 | `doctrine:migrations:diff` wants to drop the index tables | Your connection has its own `schema_filter`: `fuzzphony:doctor` prints the one to use. |
 | A list is ordered by a column instead of the best match | A click on a column or, in EasyAdmin 5, the menu item's `setDefaultSort()`. |
-| A query you add in `createIndexQueryBuilder()` with `->select(...)` fails | Fuzzphony orders by a hidden select column: use `addSelect()`, or reset the order as well. |
+| An export of your own fails that runs the query of `createIndexQueryBuilder()` with `->select(...)` | Fuzzphony orders by a hidden select column. In the list it puts the column back; in your own code use `addSelect()`, or `resetDQLPart('orderBy')` and an order of your own with `addSelect()`. |
 
 To search the same entities on your public pages, define an index of your own: see [index definitions](configuration.md). The indexes of the
 admin are separate from it, their names begin with `easyadmin_`.

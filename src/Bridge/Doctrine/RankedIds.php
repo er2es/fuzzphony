@@ -13,6 +13,9 @@ use Doctrine\ORM\QueryBuilder;
  */
 final readonly class RankedIds
 {
+    /** The name of the hidden select column that is ordered by. */
+    public const string COLUMN = 'fuzzphony_rank';
+
     private const string RANK = 'FUZZPHONY_RANK';
 
     /** @param list<int|string> $ids */
@@ -33,11 +36,15 @@ final readonly class RankedIds
      */
     public static function order(QueryBuilder $query, string $idField, array $positions, string $parameter): void
     {
+        self::select($query, $idField, $parameter);
+        $query->setParameter($parameter, self::parameter($positions))->orderBy(self::COLUMN);
+    }
+
+    /** The hidden column alone: for a query whose select was replaced after order(). */
+    public static function select(QueryBuilder $query, string $idField, string $parameter): void
+    {
         $query->getEntityManager()->getConfiguration()->addCustomNumericFunction(self::RANK, RankFunction::class);
-        $query
-            ->addSelect(sprintf('%s(%s.%s, :%s) AS HIDDEN fuzzphony_rank', self::RANK, $query->getRootAliases()[0], $idField, $parameter))
-            ->setParameter($parameter, self::parameter($positions))
-            ->orderBy('fuzzphony_rank');
+        $query->addSelect(sprintf('%s(%s.%s, :%s) AS HIDDEN %s', self::RANK, $query->getRootAliases()[0], $idField, $parameter, self::COLUMN));
     }
 
     /** @param array<int|string, int> $positions */

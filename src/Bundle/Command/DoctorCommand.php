@@ -19,6 +19,8 @@ use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\Inspection\DatabaseLocaleCheck;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
 use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
+use Fuzzphony\Engine\Postgres\Inspection\ServerVersion;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -85,6 +87,13 @@ final class DoctorCommand extends Command
             $io->error(sprintf('--fail-on must be "error" or "warning", got "%s".', is_scalar($failOn) ? (string) $failOn : ''));
 
             return Command::INVALID;
+        }
+        $engine = $this->fuzzphony->engine();
+        $problem = $engine instanceof PostgresEngine ? ServerVersion::problem($engine->connection()) : null;
+        if ($problem !== null) {
+            $io->error($problem . '.');
+
+            return Command::FAILURE;
         }
         $failOnWarning = $failOn === 'warning' || $input->getOption('strict') === true;
         $options = new InspectOptions(deep: $input->getOption('deep') === true);

@@ -82,6 +82,20 @@ final class AdminSearch
         };
     }
 
+    /** The query is finished: a select() of the application's own has replaced the column we order by, and perhaps its order too. */
+    public function finish(QueryBuilder $query): void
+    {
+        $dql = $query->getDQL();
+        if (str_contains($dql, ':' . self::ORDER)) {
+            return;
+        }
+        if (str_contains($dql, RankedIds::COLUMN)) {
+            RankedIds::select($query, $this->idField, self::ORDER);
+        } else {
+            $query->setParameters(new ArrayCollection(array_values($query->getParameters()->filter(static fn(Parameter $p): bool => $p->getName() !== self::ORDER)->toArray())));
+        }
+    }
+
     /**
      * The finished list is empty: conditions that came later (an own createIndexQueryBuilder(), the filters of the page) leave none of the
      * rows. The closest spelling again, among the rows they do leave.

@@ -8,6 +8,7 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Engine\Engine;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\Inspection\ServerVersion;
 use Fuzzphony\Engine\Postgres\Schema\Fingerprint;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
@@ -71,7 +72,12 @@ final readonly class IndexFreshness
     private function recorded(IndexDefinition $index): array
     {
         $sidecar = $this->names->sidecar($index);
-        $row = $this->connection->fetchValue('SELECT 1 WHERE to_regclass(:meta) IS NOT NULL AND to_regclass(:sidecar) IS NOT NULL', ['meta' => $this->names->meta(), 'sidecar' => $sidecar]) === null ? null : $this->connection->fetchAll(
+        try {
+            $applied = $this->connection->fetchValue('SELECT 1 WHERE to_regclass(:meta) IS NOT NULL AND to_regclass(:sidecar) IS NOT NULL', ['meta' => $this->names->meta(), 'sidecar' => $sidecar]) !== null;
+        } catch (\Throwable $e) {
+            return ServerVersion::problem($this->connection) === null ? throw $e : [Freshness::Unsupported, false];
+        }
+        $row = !$applied ? null : $this->connection->fetchAll(
             sprintf("SELECT layout_version, definition_hash, documents_hash, %s(chr(1078)) <> '' AS letters, NOT EXISTS (SELECT 1 FROM %s) AS empty FROM %s WHERE index_name = :index", $this->names->normFunction(), $sidecar, $this->names->meta()),
             ['index' => $index->name],
         )[0] ?? null;
