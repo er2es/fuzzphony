@@ -19,10 +19,13 @@ final readonly class PrometheusMetricsCollector implements MetricsCollector
             ->incBy($by, self::labelValues($labels));
     }
 
+    /** In milliseconds: what is observed ends in `_ms`, and the default buckets of the library are seconds. */
+    private const array MILLISECONDS = [1, 2.5, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 30_000, 60_000];
+
     #[\Override]
     public function observe(string $event, float $value, array $labels = []): void
     {
-        $this->registry->getOrRegisterHistogram('', self::name($event), $event, array_keys($labels))
+        $this->registry->getOrRegisterHistogram('', self::name($event), $event, array_keys($labels), str_ends_with($event, '_ms') ? self::MILLISECONDS : null)
             ->observe($value, self::labelValues($labels));
     }
 
