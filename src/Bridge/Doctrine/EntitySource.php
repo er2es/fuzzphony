@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bridge\Doctrine;
 
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Types\Type;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\AssociationMapping;
 use Doctrine\ORM\Mapping\ClassMetadata;
@@ -11,6 +13,7 @@ use Doctrine\ORM\Mapping\InverseSideMapping;
 use Doctrine\ORM\Mapping\JoinColumnMapping;
 use Doctrine\ORM\Mapping\ManyToManyOwningSideMapping;
 use Doctrine\ORM\Mapping\ToOneOwningSideMapping;
+use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexBuilder;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Support\Identifier;
@@ -88,12 +91,26 @@ final class EntitySource
     public function applyTo(IndexBuilder $builder): IndexBuilder
     {
         $builder->fromQuery(sprintf('SELECT %s FROM %s t0%s', implode(', ', $this->select), Identifier::quote($this->table($this->root)), implode('', $this->joins)))
-            ->idType($this->names->idType($this->root->getName()));
+            ->idType($this->idType());
         foreach ($this->watches as $watch) {
             $builder->watch($watch['table'], $watch['ids'], $watch['key'], $watch['columns'] === null ? null : array_keys($watch['columns']));
         }
 
         return $builder;
+    }
+
+    /** As PostgreSQL stores it: a ulid and the id types of an application are uuid, integer or text columns, and only like compares with like. */
+    private function idType(): IdType
+    {
+        $id = $this->root->getFieldMapping($this->root->getSingleIdentifierFieldName());
+        $column = strtoupper(Type::getType($id->type)->getSQLDeclaration(['name' => $id->columnName, 'length' => $id->length, 'precision' => $id->precision ?? 10, 'scale' => $id->scale ?? 0], new PostgreSQLPlatform()));
+
+        return match (true) {
+            str_starts_with($column, 'UUID') => IdType::Uuid,
+            preg_match('/^(?:BIG|SMALL)?INT/', $column) === 1 => IdType::Int,
+            preg_match('/CHAR|TEXT/', $column) === 1 => IdType::String,
+            default => throw new InvalidDefinition($this->root->getName(), [sprintf('its id is a %s column: only integer, uuid and text ids can be indexed', $column)]),
+        };
     }
 
     /**

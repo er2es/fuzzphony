@@ -70,7 +70,7 @@ final class DoctrineTestCase
     }
 
     /** @return array{driver: 'pdo_pgsql', host: string, port: int, dbname: string, user?: string, password?: string} */
-    private static function dbalParams(string $dsn): array
+    public static function dbalParams(string $dsn): array
     {
         $body = substr($dsn, (int) strpos($dsn, ':') + 1);
         parse_str(str_replace(';', '&', $body), $parts);

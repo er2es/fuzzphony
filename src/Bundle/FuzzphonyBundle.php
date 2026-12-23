@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Bundle;
 
+use Composer\InstalledVersions;
 use Doctrine\ORM\EntityManagerInterface;
+use EasyCorp\Bundle\EasyAdminBundle\Contracts\Controller\CrudControllerInterface;
+use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
+use EasyCorp\Bundle\EasyAdminBundle\Event\AfterEntitySearchEvent;
 use Fuzzphony\Bridge\Doctrine\DbalConnection;
 use Fuzzphony\Bridge\Doctrine\DoctrineIndexDiscovery;
 use Fuzzphony\Bridge\Doctrine\EntityLoader;
@@ -14,6 +18,7 @@ use Fuzzphony\Bundle\Analytics\BufferedSearchLog;
 use Fuzzphony\Bundle\ApiPlatform\FuzzphonySearchFilter;
 use Fuzzphony\Bundle\Command\AnalyticsCommand;
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Bundle\Command\EasyAdminCommand;
 use Fuzzphony\Bundle\Command\LinkageAdviseCommand;
 use Fuzzphony\Bundle\Command\LinkageAuditCommand;
 use Fuzzphony\Bundle\Command\LinkageDecideCommand;
@@ -44,6 +49,11 @@ use Fuzzphony\Bundle\Command\SearchLogPurgeCommand;
 use Fuzzphony\Bundle\Command\VocabularyPruneCommand;
 use Fuzzphony\Bundle\Command\WizardCommand;
 use Fuzzphony\Bundle\Command\WorkerCommand;
+use Fuzzphony\Bundle\EasyAdmin\AdminIndexes;
+use Fuzzphony\Bundle\EasyAdmin\AdminIndexSetup;
+use Fuzzphony\Bundle\EasyAdmin\AdminSearchListener;
+use Fuzzphony\Bundle\EasyAdmin\SetupAfterMigration;
+use Fuzzphony\Bundle\EasyAdmin\SetupAfterSearch;
 use Fuzzphony\Bundle\EventListener\SearchExceptionListener;
 use Fuzzphony\Bundle\EventListener\SearchLogFlushListener;
 use Fuzzphony\Bundle\Messenger\MessengerRefreshDispatcher;
@@ -77,6 +87,7 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Sync\ImmediateRefreshDispatcher;
 use Fuzzphony\Core\Sync\RefreshDispatcher;
 use Fuzzphony\Core\Wizard\SourceIntrospector;
+use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\Inspection\DatabaseLocaleCheck;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
 use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
@@ -124,6 +135,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_se
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_locator;
 
 /**
  * config/packages/fuzzphony.yaml — everything is optional:
@@ -156,6 +168,10 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_it
  *       enabled: false             # asks isGranted(index_attribute, indexName) and isGranted(field role, indexName)
  *       index_attribute: FUZZPHONY_SEARCH  # write a voter for it, or name an existing attribute such as ROLE_USER
  *       allow_system: true         # false refuses SearchBuilder::asSystem() (a search that skips the guards)
+ *     easyadmin: true              # opt-in: the search box of the EasyAdmin lists (docs/easyadmin.md), or in full:
+ *       language: simple           # the language of the texts, for word forms (hungarian, english, ...)
+ *       exclude: []                # entities that keep EasyAdmin's own search
+ *       setup: auto                # when the index of a new controller is made: after a migration, and in dev after its first search (or: migrations, manual)
  *     indexes:
  *       products:              # overrides for an attribute index, or a pure YAML index
  *         thresholds: { relevance: { min_score: 0.05 } }
@@ -283,6 +299,15 @@ final class FuzzphonyBundle extends AbstractBundle
                     ->info('Pure YAML indexes, or overrides (YAML wins) for attribute-defined ones. Validated by Fuzzphony with precise error messages.')
                     ->useAttributeAsKey('name')
                     ->variablePrototype()->end()
+                ->end()
+                ->arrayNode('easyadmin')
+                    ->canBeEnabled()
+                    ->info('The search box of the EasyAdmin lists: every CRUD controller gets an index of its search fields')
+                    ->children()
+                        ->scalarNode('language')->defaultValue('simple')->cannotBeEmpty()->info('Text search language of the lists: simple (no word forms), english, hungarian, ...')->end()
+                        ->arrayNode('exclude')->scalarPrototype()->end()->info('Entity classes that keep EasyAdmin\'s own search')->end()
+                        ->enumNode('setup')->values(['auto', 'migrations', 'manual'])->defaultValue('auto')->info('When the index of a new controller is made: after doctrine:migrations:migrate (migrations), and in the dev environment also after its first search (auto), or only by fuzzphony:easyadmin --apply (manual). Until then EasyAdmin\'s own search answers')->end()
+                    ->end()
                 ->end()
                 ->arrayNode('linkage')
                     ->info('(experimental) Record linkage: absent = nothing is registered or built; `linkage: ~` turns it on without profiles of its own (profile classes with #[AsLinkProfile] are found as services)')
@@ -484,6 +509,14 @@ final class FuzzphonyBundle extends AbstractBundle
     }
 
     /** @internal */
+    public static function assertEasyAdminPackage(bool $available): void
+    {
+        if (!$available) {
+            throw new InvalidConfiguration('fuzzphony.easyadmin needs EasyAdmin and Doctrine ORM: composer require easycorp/easyadmin-bundle');
+        }
+    }
+
+    /** @internal */
     public static function assertRateLimiterPackage(bool $available): void
     {
         if (!$available) {
@@ -554,6 +587,9 @@ final class FuzzphonyBundle extends AbstractBundle
             foreach (['postPersist', 'postUpdate', 'preRemove', 'postFlush'] as $event) {
                 $listener->tag('doctrine.event_listener', ['event' => $event, 'connection' => $settings->connectionName]);
             }
+        }
+        if (is_array($config['easyadmin'] ?? null) && ($config['easyadmin']['enabled'] ?? false) === true) {
+            $this->registerEasyAdmin($services, $builder, $settings, $config['easyadmin'], $hasOrm);
         }
         $linkage = array_key_exists('linkage', $config) ? (is_array($config['linkage']) ? $config['linkage'] : []) : null;
         $retrain = is_array($linkage['retrain'] ?? null) && ($linkage['retrain']['enabled'] ?? true) !== false ? $linkage['retrain'] : null;
@@ -891,6 +927,69 @@ final class FuzzphonyBundle extends AbstractBundle
         }
     }
 
+    private static function easyAdminVersion(): string
+    {
+        return InstalledVersions::isInstalled('easycorp/easyadmin-bundle') ? (string) InstalledVersions::getVersion('easycorp/easyadmin-bundle') : '';
+    }
+
+    /**
+     * The search box of the EasyAdmin lists (docs/easyadmin.md): only when `fuzzphony.easyadmin` is enabled.
+     *
+     * @param array<array-key, mixed> $config fuzzphony.easyadmin
+     */
+    private function registerEasyAdmin(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings, array $config, bool $hasOrm): void
+    {
+        self::assertEasyAdminPackage($hasOrm && interface_exists(CrudControllerInterface::class));
+        $exclude = is_array($config['exclude'] ?? null) ? array_values(array_map(static fn(mixed $class): string => ltrim(Coerce::str($class), '\\'), $config['exclude'])) : [];
+        foreach ($exclude as $class) {
+            if (!class_exists($class)) {
+                throw new InvalidConfiguration(sprintf('fuzzphony.easyadmin.exclude names the class "%s", which does not exist.', $class));
+            }
+        }
+        $production = $builder->hasParameter('kernel.debug') && $builder->getParameter('kernel.debug') === false;
+        $services->set('fuzzphony.easyadmin.indexes', AdminIndexes::class)
+            ->args([
+                service('doctrine'),
+                tagged_locator(EasyAdminBundle::TAG_CRUD_CONTROLLER),
+                tagged_locator(EasyAdminBundle::TAG_DASHBOARD_CONTROLLER),
+                $settings->connectionName,
+                Coerce::str($config['language'] ?? 'simple'),
+                $exclude,
+                service('security.untracked_token_storage')->nullOnInvalid(),
+                service('request_stack')->nullOnInvalid(),
+                $production ? service('cache.system')->nullOnInvalid() : null,
+            ])
+            ->tag(self::DEFINITION_PROVIDER_TAG);
+        if ($production) {
+            $services->get('fuzzphony.easyadmin.indexes')->tag('kernel.cache_warmer');
+        }
+
+        $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]);
+        $freshness = static fn(string $role) => inline_service(IndexFreshness::class)->args([service('fuzzphony.connection' . $role), $names(), service('fuzzphony.engine' . $role)]);
+        $admin = $settings->hasSeparateAdmin() ? '.admin' : '';
+        $services->set('fuzzphony.easyadmin.setup', AdminIndexSetup::class)
+            ->args([service('fuzzphony.easyadmin.indexes'), service('fuzzphony' . $admin), service('fuzzphony.connection' . $admin), $names(), $freshness($admin)]);
+        $setup = $config['setup'] ?? 'auto';
+        $developing = $setup === 'auto' && $builder->hasParameter('kernel.environment') && $builder->getParameter('kernel.environment') === 'dev';
+        if ($developing) {
+            $services->set('fuzzphony.easyadmin.setup_after_search', SetupAfterSearch::class)
+                ->args([service('fuzzphony.easyadmin.setup'), service('logger')->nullOnInvalid()])
+                ->tag('monolog.logger', ['channel' => 'fuzzphony'])
+                ->tag('kernel.event_listener', ['event' => 'kernel.terminate']);
+        }
+        $services->set('fuzzphony.easyadmin.search_listener', AdminSearchListener::class)
+            // the operator's searches run no guard: EasyAdmin has checked who may open the list, and says which fields this user may search
+            ->args([service('fuzzphony.easyadmin.indexes'), service('fuzzphony.operator'), service('fuzzphony.engine'), $freshness($settings->hasSeparateWorker() ? '.worker' : ''), service('logger')->nullOnInvalid(), $developing ? service('fuzzphony.easyadmin.setup_after_search') : null])
+            ->tag('monolog.logger', ['channel' => 'fuzzphony'])
+            ->tag('kernel.event_listener', ['event' => AfterEntitySearchEvent::class, 'priority' => 100]); // before the application's listeners: they add to our condition, as they did to EasyAdmin's
+        if ($setup !== 'manual') {
+            $services->set('fuzzphony.easyadmin.setup_after_migration', SetupAfterMigration::class)
+                ->args([service('fuzzphony.easyadmin.setup')])
+                ->tag('kernel.event_listener', ['event' => 'console.terminate']);
+        }
+        $services->set(EasyAdminCommand::class)->args([service('fuzzphony.easyadmin.indexes'), service('fuzzphony.easyadmin.setup'), $freshness($admin), self::easyAdminVersion()])->tag('console.command');
+    }
+
     /** The console commands, and the search log with its commands when it is enabled. */
     private function registerConsole(DefaultsConfigurator $services, ContainerBuilder $builder, BundleSettings $settings, bool $linkage, bool $retrain = false, bool $purge = false): void
     {
@@ -918,6 +1017,9 @@ final class FuzzphonyBundle extends AbstractBundle
             $names = static fn() => inline_service(Names::class)->args([$settings->names->extensionSchema, $settings->names->schema]); // one inline definition per consumer: a configurator is consumed by its first use
             $commands[SchemaCommand::class][] = inline_service(SchemaPlan::class)->factory([DedupeSchema::class, 'plan'])->args([$names(), service('fuzzphony.linkage.profiles'), service($admin), service('fuzzphony.linkage.pepper')]);
             $commands[DoctorCommand::class][5] = inline_service(LinkageDoctor::class)->args([service($admin), service('fuzzphony.linkage.profiles'), service($adminConnection), $names(), service('fuzzphony.linkage.privacy')]);
+        }
+        if ($builder->has('fuzzphony.easyadmin.indexes')) {
+            $commands[DoctorCommand::class][] = self::easyAdminVersion();
         }
         if ($settings->searchLogEnabled) {
             $services->set('fuzzphony.search_log', BufferedSearchLog::class)

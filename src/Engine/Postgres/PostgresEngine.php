@@ -224,6 +224,18 @@ final readonly class PostgresEngine implements Engine
         return $this->vocabulary->words($index, $prefix, $limit);
     }
 
+    /**
+     * @internal the vocabulary words each word may be a mistyped form of (VocabularyService::near())
+     *
+     * @param list<string> $words
+     *
+     * @return array<string, array<string, int>>
+     */
+    public function nearWords(IndexDefinition $index, array $words): array
+    {
+        return $this->vocabulary->near($index, $words);
+    }
+
     #[\Override]
     public function stemSynonyms(IndexDefinition $index, Synonyms $synonyms): Synonyms
     {

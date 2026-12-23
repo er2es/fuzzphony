@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\Bridge;
 
+use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Types\IntegerType;
+use Doctrine\DBAL\Types\Type;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Fuzzphony\Bridge\Doctrine\EntitySource;
 use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Exception\InvalidDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Family;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
@@ -83,7 +88,10 @@ final class EntitySourceTest extends TestCase
 
     public static function dropTables(Connection $connection): void
     {
-        $connection->execute('DROP TABLE IF EXISTS ea_item_tag, ea_review, ea_item, ea_family, ea_sale, "order", fuzzphony_ea_items CASCADE');
+        // every table of tests/Fixtures/EasyAdmin, whatever is added there
+        foreach ($connection->fetchAll("SELECT CAST(c.oid::regclass AS text) AS name FROM pg_class AS c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND (starts_with(c.relname, 'ea_') OR c.relname IN ('order', 'fuzzphony_ea_items'))") as ['name' => $name]) {
+            $connection->execute(sprintf('DROP TABLE %s CASCADE', Coerce::str($name)));
+        }
     }
 
     #[TestWith(['trigger'])]
@@ -143,6 +151,50 @@ final class EntitySourceTest extends TestCase
         $this->expectException(InvalidDefinition::class);
         $this->expectExceptionMessage($path);
         new EntitySource($this->em, Item::class)->add('field', $path);
+    }
+
+    /** @return iterable<string, array{string, IdType}> */
+    public static function idTypes(): iterable
+    {
+        yield 'integer' => ['integer', IdType::Int];
+        yield 'uuid' => ['guid', IdType::Uuid];
+        yield 'text' => ['string', IdType::String];
+        yield 'an own type on a uuid column' => ['ea_test_uuid', IdType::Uuid];
+        yield 'an own type on an integer column' => ['ea_test_int', IdType::Int];
+    }
+
+    #[DataProvider('idTypes')]
+    public function testTheIdHasTheTypeOfItsColumn(string $type, IdType $expected): void
+    {
+        self::assertSame($expected, $this->withId($type)->applyTo(IndexDefinition::builder('ea_ids'))->field('name')->build()->idType);
+    }
+
+    public function testAnIdThatCannotBeComparedIsRefused(): void
+    {
+        $this->expectException(InvalidDefinition::class);
+        $this->expectExceptionMessage('NUMERIC');
+        $this->withId('decimal')->applyTo(IndexDefinition::builder('ea_ids'));
+    }
+
+    private function withId(string $type): EntitySource
+    {
+        foreach (['ea_test_uuid' => new class extends Type {
+            #[\Override]
+            public function getSQLDeclaration(array $column, AbstractPlatform $platform): string
+            {
+                return $platform->getGuidTypeDeclarationSQL($column);
+            }
+        }, 'ea_test_int' => new class extends IntegerType {}] as $name => $own) {
+            if (!Type::hasType($name)) {
+                Type::getTypeRegistry()->register($name, $own);
+            }
+        }
+        $em = new EntityManager(DoctrineTestCase::dbalConnection(), DoctrineTestCase::attributeConfig([__DIR__ . '/../../Fixtures/EasyAdmin/Entity']));
+        $em->getClassMetadata(Item::class)->getFieldMapping('id')->type = $type;
+        $source = new EntitySource($em, Item::class);
+        $source->add('name', 'productName');
+
+        return $source;
     }
 
     /** @return list<int> */

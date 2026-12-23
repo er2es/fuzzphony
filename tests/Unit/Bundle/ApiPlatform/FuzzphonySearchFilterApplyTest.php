@@ -163,7 +163,7 @@ final class FuzzphonySearchFilterApplyTest extends TestCase
         self::assertStringContainsString('FUZZPHONY_RANK(a.id, :fuzzphony_rank_p2) AS HIDDEN fuzzphony_rank', $dql);
         self::assertStringContainsString('ORDER BY fuzzphony_rank ASC', $dql);
         self::assertEquals([3, 1, 2], $queryBuilder->getParameter('fuzzphony_ids_p1')?->getValue());
-        self::assertSame('{"3","1","2"}', $queryBuilder->getParameter('fuzzphony_rank_p2')?->getValue());
+        self::assertSame('{"2":2,"1":1,"3":0}', $queryBuilder->getParameter('fuzzphony_rank_p2')?->getValue());
     }
 
     /** @param list<int> $hits ids the engine finds */
