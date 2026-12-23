@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\EasyAdmin;
 
+use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
 
 /**
@@ -77,8 +78,33 @@ final class FallbackTest extends AdminTestCase
         self::rowsChanged();
         self::database()->execute(sprintf('DROP TABLE %s CASCADE', self::table()));
         self::assertEasyAdminAnswers();
+        self::assertSame(1, self::database()->execute("UPDATE ea_item SET details = 'changed' WHERE sku = 'TV-8011'"), 'Rows are saved as before.');
 
         self::on()->console('fuzzphony:easyadmin', ['--apply' => true]);
+        self::assertTheIndexAnswers();
+    }
+
+    /** Somebody has emptied it, or restored a backup without it. The next row that is saved must not make it look complete. */
+    public function testWithAnIndexThatLostItsRows(): void
+    {
+        self::database()->execute('TRUNCATE ' . self::table());
+        self::assertEasyAdminAnswers();
+        self::database()->execute("UPDATE ea_item SET details = 'changed' WHERE sku = 'TV-8011'");
+        self::assertEasyAdminAnswers();
+
+        self::on()->console('fuzzphony:easyadmin', ['--apply' => true]);
+        self::assertTheIndexAnswers();
+    }
+
+    /** For a database with the C locale a letter is an ASCII letter. Here the function that prepares the texts sees it that way. */
+    public function testInADatabaseThatKnowsAsciiLettersOnly(): void
+    {
+        $function = Coerce::str(self::database()->fetchValue("SELECT pg_get_functiondef(CAST('fuzzphony_norm(text)' AS regprocedure))"));
+        self::database()->execute(str_replace('[:alnum:]', 'a-z0-9', $function));
+        self::assertEasyAdminAnswers();
+        self::assertStringContainsString('ASCII letters only', self::on()->state(Item::class)['state']);
+
+        self::database()->execute($function);
         self::assertTheIndexAnswers();
     }
 
