@@ -23,7 +23,7 @@ Fuzzphony is a small, relevant alternative to Elasticsearch and Meilisearch for 
 PostgreSQL: typo-tolerant, accent-insensitive, ranked full-text search with filters, facets and a query language. It never
 alters your tables: the index lives in a sidecar table in the database you already run, so there is no search service to add, feed or keep in step.
 
-- **Native in EasyAdmin.** One line of configuration, `fuzzphony: { easyadmin: true }`, and one command: the search box of your admin lists forgives typing mistakes and puts the best row first. No index to define, and your controllers stay as they are ([how](https://github.com/er2es/fuzzphony/blob/main/docs/easyadmin.md)).
+- **Native in [EasyAdmin](https://github.com/EasyCorp/EasyAdminBundle).** One line of configuration, `fuzzphony: { easyadmin: true }`, and one command: the search box of your admin lists forgives typing mistakes and puts the best row first. No index to define, and your controllers stay as they are ([how](https://github.com/er2es/fuzzphony/blob/main/docs/easyadmin.md)).
 - **Consistent.** Same PostgreSQL as your data, no dual write. With `sync: trigger` a row and its index entry change in one transaction; with the queue, within one worker batch. A search runs inside your transaction.
 - **Secure.** A tenant-scoped index refuses a search without a tenant, a field can be granted to a role, and a field a viewer may not see is not matched, ranked, highlighted, counted or suggested from. Tests prove a hidden field cannot change a restricted viewer's results.
 - **Fast, and cheap to store.** A warm search takes a few milliseconds (a rare word) to about 10 to 90 ms (typos, accents, stemming) on 200 000

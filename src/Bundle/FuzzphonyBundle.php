@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Controller\CrudControllerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Orm\EntityPaginatorInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Event\AfterEntitySearchEvent;
+use EasyCorp\Bundle\EasyAdminBundle\Provider\AdminContextProvider;
 use Fuzzphony\Bridge\Doctrine\DbalConnection;
 use Fuzzphony\Bridge\Doctrine\DoctrineIndexDiscovery;
 use Fuzzphony\Bridge\Doctrine\EntityLoader;
@@ -120,6 +121,9 @@ use Fuzzphony\RecordLinkage\Weights\Freshness;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsProvider;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Symfony\Component\Asset\Context\RequestStackContext;
+use Symfony\Component\Asset\PathPackage;
+use Symfony\Component\Asset\VersionStrategy\StaticVersionStrategy;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
@@ -989,9 +993,13 @@ final class FuzzphonyBundle extends AbstractBundle
         }
         $services->set('fuzzphony.easyadmin.search_listener', AdminSearchListener::class)
             // the operator's searches run no guard: EasyAdmin has checked who may open the list, and says which fields this user may search
-            ->args([service('fuzzphony.easyadmin.indexes'), service('fuzzphony.operator'), service('fuzzphony.engine'), inline_service(IndexFreshness::class)->args([service('fuzzphony.connection' . $worker), $names(), service('fuzzphony.engine' . $worker)]), service('logger')->nullOnInvalid(), $developing ? service('fuzzphony.easyadmin.setup_after_search') : null, service('fuzzphony.metrics')])
+            ->args([service('fuzzphony.easyadmin.indexes'), service('fuzzphony.operator'), service('fuzzphony.engine'), inline_service(IndexFreshness::class)->args([service('fuzzphony.connection' . $worker), $names(), service('fuzzphony.engine' . $worker)]), service('logger')->nullOnInvalid(), $developing ? service('fuzzphony.easyadmin.setup_after_search') : null, service('fuzzphony.metrics'), service(AdminContextProvider::class)->nullOnInvalid()])
             ->tag('monolog.logger', ['channel' => 'fuzzphony'])
             ->tag('kernel.event_listener', ['event' => AfterEntitySearchEvent::class, 'priority' => 100]); // before the application's listeners: they add to our condition, as they did to EasyAdmin's
+        // a package of its own: the application's default one may be a manifest that knows only its own files
+        $services->set('fuzzphony.easyadmin.assets', PathPackage::class)
+            ->args(['/bundles/fuzzphony', inline_service(StaticVersionStrategy::class)->args([substr((string) md5_file(__DIR__ . '/public/' . AdminSearchListener::SCRIPT), 0, 8)]), inline_service(RequestStackContext::class)->args([service('request_stack')])])
+            ->tag('assets.package', ['package' => AdminSearchListener::ASSETS]);
         $services->set('fuzzphony.easyadmin.paginator', AdminPaginator::class)
             ->decorate(EntityPaginatorInterface::class)
             ->args([service('.inner'), service('fuzzphony.easyadmin.search_listener')]);

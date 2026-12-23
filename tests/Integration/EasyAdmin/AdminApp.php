@@ -75,11 +75,11 @@ final readonly class AdminApp
      *
      * @param class-string $entity
      *
-     * @return array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string}
+     * @return array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string, waiting: int}
      */
     public function state(string $entity): array
     {
-        /** @var array{lists: list<array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string}>} $answer */
+        /** @var array{lists: list<array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string, waiting: int}>} $answer */
         $answer = json_decode($this->console('fuzzphony:easyadmin', ['--format' => 'json']), true, flags: \JSON_THROW_ON_ERROR);
 
         return array_column($answer['lists'], null, 'entity')[$entity];

@@ -109,7 +109,7 @@ final readonly class ChangeScan
         return $value === null ? null : Coerce::str($value);
     }
 
-    /** @return int the tenant's sidecar rows (the backlog limit's base): an estimate is enough, so the planner's count of the index */
+    /** @return int the tenant's sidecar rows (the backlog limit's base): reads the whole index, so not in every cycle */
     public function rows(Connection $c): int
     {
         return Coerce::int($c->fetchValue(sprintf('SELECT count(*) FROM %s s WHERE %s', $this->x->names->sidecar($this->x->index), $this->x->fingerprints->tenantCondition('w')), $this->x->tenantParams('w')));

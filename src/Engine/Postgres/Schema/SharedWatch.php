@@ -367,6 +367,8 @@ final readonly class SharedWatch
                 -- the name is derived from the table, never taken from the stored watches (a forged row must not point the cleanup at someone else's function)
                 v_base text := 'fuzzphony_watch__' || left(trim(both '_' from regexp_replace(p_tbl, '[^A-Za-z0-9_]+', '_', 'g')), 32) || '_' || substr(md5(p_tbl), 1, 8);
                 v_fn text := format('%I.%I', @SCHEMA@::text, v_base);
+                v_own text := left(v_base, -8) || substr(md5(@SCHEMA@::text || '.' || p_tbl), 1, 8);
+                v_trg text := v_base;
                 v_rel regclass := to_regclass(p_tbl);
                 v_rels text;
                 v_n integer;
@@ -386,7 +388,7 @@ final readonly class SharedWatch
                   INTO v_n, v_keys, v_any FROM @REG@ AS w WHERE w.tbl = p_tbl;
                 IF v_n = 0 THEN
                     FOR r IN SELECT n.nspname, c.relname, g.tgname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
-                              WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgname IN (v_base || '__ins', v_base || '__upd', v_base || '__del', v_base || '__trn') LOOP
+                              WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND left(g.tgname, -5) IN (v_base, v_own) LOOP
                         EXECUTE format('DROP TRIGGER %I ON %I.%I', r.tgname, r.nspname, r.relname);
                     END LOOP;
                     EXECUTE 'DROP FUNCTION IF EXISTS ' || v_fn || '()';
@@ -397,6 +399,11 @@ final readonly class SharedWatch
                     RAISE EXCEPTION 'fuzzphony_watch_install: the watched table % does not exist', p_tbl;
                 END IF;
                 v_rels := v_rel::text;
+                -- a table has each trigger name once: when the Fuzzphony of another schema (a second application) has these, ours are named after our schema
+                IF EXISTS (SELECT 1 FROM pg_trigger AS g JOIN pg_proc AS f ON f.oid = g.tgfoid WHERE g.tgrelid = v_rel
+                            AND (g.tgname = v_own || '__ins' OR left(g.tgname, -5) = v_base AND f.proname = v_base AND g.tgfoid IS DISTINCT FROM to_regprocedure(v_fn || '()'))) THEN
+                    v_trg := v_own;
+                END IF;
                 SELECT coalesce(array_agg(DISTINCT x), '{}') INTO v_cols FROM @REG@ AS w, jsonb_array_elements_text(w.columns) AS x WHERE w.tbl = p_tbl AND w.columns IS NOT NULL;
                 FOREACH v_k IN ARRAY v_keys LOOP
                     v_ins := v_ins || format('INSERT INTO @LOG@ (tbl, xid, op, key_column, key) SELECT %L, v_x, ''I'', %L, r.%I::text FROM fz_new AS r; ', p_tbl, v_k, v_k);
@@ -431,26 +438,26 @@ final readonly class SharedWatch
             END
             $fzb$$b$, v_fn, p_tbl, v_ins, v_del, v_upd);
                 -- only when missing or different: CREATE OR REPLACE TRIGGER locks the table even when nothing changes
-                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__ins' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 4 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable = 'fz_new') THEN
-                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER INSERT ON %s REFERENCING NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__ins', v_rels, v_fn);
+                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_trg || '__ins' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 4 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable = 'fz_new') THEN
+                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER INSERT ON %s REFERENCING NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_trg || '__ins', v_rels, v_fn);
                 END IF;
-                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__upd' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 16 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable = 'fz_new') THEN
-                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER UPDATE ON %s REFERENCING OLD TABLE AS fz_old NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__upd', v_rels, v_fn);
+                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_trg || '__upd' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 16 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable = 'fz_new') THEN
+                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER UPDATE ON %s REFERENCING OLD TABLE AS fz_old NEW TABLE AS fz_new FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_trg || '__upd', v_rels, v_fn);
                 END IF;
-                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__del' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 8 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable IS NULL) THEN
-                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER DELETE ON %s REFERENCING OLD TABLE AS fz_old FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__del', v_rels, v_fn);
+                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_trg || '__del' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 8 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable = 'fz_old' AND tgnewtable IS NULL) THEN
+                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER DELETE ON %s REFERENCING OLD TABLE AS fz_old FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_trg || '__del', v_rels, v_fn);
                 END IF;
-                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_base || '__trn' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 32 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable IS NULL) THEN
-                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %s FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__trn', v_rels, v_fn);
+                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = v_rel AND tgname = v_trg || '__trn' AND tgfoid = to_regprocedure(v_fn || '()') AND tgtype = 32 AND tgenabled = 'O' AND tgqual IS NULL AND tgoldtable IS NULL AND tgnewtable IS NULL) THEN
+                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %s FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_trg || '__trn', v_rels, v_fn);
                 END IF;
                 -- truncating one partition fires only that partition's triggers
                 FOR r IN SELECT n.nspname, c.relname FROM pg_partition_tree(v_rel) AS t JOIN pg_class AS c ON c.oid = t.relid JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE t.level > 0
-                          AND NOT EXISTS (SELECT 1 FROM pg_trigger AS g WHERE g.tgrelid = t.relid AND g.tgname = v_base || '__trn' AND g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgenabled = 'O') LOOP
-                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %I.%I FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_base || '__trn', r.nspname, r.relname, v_fn);
+                          AND NOT EXISTS (SELECT 1 FROM pg_trigger AS g WHERE g.tgrelid = t.relid AND g.tgname = v_trg || '__trn' AND g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgenabled = 'O') LOOP
+                    EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER TRUNCATE ON %I.%I FOR EACH STATEMENT EXECUTE FUNCTION %s()', v_trg || '__trn', r.nspname, r.relname, v_fn);
                 END LOOP;
                 -- a detached partition keeps its TRUNCATE trigger
                 FOR r IN SELECT n.nspname, c.relname, g.tgname FROM pg_trigger AS g JOIN pg_class AS c ON c.oid = g.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
-                          WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgname = v_base || '__trn' AND g.tgrelid IS DISTINCT FROM v_rel AND g.tgrelid NOT IN (SELECT t.relid FROM pg_partition_tree(v_rel) AS t) LOOP
+                          WHERE g.tgfoid = to_regprocedure(v_fn || '()') AND g.tgname = v_trg || '__trn' AND g.tgrelid IS DISTINCT FROM v_rel AND g.tgrelid NOT IN (SELECT t.relid FROM pg_partition_tree(v_rel) AS t) LOOP
                     EXECUTE format('DROP TRIGGER %I ON %I.%I', r.tgname, r.nspname, r.relname);
                 END LOOP;
             END

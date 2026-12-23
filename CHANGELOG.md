@@ -9,6 +9,28 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [1.2.8] - 2026-12-23
+
+Fixes for the EasyAdmin integration, for two applications on one database, and for metrics.
+
+### Added
+
+- **EasyAdmin: the word a mistyped search was corrected to is highlighted in the list** (`sake` marks "Snake"), like the words EasyAdmin marks itself. Only words
+  of the listed rows and of fields this user may search get to the page. Composer's `assets:install` puts the script in place. See [EasyAdmin](docs/easyadmin.md#what-it-does-not-do).
+- **`fuzzphony:easyadmin` shows how many changes are waiting** to be indexed (`waiting` in the JSON output).
+
+### Fixed
+
+- **Two applications on one database, each with its own `fuzzphony.schema`, that watch the same table: the second one took over the triggers of the first**, whose index
+  then silently stopped following changes. If you have this setup, see [UPGRADE](UPGRADE.md).
+- **EasyAdmin: a database user added after the setup could not save to a table of more than 100,000 rows** (`permission denied for table fuzzphony_watch_log`): a migration now gives
+  the right for large tables too.
+- **EasyAdmin: `--apply` works off everything that is waiting.** After a large import it said `ready` while EasyAdmin's own search went on answering.
+- **EasyAdmin: a migration no longer removes an index its application does not use**: it may be another application's. It says so, and `--apply` removes it.
+- **EasyAdmin: long texts with unknown words are found, or not found, much faster.** Every unknown word read the whole index table.
+- **Prometheus: histograms of milliseconds have buckets of milliseconds.** The default ones end at 10, so nearly every value was above them. See [UPGRADE](UPGRADE.md).
+- **Record linkage (experimental): an incremental cycle no longer counts all rows of the index** when only a few have changed.
+
 ## [1.2.7] - 2026-12-23
 
 The search box of EasyAdmin lists can be answered by Fuzzphony, with one line of configuration. Nothing changes for an application that does not switch it on.
@@ -1886,7 +1908,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.7...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.8...HEAD
+[1.2.8]: https://github.com/er2es/fuzzphony/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/er2es/fuzzphony/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/er2es/fuzzphony/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/er2es/fuzzphony/compare/v1.2.4...v1.2.5

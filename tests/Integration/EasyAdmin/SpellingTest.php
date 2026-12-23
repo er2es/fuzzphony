@@ -60,6 +60,49 @@ final class SpellingTest extends AdminTestCase
         self::assertSame(count($rows), $found->total);
     }
 
+    /** @return iterable<string, array{string, string, list<string>, 3?: array<string, mixed>}> */
+    public static function correctedWords(): iterable
+    {
+        yield 'a typing mistake' => [self::ITEMS, 'mosue', ['mouse']];
+        yield 'only the word that was wrong' => ['/admin/party', 'wagnr katalin', ['wagner']];
+        yield 'both words' => [self::ITEMS, 'wirelss mosue', ['mouse', 'wireless']];
+        yield 'without accents' => [self::ITEMS, 'creme brulle', ['brulee']];
+        yield 'Cyrillic letters' => [self::ITEMS, 'настолная', ['настольная']];
+        yield 'any of the words' => ['/admin/any-terms-item', 'mosue enciclopedia', ['encyclopedia', 'mouse']];
+        yield 'ids of letters' => ['/admin/parcel', 'fragiel', ['fragile']];
+        yield 'nothing was wrong' => [self::ITEMS, 'mouse', []];
+        yield 'nothing was found' => [self::ITEMS, 'wired keyboard', []];
+        yield 'another form of the word' => [self::ITEMS, 'cables', ['cable'], ['language' => 'english']];
+    }
+
+    /**
+     * EasyAdmin marks what was typed, and a corrected word is in none of the rows: the page is told which word was found.
+     *
+     * @param list<string>         $words
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('correctedWords')]
+    public function testTheCorrectedWordsAreMarkedInTheList(string $list, string $typed, array $words, array $options = []): void
+    {
+        $app = self::on();
+        if ($options !== []) {
+            self::rowsChanged();
+            $app = self::app(['easyadmin' => $options]);
+            $app->console('fuzzphony:easyadmin', ['--apply' => true]);
+        }
+
+        self::assertSame($words, $app->search($list, $typed)->corrected);
+    }
+
+    /** A word that is not in the vocabulary yet is found by its letters in common, and marked too. */
+    public function testAWordThatIsNotLearnedYetIsMarked(): void
+    {
+        self::rowsChanged();
+        self::database()->execute("INSERT INTO ea_contact (id, name) VALUES (5001, 'Abernathy')");
+
+        self::assertSame(['abernathy'], self::on()->search('/admin/contact', 'abernahty')->corrected);
+    }
+
     /** Which texts of an association a Doctrine filter hides is not in the index: EasyAdmin searches them itself, as they are typed. */
     public function testTheTextOfAFilteredAssociationIsFoundAsItIs(): void
     {

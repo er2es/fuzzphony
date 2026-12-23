@@ -118,7 +118,7 @@ fails. `setup` decides when the index is made:
 
 `doctrine:schema:create` and `doctrine:schema:update` count as migrations. The same happens when you change the search fields of a
 controller: the index is brought up to date, and EasyAdmin's own search answers meanwhile. The index of a controller you delete is removed
-by the next run.
+by the next `--apply`. A migration only says that no list uses it any more.
 
 ## An admin with large tables
 
@@ -153,8 +153,10 @@ all of them: count on about a minute for a million short rows.
   of typing mistakes uses. A word it has not learned yet is found as it is written, and usually with
   a mistake too, when no word it knows is close.
 - **No worker is needed.** A change is written to a small queue in the same transaction as the save; the next search works it off first.
-  After an import of many thousand rows EasyAdmin's own search answers until the queue is empty. `bin/console fuzzphony:worker` empties it
-  in the background.
+  After an import of many thousand rows EasyAdmin's own search answers until the queue is empty. `bin/console fuzzphony:easyadmin --apply` empties
+  it, and so does `bin/console fuzzphony:worker` in the background; `fuzzphony:easyadmin` shows how many changes are waiting.
+- **Two applications with an admin on one database** need a schema each: set [`fuzzphony.schema`](configuration.md#fuzzphonys-schema) in one of them.
+  In a shared schema, `--apply` of one would remove the indexes of the other, because no list of its own uses them.
 - **Migrations run as another database user than the application** ([roles](roles.md)): saving goes on without a break, because the setup lets
   everyone who may write the table write the change log too. Reading the index is not granted by itself: until it is, EasyAdmin's own search
   answers, and `bin/console fuzzphony:doctor`, run as the application, names the missing rights and the commands that print them:
@@ -204,7 +206,9 @@ fuzzphony:
   list the 1,000 best rows come first and the others follow in the order of the list.
 - **EasyAdmin 5: a menu item with `setDefaultSort()` orders the list by that column**, not by the best match. EasyAdmin puts the sorting in
   the link, so it looks like a click on the column header.
-- **The highlighting in the list is EasyAdmin's**: it marks the typed words, so a row found through a typing mistake has none.
+- **Only words are highlighted.** EasyAdmin marks what was typed, and Fuzzphony the word it was corrected to (`sake` marks "Snake"), with a small script
+  from `public/bundles/fuzzphony/`. Symfony puts it there with `assets:install`, which Composer runs in a Symfony application; without the file the
+  list works as before, only without that mark.
 - **An index takes disk space**, several times that of the table it searches: 205 MB for the name, e-mail address, phone number and notes of
   200,000 customers, whose table has 31 MB.
 

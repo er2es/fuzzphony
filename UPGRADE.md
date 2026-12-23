@@ -4,6 +4,16 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.2.8
+
+Nothing to do for most applications. Clear the Symfony cache when you deploy, as always. Three cases need a step:
+
+- **Two applications on one database, each with its own `fuzzphony.schema`, watch the same table:** run `bin/console fuzzphony:schema --apply` and then
+  `bin/console fuzzphony:reindex` in both. The index of the one that was set up first has missed changes.
+- **`PrometheusMetricsCollector`:** the buckets of the histograms that end in `_ms` are new. A storage that outlives the process (Redis, APCu) keeps the old
+  ones: wipe it once (`$registry->wipeStorage()`), and adapt alerts or panels that name a bucket (`le`).
+- **EasyAdmin:** if your deployment does not run Composer's scripts, run `bin/console assets:install` once, for the script that highlights corrected words.
+
 ## 1.2.7
 
 Nothing to do, except when an index with `sync: trigger` watches the same table more than once (two entries of `watch` with one table): run

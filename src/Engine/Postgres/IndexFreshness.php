@@ -70,6 +70,16 @@ final readonly class IndexFreshness
         }
     }
 
+    /** How many changes wait to be indexed; 0 when that cannot be told. */
+    public function waiting(IndexDefinition $index): int
+    {
+        try {
+            return $this->engine->queueSize($index);
+        } catch (\Throwable) {
+            return 0; // state() says why
+        }
+    }
+
     private function drain(IndexDefinition $index, float $seconds): Freshness
     {
         $deadline = microtime(true) + $seconds;

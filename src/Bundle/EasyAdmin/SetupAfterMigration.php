@@ -31,7 +31,7 @@ final readonly class SetupAfterMigration
         }
         $report = static fn(string $line) => $event->getOutput()->writeln('Fuzzphony, EasyAdmin search: ' . OutputFormatter::escape($line));
         try {
-            $this->setup->run($this->rows, $report);
+            $this->setup->run($this->rows, $report, remove: false);
         } catch (\Throwable $e) {
             $report(AdminIndexSetup::FAILED . $e->getMessage());
         }

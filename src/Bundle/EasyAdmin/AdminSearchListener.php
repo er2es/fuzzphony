@@ -11,7 +11,9 @@ use Doctrine\ORM\Query\Expr\Andx;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\Query\Expr\Orx;
 use Doctrine\ORM\QueryBuilder;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\AssetDto;
 use EasyCorp\Bundle\EasyAdminBundle\Event\AfterEntitySearchEvent;
+use EasyCorp\Bundle\EasyAdminBundle\Provider\AdminContextProvider;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
@@ -33,6 +35,10 @@ final readonly class AdminSearchListener
     private const int WORDS = 32;
     private const int LETTERS = 255;
 
+    /** The asset package of the bundle, and the script in it that marks the corrected words (src/Bundle/public). */
+    public const string ASSETS = 'fuzzphony';
+    public const string SCRIPT = 'easyadmin-highlight.js';
+
     /** @var \WeakMap<QueryBuilder, AdminSearch> the searches of this request, for retry() */
     private \WeakMap $searches;
 
@@ -45,6 +51,7 @@ final readonly class AdminSearchListener
         /** Only while developing: the index of a new controller is made after the response of its first search. */
         private ?SetupAfterSearch $setup = null,
         private MetricsCollector $metrics = new NullMetricsCollector(),
+        private ?AdminContextProvider $context = null,
     ) {
         $this->searches = new \WeakMap();
     }
@@ -70,6 +77,53 @@ final readonly class AdminSearchListener
         $search = $this->searches[$query] ?? null;
 
         return $search !== null && $this->change($query->getRootEntities()[0], static fn(): ?\Closure => $search->again($query));
+    }
+
+    /**
+     * The page is read (AdminPaginator): when the search was corrected, the page gets the words that were found and the script that marks
+     * them. EasyAdmin marks what was typed, and that is in none of the rows.
+     *
+     * @param iterable<mixed> $rows
+     */
+    public function highlight(QueryBuilder $query, iterable $rows): void
+    {
+        $search = $this->searches[$query] ?? null;
+        $assets = $this->context?->getContext()?->getAssets();
+        if ($search === null || $assets === null || isset($assets->getJsAssets()[self::SCRIPT])) {
+            return;
+        }
+        $this->change($query->getRootEntities()[0], static function () use ($query, $rows, $search, $assets): ?\Closure {
+            $words = $search->corrections(self::ids($query, $rows));
+
+            return $words === [] ? null : static function () use ($words, $assets): void {
+                $script = new AssetDto(self::SCRIPT);
+                $script->setPackageName(self::ASSETS);
+                $assets->addJsAsset($script);
+                $assets->addHtmlContentToBody(sprintf('<span data-fuzzphony-words="%s" hidden></span>', htmlspecialchars(json_encode($words, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE), \ENT_QUOTES)));
+            };
+        });
+    }
+
+    /**
+     * @param iterable<mixed> $rows entities, or arrays that begin with one
+     *
+     * @return list<string> their ids as the database has them
+     */
+    private static function ids(QueryBuilder $query, iterable $rows): array
+    {
+        $manager = $query->getEntityManager();
+        $metadata = $manager->getClassMetadata($query->getRootEntities()[0]);
+        $idField = $metadata->getSingleIdentifierFieldName();
+        $type = Type::getType((string) $metadata->getTypeOfField($idField));
+        $ids = [];
+        foreach ($rows as $row) {
+            $entity = is_array($row) ? $row[0] ?? null : $row;
+            if ($entity instanceof $metadata->name) {
+                $ids[] = Coerce::str($type->convertToDatabaseValue($metadata->getIdentifierValues($entity)[$idField], $manager->getConnection()->getDatabasePlatform()));
+            }
+        }
+
+        return $ids;
     }
 
     /** @param \Closure(): ((\Closure(): void)|null) $prepare what to change in the query; nothing is changed when it fails */

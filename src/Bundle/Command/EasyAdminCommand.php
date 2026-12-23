@@ -60,14 +60,14 @@ final class EasyAdminCommand extends Command
                 $io->writeln($this->enabled ? 'No EasyAdmin CRUD controller was found.' : 'fuzzphony.easyadmin is off: every list uses EasyAdmin\'s own search. --apply removes the indexes that are left.');
             }
             foreach ($lists as $list) {
-                $io->definitionList($list['entity'], ['controller' => implode("\n", $list['controllers'])], ['index' => $list['index'] ?? '-'], ['fields' => implode(', ', $list['fields'])], ['state' => $list['state']]);
+                $io->definitionList($list['entity'], ['controller' => implode("\n", $list['controllers'])], ['index' => $list['index'] ?? '-'], ['fields' => implode(', ', $list['fields'])], ['state' => $list['state'] . ($list['waiting'] === 0 ? '' : sprintf(', %d change%s waiting', $list['waiting'], $list['waiting'] === 1 ? ' is' : 's are'))]);
             }
         }
 
         return array_any($done, static fn(string $line): bool => str_contains($line, AdminIndexSetup::FAILED)) ? Command::FAILURE : Command::SUCCESS;
     }
 
-    /** @return array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string} */
+    /** @return array{entity: string, controllers: list<string>, index: string|null, fields: list<string>, state: string, waiting: int} */
     private function describe(AdminIndex $admin): array
     {
         return [
@@ -76,6 +76,7 @@ final class EasyAdminCommand extends Command
             'index' => $admin->index?->name,
             'fields' => array_keys($admin->fields),
             'state' => $admin->index === null ? 'EasyAdmin\'s own search: ' . $admin->skipped : $this->state($admin),
+            'waiting' => $admin->index === null ? 0 : $this->freshness->waiting($admin->index),
         ];
     }
 

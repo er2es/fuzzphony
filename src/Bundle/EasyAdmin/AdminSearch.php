@@ -60,6 +60,13 @@ final class AdminSearch
     /** @var array<int|string, int> the ids typed as they are, before all others */
     private array $typed = [];
 
+    /**
+     * What the typed words were corrected to: words of the vocabulary, or how the words of a row are known that the search has found.
+     *
+     * @var array{words: list<string>, are: 'part'|'form'|'alike'}|null null = the rows contain what was typed
+     */
+    private ?array $corrected = null;
+
     /** @param list<string> $fields the fields of the index EasyAdmin searches for this user: nothing here reads another one */
     public function __construct(
         private readonly Fuzzphony $fuzzphony,
@@ -153,6 +160,37 @@ final class AdminSearch
         };
     }
 
+    /**
+     * The words of these rows the typed ones were corrected to, without accents and in lower case. Only words of the fields this user may
+     * search, in rows they are shown: the vocabulary, which knows those of everybody, does not get to the page.
+     *
+     * @param list<string> $ids rows of the list, as the database has their ids
+     *
+     * @return list<string>
+     */
+    public function corrections(array $ids): array
+    {
+        if ($this->corrected === null || $ids === []) {
+            return [];
+        }
+        $names = $this->engine->names();
+        $norm = $names->normFunction($this->index->hasCjk());
+        $config = $names->regconfig($this->index->text);
+        $sql = sprintf(
+            "SELECT DISTINCT w.word FROM %s AS s CROSS JOIN LATERAL string_to_table(concat_ws(' ', %s), ' ') AS w(word) WHERE s.id = ANY(CAST(:ids AS %s[])) AND EXISTS (SELECT 1 FROM unnest(CAST(:words AS text[])) AS c(word) WHERE %s) ORDER BY w.word",
+            $names->sidecar($this->index),
+            implode(', ', array_map(fn(string $field): string => $names->fieldFuzzy($this->index, $field), $this->fields)),
+            Types::id($this->index->idType),
+            match ($this->corrected['are']) {
+                'part' => 'strpos(w.word, c.word) > 0',
+                'form' => sprintf('to_tsvector(%1$s, w.word) @@ plainto_tsquery(%1$s, c.word)', $config),
+                'alike' => sprintf('%s.strict_word_similarity(%s(c.word), w.word) >= %s', $names->extension(), $norm, Sql::float(self::ALIKE)),
+            },
+        );
+
+        return array_map(Coerce::str(...), array_column($this->engine->connection()->fetchAll($sql, ['ids' => Sql::arrayLiteral($ids), 'words' => Sql::arrayLiteral($this->corrected['words'])]), 'word'));
+    }
+
     /** What decides which rows the query lists: its joins and conditions. */
     private static function restrictions(QueryBuilder $query): string
     {
@@ -167,14 +205,16 @@ final class AdminSearch
      */
     private function closest(QueryBuilder $list): ?array
     {
+        $words = array_values(array_unique(self::words(implode(' ', $this->search->getQueryTerms()))));
         // other forms of the word, when the index has a language
         $answer = $this->hits($list, fn(?array $rows): array => $this->ranked($this->text(), $rows));
         if ($answer !== null) {
+            $this->corrected = ['words' => $words, 'are' => 'form'];
+
             return $answer;
         }
-        $words = array_values(array_unique(self::words(implode(' ', $this->search->getQueryTerms()))));
         $letters = array_filter($words, static fn(string $word): bool => mb_strlen($word) > 3 && preg_match('/\p{N}/u', $word) !== 1);
-        $unknown = array_values(array_filter($letters, fn(string $word): bool => $this->listed($list, ...$this->spelled($list, [[$word]])) === []));
+        $unknown = $this->unknown($list, array_values($letters));
         if ($unknown === []) {
             return null; // the list has every word, only not together
         }
@@ -189,12 +229,37 @@ final class AdminSearch
             [$condition, $parameters] = $this->spelled($list, array_map(static fn(string $word): array => $spellings[$word] ?? [$word], $words));
             $answer = $this->settle($list, $condition, $parameters, fn(?array $rows): array => $this->ranked(implode($this->any() ? ' | ' : ' ', $this->alternatives($words, $spellings, $rows)), $rows));
             if ($answer !== null) {
+                $this->corrected = ['words' => array_merge(...array_values($spellings)), 'are' => 'part'];
+
                 return $answer;
             }
         }
 
         // words the vocabulary has not learned yet: by their letters in common
-        return $this->hits($list, fn(?array $rows): array => $this->alike($words, $unknown, $rows));
+        $answer = $this->hits($list, fn(?array $rows): array => $this->alike($words, $unknown, $rows));
+        if ($answer !== null) {
+            $this->corrected = ['words' => $unknown, 'are' => 'alike'];
+        }
+
+        return $answer;
+    }
+
+    /**
+     * The words no row of the list has. One question for all of them, unless too many rows have one.
+     *
+     * @param list<string> $words
+     *
+     * @return list<string>
+     */
+    private function unknown(QueryBuilder $list, array $words): array
+    {
+        $rows = $words === [] ? [] : $this->listed($list, ...[...$this->spelled($list, [$words]), self::KNOWN + 1]);
+
+        return match (true) {
+            $rows === [] => $words,
+            count($rows) > self::KNOWN => array_values(array_filter($words, fn(string $word): bool => $this->listed($list, ...$this->spelled($list, [[$word]])) === [])),
+            default => array_values(array_diff($words, $this->present($words, $rows))),
+        };
     }
 
     /**
@@ -264,13 +329,14 @@ final class AdminSearch
     }
 
     /**
-     * The ids the list has with this condition in place of ours.
+     * The ids the list has with this condition in place of ours. Never with LIMIT 1, also to see whether there is any: for a word nobody
+     * has PostgreSQL would then rather read the whole table than ask the index.
      *
      * @param array<string, string> $parameters
      *
      * @return list<string>
      */
-    private function listed(QueryBuilder $list, string $condition, array $parameters, int $limit = 1): array
+    private function listed(QueryBuilder $list, string $condition, array $parameters, int $limit = 100): array
     {
         $rows = clone $list;
         $this->replace($rows, $condition, $parameters, fn(): QueryBuilder => $rows->select($this->alias . '.' . $this->idField)->resetDQLPart('orderBy'));

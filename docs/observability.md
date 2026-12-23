@@ -51,6 +51,7 @@ services:
 
 ## Instrumentation points
 
+- Prometheus: every histogram whose name ends in `_ms` has buckets from 1 ms to 60 s.
 - `EngineGuard` wraps every engine operation (the zero-downtime rebuild lifecycle, queue processing, orphan pruning and more, by operation name, e.g. `fuzzphony.rebuild.duration_ms`): `fuzzphony.<operation>.duration_ms` (histogram) always, `fuzzphony.<operation>.errors` (counter) on failure.
 - Each search: `fuzzphony.search.took_ms` (histogram) and `fuzzphony.search.fallback` (counter, incremented when the full-text/fuzzy fallback ran), both labeled `index` only (the search text is never a label, see "Cardinality"). `took_ms` is observed once per search, rescue included.
 - A search that found nothing and was answered with its corrected spelling (`mpuse` -> `mouse`, [Zero-result rescue](searching.md#zero-result-rescue)): `fuzzphony.search.rescued` (counter), labeled like `fuzzphony.search.fallback`.
