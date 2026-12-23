@@ -534,7 +534,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         }
         foreach ($index->fields as $field) {
             $columns[$this->names->fieldVectorName($field->name)] = "tsvector NOT NULL DEFAULT ''";
-            if ($field->fuzzy) {
+            if ($field->fuzzy || $field->contains) {
                 $columns[$this->names->fieldFuzzyName($field->name)] = "text NOT NULL DEFAULT ''";
             }
         }
@@ -606,7 +606,8 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         if ($index->hasFuzzy()) {
             $indexes[$this->names->indexName($index, 'fz')] = sprintf('USING gin (fz %s.gin_trgm_ops)', $this->names->extension());
         }
-        // an index with a granted field: two more over the open fields, for the viewer who holds none of the granted ones (OpenClass)
+        // an index with a granted field: two more over the open fields, for the viewer who holds none of the granted ones (OpenClass);
+        // and the one over the contains fields
         foreach (OpenClass::allIndexes($index, $this->names) as $suffix => $definition) {
             $indexes[$this->names->indexName($index, $suffix)] = $definition;
         }
@@ -763,7 +764,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         $table = $shadow ? $this->names->shadow($index) : $this->names->sidecar($index);
         $columns = ['id', 'tsv', self::CAPPED_COLUMN, 'fz', 'exact'];
         // the joined vector is computed once (the lateral subquery below) and read twice: it is the column, and the flag is made from it
-        // and so is each field's vector and each fuzzy field's normalised text (v.fv<n>, v.nz<n>): PostgreSQL computes an expression
+        // and so is each field's vector and each fuzzy or contains field's normalised text (v.fv<n>, v.nz<n>): PostgreSQL computes an expression
         // as often as it is written, and stemming is most of what a refresh costs
         $values = ['doc.fz_id', 'v.fz_tsv', self::cappedExpression('v.fz_tsv'), $this->fuzzyExpression($index), $this->exactExpression($index)];
         if ($index->isMultiSource()) {
@@ -776,7 +777,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         foreach ($index->fields as $field) {
             $columns[] = $this->names->fieldVectorName($field->name);
             $values[] = isset($shared[$this->names->fieldVectorName($field->name)]) ? "''::tsvector" : self::fieldVectorRef($index, $field);
-            if ($field->fuzzy) {
+            if ($field->fuzzy || $field->contains) {
                 $columns[] = $this->names->fieldFuzzyName($field->name);
                 $values[] = isset($shared[$this->names->fieldFuzzyName($field->name)]) ? "''" : sprintf("coalesce(%s, '')", self::fieldFuzzyRef($index, $field));
             }
@@ -1523,15 +1524,17 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         ));
     }
 
-    /** The refresh's per-row values, computed once: each field's vector (fv<n>) and each fuzzy field's normalised text (nz<n>). */
+    /** The refresh's per-row values, computed once: each field's vector (fv<n>) and each fuzzy or contains field's normalised text (nz<n>). */
     private function fieldExpressions(IndexDefinition $index): string
     {
         $expressions = [];
         foreach ($index->fields as $field) {
             $expressions[] = sprintf('%s AS %s', $this->fieldVectorExpression($index, $field), self::fieldVectorAlias($index, $field));
         }
-        foreach ($index->fuzzyFields() as $field) {
-            $expressions[] = sprintf('%s AS %s', $this->fieldFuzzyExpression($index, $field), self::fieldFuzzyAlias($index, $field));
+        foreach ($index->fields as $field) {
+            if ($field->fuzzy || $field->contains) {
+                $expressions[] = sprintf('%s AS %s', $this->fieldFuzzyExpression($index, $field), self::fieldFuzzyAlias($index, $field));
+            }
         }
 
         return implode(",\n            ", $expressions);
@@ -1596,7 +1599,7 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
         return sprintf("coalesce(concat_ws(' ', %s), '')", implode(', ', array_map(static fn(FieldDefinition $field): string => self::fieldFuzzyRef($index, $field), $fields)));
     }
 
-    /** One fuzzy field's normalised text: its part of fz, and (coalesced) its own z_<field> column. */
+    /** One field's normalised text: a fuzzy field's part of fz, and (coalesced) the own z_<field> column of a fuzzy or contains field. */
     private function fieldFuzzyExpression(IndexDefinition $index, FieldDefinition $field): string
     {
         return sprintf('%s(doc.%s::text)', $this->names->normFunction($index->hasCjk()), Sql::ident('fld_' . $field->name));
@@ -1606,6 +1609,6 @@ ON CONFLICT (index_name) DO UPDATE SET layout_version = EXCLUDED.layout_version,
     {
         $primary = $index->primaryField();
 
-        return sprintf("coalesce(%s, '')", $primary->fuzzy ? self::fieldFuzzyRef($index, $primary) : $this->fieldFuzzyExpression($index, $primary));
+        return sprintf("coalesce(%s, '')", $primary->fuzzy || $primary->contains ? self::fieldFuzzyRef($index, $primary) : $this->fieldFuzzyExpression($index, $primary));
     }
 }

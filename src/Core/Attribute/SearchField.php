@@ -21,5 +21,7 @@ final readonly class SearchField
         public bool $code = false,
         /** none (default) or cjk: bigram tokens for Japanese / Chinese / Korean text (see Analyzer; needs text language simple). */
         public Analyzer|string $analyzer = Analyzer::None,
+        /** Any part of a word is findable through an index (see FieldDefinition::$contains). */
+        public bool $contains = false,
     ) {}
 }

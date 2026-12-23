@@ -84,6 +84,14 @@ final class GoldenSqlTest extends TestCase
         $cases['demo-catalog'] = [static fn(): IndexDefinition => new ArrayDefinitionLoader()->load('catalog', self::demoCatalog())];
         $cases['demo-intranet'] = [static fn(): IndexDefinition => new ArrayDefinitionLoader()->load('intranet', self::demoIntranet())];
         $cases['demo-erp-customers'] = [static fn(): IndexDefinition => self::demoErp()];
+        $cases['contains'] = [static fn(): IndexDefinition => IndexDefinition::builder('contains')
+            ->fromTable('customer')
+            ->field('name', 'A', fuzzy: true, contains: true)
+            ->field('number', 'B', code: true, contains: true)
+            ->field('city', 'C', fuzzy: true)
+            ->field('iban', 'C', granted: 'ROLE_BANK', contains: true)
+            ->field('note', 'D')
+            ->build()];
 
         return $cases;
     }

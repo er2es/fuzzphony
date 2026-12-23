@@ -55,6 +55,9 @@ final class BuilderExporter
             if ($field->code) {
                 $args[] = 'code: true';
             }
+            if ($field->contains) {
+                $args[] = 'contains: true';
+            }
             if ($field->isCjk()) {
                 $args[] = sprintf("analyzer: '%s'", $field->analyzer->value);
             }

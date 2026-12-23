@@ -45,7 +45,7 @@ final readonly class ArrayDefinitionLoader
 
     private const array SOURCE_KEYS = ['table', 'query', 'query_file', 'id'];
     private const array SOURCES_KEYS = ['table', 'query', 'query_file', 'id', 'watch', 'entity', 'id_type', 'returnable'];
-    private const array FIELD_KEYS = ['weight', 'fuzzy', 'highlight', 'column', 'granted', 'code', 'many', 'analyzer'];
+    private const array FIELD_KEYS = ['weight', 'fuzzy', 'highlight', 'column', 'granted', 'code', 'many', 'analyzer', 'contains'];
     private const array FILTER_KEYS = ['type', 'column', 'many'];
     private const array WATCH_KEYS = ['ids', 'key', 'columns'];
     private const array STRING_KEYS = ['sync', 'trigger_level', 'language', 'boost', 'recency', 'tenant'];
@@ -75,7 +75,7 @@ final readonly class ArrayDefinitionLoader
 
         foreach (self::map($config['fields'] ?? []) as $field => $options) {
             $options = is_string($options) ? ['weight' => $options] : self::map($options);
-            $builder->field($field, self::str($options['weight'] ?? null, 'B'), ($options['fuzzy'] ?? false) === true, ($options['highlight'] ?? true) === true, isset($options['column']) ? self::str($options['column'], '') : null, isset($options['granted']) ? self::str($options['granted'], '') : null, ($options['code'] ?? false) === true, isset($options['many']) && is_array($options['many']) ? $options['many'] : null, self::str($options['analyzer'] ?? null, 'none'));
+            $builder->field($field, self::str($options['weight'] ?? null, 'B'), ($options['fuzzy'] ?? false) === true, ($options['highlight'] ?? true) === true, isset($options['column']) ? self::str($options['column'], '') : null, isset($options['granted']) ? self::str($options['granted'], '') : null, ($options['code'] ?? false) === true, isset($options['many']) && is_array($options['many']) ? $options['many'] : null, self::str($options['analyzer'] ?? null, 'none'), ($options['contains'] ?? false) === true);
         }
         foreach (self::map($config['filters'] ?? []) as $filter => $options) {
             $options = is_string($options) ? ['type' => $options] : self::map($options);
@@ -529,6 +529,7 @@ final readonly class ArrayDefinitionLoader
                 self::assertBool($problems, $at . ' "fuzzy"', $options['fuzzy'] ?? null);
                 self::assertBool($problems, $at . ' "highlight"', $options['highlight'] ?? null);
                 self::assertBool($problems, $at . ' "code"', $options['code'] ?? null);
+                self::assertBool($problems, $at . ' "contains"', $options['contains'] ?? null);
                 if (array_key_exists('analyzer', $options) && (!is_string($options['analyzer']) || Analyzer::tryFrom(strtolower($options['analyzer'])) === null)) {
                     $problems[] = sprintf('%s "analyzer" must be one of: %s, got %s.', $at, implode(', ', array_column(Analyzer::cases(), 'value')), self::describe($options['analyzer']));
                 }

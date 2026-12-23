@@ -46,6 +46,8 @@ final class FingerprintTest extends TestCase
         yield 'log flag' => [static fn(IndexDefinition $d): IndexDefinition => $d->withLog(false), false, false];
         // a field becoming granted adds the open-class indexes (OpenClass): the DDL changes; which role it names does not
         yield 'field becomes granted' => [static fn(IndexDefinition $d): IndexDefinition => $d->withFields([new FieldDefinition('name', Weight::A, fuzzy: true, granted: 'ROLE_HR'), ...array_slice($d->fields, 1)]), true, false];
+        // the text of the field moves into a column of its own (Names::sharedColumns()), so the documents change with it, for a fuzzy field too
+        yield 'contains flag' => [static fn(IndexDefinition $d): IndexDefinition => $d->withFields([new FieldDefinition('name', Weight::A, fuzzy: true, contains: true), ...array_slice($d->fields, 1)]), true, true];
         yield 'profiles' => [static fn(IndexDefinition $d): IndexDefinition => $d->withProfiles(['default' => new RankingProfile(text: 0.5)]), false, false];
         yield 'highlight flag' => [static fn(IndexDefinition $d): IndexDefinition => $d->withFields([new FieldDefinition('name', Weight::A, fuzzy: true, highlight: false), ...array_slice($d->fields, 1)]), false, false];
     }
