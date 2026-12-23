@@ -144,6 +144,9 @@ final class DefinitionValidator
             if ($field->many !== null) {
                 $v[] = $what . ': "analyzer: cjk" cannot be combined with "many".';
             }
+            if ($field->contains) {
+                $v[] = $what . ': "analyzer: cjk" cannot be combined with "contains" (its CJK text is already searched by pairs of characters).';
+            }
         }
 
         if (array_any($index->fields, static fn(FieldDefinition $f): bool => $f->analyzer === Analyzer::Cjk) && array_any($index->fields, static fn(FieldDefinition $f): bool => $f->analyzer === Analyzer::CjkZh)) {
@@ -206,6 +209,9 @@ final class DefinitionValidator
             }
             if ($field->code) {
                 $v[] = $what . ': "code" cannot be combined with "many" (a code field is read as one value).';
+            }
+            if ($field->contains) {
+                $v[] = $what . ': "contains" cannot be combined with "many" (a contains field is read as one value).';
             }
             if ($field->many->sameRowAs !== null) {
                 $v[] = $what . ': many "same_row_as" is an option of a many filter, not of a field.';

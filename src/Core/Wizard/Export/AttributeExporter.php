@@ -85,6 +85,9 @@ final class AttributeExporter
             if ($field->code) {
                 $fieldArgs[] = 'code: true';
             }
+            if ($field->contains) {
+                $fieldArgs[] = 'contains: true';
+            }
             if ($field->isCjk()) {
                 $fieldArgs[] = sprintf("analyzer: '%s'", $field->analyzer->value);
             }

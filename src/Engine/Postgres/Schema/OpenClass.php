@@ -18,6 +18,9 @@ use Fuzzphony\Core\Definition\IndexDefinition;
  * (else it would copy `fz`, see trigram()): such a viewer then looks its typos up in `fz` and its words in the open vector index.
  *
  * An index without a granted field has none of this: no extra index, no changed statement.
+ *
+ * The index of the `contains` fields (containsIndex()) has nothing to do with the granted fields: it is here because it is named, and
+ * replaced when its fields change, like these.
  */
 final readonly class OpenClass
 {
@@ -26,6 +29,8 @@ final readonly class OpenClass
     /** The per-field indexes (fieldIndexes()) of the same two kinds, named apart from the open-class ones. */
     public const string FIELD_TRIGRAM = 'fld_fz';
     public const string FIELD_VECTOR = 'fld_tsv';
+    /** The index of the `contains` fields: a trigram index over fields' own columns, so it ends like the per-field ones. */
+    public const string CONTAINS = 'contains_' . self::FIELD_TRIGRAM;
     /** The end of an open-class or per-field index name: kind and the hash of the definition (a PostgreSQL regex too). */
     public const string NAME_TAIL = '(?:open|fld)_(?:fz|tsv)_[0-9a-f]{8}';
 
@@ -129,10 +134,19 @@ final readonly class OpenClass
         return $indexes;
     }
 
-    /** @return array<string, string> indexes() and fieldIndexes(): every index the granted fields add */
+    /** @return array<string, string> the one index that finds any part of a word: a trigram GIN over the `z_` columns of all `contains` fields; none without such a field */
+    public static function containsIndex(IndexDefinition $index, Names $names): array
+    {
+        $columns = array_map(static fn(FieldDefinition $f): string => $names->fieldFuzzy($index, $f->name, '') . ' ' . $names->extension() . '.gin_trgm_ops', $index->containsFields());
+        $definition = sprintf('USING gin (%s)', implode(', ', $columns));
+
+        return $columns === [] ? [] : [self::CONTAINS . '_' . hash('crc32b', $definition) => $definition];
+    }
+
+    /** @return array<string, string> indexes(), fieldIndexes() and containsIndex(): every index with a NAME_TAIL */
     public static function allIndexes(IndexDefinition $index, Names $names): array
     {
-        return self::indexes($index, $names) + self::fieldIndexes($index, $names);
+        return self::indexes($index, $names) + self::fieldIndexes($index, $names) + self::containsIndex($index, $names);
     }
 
     /** Whether an index name ends the way an open-class index's does (any length of name, see Names::indexName()); the same test everywhere. */
@@ -141,7 +155,7 @@ final readonly class OpenClass
         return preg_match('/_' . self::NAME_TAIL . '$/', $name) === 1;
     }
 
-    /** @return list<string> the names the open-class indexes of this definition have now (none without a granted field) */
+    /** @return list<string> the names allIndexes() of this definition have now (none without a granted or a contains field) */
     public static function expectedNames(IndexDefinition $index, Names $names): array
     {
         return array_map(static fn(string $suffix): string => $names->indexName($index, $suffix), array_keys(self::allIndexes($index, $names)));
