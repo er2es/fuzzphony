@@ -227,7 +227,13 @@ final readonly class Names
     public function syncFunctionName(IndexDefinition $index, Watch $watch): string
     {
         // the hash keeps `public.t` and `public_t` (and source "a__b" + table "c" from "a" + "b__c") apart, like watchFunctionName()
-        return self::limit(self::PREFIX . 'sync_' . $index->name . '__' . ($watch->source !== null ? $watch->source . '__' : '') . str_replace('.', '_', $watch->table) . '_' . substr(md5(Ident::quote($watch->table) . "|" . (string) $watch->source), 0, 8));
+        $table = Ident::quote($watch->table) . '|' . (string) $watch->source;
+        // a table watched several times (two associations to the same table) has a function per watch; the first keeps the name it always had
+        $same = array_values(array_filter($index->effectiveWatches(), static fn(Watch $w): bool => Ident::quote($w->table) . '|' . (string) $w->source === $table));
+        $identity = static fn(Watch $w): array => [$w->affectedIds, $w->keyColumn, $w->keyColumns, $w->columns];
+        $no = (int) array_find_key($same, static fn(Watch $w): bool => $identity($w) === $identity($watch));
+
+        return self::limit(self::PREFIX . 'sync_' . $index->name . '__' . ($watch->source !== null ? $watch->source . '__' : '') . str_replace('.', '_', $watch->table) . '_' . substr(md5($table . ($no > 0 ? '|' . $no : '')), 0, 8));
     }
 
     public function syncFunction(IndexDefinition $index, Watch $watch): string
@@ -386,7 +392,7 @@ final readonly class Names
      */
     public function indexName(IndexDefinition $index, string $suffix): string
     {
-        if (preg_match('/^(' . OpenClass::NAME_TAIL . '|' . IndexRequirements::NAME_TAIL . ')$/', $suffix) === 1 && strlen($this->sidecarName($index) . '__' . $suffix) > self::MAX_IDENTIFIER_BYTES) {
+        if (preg_match('/^((?:contains_)?' . OpenClass::NAME_TAIL . '|' . IndexRequirements::NAME_TAIL . ')$/', $suffix) === 1 && strlen($this->sidecarName($index) . '__' . $suffix) > self::MAX_IDENTIFIER_BYTES) {
             // an open-class index keeps its `__open_..._<hash>` tail whatever the length (the apply, the doctor and the restart reminder
             // find it by that tail): the sidecar part is shortened instead, with its own hash so that two long names stay apart
             $sidecar = $this->sidecarName($index);
@@ -418,7 +424,7 @@ final readonly class Names
      * is `tsv`; `z_<field>` of the primary field is `exact`, of the only fuzzy field `fz`. Such a column is written empty and the
      * row's `field_map` lists it with the column read instead (fieldMap()); a reader takes the other column only for a row written
      * with the current map, so a granted field's text that another definition put into `fz`, `exact` or `tsv` is never read in
-     * place of an open field's column.
+     * place of an open field's column. A `contains` field always keeps its text in its own column: the index of these fields is over it.
      *
      * @return array<string, string> per-field column => the column that holds its value
      */
@@ -430,7 +436,7 @@ final readonly class Names
             if (count($index->fields) === 1) {
                 $map[$this->fieldVectorName($field->name)] = 'tsv';
             }
-            if (!$field->fuzzy) {
+            if (!$field->fuzzy || $field->contains) {
                 continue;
             }
             if ($field->name === $index->primaryField()->name) {

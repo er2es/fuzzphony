@@ -4,6 +4,15 @@
 `bin/console fuzzphony:doctor`. The [CHANGELOG](CHANGELOG.md) lists the changes per release. Restart long-running processes (workers,
 RoadRunner, FrankenPHP) after an apply: the engine looks some catalog facts up once per process.
 
+## 1.2.7
+
+Nothing to do, except when an index with `sync: trigger` watches the same table more than once (two entries of `watch` with one table): run
+`bin/console fuzzphony:schema --apply` and `bin/console fuzzphony:reindex`, because only the last of those watches was followed until now.
+
+Clear the Symfony cache when you deploy, as always (`cache:clear`): Doctrine keeps the SQL of the API Platform filter's ordering in it.
+
+The [EasyAdmin integration](docs/easyadmin.md) and the field option `contains` are off until you switch them on.
+
 ## 1.2.6
 
 Run `bin/console fuzzphony:schema --apply` and restart long-running workers: the refresh, trigger and drain functions are replaced. No reindex, no new privilege, no

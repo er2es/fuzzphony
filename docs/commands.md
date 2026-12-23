@@ -35,13 +35,15 @@ The `fuzzphony:*` commands, the doctor and the configuration wizard. Back to the
 | `fuzzphony:linkage:erased profile --export=file\|--import=file [--tenant=ID]` | (experimental) keep the erasure block list across backup restores |
 | `fuzzphony:linkage:audit profile [--tenant=ID] [--verify] [--anchor\|--check-anchor=seq:hash]` | (experimental) verify the decision audit chain (`--verify`, the default), print or check its anchor |
 | `fuzzphony:linkage:evaluate profile pairs.csv [--thresholds=0.5,0.9,0.99] [--what-if=match:0.97,review:0.7] [--errors=N] [--format=json] [--tenant=ID] [--user=name]` | (experimental, with the `linkage` key) precision, recall and F1 of a link profile on your own labelled pairs (`key_a,key_b,label[,tenant]`), a threshold sweep, the review band and what-if thresholds; scores each pair as a lookup would, as the actor of `--tenant`/`--user`; see [Evaluating on your own data](../tools/linkage/README.md#evaluating-on-your-own-data) |
+| `fuzzphony:easyadmin [--apply] [--format=text\|json]` | (with [`easyadmin: true`](easyadmin.md)) list the EasyAdmin lists, their searched properties and their state; `--apply` creates, updates and fills the indexes that need it, refreshes the known words and removes the index of a deleted controller. With the option off, `--apply` removes all of them |
 | `fuzzphony:wizard [table] [--name=x] [--id=a,b] [--language=english] [--format=yaml\|builder\|attributes] [--write=file] [--try] [--linkage]` | suggest, explain and export a definition |
 
 `fuzzphony:search` is an operator tool: it runs no [guard](security.md#fuzzphonysearch-and-the-guards) (rate limit, authorization), with or without `--tenant` and `--user`; those only make it search as that actor (tenant scope, the log's user). Its searches are counted but **not written to the search log** unless you pass `--log` (a test search would otherwise look like that user searching and pollute the zero-result report).
 
 `fuzzphony:schema` without `--apply` only prints the SQL, so you can review it first. An index with a `granted` field gets two more
 indexes (`...__open_fz_<hash>`, `...__open_tsv_<hash>`, over its open fields; the trigram one only when a `granted` field is fuzzy, else it would copy `fz`; the hash follows their definition, so when the `granted` fields change the apply builds the new ones `CONCURRENTLY` and drops the old with `DROP INDEX CONCURRENTLY`, found by the end of the name at any length; a failed drop is a warning, run the apply again; `--dump-migration` leaves it out; the doctor reports an old one as stale until then); when the apply built or dropped one
-of them on a table that was there, the command asks you to restart long-running workers (they look these up once per process). See
+of them on a table that was there, the command asks you to restart long-running workers (they look these up once per process). The index of the
+[`contains`](configuration.md#contains-on-a-field) fields (`...__contains_fld_fz_<hash>`) is replaced in the same way and needs no restart. See
 [Reindexing and orphan pruning](sync.md#reindexing-and-orphan-pruning) for what `--no-prune` and
 `--prune-empty` are for.
 

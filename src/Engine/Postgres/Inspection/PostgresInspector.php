@@ -300,7 +300,7 @@ final readonly class PostgresInspector
     {
         $installed = array_column($this->connection->fetchAll("SELECT extname FROM pg_extension WHERE extname IN ('pg_trgm', 'unaccent')"), 'extname');
         $checks = [];
-        foreach (['unaccent' => true, 'pg_trgm' => $index->hasFuzzy()] as $extension => $required) {
+        foreach (['unaccent' => true, 'pg_trgm' => $index->hasFuzzy() || $index->containsFields() !== []] as $extension => $required) {
             if (in_array($extension, $installed, true)) {
                 $checks[] = Check::ok('Extension ' . $extension, 'installed');
             } elseif ($required) {
@@ -694,11 +694,16 @@ final readonly class PostgresInspector
                 default => Check::ok('Index ' . $name, 'valid'),
             };
         }
-        // an open-class index built for other granted fields (the expected one has another name): never used, and costs every write
+        // an open-class index built for other granted fields, or the index of other contains fields (the expected one has another name):
+        // never used, and costs every write
         $expected = array_keys($this->schema->indexes($index));
         foreach (array_keys($valid) as $name) {
             if (!in_array($name, $expected, true) && OpenClass::isOpenClassName($name)) {
-                $checks[] = Check::error('Index ' . $name, 'STALE (built for other granted fields; no search uses it)', sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply"', $this->names->index($name)));
+                $checks[] = Check::error(
+                    'Index ' . $name,
+                    sprintf('STALE (built for other %s fields; no search uses it)', str_contains($name, '__' . OpenClass::CONTAINS) ? 'contains' : 'granted'),
+                    sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply"', $this->names->index($name)),
+                );
             } elseif (!in_array($name, $expected, true) && preg_match('/_' . IndexRequirements::NAME_TAIL . '$/', $name) === 1) {
                 $checks[] = Check::warning('Index ' . $name, 'STALE (a linkage trigram index no profile asks for; it costs every write)', sprintf('DROP INDEX CONCURRENTLY %s; or run "bin/console fuzzphony:schema --apply" (with linkage configured)', $this->names->index($name)));
             }

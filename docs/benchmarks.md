@@ -246,10 +246,11 @@ filters). The sidecar table is 342 MB: 265 MB of heap (about 530 bytes a row) an
 | five filter indexes | one btree per filter | | 23 MB |
 | open-class indexes | only for an index with a `granted` field: a trigram and a full-text index over the open fields | | +25 to 34% of the two indexes they sit beside |
 | per-field indexes | only for an index with a `granted` field: a full-text index per field and a trigram index per typo-tolerant field | | about +100 MB at 500 000 rows (the `bench_granted` index) |
+| `contains` index | only with `contains: true` on a field: one trigram index over all such fields | | see below |
 
 Reading it: the stored `tsv` costs about 28% of the heap row, and a SQL-function variant that avoids it made common searches 25 to 49% slower
 ([why it stays](architecture.md#why-the-combined-vector-is-stored)). The per-field columns are what make field scoping exact and a restricted viewer's search
-as fast as an unrestricted one. A field with `fuzzy: false` has no `z_` column, and an index without `fuzzy` fields has neither `fz` nor its index. The
+as fast as an unrestricted one. A field with neither `fuzzy` nor `contains` has no `z_` column, and an index without `fuzzy` fields has neither `fz` nor its index. The
 open-class indexes are built only when a field is `granted`.
 
 A per-field column whose value another column of the row holds is stored empty: `z_<field>` of the primary field (= `exact`, so the catalogue above stores
@@ -265,6 +266,19 @@ index tables after a full reindex (heap + TOAST + indexes), with and without the
 | `mails` (`name` fuzzy, two granted fields) | `z_name` | 105 MB (60 MB heap) | 105 MB (59 MB heap) |
 
 A one-field index saves about 10%; where only a short `z_` copy goes, the map text eats what it saves.
+
+[`contains: true`](configuration.md#contains-on-a-field) keeps the field's own `z_` column filled and adds one index. 200 000 products (`name` of about 20
+characters and `brand`, both fuzzy, `description` of about 60), PostgreSQL 18 in Docker, after a full reindex; a refresh ran in batches of 500 documents:
+
+| `contains` on | Heap | `contains` index | Reindex | Refresh, per document |
+|---|---|---|---|---|
+| no field | 88 MB | | 16.9 s | 0.054 ms |
+| `name` | 91 MB | 9 MB | 17.7 s | 0.062 ms |
+| `name`, `brand` | 91 MB | 14 MB | 17.7 s | 0.062 ms |
+| `name`, `brand`, `description` | 103 MB | 32 MB | 20.5 s | 0.082 ms |
+
+With all three, the ids of the products that contain a part, against `lower(column) LIKE '%part%'` on the tables (median of 7): `9990` (22 products) 0.6 ms
+against 176 ms, `driver 99` (220) 1.6 against 77 ms, `adphon` (16 670) 11 against 83 ms, and one letter, which the index cannot help with, 100 against 124 ms.
 
 ## Several values per document (`many`)
 

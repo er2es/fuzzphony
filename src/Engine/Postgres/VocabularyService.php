@@ -142,6 +142,48 @@ Hint: %s", $vocabulary, $hint), 0, null, 'vocabulary', $hint);
         return sprintf("NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT w FROM %s AS s CROSS JOIN LATERAL unnest(string_to_array(s.fz, ' ')) AS w) AS x WHERE x.w = v.word)", $names->sidecar($index));
     }
 
+    /**
+     * The vocabulary words each word may be a mistyped form of: at most one edit from a word of four or five letters, two from a longer one,
+     * with the number of edits. All of them, and nothing about how often they occur, so a caller that looks them up in the fields a user may
+     * see learns nothing about the others. Words with a digit are codes, and the nearest code is another code.
+     *
+     * @param list<string> $words letters only
+     *
+     * @return array<string, array<string, int>> word => [vocabulary word => edits], fewest edits first; a word with none is left out
+     */
+    public function near(IndexDefinition $index, array $words): array
+    {
+        $vocabulary = $this->names->vocabulary($index);
+        if ($words === [] || $index->tenant !== null || !$index->hasFuzzy() || !$this->canRead($vocabulary)) {
+            return [];
+        }
+        $sql = sprintf(
+            "SELECT q.w, q.n, c.word FROM (SELECT t.w, %2\$s(t.w) AS n, t.v FROM unnest(string_to_array(:words, chr(31)), string_to_array(:variants, chr(29))) AS t(w, v)) AS q CROSS JOIN LATERAL (SELECT v.word FROM %1\$s AS v WHERE v.word OPERATOR(%3\$s.%%) q.n AND abs(char_length(v.word) - char_length(q.n)) <= 2 AND v.word !~ '[0-9]' UNION SELECT v.word FROM %1\$s AS v WHERE v.word = ANY(string_to_array(q.v, chr(30)))) AS c",
+            $vocabulary,
+            $this->names->normFunction($index->hasCjk()),
+            $this->names->extension(),
+        );
+        $parameters = [
+            'words' => implode(chr(31), $words),
+            'variants' => implode(chr(29), array_map(static fn(string $word): string => implode(chr(30), Transpositions::of(mb_strtolower($word))), $words)),
+        ];
+        $rows = $this->guard->run('did_you_mean', fn() => $this->session->fetch($sql, $parameters, self::SUGGEST_SIMILARITY, SearchSession::SIMILARITY), 'Run "bin/console fuzzphony:schema --apply", then "bin/console fuzzphony:reindex --vocabulary".');
+        $near = array_fill_keys($words, []);
+        foreach ($rows as $row) {
+            $typed = Coerce::str($row['n']);
+            $edits = self::distance($typed, Coerce::str($row['word']));
+            if ($edits <= (mb_strlen($typed) < 6 ? 1 : 2)) {
+                $near[Coerce::str($row['w'])][self::shown($index, Coerce::str($row['word']))] = $edits;
+            }
+        }
+        foreach ($near as &$candidates) {
+            ksort($candidates);
+            asort($candidates);
+        }
+
+        return array_filter($near);
+    }
+
     /** A vocabulary word as it is shown: the typo path of a cjk index keeps Hangul as jamo, shown as syllables again. */
     private static function shown(IndexDefinition $index, string $word): string
     {

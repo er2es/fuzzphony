@@ -1,5 +1,7 @@
 {
     "src/Bundle/Command/SchemaCommand.php": 1,
+    "src/Bundle/EasyAdmin/AdminIndexSetup.php": 1,
+    "src/Bundle/EasyAdmin/AdminSearch.php": 3,
     "src/Core/Definition/ArrayDefinitionLoader.php": 2,
     "src/Core/Definition/DefinitionValidator.php": 2,
     "src/Core/Definition/IndexBuilder.php": 1,
@@ -23,7 +25,7 @@
     "src/Engine/Postgres/Sql/FuzzyQueryCompiler.php": 1,
     "src/Engine/Postgres/Sql/SearchSqlBuilder.php": 13,
     "src/Engine/Postgres/TextConfigCache.php": 1,
-    "src/Engine/Postgres/VocabularyService.php": 7,
+    "src/Engine/Postgres/VocabularyService.php": 8,
     "src/Engine/Postgres/Wizard/PostgresIntrospector.php": 1,
     "src/RecordLinkage/Dedupe/ClusterIdCarryOver.php": 9,
     "src/RecordLinkage/Dedupe/ClusterPhase.php": 9,

@@ -25,6 +25,7 @@ Reading order: the README, then [Index definitions](configuration.md), then [Sea
 
 ## Guides and recipes
 
+- [EasyAdmin](easyadmin.md): the search box of your admin lists, with one line of configuration.
 - [Admin panel](recipes/admin-panel.md): a typo-tolerant search filter on an API Platform collection.
 - [Shop](recipes/shop.md): search-as-you-type, facets with counts, synonyms, boosts, products and categories in one list.
 - [Multi-tenant SaaS](recipes/multi-tenant-saas.md): tenant isolation, field authorization, a rate limit, a search log with per-customer reports.

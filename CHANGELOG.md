@@ -9,6 +9,33 @@ change or a behaviour change; they are listed under **Breaking** or **Behaviour 
 and a link. Measurements, proofs and test names belong to the pull request, [docs/benchmarks.md](docs/benchmarks.md) or
 [docs/limitations.md](docs/limitations.md), not here.
 
+## [1.2.7] - 2026-12-23
+
+The search box of EasyAdmin lists can be answered by Fuzzphony, with one line of configuration. Nothing changes for an application that does not switch it on.
+
+### Added
+
+- **EasyAdmin: `fuzzphony: { easyadmin: true }` gives your admin lists a typo-tolerant, ranked search** (EasyAdmin 4.29.18+ and 5.10.4+). No index to define, no change
+  in the controllers; permissions, filters, sorting and paging work as before. See [EasyAdmin](docs/easyadmin.md).
+- **EasyAdmin: nobody waits for an index.** Without a ready index EasyAdmin's own search answers, and a warning in the log, a warning of `fuzzphony:doctor` and the counter
+  `fuzzphony.easyadmin.fallback` say so. The same holds for a database that is not PostgreSQL 15 or later. The option `setup` decides when indexes are made; a migration makes those of small tables, a command in the background the others.
+- **Command `fuzzphony:easyadmin`** lists the admin lists with their searched properties and their state; `--apply` creates, fills, updates and removes their indexes. The doctor
+  warns about EasyAdmin versions whose search includes fields hidden from the user.
+- **Field option `contains`: a field can be found by any part of a word through an index** (`gner` finds "Wagner"), for the EasyAdmin integration; a normal
+  search does not use it yet. Off by default; to turn it on, run `fuzzphony:schema --apply` and `fuzzphony:reindex`. See [`contains` on a field](docs/configuration.md#contains-on-a-field).
+
+### Changed
+
+- **API Platform filter: ordering a long result list is faster.** The ranking is looked up by key instead of a `CASE` with a branch for every id. Same order.
+
+### Fixed
+
+- **`fuzzphony:doctor` says in one sentence that the database is not PostgreSQL 15 or later, or that its database user may not read an index** (with the command that
+  prints the missing rights), instead of failing with an SQL error.
+- **`sync: trigger`: a table named by several watches of one index followed only the last of them**, so some changes of related rows never reached the index. Run
+  `bin/console fuzzphony:schema --apply` and reindex if a watched table appears more than once in a definition (see [UPGRADE](UPGRADE.md)).
+- **Doctrine: a column name with upper-case letters that is not quoted in the mapping is found.** PostgreSQL stores it in lower case, and the attribute definitions looked for it as it was written.
+
 ## [1.2.6] - 2026-12-23
 
 Fixes for changes that the index could miss when several things happened at the same moment, and for record linkage (experimental). Run `bin/console fuzzphony:schema --apply` (see [UPGRADE](UPGRADE.md)): the sync fixes are in the installed functions.
@@ -1859,7 +1886,8 @@ on its own:
 - Sync modes: queue (default), trigger, ORM, manual; watches for joined tables.
 - Doctor with fixes; CLI commands for schema, reindex, worker, search and explain.
 
-[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.6...HEAD
+[Unreleased]: https://github.com/er2es/fuzzphony/compare/v1.2.7...HEAD
+[1.2.7]: https://github.com/er2es/fuzzphony/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/er2es/fuzzphony/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/er2es/fuzzphony/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/er2es/fuzzphony/compare/v1.2.3...v1.2.4

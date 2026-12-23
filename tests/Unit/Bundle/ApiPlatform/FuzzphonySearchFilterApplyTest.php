@@ -160,9 +160,10 @@ final class FuzzphonySearchFilterApplyTest extends TestCase
         $this->filter(hits: [3, 1, 2])->apply($queryBuilder, new QueryNameGenerator(), 'products', null, ['filters' => ['q' => 'mouse']]);
         $dql = $queryBuilder->getDQL();
         self::assertStringContainsString('a.id IN (:fuzzphony_ids_p1)', $dql);
-        self::assertStringContainsString('(CASE WHEN a.id = :fuzzphony_rank_p2 THEN 0 WHEN a.id = :fuzzphony_rank_p3 THEN 1 WHEN a.id = :fuzzphony_rank_p4 THEN 2 ELSE 3 END) AS HIDDEN fuzzphony_rank', $dql);
+        self::assertStringContainsString('FUZZPHONY_RANK(a.id, :fuzzphony_rank_p2) AS HIDDEN fuzzphony_rank', $dql);
         self::assertStringContainsString('ORDER BY fuzzphony_rank ASC', $dql);
         self::assertEquals([3, 1, 2], $queryBuilder->getParameter('fuzzphony_ids_p1')?->getValue());
+        self::assertSame('{"2":2,"1":1,"3":0}', $queryBuilder->getParameter('fuzzphony_rank_p2')?->getValue());
     }
 
     /** @param list<int> $hits ids the engine finds */

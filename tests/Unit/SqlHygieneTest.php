@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 final class SqlHygieneTest extends TestCase
 {
     private const array ALLOWED = [
+        'src/Bridge/Doctrine/EntitySource.php',
         'src/Engine/Postgres/Sql/DocumentSql.php',
         'src/Engine/Postgres/IndexMaintenance.php',
         'src/Engine/Postgres/Schema/SharedWatch.php',

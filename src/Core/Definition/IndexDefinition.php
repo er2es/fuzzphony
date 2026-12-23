@@ -134,6 +134,12 @@ final readonly class IndexDefinition
         return array_values(array_filter($this->fields, static fn(FieldDefinition $f): bool => $f->fuzzy));
     }
 
+    /** @return list<FieldDefinition> the fields findable by any part of a word (contains: true) */
+    public function containsFields(): array
+    {
+        return array_values(array_filter($this->fields, static fn(FieldDefinition $f): bool => $f->contains));
+    }
+
     /** True when some field reads CJK text (analyzer: cjk): the index folds and tokenises it, and its sidecar uses the CJK normaliser. */
     public function hasCjk(): bool
     {

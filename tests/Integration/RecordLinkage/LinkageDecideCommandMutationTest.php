@@ -98,7 +98,7 @@ final class LinkageDecideCommandMutationTest extends TestCase
 
     public function testAConflictIsWarnedWithItsPairs(): void
     {
-        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) SELECT tenant, 1, 3, 'd', 'someone' FROM %s LIMIT 1", self::$names->linkageDedupe('mus', 'decisions'), self::$names->linkageDedupe('mus', 'runs')));
+        self::$connection->execute(sprintf("INSERT INTO %s (tenant, a, b, decision, actor) SELECT tenant, 1, 3, 'd', 'someone' FROM %s WHERE tenant = 'string:a' LIMIT 1", self::$names->linkageDedupe('mus', 'decisions'), self::$names->linkageDedupe('mus', 'runs')));
         self::decide(['a' => '2', 'b' => '3', 'decision' => 'same']);
         $tester = self::decide(['decision' => 'same']);
 

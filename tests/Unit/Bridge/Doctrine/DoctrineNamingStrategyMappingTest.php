@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Unit\Bridge\Doctrine;
 
+use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Fuzzphony\Bridge\Doctrine\DoctrineNamingStrategy;
 use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Tests\Fixtures\Doctrine\Article;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Tag;
+use Fuzzphony\Tests\Integration\Bridge\DoctrineTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -85,6 +90,30 @@ final class DoctrineNamingStrategyMappingTest extends TestCase
         $metadata->method("getTypeOfField")->willReturn($doctrineType);
 
         self::assertSame(["id_col" => $expected], new DoctrineNamingStrategy($this->entityManagerFor($metadata))->idColumns(Article::class));
+    }
+
+    /** Doctrine writes a name without backticks as it is, and PostgreSQL folds it to lower case; our SQL quotes every name. */
+    public function testAnUnquotedNameIsTheLowerCaseNamePostgresStoresAndAQuotedOneIsKept(): void
+    {
+        $config = DoctrineTestCase::attributeConfig([dirname(__DIR__, 3) . '/Fixtures/EasyAdmin/Entity']);
+        $strategy = new DoctrineNamingStrategy(new EntityManager(DriverManager::getConnection(['driver' => 'pdo_pgsql', 'serverVersion' => '18']), $config));
+
+        self::assertSame('productname', $strategy->column(Item::class, 'productName'));
+        self::assertSame('labelText', $strategy->column(Tag::class, 'label'));
+        self::assertSame('order', $strategy->table(Tag::class));
+        self::assertSame('id', $strategy->idColumn(Tag::class));
+        self::assertSame(['id' => IdType::Uuid], $strategy->idColumns(Tag::class));
+    }
+
+    public function testTheNameOfATableFoldsWithItsSchemaUnlessQuoted(): void
+    {
+        $metadata = self::createStub(ClassMetadata::class);
+        $metadata->method('getSchemaName')->willReturn('Shop');
+        $metadata->method('getTableName')->willReturn('Product');
+        self::assertSame('shop.product', new DoctrineNamingStrategy($this->entityManagerFor($metadata))->table(Article::class));
+
+        $metadata->table = ['name' => 'Product', 'quoted' => true];
+        self::assertSame('Shop.Product', new DoctrineNamingStrategy($this->entityManagerFor($metadata))->table(Article::class));
     }
 
     /** @param ClassMetadata<object> $metadata */

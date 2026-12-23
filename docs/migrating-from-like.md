@@ -263,8 +263,9 @@ The first column is run as written on `name`, the second is the Fuzzphony text, 
 
 - **Contains is not substring.** Fuzzphony matches whole words, stemmed and without accents, in every searchable field. A fragment inside a word is not a
   word: `ILIKE '%eadphon%'` finds headphones, `eadphon` only through typo tolerance, and nothing with `typo.mode: never`. `head*` is any word that starts with `head`.
-- **`%x` (ends with) and `%x%` inside a word are not supported.** A leading `*` is dropped: `*phones` is the word `phones` and its stem. Look-alike words
+- **`%x` (ends with) and `%x%` inside a word are not supported by `->query()`.** A leading `*` is dropped: `*phones` is the word `phones` and its stem. Look-alike words
   can make it seem to work: not a promise. If you need it, keep that query on SQL with a trigram index (`CREATE INDEX ... USING gin (name gin_trgm_ops)`).
+  A Fuzzphony index can answer `%x%` for its [`contains` fields](configuration.md#contains-on-a-field), but only the EasyAdmin integration asks it to: `->query()` has no option for it yet.
 - **`%` and `_` are not wildcards**, only punctuation: `wire%mouse` finds nothing. Write `a%b` as `wire* mouse` (any order) or a quoted phrase (next to
   each other). User input needs no wildcard escaping.
 - **Equality is not a search.** `name = 'Wireless mouse'` stays SQL; the phrase ranks the equal title first.
@@ -384,5 +385,5 @@ It drops the sidecar table, its triggers, functions and queued rows; your tables
 
 ## Known limits
 
-Read [Known limitations](limitations.md) before you commit. Also: no suffix or infix search, no sort by an arbitrary column, one language per index, and
-PostgreSQL 15+ is the only engine.
+Read [Known limitations](limitations.md) before you commit. Also: no suffix or infix search with `->query()`, no sort by an arbitrary column, one language per
+index, and PostgreSQL 15+ is the only engine.

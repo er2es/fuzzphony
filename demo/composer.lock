@@ -612,7 +612,7 @@
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "385ac72cdca3e908200849f23684879d711aabff"
+                "reference": "b73a7ce037ecc9933ea9a8f7751ee7ef42cfb4f3"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -631,6 +631,7 @@
                 "brianium/paratest": "^7.27",
                 "doctrine/dbal": "^4.2",
                 "doctrine/orm": "^3.3",
+                "easycorp/easyadmin-bundle": "^4.29.18 || ^5.10.4",
                 "friendsofphp/php-cs-fixer": "^3.64",
                 "infection/infection": "^0.35.4",
                 "phpstan/phpstan": "^2.1",
@@ -654,6 +655,7 @@
                 "doctrine/dbal": "Use an existing Doctrine DBAL connection (Fuzzphony\\Bridge\\Doctrine\\DbalConnection)",
                 "doctrine/migrations": "Run the migration fuzzphony:schema --dump-migration writes (the bundle hides Fuzzphony's tables from migrations:diff)",
                 "doctrine/orm": "Load results as entities (EntityLoader) and sync in ORM mode (OrmSyncListener)",
+                "easycorp/easyadmin-bundle": "fuzzphony.easyadmin: typo-tolerant, ranked search in the EasyAdmin lists (4.29.18 or later, 5.10.4 or later)",
                 "ext-intl": "Exact NFKC folding of search words for fields with the experimental cjk analyzer (Japanese / Chinese / Korean text); without it an approximation is used",
                 "promphp/prometheus_client_php": "Export metrics in Prometheus's data model (Fuzzphony\\Bundle\\Observability\\PrometheusMetricsCollector)",
                 "symfony/framework-bundle": "Symfony integration: configuration, autowiring and the fuzzphony:* console commands",

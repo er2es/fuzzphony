@@ -115,6 +115,7 @@ final readonly class AttributeDefinitionLoader
                     $field->code,
                     null,
                     $field->analyzer,
+                    $field->contains,
                 );
             }
             foreach ($property->getAttributes(SearchFilter::class) as $attribute) {
