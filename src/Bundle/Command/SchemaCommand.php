@@ -239,7 +239,7 @@ final class SchemaCommand extends Command
     }
 
     /**
-     * The indexes the engine looks up once per process (the open-class indexes, see OpenClass), as
+     * The indexes the engine looks up once per process (the open-class indexes, see OpenClass; not the one of the contains fields), as
      * "table oid.name": one that appears in a table that was there before the apply is the one a long-running process does not know
      * about (a fresh install has no such process).
      *
@@ -247,7 +247,7 @@ final class SchemaCommand extends Command
      */
     private function cachedColumns(): array
     {
-        return array_map(Coerce::str(...), array_column($this->connection->fetchAll("SELECT i.indrelid::text || '.' || c.relname AS col FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid WHERE c.relname ~ '_" . OpenClass::NAME_TAIL . "$'"), 'col'));
+        return array_map(Coerce::str(...), array_column($this->connection->fetchAll("SELECT i.indrelid::text || '.' || c.relname AS col FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid WHERE c.relname ~ '__" . OpenClass::NAME_TAIL . "$'"), 'col'));
     }
 
     /** @param list<IndexDefinition> $indexes */
