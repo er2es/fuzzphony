@@ -8,6 +8,7 @@ use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Engine\Engine;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Core\Support\ErrorSummary;
 use Fuzzphony\Engine\Postgres\Inspection\ServerVersion;
 use Fuzzphony\Engine\Postgres\Schema\Fingerprint;
 use Fuzzphony\Engine\Postgres\Schema\Names;
@@ -43,9 +44,13 @@ final readonly class IndexFreshness
     /** What the records of the schema say, without the changes that are waiting. */
     public function state(IndexDefinition $index): Freshness
     {
-        [$state, $empty] = $this->recorded($index);
+        try {
+            [$state, $empty] = $this->recorded($index);
 
-        return $empty && $state === Freshness::Current && $this->engine->queueSize($index) === 0 && $this->lost($index) ? Freshness::NotFilled : $state;
+            return $empty && $state === Freshness::Current && $this->engine->queueSize($index) === 0 && $this->lost($index) ? Freshness::NotFilled : $state;
+        } catch (\Throwable $e) {
+            return ErrorSummary::denied($e) ? Freshness::Denied : throw $e;
+        }
     }
 
     private function drain(IndexDefinition $index, float $seconds): Freshness

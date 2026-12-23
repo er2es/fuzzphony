@@ -16,6 +16,7 @@ use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Observability\MetricsCollector;
 use Fuzzphony\Core\Observability\NullMetricsCollector;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Core\Support\ErrorSummary;
 use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
@@ -56,7 +57,11 @@ final readonly class AdminSearchListener
     /** The query of a list is finished (AdminPaginator). */
     public function finish(QueryBuilder $query): void
     {
-        ($this->searches[$query] ?? null)?->finish($query);
+        $search = $this->searches[$query] ?? null;
+        $search?->finish($query);
+        if ($search !== null) {
+            $this->change($query->getRootEntities()[0], static fn(): ?\Closure => $search->rank($query));
+        }
     }
 
     /** The finished list is empty (AdminPaginator): whether it has rows now. */
@@ -75,7 +80,8 @@ final readonly class AdminSearchListener
             // a statement that fails inside the application's transaction would take EasyAdmin's own query with it: a savepoint keeps it apart
             $change = $connection->inTransaction() ? $connection->transactional($prepare) : $prepare();
         } catch (\Throwable $e) {
-            $this->fellBack($entity, 'error', 'Fuzzphony failed', $e);
+            [$reason, $message] = ErrorSummary::denied($e) ? ['denied', Freshness::Denied->value] : ['error', 'Fuzzphony failed'];
+            $this->fellBack($entity, $reason, $message, $e);
 
             return false;
         }
