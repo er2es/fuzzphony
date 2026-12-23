@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Fuzzphony\Bundle\Command;
 
 use Fuzzphony\Bridge\Doctrine\SchemaAssetFilter;
+use Fuzzphony\Bundle\EasyAdmin\AdminIndexes;
+use Fuzzphony\Bundle\EasyAdmin\VersionCheck;
 use Fuzzphony\Bundle\Registry\RegistryFactory;
 use Fuzzphony\Core\Definition\SyncMode;
 use Fuzzphony\Core\Fuzzphony;
@@ -47,6 +49,8 @@ final class DoctorCommand extends Command
         private readonly ?ServerBuildCheck $serverBuild = null,
         /** The database-locale warning (docs/production.md); null = not checked. */
         private readonly ?DatabaseLocaleCheck $databaseLocale = null,
+        /** The installed EasyAdmin; null = the EasyAdmin bridge is off. */
+        private readonly ?string $easyAdmin = null,
     ) {
         parent::__construct();
     }
@@ -103,6 +107,9 @@ final class DoctorCommand extends Command
             }
             if ($this->databaseLocale !== null) {
                 $report = new InspectionReport($report->index, [...$report->checks, $this->databaseLocale->check()]);
+            }
+            if ($this->easyAdmin !== null && str_starts_with($index->name, AdminIndexes::PREFIX)) {
+                $report = new InspectionReport($report->index, [...$report->checks, VersionCheck::of($this->easyAdmin)]);
             }
             if ($this->serverBuild !== null) {
                 $report = new InspectionReport($report->index, [...$report->checks, $this->serverBuild->check()]);
