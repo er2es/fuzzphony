@@ -96,10 +96,6 @@ Ideas for the library, none decided:
 - A word segmenter for Japanese (TinySegmenter, MeCab or Sudachi) through a precomputed column, and a `ja` locale pack for record linkage (family name first,
   readings, honorifics).
 
-Planned as separate packages, each with its own repository (not part of this one):
-
-- A Laravel Scout driver over the same PostgreSQL engine.
-
 And next to the demo: a Prometheus and Grafana stack, so the Prometheus collector and the dashboard are shown working end to end.
 
 ## Mutation testing
