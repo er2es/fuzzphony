@@ -37,6 +37,13 @@ final readonly class SharedWatch
      */
     public const int DRAIN_LOG_ROWS = 20000;
 
+    /**
+     * True for a watch `w` whose position is ahead of every transaction id this cluster has handed out: the row came with a logical
+     * restore (pg_dump), so the positions and the log entries carry the ids of another cluster and nothing would be read until this one
+     * catches up with them.
+     */
+    public const string RESTORED = 'w.cur_xid > pg_snapshot_xmax(pg_current_snapshot())::text::bigint';
+
     public function __construct(private Names $names) {}
 
     /**
@@ -332,11 +339,20 @@ final readonly class SharedWatch
         }
 
         return sprintf(
-            "CREATE OR REPLACE FUNCTION %1\$s() RETURNS integer\nLANGUAGE plpgsql SET search_path FROM CURRENT AS %2\$s\nDECLARE\n    v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;\n    v_lo bigint;\n    v_top bigint;\n    v_first bigint;\n    v_cap bigint;\n    v_n integer := 0;\n    v_m integer;\n    v_m2 integer;\n    v_bad integer := 0;\n    v_kind integer;\n    v_cnt bigint;\n    v_key text;\n    v_done boolean := false;\nBEGIN\n%3\$s\n    IF v_done THEN\n        %4\$s\n    END IF;\n    RETURN v_n;\nEND\n%2\$s",
+            "CREATE OR REPLACE FUNCTION %1\$s() RETURNS integer\nLANGUAGE plpgsql SET search_path FROM CURRENT AS %2\$s\nDECLARE\n    v_hi bigint := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;\n    v_lo bigint;\n    v_top bigint;\n    v_first bigint;\n    v_cap bigint;\n    v_n integer := 0;\n    v_m integer;\n    v_m2 integer;\n    v_bad integer := 0;\n    v_kind integer;\n    v_cnt bigint;\n    v_key text;\n    v_done boolean := false;\nBEGIN\n%5\$s\n%3\$s\n    IF v_done THEN\n        %4\$s\n    END IF;\n    RETURN v_n;\nEND\n%2\$s",
             $this->names->drainFunction($index),
             self::TAG,
             implode("\n", $body),
             implode("\n        ", $prune),
+            // every position and every entry of the other cluster starts over (an entry an index had read is applied once more, which
+            // changes nothing); only the ids matter, so nothing has to be rebuilt
+            sprintf(
+                "    IF EXISTS (SELECT 1 FROM %1\$s AS w WHERE w.index_name = %2\$s AND %3\$s) THEN\n        UPDATE %4\$s SET xid = 0 WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())::text::bigint;\n        UPDATE %1\$s SET cur_xid = 0;\n    END IF;",
+                $reg,
+                $name,
+                self::RESTORED,
+                $log,
+            ),
         );
     }
 

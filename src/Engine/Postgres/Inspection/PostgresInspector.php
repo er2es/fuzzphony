@@ -981,7 +981,7 @@ final readonly class PostgresInspector
         if (SharedWatch::applies($index) && $this->regclass($this->names->watches()) && $this->regclass($this->names->watchLog())) {
             // what the shared trigger logged and the index has not drained yet is waiting too
             $pending = $this->connection->fetchAll(
-                sprintf('SELECT count(*) AS n, coalesce(extract(epoch FROM now() - min(l.at)), 0)::bigint AS oldest FROM %s AS w JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index', $this->names->watches(), $this->names->watchLog()),
+                sprintf('SELECT count(*) AS n, coalesce(extract(epoch FROM now() - min(l.at)), 0)::bigint AS oldest FROM %s AS w JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= CASE WHEN %s THEN 0 ELSE w.cur_xid END WHERE w.index_name = :index', $this->names->watches(), $this->names->watchLog(), SharedWatch::RESTORED),
                 ['index' => $index->name],
             )[0];
             $size += Coerce::int($pending['n']);

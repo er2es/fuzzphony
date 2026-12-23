@@ -608,11 +608,11 @@
         },
         {
             "name": "fuzzphony/fuzzphony",
-            "version": "125.x-dev",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "eb65cadf7fe4898d1b32938084fa2688cb3b27ba"
+                "reference": "385ac72cdca3e908200849f23684879d711aabff"
             },
             "require": {
                 "ext-mbstring": "*",

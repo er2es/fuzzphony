@@ -58,6 +58,8 @@ BEGIN
         RETURN 0;
     END IF;
 
+    PERFORM 1 FROM "public"."fuzzphony_legacy_orders" AS s WHERE s.id = ANY(p_ids) ORDER BY s.id FOR UPDATE;
+
     INSERT INTO "public"."fuzzphony_legacy_orders" AS s ("id", "tsv", "tsv_capped", "fz", "exact", "t_customer", "t_note", "field_map", "indexed_at")
     SELECT DISTINCT ON (doc.fz_id)
         doc.fz_id,

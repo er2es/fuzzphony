@@ -33,6 +33,7 @@ use Fuzzphony\RecordLinkage\Scoring\Model;
 use Fuzzphony\RecordLinkage\Security\LinkAuthorizer;
 use Fuzzphony\RecordLinkage\Weights\PostgresWeights;
 use Fuzzphony\RecordLinkage\Weights\WeightsStore;
+use Fuzzphony\Tests\Integration\InterceptingConnection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -506,6 +507,41 @@ final class GoldenTest extends TestCase
                 throw new AccessDenied('no');
             }
         })->profile('gld')->asActor(new Actor('a', 'x'))->forTenant('a')->goldenExport()->current();
+    }
+
+    public function testAMemberWhoseRowMovedToAnotherTenantGivesNoValue(): void
+    {
+        self::$connection->execute("UPDATE fz_lkgo_person SET tenant = 'b', city = 'Titkosfalva', seen = '2026-01-01' WHERE id = 2");
+        $q = self::linker()->profile('gld')->asSystem()->forTenant('a');
+
+        $golden = $q->golden(1);
+        self::assertSame(3, $golden?->size, 'the clusters are as of the last run');
+        self::assertSame('Budapest', $golden->fields['city']->value, 'the newest value of the rows tenant a still has');
+        self::assertStringNotContainsString('Titkosfalva', json_encode(iterator_to_array($q->goldenExport(), false), \JSON_THROW_ON_ERROR));
+    }
+
+    public function testTheExportReadsAPageOfClustersWithThreeStatements(): void
+    {
+        self::$connection->execute(sprintf('INSERT INTO %1$s (tenant, id, cluster_id, run_id) SELECT tenant, 5, cluster_id + 1000, run_id FROM %1$s WHERE id = 1', self::t('clusters')));
+        $plain = self::$connection;
+        $spy = new InterceptingConnection($plain);
+        self::$connection = $spy;
+        try {
+            $q = self::linker()->profile('gld')->asSystem()->forTenant('a');
+            $export = $q->goldenExport();
+            $first = $export->current();
+            $before = count($spy->log);
+            $rest = [];
+            for ($export->next(); $export->valid(); $export->next()) {
+                $rest[] = $export->current();
+            }
+        } finally {
+            self::$connection = $plain;
+        }
+
+        self::assertSame([3, 1], [$first->size, ...array_map(static fn($r): int => $r->size, $rest)]);
+        self::assertSame('Szabó István', $rest[0]->fields['name']->value);
+        self::assertCount($before + 1, $spy->log, 'the second cluster came with the first: only the look for a next page is left');
     }
 
     /** @return list<string> the non-empty lines */

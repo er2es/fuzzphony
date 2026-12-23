@@ -26,7 +26,8 @@ final readonly class ChangeScan
     }
 
     /**
-     * The changed rows in key order of (indexed_at, key): from the window start (null = every row) up to $to, after a keyset position.
+     * The changed rows in key order of (indexed_at, key): from the window start (null = every row) up to $to, after a keyset position. A row whose event
+     * failed and that did not change since is not one of them: it waits for its next try (failed()).
      *
      * @param array{string, string}|null $after the last (indexed_at, key) of the previous page
      *
@@ -48,16 +49,36 @@ final readonly class ChangeScan
         return Coerce::int($c->fetchValue(sprintf('SELECT count(*) FROM (%s LIMIT %d) z', $sql, $cap + 1), $params));
     }
 
-    /** @return list<string> keys marked dirty (fp NULL: a decision changed, a forced replay) */
-    public function dirty(Connection $c, int $limit): array
+    /** @return list<string> keys marked dirty (fp NULL: a decision changed, a forced replay), in key order after $after; the ones that failed are in failed() */
+    public function dirty(Connection $c, int $limit, ?string $after = null): array
     {
         return array_map(
             static fn(array $r): string => Coerce::str($r['k']),
-            $c->fetchAll(sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND fp IS NULL ORDER BY id LIMIT %d', $this->x->t('rows'), $limit), ['t' => $this->x->tenantKey]),
+            $c->fetchAll(
+                sprintf('SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND fp IS NULL AND fp_version > 0%s ORDER BY id LIMIT %d', $this->x->t('rows'), $after === null ? '' : ' AND id > ' . $this->tables->keyExpr('a'), $limit),
+                ['t' => $this->x->tenantKey] + ($after === null ? [] : ['a' => $after]),
+            ),
         );
     }
 
-    /** @return list<string> ledger rows whose source row is gone from the sidecar or on the erasure block list */
+    /** @return list<string> keys whose last event failed and whose pause is over (Ledger::markFailed), the one tried longest ago first */
+    public function failed(Connection $c, int $limit): array
+    {
+        return array_map(
+            static fn(array $r): string => Coerce::str($r['k']),
+            $c->fetchAll(
+                sprintf(
+                    'SELECT CAST(id AS text) AS k FROM %s WHERE tenant = :t AND fp IS NULL AND fp_version < 0 AND seen_at <= now() - make_interval(secs => %s) ORDER BY seen_at, id LIMIT %d',
+                    $this->x->t('rows'),
+                    Ledger::PAUSE,
+                    $limit,
+                ),
+                ['t' => $this->x->tenantKey],
+            ),
+        );
+    }
+
+    /** @return list<string> ledger rows whose source row is gone from the sidecar or on the erasure block list (one that failed waits for its next try: failed()) */
     public function deleted(Connection $c, int $limit): array
     {
         $sidecar = $this->x->names->sidecar($this->x->index);
@@ -66,7 +87,7 @@ final readonly class ChangeScan
             static fn(array $r): string => Coerce::str($r['k']),
             $c->fetchAll(
                 sprintf(
-                    'SELECT CAST(r.id AS text) AS k FROM %1$s r WHERE r.tenant = :t AND (NOT EXISTS (SELECT 1 FROM %2$s s WHERE s.id = r.id AND %3$s) OR EXISTS (SELECT 1 FROM %4$s e WHERE e.tenant = :e AND e.digest = %5$s)) ORDER BY r.id LIMIT %6$d',
+                    'SELECT CAST(r.id AS text) AS k FROM %1$s r WHERE r.tenant = :t AND r.fp_version > 0 AND (NOT EXISTS (SELECT 1 FROM %2$s s WHERE s.id = r.id AND %3$s) OR EXISTS (SELECT 1 FROM %4$s e WHERE e.tenant = :e AND e.digest = %5$s)) ORDER BY r.id LIMIT %6$d',
                     $this->x->t('rows'),
                     $sidecar,
                     $this->x->fingerprints->tenantCondition('d'),
@@ -119,7 +140,7 @@ final readonly class ChangeScan
         }
         $sql = sprintf(
             'SELECT CAST(q.sid AS text) AS k, CAST(q.ia AS text) AS ia FROM (SELECT x.sid, x.ia, %1$s AS fp FROM (SELECT %2$s, s.id AS sid, s.indexed_at AS ia FROM %3$s s WHERE %4$s) x) q '
-            . 'WHERE NOT EXISTS (SELECT 1 FROM %5$s e WHERE e.tenant = :e AND e.digest = %6$s) AND (SELECT r.fp FROM %7$s r WHERE r.tenant = :t AND r.id = q.sid) IS DISTINCT FROM q.fp',
+            . 'WHERE NOT EXISTS (SELECT 1 FROM %5$s e WHERE e.tenant = :e AND e.digest = %6$s) AND (SELECT CASE WHEN r.fp_version < 0 AND q.ia <= r.seen_at THEN q.fp ELSE r.fp END FROM %7$s r WHERE r.tenant = :t AND r.id = q.sid) IS DISTINCT FROM q.fp',
             $fp->expr('CAST(:w_fk AS text)', 'x'),
             $fp->select,
             $this->x->names->sidecar($this->x->index),

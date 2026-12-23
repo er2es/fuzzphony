@@ -181,7 +181,7 @@ $linker->profile('person')->asActor($actor)->forTenant($tenant)->overrideGolden(
 ```php
 $q = $linker->profile('person')->asActor($actor)->forTenant($tenant);
 $q->goldenOfCluster(7);                  // by cluster id; null when there is no such cluster
-foreach ($q->goldenExport(['name']) as $record) { /* every cluster, keyset-paged, constant memory */ }
+foreach ($q->goldenExport(['name']) as $record) { /* every cluster, read page by page, constant memory */ }
 $q->clearGoldenOverride($key, 'name');   // back to the rules; needs FUZZPHONY_LINK_DECIDE, audit action golden_clear
 ```
 

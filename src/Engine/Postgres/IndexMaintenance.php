@@ -387,11 +387,19 @@ final readonly class IndexMaintenance
     /** A drain call per cycle is bounded: a backlog of many stretches is finished by the following calls. */
     private const int DRAIN_ROUNDS = 25;
 
-    /** Whether the shared log holds an entry past the index's cursor (a read-only probe: no lock, no transaction id). */
+    /**
+     * Whether the shared log holds an entry past the index's cursor, or the index was restored from another cluster (a read-only
+     * probe: no lock, no transaction id).
+     */
     private function logHasEntries(IndexDefinition $index): bool
     {
         return (bool) $this->connection->fetchValue(
-            sprintf('SELECT EXISTS (SELECT 1 FROM %s AS w JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index)', $this->names->watches(), $this->names->watchLog()),
+            sprintf(
+                'SELECT EXISTS (SELECT 1 FROM %1$s AS w JOIN %2$s AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid AND l.xid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint WHERE w.index_name = :index) OR EXISTS (SELECT 1 FROM %1$s AS w WHERE w.index_name = :index AND %3$s)',
+                $this->names->watches(),
+                $this->names->watchLog(),
+                SharedWatch::RESTORED,
+            ),
             ['index' => $index->name],
         );
     }
@@ -446,32 +454,37 @@ final readonly class IndexMaintenance
     }
 
     /**
-     * A batch whose refresh failed on the data: takes it again, refreshes it in halves down to single ids, removes what was
-     * refreshed from the queue and keeps only the ids that fail on their own (with the error class and SQLSTATE, never the
-     * driver's message: it can carry the source row). Those wait for a back-off before they are tried again.
+     * A batch whose refresh failed on the data: takes it again, refreshes it in halves down to single ids and puts back only the
+     * ids that fail on their own (with the error class and SQLSTATE, never the driver's message: it can carry the source row).
+     * Those wait for a back-off before they are tried again.
      *
      * @return int the ids refreshed
      */
     private function processSplit(IndexDefinition $index, int $limit): int
     {
         return Coerce::int($this->connection->transactional(function (Connection $c) use ($index, $limit): int {
+            // deleted first, like the batch: a drain that queues one of these documents again waits for this transaction, while a row that
+            // is only locked counts as queued and would then be deleted together with the change it stands for
             $rows = $c->fetchAll(sprintf(
-                'SELECT doc_id FROM %s WHERE index_name = :index AND %s AND %s ORDER BY queued_at LIMIT :limit FOR UPDATE SKIP LOCKED',
+                <<<'SQL'
+                    DELETE FROM %1$s
+                    WHERE (index_name, doc_id) IN (SELECT index_name, doc_id FROM %1$s WHERE index_name = :index AND %2$s AND %3$s ORDER BY queued_at LIMIT :limit FOR UPDATE SKIP LOCKED)
+                    RETURNING doc_id, queued_at, attempts
+                    SQL,
                 $this->names->queue(),
                 self::notARequest($index),
                 self::DUE,
             ), ['index' => $index->name, 'limit' => $limit]);
-            $ids = array_map(static fn(array $row): string => Coerce::str($row['doc_id']), $rows);
             $failed = [];
-            $done = $this->refreshHalves($c, $index, $ids, $failed);
-            if ($done !== []) {
-                $c->execute(sprintf('DELETE FROM %s WHERE index_name = :index AND doc_id = ANY (CAST(:ids AS text[]))', $this->names->queue()), ['index' => $index->name, 'ids' => Sql::arrayLiteral($done)]);
-            }
-            foreach ($failed as $id => $error) {
-                $c->execute(
-                    sprintf('UPDATE %s SET attempts = attempts + 1, last_error = :error, failed_at = clock_timestamp() WHERE index_name = :index AND doc_id = :id', $this->names->queue()),
-                    ['index' => $index->name, 'id' => (string) $id, 'error' => $error],
-                );
+            $done = $this->refreshHalves($c, $index, array_map(static fn(array $row): string => Coerce::str($row['doc_id']), $rows), $failed);
+            foreach ($rows as $row) {
+                $error = $failed[Coerce::str($row['doc_id'])] ?? null;
+                if ($error !== null) {
+                    $c->execute(
+                        sprintf('INSERT INTO %s (index_name, doc_id, queued_at, attempts, last_error, failed_at) VALUES (:index, :id, CAST(:queued AS timestamptz), :attempts, :error, clock_timestamp())', $this->names->queue()),
+                        ['index' => $index->name, 'id' => Coerce::str($row['doc_id']), 'queued' => Coerce::str($row['queued_at']), 'attempts' => Coerce::int($row['attempts']) + 1, 'error' => $error],
+                    );
+                }
             }
 
             return count($done);
@@ -553,7 +566,7 @@ final readonly class IndexMaintenance
         }
         try {
             $row = $this->connection->fetchAll(
-                sprintf('SELECT count(l.tbl) AS entries, coalesce(extract(epoch FROM now() - min(l.at)), 0)::bigint AS oldest FROM %s AS w LEFT JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index', $this->names->watches(), $this->names->watchLog()),
+                sprintf('SELECT count(l.tbl) AS entries, coalesce(extract(epoch FROM now() - min(l.at)), 0)::bigint AS oldest FROM %s AS w LEFT JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= CASE WHEN %s THEN 0 ELSE w.cur_xid END WHERE w.index_name = :index', $this->names->watches(), $this->names->watchLog(), SharedWatch::RESTORED),
                 ['index' => $index->name],
             )[0] ?? null;
             if ($row !== null) {
@@ -581,7 +594,7 @@ final readonly class IndexMaintenance
         }
 
         return Coerce::int($this->connection->fetchValue(
-            sprintf('SELECT count(*) FROM %s AS w JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= w.cur_xid WHERE w.index_name = :index', $this->names->watches(), $this->names->watchLog()),
+            sprintf('SELECT count(*) FROM %s AS w JOIN %s AS l ON l.tbl = w.tbl AND l.xid >= CASE WHEN %s THEN 0 ELSE w.cur_xid END WHERE w.index_name = :index', $this->names->watches(), $this->names->watchLog(), SharedWatch::RESTORED),
             ['index' => $index->name],
         ));
     }

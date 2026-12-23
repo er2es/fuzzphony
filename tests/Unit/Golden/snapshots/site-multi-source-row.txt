@@ -77,6 +77,8 @@ BEGIN
         RETURN 0;
     END IF;
 
+    PERFORM 1 FROM "public"."fuzzphony_site" AS s WHERE s.id = ANY(p_ids) ORDER BY s.id FOR UPDATE;
+
     INSERT INTO "public"."fuzzphony_site" AS s ("id", "kind", "src_id", "tsv", "tsv_capped", "fz", "exact", "t_title", "z_title", "t_body", "field_map", "f_account", "indexed_at")
     SELECT DISTINCT ON (doc.fz_id)
         doc.fz_id,
@@ -236,13 +238,13 @@ BEGIN
     END IF;
     IF TG_OP <> 'DELETE' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'site', 'product:' || a.doc_id::text FROM (SELECT NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'site', 'product:' || a.doc_id::text FROM (SELECT NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     IF TG_OP <> 'INSERT' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'site', 'product:' || a.doc_id::text FROM (SELECT OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'site', 'product:' || a.doc_id::text FROM (SELECT OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     RETURN NULL;
 END
@@ -291,13 +293,13 @@ BEGIN
     END IF;
     IF TG_OP <> 'DELETE' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'site', 'product:' || a.doc_id::text FROM (SELECT id FROM ms_product WHERE tag_id = NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'site', 'product:' || a.doc_id::text FROM (SELECT id FROM ms_product WHERE tag_id = NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     IF TG_OP <> 'INSERT' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'site', 'product:' || a.doc_id::text FROM (SELECT id FROM ms_product WHERE tag_id = OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'site', 'product:' || a.doc_id::text FROM (SELECT id FROM ms_product WHERE tag_id = OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     RETURN NULL;
 END
@@ -351,13 +353,13 @@ BEGIN
     END IF;
     IF TG_OP <> 'DELETE' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'site', 'article:' || a.doc_id::text FROM (SELECT NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'site', 'article:' || a.doc_id::text FROM (SELECT NEW."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     IF TG_OP <> 'INSERT' THEN
         INSERT INTO "public"."fuzzphony_queue" (index_name, doc_id)
-        SELECT 'site', 'article:' || a.doc_id::text FROM (SELECT OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL
-        ON CONFLICT (index_name, doc_id) DO NOTHING;
+        SELECT DISTINCT 'site', 'article:' || a.doc_id::text FROM (SELECT OLD."id") AS a(doc_id) WHERE a.doc_id IS NOT NULL ORDER BY 2
+        ON CONFLICT (index_name, doc_id) DO UPDATE SET doc_id = EXCLUDED.doc_id;
     END IF;
     RETURN NULL;
 END

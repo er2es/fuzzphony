@@ -22,7 +22,8 @@ use Psr\Log\NullLogger;
  * @internal (experimental) The worker's retraining job: when the doctor's condition holds (Freshness: rows without weights, a changed
  * profile, a row count 25 % off), inside the window and under max_per_day, it trains the profile (the tenant) like
  * `fuzzphony:linkage:train` does. One training at a time per profile and tenant (the store's advisory lock; one training per call);
- * a run that did not converge is stored but not activated; a failure is logged (class, SQLSTATE, never row values) and never stops the worker.
+ * a run that did not converge is stored but not activated; a failure is logged (class, SQLSTATE, never row values), never stops the worker and is
+ * tried again at the next check, while the other profiles and tenants get their turn.
  * The version is marked `stats.trigger = auto`, which is what max_per_day counts and the doctor shows.
  */
 final class RetrainJob implements MaintenanceJob
@@ -30,6 +31,9 @@ final class RetrainJob implements MaintenanceJob
     public const string TRIGGER = 'auto';
 
     private float $nextLook = 0.0;
+
+    /** @var array<string, float> the profiles and the tenants whose last try failed => when they are due again: until then the others get their turn */
+    private array $retryAt = [];
 
     /** @var \Closure(): float */
     private readonly \Closure $clock;
@@ -64,28 +68,44 @@ final class RetrainJob implements MaintenanceJob
             if (!$this->store->exists()) {
                 return null;
             }
-            foreach ($this->profiles->all() as $profile) {
-                $report = $this->retrain($profile->name, $now);
-                if ($report !== null) {
-                    $this->nextLook = 0.0; // more may be due (the next cycle looks again; max_per_day and the window cap it)
-
-                    return $report;
-                }
-            }
         } catch (\Throwable $e) {
             return $this->failed('the check', $e);
+        }
+        foreach ($this->profiles->all() as $profile) {
+            if ($this->waits($profile->name, $now)) {
+                continue;
+            }
+            try {
+                $report = $this->retrain($profile->name, $now);
+            } catch (\Throwable $e) {
+                $this->retryAt[$profile->name] = $now + $this->schedule->interval;
+                $report = $this->failed('the check', $e);
+            }
+            if ($report !== null) {
+                $this->nextLook = 0.0; // more may be due (the next cycle looks again; max_per_day, the window and $retryAt cap it)
+
+                return $report;
+            }
         }
 
         return null;
     }
 
-    /** At most one training of this profile: the first due tenant that is not capped and not already being trained. */
+    /** Whether the last try of a profile (or, with a key, of one of its tenants) failed and its next check has not come yet. */
+    private function waits(string $what, float $now): bool
+    {
+        return $now < ($this->retryAt[$what] ?? 0.0);
+    }
+
+    /** At most one training of this profile: the first due tenant that is not capped, did not just fail and is not already being trained. */
     private function retrain(string $name, float $now): ?string
     {
         $index = $this->fuzzphony->definition($this->profiles->get($name)->index);
         try {
             $versions = $this->store->versions($name);
         } catch (\JsonException|FuzzphonyException $e) {
+            $this->retryAt[$name] = $now + $this->schedule->interval;
+
             return $this->failed(sprintf('reading the weights of "%s"', $name), $e);
         }
         $due = $this->freshness->assess($this->profiles->get($name), $index, $versions)->due();
@@ -97,7 +117,7 @@ final class RetrainJob implements MaintenanceJob
             $tenants[$this->trainer->tenantKey($name, $tenant)] = $tenant;
         }
         foreach ($due as $key) {
-            if (!array_key_exists($key, $tenants) || $this->today($versions, $key, $now) >= $this->schedule->maxPerDay) {
+            if (!array_key_exists($key, $tenants) || $this->waits($name . "\0" . $key, $now) || $this->today($versions, $key, $now) >= $this->schedule->maxPerDay) {
                 continue;
             }
             try {
@@ -107,6 +127,7 @@ final class RetrainJob implements MaintenanceJob
 
                 continue;
             } catch (\Throwable $e) {
+                $this->retryAt[$name . "\0" . $key] = $now + $this->schedule->interval;
                 $report = $this->failed(sprintf('the retraining of "%s"', $name), $e);
             }
 

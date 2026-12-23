@@ -21,6 +21,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 final class PagesController extends AbstractController
@@ -130,13 +131,26 @@ final class PagesController extends AbstractController
         ]);
     }
 
-    /** One benchmark row, requested one at a time so the measurements never compete with each other. */
+    /**
+     * One benchmark row, requested one at a time so the measurements never compete with each other. A row is a cold run plus five warm ones
+     * of a full-table ILIKE, so it counts against the same limit as the Speed view's bars (SearchController::ilike()).
+     */
     #[Route('/under-the-hood/benchmark/row/{index}', name: 'benchmark_row', requirements: ['index' => '\d+'])]
-    public function benchmarkRow(int $index, Fuzzphony $fuzzphony, Catalog $catalog): Response
+    public function benchmarkRow(int $index, Request $request, Fuzzphony $fuzzphony, Catalog $catalog, #[Autowire(service: 'limiter.fuzzphony_heavy')] RateLimiterFactoryInterface $limiter): Response
     {
         $entry = array_slice(Examples::BENCHMARK, $index, 1, true);
         if ($entry === []) {
             throw $this->createNotFoundException();
+        }
+        $limit = $limiter->create($request->getClientIp() ?? 'unknown')->consume();
+        if (!$limit->isAccepted()) {
+            $retry = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+
+            return new Response(
+                sprintf('Too many measurements: the demo allows a few a minute. Try again in %d s.', $retry),
+                Response::HTTP_TOO_MANY_REQUESTS,
+                ['Retry-After' => (string) $retry, 'Content-Type' => 'text/plain; charset=utf-8'],
+            );
         }
         $label = (string) array_key_first($entry);
         $q = $entry[$label];
