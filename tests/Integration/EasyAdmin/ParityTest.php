@@ -124,9 +124,10 @@ final class ParityTest extends AdminTestCase
         foreach (['%', '_', '!', '\\', '-', '---', '...', '%%%', '___', '((( ', '&', "\u{1F642}", '""', "\0", "\xff"] as $signs) {
             yield 'only signs: ' . bin2hex($signs) => [$signs, []];
         }
-        foreach (['ms-10', 'c++', '<b>', '+7', '-1', '1.5'] as $short) {
+        foreach (['ms-10', 'c++', '<b>', '-1', '1.5'] as $short) {
             yield 'short words and signs: ' . $short => [$short, []];
         }
+        yield 'a number with a sign' => ['+7', self::easyAdmin4() ? ['Size 7 boots'] : []]; // the id 7 in EasyAdmin 5, nothing in 4
         foreach (['cot%wel', 'a_c'] as $wildcard) {
             yield 'a wildcard of EasyAdmin 4: ' . $wildcard => [$wildcard, []];
         }

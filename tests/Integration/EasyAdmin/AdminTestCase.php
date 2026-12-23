@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fuzzphony\Tests\Integration\EasyAdmin;
 
+use Composer\InstalledVersions;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Tests\Integration\PostgresTestCase;
 use Fuzzphony\Tests\Support\RestoresPhpHandlers;
@@ -35,6 +36,12 @@ abstract class AdminTestCase extends TestCase
     protected static function on(): AdminApp
     {
         return self::app(['easyadmin' => true]);
+    }
+
+    /** Both majors are supported; in a few places EasyAdmin's own answer differs between them. */
+    protected static function easyAdmin4(): bool
+    {
+        return version_compare((string) InstalledVersions::getVersion('easycorp/easyadmin-bundle'), '5', '<');
     }
 
     /** @param array<string, mixed> $fuzzphony */

@@ -188,7 +188,8 @@ abstract class ListScenarios extends AdminTestCase
         yield 'numbers only' => ['/admin/sale', '42', ['1']];
         yield 'inheritance over two tables' => ['/admin/truck', 'gravel', ['Gravel']];
         yield 'another database connection' => ['/admin/shipment', 'rotterdam', ['Rotterdam harbour']];
-        yield 'the search is switched off' => ['/admin/audit-log', 'login', ['Login by root', 'Settings changed']];
+        // without a search box a text can still be in the URL: EasyAdmin 5 ignores it, 4 searches
+        yield 'the search is switched off' => ['/admin/audit-log', 'login', self::easyAdmin4() ? ['Login by root'] : ['Login by root', 'Settings changed']];
     }
 
     /** @param list<string> $expected */
