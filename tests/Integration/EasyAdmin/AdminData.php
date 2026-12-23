@@ -157,7 +157,9 @@ final class AdminData
         yield new Invoice('Walter Hughes', 'boss');
         yield new Invoice('Katalin Wagner', 'boss');
         yield new Invoice('Huges Brothers', 'clerk');
-        yield new Login('Alice Walker', 'Leave it at the porch', 'Blue', 'Two rings', new ApiToken('hummingbird'));
+        yield new Login('Alice Walker', 'alice.walker@example.com', new ApiToken('hummingbird'));
+        yield new Login('Bob Murphy', 'bob.murphy@example.com');
+        yield new Login('Carol Stewart', 'carol.stewart@example.com');
         yield new Memo('Shopping list', ['milk', 'bread'], 'Quentin');
         yield new Memo('Meeting notes', ['budget', 'salary'], 'Beatrix');
         yield new Sale(42);

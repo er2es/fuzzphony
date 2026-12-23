@@ -46,6 +46,19 @@ final class SetupTest extends AdminTestCase
         self::assertCount(1, (array) preg_grep('/^notice: .*fuzzphony:easyadmin --apply/', $app->log()->lines));
     }
 
+    /** 100,000 rows in total: this table alone would fit, but not after the four rows of the list before it. */
+    public function testAMigrationLeavesALargeTableToTheCommand(): void
+    {
+        self::database()->execute(sprintf("INSERT INTO ea_contact (id, name) SELECT n, 'Another' FROM generate_series(2001, 2000 + %d) AS n", 99_997 - AdminData::CONTACTS));
+        $output = self::on()->console('doctrine:migrations:migrate');
+
+        self::assertMatchesRegularExpression('/^Fuzzphony, EasyAdmin search: easyadmin_contact: .*too large.*\. Run bin\/console fuzzphony:easyadmin --apply/m', $output);
+        self::assertSame(1, substr_count($output, 'fuzzphony:easyadmin --apply'));
+        self::assertSame(self::MISSING, self::on()->state(Contact::class)['state']);
+        self::assertSame(AdminData::CONTACTS, self::on()->search('/admin/contact', 'common')->total);
+        self::assertSame('ready', self::on()->state(Item::class)['state'], 'The small tables after it have their index.');
+    }
+
     /** @return iterable<string, array{string, array<string, mixed>}> */
     public static function searchesThatMakeNothing(): iterable
     {
@@ -94,6 +107,10 @@ final class SetupTest extends AdminTestCase
         self::assertStringContainsString('easyadmin_family: 0 rows indexed', self::on()->console('doctrine:schema:create'));
 
         self::assertSame('ready', self::on()->state(Item::class)['state']);
+        self::database()->execute("INSERT INTO ea_contact (id, name) VALUES (1, 'Abernathy')");
+        self::on()->log()->lines = [];
+        self::assertSame(['Abernathy'], self::on()->search('/admin/contact', 'abernahty')->rows, 'The first row of all is found by the index.');
+        self::assertSame([], preg_grep('/^warning/', self::on()->log()->lines));
     }
 
     /** @return iterable<string, array{array<string, mixed>, string, array<string, mixed>, 3?: int}> */

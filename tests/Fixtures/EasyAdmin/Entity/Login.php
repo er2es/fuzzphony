@@ -20,13 +20,15 @@ class Login
         #[ORM\Column]
         public string $name,
         #[ORM\Column]
-        public string $shippingNote,
-        #[ORM\Column]
-        public string $spinner,
-        #[ORM\Column]
-        public string $hotplate,
+        public string $email,
         #[ORM\ManyToOne(cascade: ['persist'])]
-        public ApiToken $apiToken,
+        public ApiToken $apiToken = new ApiToken('quicksilver'),
+        #[ORM\Column]
+        public string $shippingNote = 'Leave it at the porch',
+        #[ORM\Column]
+        public string $spinner = 'Blue',
+        #[ORM\Column]
+        public string $hotplate = 'Two rings',
         #[ORM\Column]
         public string $password = 'quicksilver',
         #[ORM\Column]
