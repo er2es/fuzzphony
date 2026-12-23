@@ -95,17 +95,15 @@ final class EasyAdminCommandTest extends AdminTestCase
         self::assertSame($before, self::database()->fetchValue($filled));
     }
 
-    /** A new word is found by its likeness; the next run teaches it to the correction of typing mistakes, which is exact. */
+    /** A new word is found when it is typed nearly right. The next run teaches it to the correction of typing mistakes, which finds it better. */
     public function testItLearnsTheWordsOfNewRows(): void
     {
-        self::database()->execute("INSERT INTO ea_contact (id, name) VALUES (5001, 'Abernethy')");
-        self::on()->console(self::COMMAND, ['--apply' => true]);
-        self::database()->execute("INSERT INTO ea_contact (id, name) VALUES (5002, 'Abernathy')");
-        $search = static fn(): array => self::on()->search('/admin/contact', 'abernahty')->rows;
+        self::database()->execute("INSERT INTO ea_contact (id, name) VALUES (5001, 'Abernathy'), (5002, 'Quince')");
+        $search = static fn(): array => array_map(static fn(string $typed): array => self::on()->search('/admin/contact', $typed)->rows, ['abernahty', 'qunice']);
 
-        self::assertContains('Abernathy', $search());
+        self::assertSame([['Abernathy'], []], $search());
         self::on()->console(self::COMMAND, ['--apply' => true]);
-        self::assertSame(['Abernathy'], $search());
+        self::assertSame([['Abernathy'], ['Quince']], $search());
     }
 
     /** Fields that have changed and a controller that is gone: here the options change them. */
