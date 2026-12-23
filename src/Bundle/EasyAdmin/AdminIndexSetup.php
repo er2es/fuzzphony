@@ -96,7 +96,7 @@ final readonly class AdminIndexSetup
     /** @param int|null $rows how many rows may still be indexed; less by those of this index afterwards */
     private function prepare(IndexDefinition $index, ?int &$rows, ?\Closure $report = null): ?string
     {
-        $state = $this->freshness->state($index);
+        $state = $this->freshness->catchUp($index); // not state(): changes that wait would hide that the index has lost its rows
         $missing = $state === Freshness::NotApplied || $state === Freshness::NotFilled;
         if ($rows !== null) {
             $count = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM (SELECT 1 FROM (%s) AS s LIMIT %d) AS c', $index->source->query, $rows + 1)));
@@ -115,7 +115,7 @@ final readonly class AdminIndexSetup
         }
         if ($state === Freshness::NotApplied) {
             new SchemaPlan([...$this->fuzzphony->schema($index->name)->statements, $this->letWritersLog($index)])->apply($this->connection);
-            if ($this->freshness->state($index) !== Freshness::NotFilled) {
+            if ($this->freshness->catchUp($index) !== Freshness::NotFilled) {
                 return $index->name . ': updated';
             }
         }
