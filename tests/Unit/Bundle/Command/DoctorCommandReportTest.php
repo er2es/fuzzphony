@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Unit\Bundle\Command;
 
 use Fuzzphony\Bundle\Command\DoctorCommand;
+use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Engine\Engine;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Inspection\Check;
 use Fuzzphony\Core\Inspection\InspectionReport;
 use Fuzzphony\Core\Registry\IndexRegistry;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Tests\Fixtures\Indexes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -69,6 +71,28 @@ final class DoctorCommandReportTest extends TestCase
         $tester->execute([], ['interactive' => false]);
 
         self::assertMatchesRegularExpression('/Composite key\s+id \(order_id, line_no\)/', $tester->getDisplay(true));
+    }
+
+    /** No check can be made there: one readable line instead of an SQL error. */
+    public function testAServerThatIsTooOldIsNamed(): void
+    {
+        $connection = self::createStub(Connection::class);
+        $connection->method('fetchValue')->willReturn('140012');
+        $tester = new CommandTester(new DoctorCommand(new Fuzzphony(new PostgresEngine($connection), new IndexRegistry([Indexes::products('manual')]))));
+
+        self::assertSame(Command::FAILURE, $tester->execute([], ['interactive' => false]));
+        self::assertSame('[ERROR] Fuzzphony needs PostgreSQL 15 or later, and this is PostgreSQL 14.', trim($tester->getDisplay(true)));
+    }
+
+    /** Only missing rights are a line of the report. */
+    public function testAnyOtherFailureOfACheckIsNotHidden(): void
+    {
+        $engine = self::createStub(Engine::class);
+        $engine->method('inspect')->willThrowException(new \RuntimeException('the connection was lost'));
+        $tester = new CommandTester(new DoctorCommand(new Fuzzphony($engine, new IndexRegistry([Indexes::products('manual')]))));
+
+        $this->expectExceptionMessage('the connection was lost');
+        $tester->execute([], ['interactive' => false]);
     }
 
     /** @return iterable<string, array{list<Check>, bool, string, int}> */
