@@ -12,6 +12,7 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Core\Sync\ReindexOptions;
 use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
+use Fuzzphony\Engine\Postgres\Inspection\ServerVersion;
 use Fuzzphony\Engine\Postgres\Schema\Names;
 
 /**
@@ -42,6 +43,14 @@ final readonly class AdminIndexSetup
      */
     public function run(?int $rows = null, ?\Closure $report = null): array
     {
+        $problem = ServerVersion::problem($this->connection);
+        if ($problem !== null) {
+            $line = self::FAILED . $problem . '. EasyAdmin\'s own search goes on answering';
+            $report?->__invoke($line);
+
+            return [$line];
+        }
+
         return $this->alone(function () use ($rows, $report): array {
             $done = [];
             foreach ($this->indexes->definitions() as $index) {

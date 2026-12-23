@@ -175,7 +175,8 @@ property of the entity is searched, as in EasyAdmin.
 - **PostgreSQL only**, and only for entities on the database connection Fuzzphony uses.
 - **Some lists keep EasyAdmin's own search**, and `fuzzphony:easyadmin` says why: an entity with a composite id, with JOINED inheritance,
   or without a text property, and a controller with `setSearchFields(null)`.
-- **One and two letter words are not looked up in the index.** They are searched as before, at the speed of before.
+- **One and two letter words are not looked up in the index.** They are searched as before, at about the speed of before.
+- **Words of up to three letters and words with a digit are not corrected**: too many other words are one letter away.
 - **A word that is only similar lists 1,000 rows at most.** Rows with the typed text or its closest spelling have no limit. In a longer
   list the 1,000 best rows come first and the others follow in the order of the list.
 - **EasyAdmin 5: a menu item with `setDefaultSort()` orders the list by that column**, not by the best match. EasyAdmin puts the sorting in
@@ -191,7 +192,7 @@ property of the entity is searched, as in EasyAdmin.
 | The state says that the database knows only ASCII letters | The database was created with the `C` locale: see [production](production.md). EasyAdmin's own search goes on answering. |
 | `doctrine:migrations:diff` wants to drop the index tables | Your connection has its own `schema_filter`: `fuzzphony:doctor` prints the one to use. |
 | A list is ordered by a column instead of the best match | A click on a column or, in EasyAdmin 5, the menu item's `setDefaultSort()`. |
-| A query you add in `createIndexQueryBuilder()` with `->select(...)` fails | Fuzzphony orders by a hidden select column: use `addSelect()`, or reset the order as well. |
+| An export of your own fails that runs the query of `createIndexQueryBuilder()` with `->select(...)` | Fuzzphony orders by a hidden select column. In the list it puts the column back; in your own code use `addSelect()`, or `resetDQLPart('orderBy')` and an order of your own with `addSelect()`. |
 
 To search the same entities on your public pages, define an index of your own: see [index definitions](configuration.md). The indexes of the
 admin are separate from it, their names begin with `easyadmin_`.

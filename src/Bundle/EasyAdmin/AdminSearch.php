@@ -31,6 +31,9 @@ final class AdminSearch
     /** The most rows that are ranked; the others follow in the order of the list. */
     private const int RANKED = 1000;
 
+    /** Up to so many rows the list is their ids: EasyAdmin's count and page do not search again. */
+    private const int KNOWN = 10_000;
+
     /** So many similar words take part in the ranking for a mistyped one. All of them are found. */
     private const int SPELLINGS = 10;
 
@@ -77,6 +80,20 @@ final class AdminSearch
             }
             $this->where = self::where($query);
         };
+    }
+
+    /** The query is finished: a select() of the application's own has replaced the column we order by, and perhaps its order too. */
+    public function finish(QueryBuilder $query): void
+    {
+        $dql = $query->getDQL();
+        if (str_contains($dql, ':' . self::ORDER)) {
+            return;
+        }
+        if (str_contains($dql, RankedIds::COLUMN)) {
+            RankedIds::select($query, $this->idField, self::ORDER);
+        } else {
+            $query->setParameters(new ArrayCollection(array_values($query->getParameters()->filter(static fn(Parameter $p): bool => $p->getName() !== self::ORDER)->toArray())));
+        }
     }
 
     /**
@@ -151,11 +168,11 @@ final class AdminSearch
      */
     private function settle(QueryBuilder $list, string $condition, array $parameters, \Closure $order): ?array
     {
-        $rows = $this->listed($list, $condition, $parameters, self::RANKED + 1);
+        $rows = $this->listed($list, $condition, $parameters, self::KNOWN + 1);
 
         return match (true) {
             $rows === [] => null,
-            count($rows) > self::RANKED => [$condition, $parameters, $order()],
+            count($rows) > self::KNOWN => [$condition, $parameters, $order()],
             default => [$this->rows($list), [self::ROWS => Sql::arrayLiteral($rows)], $order()], // known now: EasyAdmin counts and reads them by id
         };
     }
@@ -342,8 +359,8 @@ final class AdminSearch
     {
         $parameters = $terms = [];
         foreach ($words as $n => $spellings) {
-            $parameters[self::WORD . $n] = Sql::arrayLiteral($spellings);
-            $terms[] = ['term' => 'CAST({' . self::WORD . $n . '} AS text[])', 'fields' => $this->fields, 'any' => true];
+            $parameters[self::WORD . $n] = implode(' ', $spellings);
+            $terms[] = ['term' => '{' . self::WORD . $n . '}', 'fields' => $this->fields, 'any' => true];
         }
         $selects = array_map(fn(array $all): string => ContainsSql::ids($this->index, $this->engine->names(), $all, Types::id($this->index->idType)), $this->any() ? array_chunk($terms, 1) : [$terms]);
 

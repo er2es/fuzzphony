@@ -52,6 +52,12 @@ final readonly class AdminSearchListener
         $this->change($event->getEntityDto()->getFqcn(), fn(): ?\Closure => $this->answer($event));
     }
 
+    /** The query of a list is finished (AdminPaginator). */
+    public function finish(QueryBuilder $query): void
+    {
+        ($this->searches[$query] ?? null)?->finish($query);
+    }
+
     /** The finished list is empty (AdminPaginator): whether it has rows now. */
     public function retry(QueryBuilder $query): bool
     {

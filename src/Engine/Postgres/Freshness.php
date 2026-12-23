@@ -15,6 +15,8 @@ enum Freshness: string
     case NotFilled = 'the index is not filled yet';
     /** This database drops the letters of some scripts (C locale). */
     case Locale = 'the locale of the database knows ASCII letters only: see bin/console fuzzphony:doctor';
+    /** MySQL, SQLite, or an old PostgreSQL. */
+    case Unsupported = 'the database is not PostgreSQL 15 or later';
     /** Its tables are missing or of another definition. */
     case NotApplied = 'the index is missing or outdated';
 }

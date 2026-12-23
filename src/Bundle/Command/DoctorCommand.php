@@ -19,6 +19,8 @@ use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\Inspection\DatabaseLocaleCheck;
 use Fuzzphony\Engine\Postgres\Inspection\PrivilegeCheck;
 use Fuzzphony\Engine\Postgres\Inspection\ServerBuildCheck;
+use Fuzzphony\Engine\Postgres\Inspection\ServerVersion;
+use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\RecordLinkage\Doctor\LinkageDoctor;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -86,6 +88,13 @@ final class DoctorCommand extends Command
 
             return Command::INVALID;
         }
+        $engine = $this->fuzzphony->engine();
+        $problem = $engine instanceof PostgresEngine ? ServerVersion::problem($engine->connection()) : null;
+        if ($problem !== null) {
+            $io->error($problem . '.');
+
+            return Command::FAILURE;
+        }
         $failOnWarning = $failOn === 'warning' || $input->getOption('strict') === true;
         $options = new InspectOptions(deep: $input->getOption('deep') === true);
         $worst = CheckStatus::Ok;
@@ -124,7 +133,7 @@ final class DoctorCommand extends Command
                 $report = new InspectionReport($report->index, [...$report->checks, $this->serverBuild->check()]);
             }
             if ($format === 'prometheus') {
-                $queueCheckOk = true;
+                $queueCheckOk = !$missing;
                 foreach ($report->checks as $check) {
                     $checkLines[] = sprintf('fuzzphony_doctor_check{index="%s",check="%s"} %d', self::label($index->name), self::label($check->name), $check->status === CheckStatus::Ok ? 1 : 0);
                     if ($check->name === 'Sync queue' && $check->status === CheckStatus::Error) {
