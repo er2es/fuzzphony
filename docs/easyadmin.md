@@ -69,13 +69,19 @@ EasyAdmin itself leaves such fields out of its search since 4.29.18 and 5.10.4
 ([advisory](https://github.com/EasyCorp/EasyAdminBundle/security/advisories/GHSA-x7m7-8grf-r6m2)). With an older version
 `fuzzphony:doctor` shows a warning.
 
-Conditions of your own keep their effect: `setEntityPermission()`, a condition you add in `createIndexQueryBuilder()`, and Doctrine filters
-(deleted rows, tenants). The rows they hide have no say in the correction of typing mistakes either: whether a text exists is asked of the
-list as this person sees it. When a Doctrine filter is active on an associated entity, the text of that association is left to EasyAdmin's
+Conditions of your own keep their effect: a condition or a join you add in `createIndexQueryBuilder()`, and Doctrine filters (deleted rows,
+tenants). The rows they hide have no say in the correction of typing mistakes either: whether a text exists is asked of the list as this
+person sees it. (Only in lists of more than 10,000 rows can hidden rows influence something: which 1,000 rows count as the best.)
+
+`setEntityPermission()` works as in EasyAdmin: it is checked row by row after the query, so a denied row is not shown, but it counts as a
+row of the list. To keep rows out of the search altogether, use a condition in the query.
+
+When a Doctrine filter is active on an associated entity, the text of that association is left to EasyAdmin's
 own search, because the index knows it without the filter.
 
-Properties that look like a secret (`password`, `token`, `apiKey`, `salt` and the like) are never copied into an index, even when a
-controller names them.
+Properties that look like a secret (`password`, `token`, `apiKey`, `pin`, `credentials` and the like, also as a part of a path such as
+`apiToken.value`) are never copied into an index, even when a controller names them. If you search such a property, EasyAdmin's own search
+goes on doing it. A secret under another name is yours to leave out of `setSearchFields()`.
 
 The guards of Fuzzphony (`authorization`, `rate_limit`) do not apply here, because EasyAdmin has already decided who may open the list.
 These searches are not written to the search log either.
@@ -129,8 +135,11 @@ all of them: count on about a minute for a million short rows.
 - **No worker is needed.** A change is written to a small queue in the same transaction as the save; the next search works it off first.
   After an import of many thousand rows EasyAdmin's own search answers until the queue is empty. `bin/console fuzzphony:worker` empties it
   in the background.
-- **Several database users** ([roles](roles.md)): the setup uses the `admin` connection and the queue the `worker` connection, when you have
-  configured them.
+- **Migrations run as another database user than the application** ([roles](roles.md)): saving goes on without a break, because the setup lets
+  everyone who may write the table write the change log too. Reading the index is not granted by itself: until it is, EasyAdmin's own search
+  answers, and `bin/console fuzzphony:doctor`, run as the application, names the missing rights and the command that prints them
+  (`fuzzphony:schema --dump-grants`). `ALTER DEFAULT PRIVILEGES` does it once for all later lists. With `fuzzphony.connections` configured, the setup
+  uses the `admin` connection and the queue the `worker` connection.
 
 ## When a list has no index
 
@@ -143,11 +152,27 @@ The person searching never sees an error: EasyAdmin's own search answers, as it 
 | `bin/console fuzzphony:doctor` | a **warning** for the index, with the command that repairs it |
 | [Metrics](observability.md) | the counter `fuzzphony.easyadmin.fallback`, with the labels `index` and `reason`, for an alert |
 
+Symfony's usual production logging drops warnings as long as the request has no error (`action_level: error`). To see these, give the channel
+a handler of its own:
+
+```yaml
+# config/packages/monolog.yaml
+when@prod:
+    monolog:
+        handlers:
+            fuzzphony:
+                type: stream
+                path: php://stderr
+                level: warning
+                channels: [fuzzphony]
+```
+
 The doctor's exit code stays 0, because the admin works. If a deployment should stop when an index is missing, let it run
 `bin/console fuzzphony:doctor --strict`: the exit code is then 1. Neither setting changes what the person searching sees.
 
 The reasons: `not_applied` (the index is missing, or the search fields have changed), `not_filled`, `behind` (many changes are still waiting,
-for example after an import), `locale` (see [below](#when-something-looks-wrong)), and `error` (the exception is in the log line).
+for example after an import), `locale` (see [below](#when-something-looks-wrong)), `unsupported` (the database is not PostgreSQL 15 or later),
+and `error` (the exception is in the log line).
 
 ## Options
 
@@ -172,11 +197,13 @@ property of the entity is searched, as in EasyAdmin.
 
 ## What it does not do
 
-- **PostgreSQL only**, and only for entities on the database connection Fuzzphony uses.
+- **PostgreSQL 15 or later only**, and only for entities on the database connection Fuzzphony uses. On another database nothing breaks:
+  EasyAdmin's own search answers, a migration goes through, and `fuzzphony:doctor` and `fuzzphony:easyadmin --apply` say what is missing.
 - **Some lists keep EasyAdmin's own search**, and `fuzzphony:easyadmin` says why: an entity with a composite id, with JOINED inheritance,
   or without a text property, and a controller with `setSearchFields(null)`.
 - **One and two letter words are not looked up in the index.** They are searched as before, at about the speed of before.
-- **Words of up to three letters and words with a digit are not corrected**: too many other words are one letter away.
+- **Words of up to three letters, numbers and codes are not corrected**: too many others are one letter or digit away.
+- **A text of more than 32 words or 255 characters** is left to EasyAdmin's own search.
 - **A word that is only similar lists 1,000 rows at most.** Rows with the typed text or its closest spelling have no limit. In a longer
   list the 1,000 best rows come first and the others follow in the order of the list.
 - **EasyAdmin 5: a menu item with `setDefaultSort()` orders the list by that column**, not by the best match. EasyAdmin puts the sorting in
@@ -189,6 +216,7 @@ property of the entity is searched, as in EasyAdmin.
 | You see | Why, and what to do |
 |---|---|
 | Typing mistakes are not forgiven, everything else works | EasyAdmin's own search is answering. `bin/console fuzzphony:easyadmin` shows the state of each list; `--apply` repairs it. See [when a list has no index](#when-a-list-has-no-index). |
+| The log says `permission denied for table fuzzphony_...` | The application's database user may not read the index: see [deployment](#deployment). |
 | The state says that the database knows only ASCII letters | The database was created with the `C` locale: see [production](production.md). EasyAdmin's own search goes on answering. |
 | `doctrine:migrations:diff` wants to drop the index tables | Your connection has its own `schema_filter`: `fuzzphony:doctor` prints the one to use. |
 | A list is ordered by a column instead of the best match | A click on a column or, in EasyAdmin 5, the menu item's `setDefaultSort()`. |

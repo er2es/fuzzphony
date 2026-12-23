@@ -28,8 +28,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class AdminSearchListener
 {
-    /** EasyAdmin 5 stops at this many words itself; a longer text is left to its own search. */
+    /** A longer text is left to EasyAdmin's own search: every word of it would be looked up. */
     private const int WORDS = 32;
+    private const int LETTERS = 255;
 
     /** @var \WeakMap<QueryBuilder, AdminSearch> the searches of this request, for retry() */
     private \WeakMap $searches;
@@ -110,7 +111,8 @@ final readonly class AdminSearchListener
         $values = self::values($query);
         $conditions = new SearchConditions(self::properties($query, $metadata, $admin->fields), $alias . '.' . $idField, $values);
         $fields = $conditions->fields($where);
-        if ($fields === [] || count($event->getSearchDto()->getQueryTerms()) > self::WORDS) {
+        $typed = $event->getSearchDto()->getQuery();
+        if ($fields === [] || mb_strlen($typed) > self::LETTERS || max(count($event->getSearchDto()->getQueryTerms()), count(AdminSearch::words($typed))) > self::WORDS) {
             return null;
         }
         $state = $this->freshness->catchUp($admin->index);
@@ -123,9 +125,9 @@ final readonly class AdminSearchListener
             return null;
         }
         $search = new AdminSearch($this->fuzzphony, $this->engine, $admin->index, $fields, $event->getSearchDto(), $alias, $idField);
-        $typed = array_filter(array_map(static fn(string $parameter): mixed => $values[$parameter] ?? null, $conditions->typedIds($where)), is_scalar(...));
+        $ids = array_filter(array_map(static fn(string $parameter): mixed => $values[$parameter] ?? null, $conditions->typedIds($where)), is_scalar(...));
 
-        $change = $search->first($query, $conditions->rewrite($where, static fn(Lookup $part): string => $search->lookup($query, $part)), $foreign, $where instanceof Orx, array_values(array_map(Coerce::str(...), $typed)));
+        $change = $search->first($query, $conditions->rewrite($where, static fn(Lookup $part): string => $search->lookup($query, $part)), $foreign, $where instanceof Orx, array_values(array_map(Coerce::str(...), $ids)));
         $this->searches[$query] = $search;
 
         return $change;

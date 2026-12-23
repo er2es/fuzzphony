@@ -9,6 +9,7 @@ use Fuzzphony\Core\Exception\InvalidQuery;
 use Fuzzphony\Core\Query\Filter\Condition;
 use Fuzzphony\Core\Query\Filter\Operator;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\Schema\Types;
 
 /** @internal Compiles where() conditions against the typed filter columns of the sidecar table. */
 final readonly class FilterCompiler
@@ -17,6 +18,9 @@ final readonly class FilterCompiler
 
     /** The name of the condition SearchBuilder::kinds() adds: no filter of an index can have it (a filter name is an identifier). */
     public const string KINDS = '#kinds';
+
+    /** Only these documents, however many: the ids of a list the caller has read already. */
+    public const string IDS = '#ids';
 
     public function __construct(private IndexDefinition $index) {}
 
@@ -44,8 +48,10 @@ final readonly class FilterCompiler
 
     private function condition(Condition $c, ParameterBag $params, string $alias): string
     {
-        if ($c->filter === self::KINDS) {
-            return sprintf('%s.kind = ANY(CAST(%s AS text[]))', $alias, $params->add(Sql::arrayLiteral(array_map(Coerce::str(...), is_array($c->value) ? array_values($c->value) : []))));
+        if ($c->filter === self::KINDS || $c->filter === self::IDS) {
+            [$column, $type] = $c->filter === self::KINDS ? ['kind', 'text'] : ['id', Types::id($this->index->idType)];
+
+            return sprintf('%s.%s = ANY(CAST(%s AS %s[]))', $alias, $column, $params->add(Sql::arrayLiteral(array_map(Coerce::str(...), is_array($c->value) ? array_values($c->value) : []))), $type);
         }
         $filter = $this->index->filter($c->filter);
         $column = $alias . '.' . self::column($filter->name);
