@@ -560,6 +560,7 @@ fuzzphony:
   search_log: { enabled: false, retention_days: 90, redact: [], ip: off }  # opt-in, see below
   rate_limit: { limiter: ~, per: tenant }                          # opt-in (tenant, user or ip), see below
   authorization: { enabled: false, index_attribute: FUZZPHONY_SEARCH }  # opt-in, see below
+  easyadmin: { enabled: false, language: simple, exclude: [], setup: auto }  # opt-in: the search box of EasyAdmin lists (docs/easyadmin.md)
   indexes: { }                 # YAML indexes and overrides, see above
 ```
 
@@ -659,7 +660,7 @@ change and no reindex, and does nothing until `authorization` is enabled.
 `->field('name', 'A', contains: true)`, or YAML `name: { weight: A, contains: true }`. It is off by default and does not depend on `fuzzy`.
 
 **A normal search does not use it.** `->query('gner')` returns the same hits with the same scores with and without it, and no search option asks for it
-yet. It is there for the EasyAdmin integration, which must find every row that EasyAdmin's own `LIKE` search finds; elsewhere it only costs disk and a little time on every write.
+yet. It is there for the [EasyAdmin integration](easyadmin.md), which must find every row that EasyAdmin's own `LIKE` search finds; elsewhere it only costs disk and a little time on every write.
 
 - The index works on groups of three letters or digits. A part of one or two is found too, but by reading the whole index table.
 - A sign counts as a space, in the text and in the part: `ab-12` asks for `ab 12`, `%` and `_` are not wildcards, and a part made only of signs finds nothing.

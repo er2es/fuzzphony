@@ -11,10 +11,26 @@ and a link. Measurements, proofs and test names belong to the pull request, [doc
 
 ## [1.2.7] - Unreleased
 
+The search box of EasyAdmin lists can be answered by Fuzzphony, with one line of configuration. Nothing changes for an application that does not switch it on.
+
 ### Added
 
+- **EasyAdmin: `fuzzphony: { easyadmin: true }` gives your admin lists a typo-tolerant, ranked search** (EasyAdmin 4.29.18+ and 5.10.4+). No index to define, no change
+  in the controllers; permissions, filters, sorting and paging work as before, and without a ready index EasyAdmin's own search answers. See [EasyAdmin](docs/easyadmin.md).
+- **Command `fuzzphony:easyadmin`** lists the admin lists with their searched properties and their state; `--apply` creates, fills, updates and removes their indexes. The doctor
+  warns about EasyAdmin versions whose search includes fields hidden from the user.
 - **Field option `contains`: a field can be found by any part of a word through an index** (`gner` finds "Wagner"), for the EasyAdmin integration; a normal
   search does not use it yet. Off by default; to turn it on, run `fuzzphony:schema --apply` and `fuzzphony:reindex`. See [`contains` on a field](docs/configuration.md#contains-on-a-field).
+
+### Changed
+
+- **API Platform filter: ordering a long result list is faster.** The ranking is looked up by key instead of a `CASE` with a branch for every id. Same order.
+
+### Fixed
+
+- **`sync: trigger`: a table named by several watches of one index followed only the last of them**, so some changes of related rows never reached the index. Run
+  `bin/console fuzzphony:schema --apply` and reindex if a watched table appears more than once in a definition (see [UPGRADE](UPGRADE.md)).
+- **Doctrine: a column name with upper-case letters that is not quoted in the mapping is found.** PostgreSQL stores it in lower case, and the attribute definitions looked for it as it was written.
 
 ## [1.2.6] - 2026-12-23
 

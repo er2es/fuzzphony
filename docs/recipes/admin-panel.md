@@ -1,7 +1,7 @@
 # Recipe: a typo-tolerant search in an admin panel
 
 An API Platform resource behind an admin panel (customers, orders, tickets) where staff mistype names: `smiht` has to find `Smith`. You add one filter to the collection endpoint; everything else (other filters, order filter, pagination, serialization) stays. Back to the
-[documentation](../README.md).
+[documentation](../README.md). With EasyAdmin you need none of this: see [EasyAdmin](../easyadmin.md).
 
 The code is real: it lives in [`tests/Recipes/AdminPanel`](../../tests/Recipes/AdminPanel), and the tests run it against PostgreSQL. They do not boot API Platform (not installed in this
 repository): they apply the filters to the query the way its collection provider does (root alias `o`, filters in attribute order, then the page).

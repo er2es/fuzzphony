@@ -98,30 +98,28 @@ final readonly class AdminSearchListener
             $this->setup?->later($index);
         }
         if ($state !== Freshness::Current) {
-            $this->logger?->warning('EasyAdmin\'s own search answers for {entity}: {reason}.', ['entity' => $entity, 'reason' => $state->value]);
-        }
-        if (!$state->searchable()) {
+            $this->logger?->warning('EasyAdmin\'s own search answers for {entity}: {reason} (bin/console fuzzphony:easyadmin).', ['entity' => $entity, 'reason' => $state->value]);
+
             return null;
         }
 
         $dql = fn(Lookup $lookup, bool $hits = false): string => $this->condition($query, $id, $index, $lookup, $hits);
-        $found = $state === Freshness::Current ? $conditions->rewrite($where, $dql) : $where;
+        $found = $conditions->rewrite($where, $dql);
         // the rows that contain the typed text: one more than are ranked says "many"
         $literal = $found instanceof Lookup ? $this->select($index, $found, $values) : [];
-        $many = count($literal) > self::RANKED;
-        $hits = $this->ranked($index, $fields, self::text($event->getSearchDto()));
-        if (!$many && $literal !== []) {
-            $hits = array_values(array_unique([...array_intersect($hits, $literal), ...$literal, ...$hits]));
-        } elseif ($literal === [] && $hits === []) {
-            $hits = $this->closest($index, $fields, $event->getSearchDto());
+        $ranked = $this->ranked($index, $fields, self::text($event->getSearchDto()));
+        if ($literal === [] && $ranked === []) {
+            $ranked = $this->closest($index, $fields, $event->getSearchDto());
         }
+        $many = count($literal) > self::RANKED;
+        $hits = $many ? $ranked : array_values(array_unique([...$ranked, ...$literal]));
         $condition = match (true) {
             !$found instanceof Lookup => $hits === [] ? $found : new Orx([$found, $dql(new Lookup([]), true)]),
             default => $dql($many ? $found : new Lookup([]), true),
         };
         $condition = $foreign === [] ? $condition : new Andx([$condition, ...$foreign]);
         $typed = array_filter(array_map(static fn(string $parameter): mixed => $values[$parameter] ?? null, $conditions->typedIds($where)), is_scalar(...));
-        $order = array_values(array_unique([...array_map(static fn(mixed $one): string => strtolower(Coerce::str($one)), $typed), ...$hits]));
+        $order = array_values(array_unique([...array_map(static fn(mixed $one): string => strtolower(Coerce::str($one)), $typed), ...$ranked]));
 
         return static function () use ($query, $condition, $hits, $order, $idField, $event): void {
             $query->where($condition);
@@ -191,6 +189,9 @@ final readonly class AdminSearchListener
      */
     private function ranked(IndexDefinition $index, array $fields, string $text, bool $similar = false): array
     {
+        if ($text === '') {
+            return []; // signs only: a search without words would list everything
+        }
         $result = $this->fuzzphony->in($index->name)->query($text)->asYouType()->restrictedToFields(...$fields)
             ->thresholds(['typo' => ['mode' => $similar ? 'fallback' : 'never'], 'rescue' => ['drop_unmatched' => false, 'did_you_mean' => false, 'correct_when_empty' => false]])
             ->unlogged()->limit(self::RANKED)->get();
@@ -222,7 +223,7 @@ final readonly class AdminSearchListener
                 continue;
             }
             $hits = $this->ranked($index, $fields, implode($search->getSearchMode() === SearchMode::ANY_TERMS ? ' | ' : ' ', array_map(
-                static fn(string $word): string => isset($spellings[$word]) ? '(' . implode(' | ', array_map(static fn(string $one): string => $one . '*', $spellings[$word])) . ')' : '"' . $word . '"',
+                static fn(string $word): string => isset($spellings[$word]) ? '(' . implode(' | ', array_map(static fn(string $one): string => $one . '*', $spellings[$word])) . ')' : self::plain($word),
                 $words,
             )));
             if ($hits !== []) {
@@ -265,10 +266,13 @@ final readonly class AdminSearchListener
     {
         $terms = array_filter(array_map(static fn(string $term): string => implode(' ', self::words($term)), $search->getQueryTerms()), static fn(string $term): bool => $term !== '');
 
-        return implode($search->getSearchMode() === SearchMode::ANY_TERMS ? ' | ' : ' ', array_map(
-            static fn(string $term): string => preg_match('/ |^(?:AND|OR|NOT)$/', $term) === 1 ? '"' . $term . '"' : $term,
-            $terms,
-        ));
+        return implode($search->getSearchMode() === SearchMode::ANY_TERMS ? ' | ' : ' ', array_map(self::plain(...), $terms));
+    }
+
+    /** Several words are a phrase, and a word that is an operator of the query language is a word. */
+    private static function plain(string $words): string
+    {
+        return preg_match('/ |^(?:AND|OR|NOT)$/', $words) === 1 ? '"' . $words . '"' : $words;
     }
 
     /**
@@ -288,7 +292,7 @@ final readonly class AdminSearchListener
             return ':' . $name;
         }, $this->sql($index, $lookup, false));
 
-        return array_map(Coerce::str(...), array_column($this->engine->connection()->fetchAll(sprintf('SELECT DISTINCT CAST(l.id AS text) AS id FROM (%s) AS l(id) LIMIT %d', $sql, self::RANKED + 1), $parameters), 'id'));
+        return array_map(Coerce::str(...), array_column($this->engine->connection()->fetchAll(sprintf('SELECT CAST(l.id AS text) AS id FROM (%s) AS l(id) LIMIT %d', $sql, self::RANKED + 1), $parameters), 'id'));
     }
 
     private function condition(QueryBuilder $query, string $id, IndexDefinition $index, Lookup $lookup, bool $hits): string

@@ -1,6 +1,6 @@
 # Integrations
 
-Doctrine, API Platform, Symfony UX Live Component and Messenger. Back to the [README](../README.md).
+Doctrine, EasyAdmin, API Platform, Symfony UX Live Component and Messenger. Back to the [README](../README.md).
 
 ## Doctrine
 
@@ -35,6 +35,10 @@ doctrine:
 ```
 
 If `fuzzphony.connection` or `fuzzphony.schema` comes from a parameter or an environment variable (`%env(...)%`), the bundle sets no filter and the doctor does not check yours: add the regex yourself.
+
+## EasyAdmin
+
+`fuzzphony: { easyadmin: true }`, then `bin/console fuzzphony:easyadmin --apply`: the search box of every list forgives typing mistakes and puts the best row first. It has [a page of its own](easyadmin.md).
 
 ## API Platform
 

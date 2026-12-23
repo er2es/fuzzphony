@@ -34,7 +34,7 @@ final class SetupAfterSearch
         }
         try {
             if (!$this->setup->small($index, self::ROWS)) {
-                $this->logger?->notice('The index "{index}" is not made by itself (a large table, or another request is making it): run bin/console fuzzphony:easyadmin --apply.', ['index' => $index->name]);
+                $this->logger?->notice('The index "{index}" is not made by itself (a large table, or another process is making it): run bin/console fuzzphony:easyadmin --apply.', ['index' => $index->name]);
             }
         } catch (\Throwable $e) {
             $this->logger?->warning('The index "{index}" could not be made: EasyAdmin\'s own search goes on answering.', ['index' => $index->name, 'exception' => $e]);
