@@ -1,7 +1,7 @@
 {
     "src/Bundle/Command/SchemaCommand.php": 1,
     "src/Bundle/EasyAdmin/AdminIndexSetup.php": 1,
-    "src/Bundle/EasyAdmin/AdminSearch.php": 2,
+    "src/Bundle/EasyAdmin/AdminSearch.php": 3,
     "src/Core/Definition/ArrayDefinitionLoader.php": 2,
     "src/Core/Definition/DefinitionValidator.php": 2,
     "src/Core/Definition/IndexBuilder.php": 1,

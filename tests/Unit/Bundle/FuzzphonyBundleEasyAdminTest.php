@@ -23,9 +23,12 @@ final class FuzzphonyBundleEasyAdminTest extends TestCase
     #[TestWith([[]])]
     #[TestWith([['easyadmin' => false]])]
     #[TestWith([['easyadmin' => ['enabled' => false, 'language' => 'english']]])]
-    public function testNothingIsRegisteredUnlessItIsSwitchedOn(array $config): void
+    public function testOnlyTheCommandThatCleansUpIsThereUnlessItIsSwitchedOn(array $config): void
     {
-        self::assertSame([], self::services($this->load($config)));
+        $container = $this->load($config);
+
+        self::assertSame([EasyAdminCommand::class], self::services($container));
+        self::assertFalse($container->getDefinition(EasyAdminCommand::class)->getArgument(4));
     }
 
     /** @return iterable<string, array{mixed, string, list<string>, 3?: int|null}> the option, the environment, the ways to an index, rows after a migration */

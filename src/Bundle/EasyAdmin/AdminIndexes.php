@@ -59,6 +59,7 @@ final class AdminIndexes implements DefinitionProvider, CacheWarmerInterface
      * @param string                           $connection  the DBAL connection Fuzzphony works on
      * @param list<string>                     $exclude     entities that keep EasyAdmin's own search
      * @param CacheItemPoolInterface|null      $cache       null in debug mode
+     * @param bool                             $cacheInCli  for tests
      */
     public function __construct(
         private readonly ManagerRegistry $doctrine,
@@ -70,6 +71,7 @@ final class AdminIndexes implements DefinitionProvider, CacheWarmerInterface
         private readonly ?TokenStorageInterface $tokens = null,
         private readonly ?RequestStack $requests = null,
         private readonly ?CacheItemPoolInterface $cache = null,
+        private readonly bool $cacheInCli = false,
     ) {}
 
     #[\Override]
@@ -94,7 +96,7 @@ final class AdminIndexes implements DefinitionProvider, CacheWarmerInterface
             return $this->indexes;
         }
         // a command always looks at the application as it is, like the discovery of the attribute indexes
-        $item = \PHP_SAPI === 'cli' ? null : $this->cache?->getItem(self::CACHE_KEY);
+        $item = \PHP_SAPI === 'cli' && !$this->cacheInCli ? null : $this->cache?->getItem(self::CACHE_KEY);
         $cached = $item?->get();
         if (is_array($cached) && array_all($cached, static fn(mixed $one): bool => $one instanceof AdminIndex)) {
             /** @var array<class-string, AdminIndex> $cached */

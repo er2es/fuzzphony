@@ -118,7 +118,7 @@ final class EasyAdminCommandTest extends AdminTestCase
 
         $output = $changed->console(self::COMMAND, ['--apply' => true]);
         self::assertMatchesRegularExpression('/^easyadmin_family: 6 rows indexed$/m', $output);
-        self::assertMatchesRegularExpression('/^easyadmin_voucher: removed, its controller is gone$/m', $output);
+        self::assertMatchesRegularExpression('/^easyadmin_voucher: removed, no list uses it any more$/m', $output);
         self::assertSame('ready', $changed->state(Item::class)['state']);
         self::assertSame("EasyAdmin's own search: excluded by the configuration", $changed->state(Voucher::class)['state']);
         self::assertSame(0, Coerce::int(self::database()->fetchValue("SELECT count(*) FROM pg_class WHERE relname LIKE 'fuzzphony\\_easyadmin\\_voucher%'")));

@@ -38,6 +38,9 @@ final class AdminSearch
     /** So many similar words take part in the ranking for a mistyped one. All of them are found. */
     private const int SPELLINGS = 10;
 
+    /** How much a word must look like the typed one, when the vocabulary knows no spelling (strict_word_similarity). */
+    private const float ALIKE = 0.35;
+
     private const string ROWS = 'fuzzphony_rows';
     private const string ORDER = 'fuzzphony_order';
     private const string WORD = 'fuzzphony_word_';
@@ -165,13 +168,17 @@ final class AdminSearch
     private function closest(QueryBuilder $list): ?array
     {
         // other forms of the word, when the index has a language
-        $answer = $this->hits($list, similar: false);
+        $answer = $this->hits($list, fn(?array $rows): array => $this->ranked($this->text(), $rows));
         if ($answer !== null) {
             return $answer;
         }
         $words = array_values(array_unique(self::words(implode(' ', $this->search->getQueryTerms()))));
         $letters = array_filter($words, static fn(string $word): bool => mb_strlen($word) > 3 && preg_match('/\p{N}/u', $word) !== 1);
-        $near = $this->engine->nearWords($this->index, array_values(array_filter($letters, fn(string $word): bool => $this->listed($list, ...$this->spelled($list, [[$word]])) === [])));
+        $unknown = array_values(array_filter($letters, fn(string $word): bool => $this->listed($list, ...$this->spelled($list, [[$word]])) === []));
+        if ($unknown === []) {
+            return null; // the list has every word, only not together
+        }
+        $near = $this->engine->nearWords($this->index, $unknown);
         $tried = [];
         foreach ([1, 2] as $edits) {
             $spellings = array_filter(array_map(static fn(array $candidates): array => array_keys(array_filter($candidates, static fn(int $distance): bool => $distance <= $edits)), $near));
@@ -187,7 +194,7 @@ final class AdminSearch
         }
 
         // words the vocabulary has not learned yet: by their letters in common
-        return $this->hits($list, similar: true);
+        return $this->hits($list, fn(?array $rows): array => $this->alike($words, $unknown, $rows));
     }
 
     /**
@@ -214,22 +221,46 @@ final class AdminSearch
     /**
      * The rows of the list among the best hits of the index.
      *
+     * @param \Closure(list<string>|null): array<int|string, int> $best the hits and their order, of these rows or of all
+     *
      * @return array{string, array<string, string>, array<int|string, int>}|null
      */
-    private function hits(QueryBuilder $list, bool $similar): ?array
+    private function hits(QueryBuilder $list, \Closure $best): ?array
     {
-        $hits = $this->ranked($this->text(), similar: $similar);
-        if (count($hits) === self::RANKED && count($rows = $this->listed($list, '1 = 1', [], self::KNOWN + 1)) <= self::KNOWN) {
-            $hits = $this->ranked($this->text(), $rows, $similar); // rows of others may have taken the places
+        $this->chosen = false;
+        $hits = $best(null);
+        if ($this->chosen && count($rows = $this->listed($list, '1 = 1', [], self::KNOWN + 1)) <= self::KNOWN) {
+            $this->chosen = false;
+            $hits = $best($rows); // rows of others may have taken the places
         }
 
-        return $hits === [] ? null : $this->settle(
-            $list,
-            $this->rows($list),
-            [self::ROWS => Sql::arrayLiteral(array_keys($hits))],
-            static fn(): array => $hits,
-            fn(?array $rows): array => $this->ranked($this->text(), $rows, $similar),
-        );
+        return $hits === [] ? null : $this->settle($list, $this->rows($list), [self::ROWS => Sql::arrayLiteral(array_keys($hits))], static fn(): array => $hits, $best);
+    }
+
+    /**
+     * The rows that have every typed word (one of them, when the list is searched that way), an unknown one as a word that looks like it.
+     *
+     * @param list<string>      $words
+     * @param list<string>      $unknown the words no row of the list has
+     * @param list<string>|null $rows    only these rows
+     *
+     * @return array<int|string, int>
+     */
+    private function alike(array $words, array $unknown, ?array $rows): array
+    {
+        $hits = $this->ranked(implode($this->any() ? ' | ' : ' ', array_map(self::plain(...), $words)), $rows, similar: true);
+        $parameters = ['rows' => Sql::arrayLiteral(array_keys($hits))];
+        $terms = [];
+        foreach ($words as $n => $word) {
+            $parameters['word' . $n] = $word;
+            $terms[] = ['term' => ':word' . $n, 'fields' => $this->fields] + (in_array($word, $unknown, true) ? ['alike' => self::ALIKE] : []);
+        }
+        $type = Types::id($this->index->idType);
+        $selects = array_map(fn(array $all): string => ContainsSql::ids($this->index, $this->engine->names(), $all, $type), $this->any() ? array_chunk($terms, 1) : [$terms]);
+        // the search finds a part of a word that looks like it, too: "household" for "mouse"
+        $sql = 'SELECT r.id FROM (' . implode(' UNION ALL ', $selects) . ') AS r(id) WHERE r.id = ANY(CAST(:rows AS ' . $type . '[]))';
+
+        return $hits === [] ? [] : array_intersect_key($hits, array_flip(array_map(Coerce::str(...), array_column($this->engine->connection()->fetchAll($sql, $parameters), 'id'))));
     }
 
     /**

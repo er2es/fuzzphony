@@ -29,22 +29,21 @@ final readonly class AdminIndexSetup
     /** In a line of run(): this index could not be prepared. */
     public const string FAILED = 'failed: ';
 
-    /** Seconds between two signs of life while a large index is filled. */
-    private const int SILENCE = 10;
-
     public function __construct(
         private AdminIndexes $indexes,
         private Fuzzphony $fuzzphony,
         private Connection $connection,
         private Names $names,
         private IndexFreshness $freshness,
+        /** Seconds between two signs of life while a large index is filled. */
+        private int $silence = 10,
     ) {}
 
     /**
      * @param int|null                      $rows   index at most this many rows in this run and leave larger tables to the command; null = everything
      * @param (\Closure(string): void)|null $report a line as soon as something is done, and now and then while a large index is filled
      *
-     * @return list<string> what was done, a line per index; empty when everything was ready (or another process is at it)
+     * @return list<string> what was done, a line per index; empty when everything was ready
      */
     public function run(?int $rows = null, ?\Closure $report = null): array
     {
@@ -56,7 +55,7 @@ final readonly class AdminIndexSetup
             return [$line];
         }
 
-        return $this->alone(function () use ($rows, $report): array {
+        $done = $this->alone(function () use ($rows, $report): array {
             $done = [];
             foreach ($this->indexes->definitions() as $index) {
                 try {
@@ -75,7 +74,13 @@ final readonly class AdminIndexSetup
             }
 
             return $done;
-        }) ?? [];
+        });
+        if ($done === null) {
+            $done = ['another process is making the indexes at this moment'];
+            $report?->__invoke($done[0]);
+        }
+
+        return $done;
     }
 
     /** One index, when its table has at most this many rows: a developer opens a list whose controller has just been written. */
@@ -117,8 +122,8 @@ final readonly class AdminIndexSetup
         $told = microtime(true);
 
         // pruneEmpty: a table without rows has a finished index too, ready for the first one
-        return sprintf('%s: %d rows indexed', $index->name, $this->fuzzphony->reindex($index->name, new ReindexOptions(pruneEmpty: true, onBatch: static function (int $written) use ($index, $report, &$told): void {
-            if ($report !== null && microtime(true) - $told > self::SILENCE) {
+        return sprintf('%s: %d rows indexed', $index->name, $this->fuzzphony->reindex($index->name, new ReindexOptions(pruneEmpty: true, onBatch: function (int $written) use ($index, $report, &$told): void {
+            if ($report !== null && microtime(true) - $told > $this->silence) {
                 $told = microtime(true);
                 $report(sprintf('%s: %d rows so far', $index->name, $written));
             }
@@ -165,6 +170,9 @@ final readonly class AdminIndexSetup
     /** @return list<string> */
     private function removeOrphans(): array
     {
+        if ($this->connection->fetchValue('SELECT to_regclass(:meta)', ['meta' => $this->names->meta()]) === null) {
+            return []; // nothing was ever made here
+        }
         $known = array_map(static fn(IndexDefinition $index): string => $index->name, [...$this->indexes->definitions()]);
         $applied = array_column($this->connection->fetchAll(sprintf("SELECT index_name FROM %s WHERE starts_with(index_name, :prefix)", $this->names->meta()), ['prefix' => AdminIndexes::PREFIX]), 'index_name');
         $removed = [];
@@ -176,7 +184,7 @@ final readonly class AdminIndexSetup
             foreach (IdType::cases() as $type) {
                 $this->fuzzphony->engine()->dropSchema(IndexDefinition::builder($name)->fromTable('gone')->idType($type)->field('gone')->build())->apply($this->connection);
             }
-            $removed[] = $name . ': removed, its controller is gone';
+            $removed[] = $name . ': removed, no list uses it any more';
         }
 
         return $removed;

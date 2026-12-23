@@ -28,6 +28,8 @@ final class EasyAdminCommand extends Command
         private readonly AdminIndexSetup $setup,
         private readonly IndexFreshness $freshness,
         private readonly string $version = '',
+        /** false = fuzzphony.easyadmin is off; the command only removes what is left */
+        private readonly bool $enabled = true,
     ) {
         parent::__construct();
     }
@@ -36,7 +38,7 @@ final class EasyAdminCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('apply', null, InputOption::VALUE_NONE, 'Create, update and fill the indexes that need it, and remove those whose controller is gone')
+            ->addOption('apply', null, InputOption::VALUE_NONE, 'Create, update and fill the indexes that need it, and remove those no list uses any more')
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output format: text (default) or json', 'text');
     }
 
@@ -55,7 +57,7 @@ final class EasyAdminCommand extends Command
                 $io->warning($version->message . ' ' . $version->fix);
             }
             if ($lists === []) {
-                $io->writeln('No EasyAdmin CRUD controller was found.');
+                $io->writeln($this->enabled ? 'No EasyAdmin CRUD controller was found.' : 'fuzzphony.easyadmin is off: every list uses EasyAdmin\'s own search. --apply removes the indexes that are left.');
             }
             foreach ($lists as $list) {
                 $io->definitionList($list['entity'], ['controller' => implode("\n", $list['controllers'])], ['index' => $list['index'] ?? '-'], ['fields' => implode(', ', $list['fields'])], ['state' => $list['state']]);
