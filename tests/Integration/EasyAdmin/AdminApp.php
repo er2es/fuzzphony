@@ -63,7 +63,7 @@ final readonly class AdminApp
         $application = new Application($kernel);
         $application->setAutoExit(false);
         $console = new ApplicationTester($application);
-        $exit = $console->run(['command' => $command] + $input, ['interactive' => false, 'capture_stderr_separately' => false]);
+        $exit = $console->run(['command' => $command] + $input, ['interactive' => false, 'decorated' => false, 'capture_stderr_separately' => false]);
         $kernel->shutdown();
         Assert::assertSame($exitCode, $exit, $command . ': ' . $console->getDisplay());
 
