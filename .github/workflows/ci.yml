@@ -72,16 +72,19 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_pgsql, mbstring
           coverage: ${{ matrix.coverage && 'pcov' || 'none' }}
-      - name: Pin Symfony ${{ matrix.symfony }}
-        # Every symfony/* package of require-dev as a group (not the symfony/ux-* packages: they have their own versions).
-        run: >-
-          composer require --dev --no-update $(php -r '
-          foreach (array_keys(json_decode(file_get_contents("composer.json"), true)["require-dev"]) as $p) {
-          if (str_starts_with($p, "symfony/") && !str_starts_with($p, "symfony/ux-")) { echo $p . ":${{ matrix.symfony }}.* "; } }')
       - name: Pin EasyAdmin ${{ matrix.easyadmin }}
         if: ${{ matrix.easyadmin }}
         run: composer require --dev --no-update "easycorp/easyadmin-bundle:^4.29.18"
-      - run: composer install --no-progress --prefer-dist
+      - name: Pin Symfony ${{ matrix.symfony }}
+        # Every Symfony component that is installed, also those other packages bring along, as in an application (not symfony/ux-*,
+        # stimulus-bundle, the contracts and the polyfills: they have their own versions).
+        run: |
+          composer update --no-install --no-progress
+          composer require --dev --no-update $(php -r '
+          $lock = json_decode(file_get_contents("composer.lock"), true);
+          foreach (array_merge($lock["packages"], $lock["packages-dev"]) as $p) {
+          if (preg_match("#^symfony/(?!ux-|stimulus-|polyfill-|.*contracts$)#", $p["name"])) { echo $p["name"] . ":${{ matrix.symfony }}.* "; } }')
+      - run: composer update --no-progress --prefer-dist
       # Four PostgreSQL servers (ports 5441-5444, in memory) and four ParaTest workers, worker N on port 5440+N: a snapshot's xmin
       # is cluster-wide, so workers sharing one server delay each other's change-log drains and the queue-sync tests fail at random.
       - name: PostgreSQL ${{ matrix.postgres }} servers
