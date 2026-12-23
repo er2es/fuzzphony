@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzzphony\Engine\Postgres;
+
+use Fuzzphony\Core\Database\Connection;
+use Fuzzphony\Core\Definition\IndexDefinition;
+use Fuzzphony\Core\Engine\Engine;
+use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Engine\Postgres\Schema\Fingerprint;
+use Fuzzphony\Engine\Postgres\Schema\Names;
+use Fuzzphony\Engine\Postgres\Schema\PostgresSchemaGenerator;
+
+/**
+ * @internal Whether an index holds its source as it is now, for a caller with a slower but complete answer to fall back on (the
+ * EasyAdmin bridge). It works off what is waiting first, for a bounded time, so an application without a worker finds its own changes.
+ */
+final readonly class IndexFreshness
+{
+    private const int BATCH = 500;
+
+    public function __construct(private Connection $connection, private Names $names, private Engine $engine) {}
+
+    /** @param float $seconds how long the waiting changes may take */
+    public function catchUp(IndexDefinition $index, float $seconds = 0.5): Freshness
+    {
+        $state = $this->state($index);
+        if (!$state->searchable()) {
+            return $state;
+        }
+        $deadline = microtime(true) + $seconds;
+        while ($this->engine->processQueue($index, self::BATCH) > 0 && microtime(true) < $deadline) {
+        }
+
+        return $state === Freshness::Current && $this->engine->queueSize($index) > 0 ? Freshness::Behind : $state;
+    }
+
+    /** What the records of the schema say, without the changes that are waiting. */
+    public function state(IndexDefinition $index): Freshness
+    {
+        $row = $this->connection->fetchValue('SELECT 1 WHERE to_regclass(:meta) IS NOT NULL AND to_regclass(:sidecar) IS NOT NULL', ['meta' => $this->names->meta(), 'sidecar' => $this->names->sidecar($index)]) === null ? null : $this->connection->fetchAll(
+            sprintf("SELECT layout_version, definition_hash, documents_hash, %s(chr(1078)) <> '' AS letters FROM %s WHERE index_name = :index", $this->names->normFunction(), $this->names->meta()),
+            ['index' => $index->name],
+        )[0] ?? null;
+
+        return match (true) {
+            $row === null,
+            Coerce::int($row['layout_version']) !== PostgresSchemaGenerator::LAYOUT_VERSION,
+            Coerce::str($row['definition_hash']) !== Fingerprint::definition($index) => Freshness::NotApplied,
+            Coerce::str($row['documents_hash']) !== Fingerprint::documents($index) => Freshness::NotFilled,
+            $row['letters'] !== true => Freshness::Locale,
+            default => Freshness::Current,
+        };
+    }
+}

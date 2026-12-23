@@ -8,7 +8,8 @@ use Doctrine\ORM\QueryBuilder;
 
 /**
  * @internal The ids a search found, on a Doctrine query of the entity (its root alias): the restriction to them, and their order. The
- * order is one array parameter and one function call; a CASE with a branch and a parameter per id costs three times as much at 1000 ids.
+ * order is one JSON parameter with a lookup by key per row; a CASE with a branch and a parameter per id costs three times as much at 1000
+ * ids, and array_position() walks the whole list for every row.
  */
 final readonly class RankedIds
 {
@@ -33,11 +34,9 @@ final readonly class RankedIds
     public static function order(QueryBuilder $query, string $idField, array $ids, string $parameter): void
     {
         $query->getEntityManager()->getConfiguration()->addCustomNumericFunction(self::RANK, RankFunction::class);
-        // an array literal of PostgreSQL: every element quoted, so commas, braces and NULL are text
-        $elements = array_map(static fn(int|string $id): string => '"' . addcslashes((string) $id, '"\\') . '"', $ids);
         $query
             ->addSelect(sprintf('%s(%s.%s, :%s) AS HIDDEN fuzzphony_rank', self::RANK, $query->getRootAliases()[0], $idField, $parameter))
-            ->setParameter($parameter, '{' . implode(',', $elements) . '}')
-            ->orderBy('fuzzphony_rank', 'ASC');
+            ->setParameter($parameter, json_encode(array_flip(array_reverse(array_map(strval(...), $ids), true)), JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR))
+            ->orderBy('fuzzphony_rank');
     }
 }

@@ -24,6 +24,8 @@ final readonly class FieldDefinition
         public ?ManyValues $many = null,
         /** How the text is split into tokens: none (the engine's rule) or cjk (bigrams for Japanese / Chinese / Korean; experimental). */
         public Analyzer $analyzer = Analyzer::None,
+        /** Any part of a word is findable through an index of its own (a LIKE '%part%' that does not read the table); a plain search does not use it. */
+        public bool $contains = false,
     ) {}
 
     public function isCjk(): bool

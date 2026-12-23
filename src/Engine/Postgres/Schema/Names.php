@@ -392,7 +392,7 @@ final readonly class Names
      */
     public function indexName(IndexDefinition $index, string $suffix): string
     {
-        if (preg_match('/^(' . OpenClass::NAME_TAIL . '|' . IndexRequirements::NAME_TAIL . ')$/', $suffix) === 1 && strlen($this->sidecarName($index) . '__' . $suffix) > self::MAX_IDENTIFIER_BYTES) {
+        if (preg_match('/^((?:contains_)?' . OpenClass::NAME_TAIL . '|' . IndexRequirements::NAME_TAIL . ')$/', $suffix) === 1 && strlen($this->sidecarName($index) . '__' . $suffix) > self::MAX_IDENTIFIER_BYTES) {
             // an open-class index keeps its `__open_..._<hash>` tail whatever the length (the apply, the doctor and the restart reminder
             // find it by that tail): the sidecar part is shortened instead, with its own hash so that two long names stay apart
             $sidecar = $this->sidecarName($index);
@@ -424,7 +424,7 @@ final readonly class Names
      * is `tsv`; `z_<field>` of the primary field is `exact`, of the only fuzzy field `fz`. Such a column is written empty and the
      * row's `field_map` lists it with the column read instead (fieldMap()); a reader takes the other column only for a row written
      * with the current map, so a granted field's text that another definition put into `fz`, `exact` or `tsv` is never read in
-     * place of an open field's column.
+     * place of an open field's column. A `contains` field always keeps its text in its own column: the index of these fields is over it.
      *
      * @return array<string, string> per-field column => the column that holds its value
      */
@@ -436,7 +436,7 @@ final readonly class Names
             if (count($index->fields) === 1) {
                 $map[$this->fieldVectorName($field->name)] = 'tsv';
             }
-            if (!$field->fuzzy) {
+            if (!$field->fuzzy || $field->contains) {
                 continue;
             }
             if ($field->name === $index->primaryField()->name) {

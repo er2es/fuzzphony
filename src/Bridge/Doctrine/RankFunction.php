@@ -11,7 +11,7 @@ use Doctrine\ORM\Query\Parser;
 use Doctrine\ORM\Query\SqlWalker;
 use Doctrine\ORM\Query\TokenType;
 
-/** @internal DQL: FUZZPHONY_RANK(entity.id, :ids), the position of the id in a PostgreSQL text array (see RankedIds). */
+/** @internal DQL: FUZZPHONY_RANK(entity.id, :ids), the number a JSON object of id => position has for the id, NULL (last) for any other (see RankedIds). */
 final class RankFunction extends FunctionNode
 {
     private Node|string $id = '';
@@ -31,6 +31,6 @@ final class RankFunction extends FunctionNode
     #[\Override]
     public function getSql(SqlWalker $sqlWalker): string
     {
-        return sprintf('array_position(CAST(%s AS text[]), CAST(%s AS text))', $this->ids?->dispatch($sqlWalker), $sqlWalker->walkArithmeticPrimary($this->id));
+        return sprintf('CAST(CAST(%s AS jsonb) ->> CAST(%s AS text) AS integer)', $this->ids?->dispatch($sqlWalker), $sqlWalker->walkArithmeticPrimary($this->id));
     }
 }
