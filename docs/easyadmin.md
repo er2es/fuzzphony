@@ -4,7 +4,7 @@ The search box of your EasyAdmin lists, answered by Fuzzphony: it finds `Walter 
 first, and does not read the whole table for it. You switch it on with one line. Your CRUD controllers stay as they are, and there is no
 index to define.
 
-[Setup](#setup) · [What changes for the person searching](#what-changes-for-the-person-searching) · [Permissions](#permissions) · [New controllers](#new-controllers) · [An admin with large tables](#an-admin-with-large-tables) · [Deployment](#deployment) · [When a list has no index](#when-a-list-has-no-index) · [Options](#options) · [What it does not do](#what-it-does-not-do) · [When something looks wrong](#when-something-looks-wrong)
+[Setup](#setup) · [What changes for the person searching](#what-changes-for-the-person-searching) · [What is searched](#what-is-searched) · [Permissions](#permissions) · [New controllers](#new-controllers) · [An admin with large tables](#an-admin-with-large-tables) · [Deployment](#deployment) · [When a list has no index](#when-a-list-has-no-index) · [Options](#options) · [What it does not do](#what-it-does-not-do) · [When something looks wrong](#when-something-looks-wrong)
 
 ## Setup
 
@@ -58,6 +58,24 @@ To switch it off again, set `easyadmin: false`: the lists use EasyAdmin's own se
 
 The search box takes plain text. Fuzzphony's [query syntax](searching.md) (`-word`, `field:word`, `OR`) has no meaning in it, and
 EasyAdmin's own `"exact phrase"` works.
+
+## What is searched
+
+Your controllers decide, as in EasyAdmin: every CRUD controller of an entity counts, with its `setSearchFields()`. That can name a property
+(`name`), one of an association (`customer.name`, `tags.label`), or one of an embedded object (`address.city`). Without `setSearchFields()`
+every text property of the entity is searched. How a property is searched follows from its type and its name; there is nothing to set:
+
+| Property | Found by |
+|---|---|
+| Short text, up to 255 characters: a name, a city, an e-mail address | any part of it, and with a typing mistake |
+| A code or a number by its name: `sku`, `phone`, `reference`, `zip`, `iban`, ... | any part of it. No mistake is forgiven: one digit off is another number |
+| Long text (`text` columns) | any part of it, without typing mistakes |
+| Integers, decimals, uuids and ulids | the whole value, by EasyAdmin's own condition |
+| What looks like a secret (see [permissions](#permissions)) | never copied into an index |
+
+An index holds up to 32 properties; EasyAdmin's own condition searches the others. The filters of a list are EasyAdmin's, on every column,
+and work together with the search. With a [`language`](#options), short texts are found by other forms of a word too, when no row contains the
+word as it was typed.
 
 ## Permissions
 
@@ -147,25 +165,10 @@ The person searching never sees an error: EasyAdmin's own search answers, as it 
 
 | Where | What |
 |---|---|
-| Log, channel `fuzzphony` | a **warning** for every such search, with the entity and the reason |
+| Log, channel `fuzzphony` | a **warning** for every such search, with the entity and the reason. Symfony's default production logging (`action_level: error`) drops warnings: give the channel a handler of its own to keep them |
 | `bin/console fuzzphony:easyadmin` | the state of every list |
 | `bin/console fuzzphony:doctor` | a **warning** for the index, with the command that repairs it |
 | [Metrics](observability.md) | the counter `fuzzphony.easyadmin.fallback`, with the labels `index` and `reason`, for an alert |
-
-Symfony's usual production logging drops warnings as long as the request has no error (`action_level: error`). To see these, give the channel
-a handler of its own:
-
-```yaml
-# config/packages/monolog.yaml
-when@prod:
-    monolog:
-        handlers:
-            fuzzphony:
-                type: stream
-                path: php://stderr
-                level: warning
-                channels: [fuzzphony]
-```
 
 The doctor's exit code stays 0, because the admin works. If a deployment should stop when an index is missing, let it run
 `bin/console fuzzphony:doctor --strict`: the exit code is then 1. Neither setting changes what the person searching sees.
@@ -184,16 +187,6 @@ fuzzphony:
             - App\Entity\AuditLog
         setup: auto          # auto, migrations or manual
 ```
-
-What is searched comes from your controllers. Every CRUD controller of an entity counts, with its `setSearchFields()`: `name`, a property of
-an association (`customer.name`, `tags.label`), or one of an embedded object (`address.city`). Without `setSearchFields()` every text
-property of the entity is searched, as in EasyAdmin.
-
-- **Names** (short text columns) forgive typing mistakes, and with a `language` they are found by other forms of a word too, when no row
-  contains the word as it was typed.
-- **Codes and numbers** (`sku`, `phone`, `reference`, `zip`, `iban`, ...) are found by any part of them but forgive no mistake: one digit
-  off is another number.
-- **Long texts** (`text` columns) are found by any part too, without typing mistakes.
 
 ## What it does not do
 
