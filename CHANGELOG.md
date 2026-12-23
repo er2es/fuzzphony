@@ -16,7 +16,9 @@ The search box of EasyAdmin lists can be answered by Fuzzphony, with one line of
 ### Added
 
 - **EasyAdmin: `fuzzphony: { easyadmin: true }` gives your admin lists a typo-tolerant, ranked search** (EasyAdmin 4.29.18+ and 5.10.4+). No index to define, no change
-  in the controllers; permissions, filters, sorting and paging work as before, and without a ready index EasyAdmin's own search answers. See [EasyAdmin](docs/easyadmin.md).
+  in the controllers; permissions, filters, sorting and paging work as before. See [EasyAdmin](docs/easyadmin.md).
+- **EasyAdmin: nobody waits for an index.** Without a ready index EasyAdmin's own search answers, and a warning in the log, a warning of `fuzzphony:doctor` and the counter
+  `fuzzphony.easyadmin.fallback` say so. The option `setup` decides when indexes are made; a migration makes those of small tables, a command in the background the others.
 - **Command `fuzzphony:easyadmin`** lists the admin lists with their searched properties and their state; `--apply` creates, fills, updates and removes their indexes. The doctor
   warns about EasyAdmin versions whose search includes fields hidden from the user.
 - **Field option `contains`: a field can be found by any part of a word through an index** (`gner` finds "Wagner"), for the EasyAdmin integration; a normal

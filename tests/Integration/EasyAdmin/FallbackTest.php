@@ -51,8 +51,8 @@ final class FallbackTest extends AdminTestCase
     {
         $table = self::table();
         self::database()->execute(sprintf('ALTER TABLE %s RENAME COLUMN z_product_name TO damaged', $table));
-        self::assertEasyAdminAnswers();
-        self::assertEasyAdminAnswers(['app' => 'transaction']); // the failed statement does not take the transaction with it
+        self::assertEasyAdminAnswers(typed: ['mouse', 'mosue']); // "c++" is EasyAdmin's condition with a ready index too
+        self::assertEasyAdminAnswers(['app' => 'transaction'], ['mouse', 'mosue']); // the failed statement does not take the transaction with it
 
         self::database()->execute(sprintf('ALTER TABLE %s RENAME COLUMN damaged TO z_product_name', $table));
         self::assertTheIndexAnswers();
@@ -79,21 +79,24 @@ final class FallbackTest extends AdminTestCase
         self::assertSame([], self::warnings());
     }
 
-    /** @param array<string, mixed> $parameters */
-    private static function assertEasyAdminAnswers(array $parameters = []): void
+    /**
+     * @param array<string, mixed> $parameters
+     * @param list<string>         $typed
+     */
+    private static function assertEasyAdminAnswers(array $parameters = [], array $typed = ['mouse', 'mosue', 'c++']): void
     {
-        foreach (['mouse', 'mosue', 'c++'] as $typed) {
-            $own = self::off()->search(self::ITEMS, $typed);
+        foreach ($typed as $text) {
+            $own = self::off()->search(self::ITEMS, $text);
             self::on()->log()->lines = [];
-            $found = self::on()->search(self::ITEMS, $typed, $parameters);
+            $found = self::on()->search(self::ITEMS, $text, $parameters);
 
-            self::assertSame([200, $own->rows, $own->total], [$found->status, $found->rows, $found->total], $typed);
+            self::assertSame([200, $own->rows, $own->total], [$found->status, $found->rows, $found->total], $text);
             $warnings = self::warnings();
-            self::assertCount(1, $warnings, $typed);
+            self::assertCount(1, $warnings, $text);
             self::assertStringContainsString("EasyAdmin's own search answers", $warnings[0]);
             self::assertStringContainsString(json_encode(Item::class, \JSON_THROW_ON_ERROR), $warnings[0]);
             $counted = array_values((array) preg_grep('/fuzzphony\.easyadmin\.fallback/', self::on()->log()->lines));
-            self::assertCount(1, $counted, $typed);
+            self::assertCount(1, $counted, $text);
             self::assertMatchesRegularExpression('/"index":"easyadmin_item_\w+".*"reason":"[^"]+"/', $counted[0]);
         }
     }

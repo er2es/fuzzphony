@@ -101,7 +101,8 @@ final readonly class AdminIndexSetup
         }
         $told = microtime(true);
 
-        return sprintf('%s: %d rows indexed', $index->name, $this->fuzzphony->reindex($index->name, new ReindexOptions(onBatch: static function (int $written) use ($index, $report, &$told): void {
+        // pruneEmpty: a table without rows has a finished index too, ready for the first one
+        return sprintf('%s: %d rows indexed', $index->name, $this->fuzzphony->reindex($index->name, new ReindexOptions(pruneEmpty: true, onBatch: static function (int $written) use ($index, $report, &$told): void {
             if ($report !== null && microtime(true) - $told > self::SILENCE) {
                 $told = microtime(true);
                 $report(sprintf('%s: %d rows so far', $index->name, $written));
