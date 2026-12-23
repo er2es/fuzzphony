@@ -18,7 +18,6 @@ final class SetupTest extends AdminTestCase
 {
     private const string MISTYPED = 'mosue';
     private const array FOUND = ['Mouse pad', 'Wired mouse', 'Wireless mouse'];
-    private const string USER = 'fuzzphony_ea_added';
     private const string MISSING = 'not set up: run bin/console fuzzphony:easyadmin --apply';
 
     #[\Override]
@@ -69,11 +68,11 @@ final class SetupTest extends AdminTestCase
         self::on()->console('fuzzphony:easyadmin', ['--apply' => true]);
         self::database()->execute("INSERT INTO ea_contact (id, name) SELECT n, 'Another' FROM generate_series(10001, 110001) AS n");
         self::dropUser();
-        self::database()->execute(sprintf("CREATE ROLE %s LOGIN PASSWORD '%s'", self::USER, Coerce::str(DoctrineTestCase::dbalParams(PostgresTestCase::dsn())['password'] ?? '')));
-        self::database()->execute('GRANT SELECT, UPDATE ON ea_contact TO ' . self::USER);
+        self::database()->execute(sprintf("CREATE ROLE %s LOGIN PASSWORD '%s'", AdminKernel::role('added'), Coerce::str(DoctrineTestCase::dbalParams(PostgresTestCase::dsn())['password'] ?? '')));
+        self::database()->execute('GRANT SELECT, UPDATE ON ea_contact TO ' . AdminKernel::role('added'));
         try {
             self::on()->console('doctrine:migrations:migrate');
-            $user = PdoConnection::fromDsn((string) preg_replace('/user=[^;]*/', 'user=' . self::USER, PostgresTestCase::dsn()));
+            $user = PdoConnection::fromDsn((string) preg_replace('/user=[^;]*/', 'user=' . AdminKernel::role('added'), PostgresTestCase::dsn()));
             self::assertSame(1, $user->execute("UPDATE ea_contact SET name = 'Saved' WHERE id = 1"));
         } finally {
             unset($user);
@@ -96,9 +95,9 @@ final class SetupTest extends AdminTestCase
 
     private static function dropUser(): void
     {
-        if (self::database()->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :name', ['name' => self::USER]) !== null) {
-            self::database()->execute('DROP OWNED BY ' . self::USER);
-            self::database()->execute('DROP ROLE ' . self::USER);
+        if (self::database()->fetchValue('SELECT 1 FROM pg_roles WHERE rolname = :name', ['name' => AdminKernel::role('added')]) !== null) {
+            self::database()->execute('DROP OWNED BY ' . AdminKernel::role('added'));
+            self::database()->execute('DROP ROLE ' . AdminKernel::role('added'));
         }
     }
 

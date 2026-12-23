@@ -119,7 +119,7 @@ final class EasyAdminCommandTest extends AdminTestCase
         self::assertSame(30_000, self::database()->fetchValue('SELECT count(*) FROM fuzzphony_watch_log'));
         self::on()->console(self::COMMAND, ['--apply' => true]);
         self::assertSame(['ready', 0], [self::on()->state(Contact::class)['state'], self::on()->state(Contact::class)['waiting']]);
-        self::assertSame(30_000 + AdminData::CONTACTS, self::database()->fetchValue('SELECT count(*) FROM fuzzphony_easyadmin_contact'));
+        self::assertSame(self::database()->fetchValue('SELECT count(*) FROM ea_contact'), self::database()->fetchValue('SELECT count(*) FROM fuzzphony_easyadmin_contact'));
     }
 
     /** Two applications on one database, each in its own schema: neither touches the index of the other, and both see every change. */
