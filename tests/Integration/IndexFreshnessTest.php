@@ -64,13 +64,35 @@ final class IndexFreshnessTest extends TestCase
         self::assertSame(Freshness::NotApplied, $freshness->catchUp($index), 'its table is gone');
     }
 
+    public function testAnIndexThatLostItsRowsIsNotFilled(): void
+    {
+        [$fuzzphony, $freshness, $index] = $this->filled();
+        $this->connection->execute('TRUNCATE fuzzphony_fz_fresh');
+        self::assertSame(Freshness::NotFilled, $freshness->catchUp($index));
+        $this->connection->execute("UPDATE fz_fresh SET name = 'changed' WHERE id = 1"); // one row that waits does not hide the others
+        self::assertSame(Freshness::NotFilled, $freshness->catchUp($index));
+
+        $this->connection->execute('DROP TABLE fuzzphony_fz_fresh');
+        $fuzzphony->schema('fz_fresh')->apply($this->connection);
+        self::assertSame(Freshness::NotFilled, $freshness->catchUp($index));
+        $fuzzphony->reindex('fz_fresh');
+        self::assertSame(Freshness::Current, $freshness->catchUp($index));
+    }
+
+    public function testTheFirstRowsOfAnEmptyTableAreFound(): void
+    {
+        $this->connection->execute('DELETE FROM fz_fresh');
+        [, $freshness, $index] = $this->filled();
+        self::assertSame(Freshness::Current, $freshness->catchUp($index));
+        $this->connection->execute("INSERT INTO fz_fresh (id, name) VALUES (1, 'first')");
+
+        self::assertSame(Freshness::Current, $freshness->catchUp($index));
+        self::assertSame(1, $this->connection->fetchValue('SELECT count(*) FROM fuzzphony_fz_fresh'));
+    }
+
     public function testAnotherTransactionThatIsStillWritingIsWaitedForBriefly(): void
     {
-        $index = self::index('name');
-        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]));
-        $fuzzphony->schema()->apply($this->connection);
-        $fuzzphony->reindex('fz_fresh');
-        $freshness = new IndexFreshness($this->connection, new Names(), $fuzzphony->engine());
+        [, $freshness, $index] = $this->filled();
 
         $other = PostgresTestCase::connect();
         $other->transactional(function (Connection $other) use ($freshness, $index): void {
@@ -81,6 +103,17 @@ final class IndexFreshnessTest extends TestCase
             self::assertLessThan(0.5, microtime(true) - $start);
         });
         self::assertSame(Freshness::Current, $freshness->catchUp($index));
+    }
+
+    /** @return array{Fuzzphony, IndexFreshness, IndexDefinition} */
+    private function filled(): array
+    {
+        $index = self::index('name');
+        $fuzzphony = new Fuzzphony(new PostgresEngine($this->connection), new IndexRegistry([$index]));
+        $fuzzphony->schema()->apply($this->connection);
+        $fuzzphony->reindex('fz_fresh');
+
+        return [$fuzzphony, new IndexFreshness($this->connection, new Names(), $fuzzphony->engine()), $index];
     }
 
     private static function index(string ...$fields): IndexDefinition

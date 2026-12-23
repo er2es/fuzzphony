@@ -9,6 +9,7 @@ use Fuzzphony\Core\Definition\IdType;
 use Fuzzphony\Core\Definition\IndexDefinition;
 use Fuzzphony\Core\Fuzzphony;
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Core\Sync\ReindexOptions;
 use Fuzzphony\Engine\Postgres\Freshness;
 use Fuzzphony\Engine\Postgres\IndexFreshness;
 use Fuzzphony\Engine\Postgres\Schema\Names;
@@ -22,6 +23,9 @@ final readonly class AdminIndexSetup
     /** In a line of run(): this index could not be prepared. */
     public const string FAILED = 'failed: ';
 
+    /** Seconds between two signs of life while a large index is filled. */
+    private const int SILENCE = 10;
+
     public function __construct(
         private AdminIndexes $indexes,
         private Fuzzphony $fuzzphony,
@@ -30,51 +34,79 @@ final readonly class AdminIndexSetup
         private IndexFreshness $freshness,
     ) {}
 
-    /** @return list<string> what was done, a line per index; empty when everything was ready (or another process is at it) */
-    public function run(): array
+    /**
+     * @param int|null                      $rows   index at most this many rows in this run and leave larger tables to the command; null = everything
+     * @param (\Closure(string): void)|null $report a line as soon as something is done, and now and then while a large index is filled
+     *
+     * @return list<string> what was done, a line per index; empty when everything was ready (or another process is at it)
+     */
+    public function run(?int $rows = null, ?\Closure $report = null): array
     {
-        return $this->alone(function (): array {
+        return $this->alone(function () use ($rows, $report): array {
             $done = [];
             foreach ($this->indexes->definitions() as $index) {
                 try {
-                    $line = $this->prepare($index);
+                    $line = $this->prepare($index, $rows, $report);
                 } catch (\Throwable $e) {
                     $line = sprintf('%s: %s%s', $index->name, self::FAILED, $e->getMessage()); // the others still get theirs
                 }
                 if ($line !== null) {
                     $done[] = $line;
+                    $report?->__invoke($line);
                 }
             }
+            foreach ($this->removeOrphans() as $line) {
+                $done[] = $line;
+                $report?->__invoke($line);
+            }
 
-            return [...$done, ...$this->removeOrphans()];
+            return $done;
         }) ?? [];
     }
 
     /** One index, when its table has at most this many rows: a developer opens a list whose controller has just been written. */
     public function small(IndexDefinition $index, int $rows): bool
     {
-        $count = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM (SELECT 1 FROM (%s) AS s LIMIT %d) AS c', $index->source->query, $rows + 1)));
+        return $this->alone(function () use ($index, $rows): bool {
+            $this->prepare($index, $rows);
 
-        return $count <= $rows && $this->alone(fn(): ?string => $this->prepare($index)) !== null;
+            return $this->freshness->state($index) === Freshness::Current;
+        }) === true;
     }
 
-    private function prepare(IndexDefinition $index): ?string
+    /** @param int|null $rows how many rows may still be indexed; less by those of this index afterwards */
+    private function prepare(IndexDefinition $index, ?int &$rows, ?\Closure $report = null): ?string
     {
         $state = $this->freshness->state($index);
-        if ($state === Freshness::NotApplied) {
-            $this->fuzzphony->schema($index->name)->apply($this->connection);
-            if ($this->freshness->state($index) !== Freshness::NotFilled) {
-                return $index->name . ': updated';
+        $missing = $state === Freshness::NotApplied || $state === Freshness::NotFilled;
+        if ($rows !== null) {
+            $count = Coerce::int($this->connection->fetchValue(sprintf('SELECT count(*) FROM (SELECT 1 FROM (%s) AS s LIMIT %d) AS c', $index->source->query, $rows + 1)));
+            if ($count > $rows) {
+                return $missing ? sprintf('%s: %s, and its table is too large to do it here. Run bin/console fuzzphony:easyadmin --apply, in the background if you like: EasyAdmin\'s own search answers until it is done', $index->name, $state->value) : null;
             }
-        } elseif ($state !== Freshness::NotFilled) {
+            $rows -= $missing ? $count : 0;
+        }
+        if (!$missing) {
             if ($index->hasFuzzy()) {
                 $this->fuzzphony->engine()->rebuildVocabulary($index); // the words of the rows added since, for the closest spelling
             }
 
             return null;
         }
+        if ($state === Freshness::NotApplied) {
+            $this->fuzzphony->schema($index->name)->apply($this->connection);
+            if ($this->freshness->state($index) !== Freshness::NotFilled) {
+                return $index->name . ': updated';
+            }
+        }
+        $told = microtime(true);
 
-        return sprintf('%s: %d rows indexed', $index->name, $this->fuzzphony->reindex($index->name)->written);
+        return sprintf('%s: %d rows indexed', $index->name, $this->fuzzphony->reindex($index->name, new ReindexOptions(onBatch: static function (int $written) use ($index, $report, &$told): void {
+            if ($report !== null && microtime(true) - $told > self::SILENCE) {
+                $told = microtime(true);
+                $report(sprintf('%s: %d rows so far', $index->name, $written));
+            }
+        }))->written);
     }
 
     /** @return list<string> */

@@ -53,8 +53,9 @@ final readonly class IndexFreshness
     /** What the records of the schema say, without the changes that are waiting. */
     public function state(IndexDefinition $index): Freshness
     {
-        $row = $this->connection->fetchValue('SELECT 1 WHERE to_regclass(:meta) IS NOT NULL AND to_regclass(:sidecar) IS NOT NULL', ['meta' => $this->names->meta(), 'sidecar' => $this->names->sidecar($index)]) === null ? null : $this->connection->fetchAll(
-            sprintf("SELECT layout_version, definition_hash, documents_hash, %s(chr(1078)) <> '' AS letters FROM %s WHERE index_name = :index", $this->names->normFunction(), $this->names->meta()),
+        $sidecar = $this->names->sidecar($index);
+        $row = $this->connection->fetchValue('SELECT 1 WHERE to_regclass(:meta) IS NOT NULL AND to_regclass(:sidecar) IS NOT NULL', ['meta' => $this->names->meta(), 'sidecar' => $sidecar]) === null ? null : $this->connection->fetchAll(
+            sprintf("SELECT layout_version, definition_hash, documents_hash, %s(chr(1078)) <> '' AS letters, EXISTS (SELECT 1 FROM %s) AS filled FROM %s WHERE index_name = :index", $this->names->normFunction(), $sidecar, $this->names->meta()),
             ['index' => $index->name],
         )[0] ?? null;
 
@@ -62,9 +63,22 @@ final readonly class IndexFreshness
             $row === null,
             Coerce::int($row['layout_version']) !== PostgresSchemaGenerator::LAYOUT_VERSION,
             Coerce::str($row['definition_hash']) !== Fingerprint::definition($index) => Freshness::NotApplied,
-            Coerce::str($row['documents_hash']) !== Fingerprint::documents($index) => Freshness::NotFilled,
+            Coerce::str($row['documents_hash']) !== Fingerprint::documents($index),
+            $row['filled'] !== true && $this->lost($index) => Freshness::NotFilled,
             $row['letters'] !== true => Freshness::Locale,
             default => Freshness::Current,
         };
+    }
+
+    /**
+     * An empty index whose table has rows that are not waiting either: it was dropped and made again, truncated, or restored without its
+     * rows, and the record of its last run outlived them.
+     */
+    private function lost(IndexDefinition $index): bool
+    {
+        return $this->connection->fetchValue(
+            sprintf('SELECT 1 FROM (%s) AS s WHERE NOT EXISTS (SELECT 1 FROM %s AS q WHERE q.index_name = :index AND q.doc_id = CAST(s.id AS text)) LIMIT 1', $index->source->query, $this->names->queue()),
+            ['index' => $index->name],
+        ) !== null;
     }
 }

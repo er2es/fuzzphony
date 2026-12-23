@@ -107,7 +107,7 @@ final readonly class AdminSearchListener
             $this->setup?->later($admin->index);
         }
         if ($state !== Freshness::Current) {
-            $this->fellBack($admin->entity, strtolower($state->name), $state->value);
+            $this->fellBack($admin->entity, strtolower((string) preg_replace('/\B[A-Z]/', '_$0', $state->name)), $state->value);
 
             return null;
         }
