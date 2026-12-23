@@ -19,6 +19,7 @@ use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Engine\Postgres\PostgresEngine;
 use Fuzzphony\Engine\Postgres\Schema\Types;
 use Fuzzphony\Engine\Postgres\Sql\ContainsSql;
+use Fuzzphony\Engine\Postgres\Sql\FilterCompiler;
 use Fuzzphony\Engine\Postgres\Sql\Sql;
 
 /**
@@ -41,9 +42,9 @@ final class AdminSearch
     private const string ORDER = 'fuzzphony_order';
     private const string WORD = 'fuzzphony_word_';
 
-    /** What stands in the query for the typed words, and the whole condition it stood in when it was written. */
+    /** What stands in the query for the typed words, and the query it stood in when it was written. */
     private string $condition = '';
-    private string $where = '';
+    private string $written = '';
 
     /** @param list<string> $fields the fields of the index EasyAdmin searches for this user: nothing here reads another one */
     public function __construct(
@@ -69,7 +70,7 @@ final class AdminSearch
         $this->condition = $condition;
         $list = clone $query;
         self::keepUsed($list, [], static fn(): QueryBuilder => $list->where(new Andx([$condition, ...($widened ? [] : $foreign)])));
-        [$condition, $parameters, $order] = $this->settle($list, $condition, [], fn(): array => $this->ranked($this->text())) ?? $this->closest($list) ?? [$condition, [], []];
+        [$condition, $parameters, $order] = $this->settle($list, $condition, [], fn(?array $rows): array => $this->ranked($this->text(), $rows)) ?? $this->closest($list) ?? [$condition, [], []];
         $order = array_fill_keys(array_map(strtolower(...), $typedIds), -1) + $order;
 
         return function () use ($query, $foreign, $widened, $condition, $parameters, $order): void {
@@ -78,7 +79,7 @@ final class AdminSearch
             if ($this->search->getCustomSort() === []) {
                 RankedIds::order($query, $this->idField, $order, self::ORDER);
             }
-            $this->where = self::where($query);
+            $this->written = self::restrictions($query);
         };
     }
 
@@ -104,7 +105,7 @@ final class AdminSearch
      */
     public function again(QueryBuilder $query): ?\Closure
     {
-        if ($this->where === self::where($query) || ($closest = $this->closest($query)) === null) {
+        if ($this->written === self::restrictions($query) || ($closest = $this->closest($query)) === null) {
             return null;
         }
         [$condition, $parameters, $order] = $closest;
@@ -117,11 +118,10 @@ final class AdminSearch
         };
     }
 
-    private static function where(QueryBuilder $query): string
+    /** What decides which rows the query lists: its joins and conditions. */
+    private static function restrictions(QueryBuilder $query): string
     {
-        $where = $query->getDQLPart('where');
-
-        return is_string($where) || $where instanceof \Stringable ? (string) $where : '';
+        return (clone $query)->select($query->getRootAliases()[0])->resetDQLPart('orderBy')->getDQL();
     }
 
     /**
@@ -133,7 +133,7 @@ final class AdminSearch
     private function closest(QueryBuilder $list): ?array
     {
         // other forms of the word, when the index has a language
-        $answer = $this->hits($list, $this->ranked($this->text()));
+        $answer = $this->hits($list, similar: false);
         if ($answer !== null) {
             return $answer;
         }
@@ -148,21 +148,21 @@ final class AdminSearch
             }
             $tried = $spellings;
             [$condition, $parameters] = $this->spelled($list, array_map(static fn(string $word): array => $spellings[$word] ?? [$word], $words));
-            $answer = $this->settle($list, $condition, $parameters, fn(): array => $this->ranked($this->any() ? implode(' | ', $this->alternatives($words, $spellings)) : implode(' ', $this->alternatives($words, $spellings))));
+            $answer = $this->settle($list, $condition, $parameters, fn(?array $rows): array => $this->ranked(implode($this->any() ? ' | ' : ' ', $this->alternatives($words, $spellings, $rows)), $rows));
             if ($answer !== null) {
                 return $answer;
             }
         }
 
         // words the vocabulary has not learned yet: by their letters in common
-        return $this->hits($list, $this->ranked($this->text(), similar: true));
+        return $this->hits($list, similar: true);
     }
 
     /**
      * The rows of the list under a condition, and their order; null when there are none.
      *
      * @param array<string, string>                 $parameters
-     * @param \Closure(): array<int|string, int>    $order
+     * @param \Closure(list<string>|null): array<int|string, int> $order the ids of the rows, null when there are too many to know them
      *
      * @return array{string, array<string, string>, array<int|string, int>}|null
      */
@@ -172,18 +172,23 @@ final class AdminSearch
 
         return match (true) {
             $rows === [] => null,
-            count($rows) > self::KNOWN => [$condition, $parameters, $order()],
-            default => [$this->rows($list), [self::ROWS => Sql::arrayLiteral($rows)], $order()], // known now: EasyAdmin counts and reads them by id
+            count($rows) > self::KNOWN => [$condition, $parameters, $order(null)],
+            default => [$this->rows($list), [self::ROWS => Sql::arrayLiteral($rows)], $order($rows)], // known now: EasyAdmin counts and reads them by id
         };
     }
 
     /**
-     * @param array<int|string, int> $hits
+     * The rows of the list among the best hits of the index.
      *
      * @return array{string, array<string, string>, array<int|string, int>}|null
      */
-    private function hits(QueryBuilder $list, array $hits): ?array
+    private function hits(QueryBuilder $list, bool $similar): ?array
     {
+        $hits = $this->ranked($this->text(), similar: $similar);
+        if (count($hits) === self::RANKED && count($rows = $this->listed($list, '1 = 1', [], self::KNOWN + 1)) <= self::KNOWN) {
+            $hits = $this->ranked($this->text(), $rows, $similar); // rows of others may have taken the places
+        }
+
         return $hits === [] ? null : $this->settle($list, $this->rows($list), [self::ROWS => Sql::arrayLiteral(array_keys($hits))], static fn(): array => $hits);
     }
 
@@ -246,15 +251,19 @@ final class AdminSearch
     /**
      * The best hits over the fields of this user, with their positions: rows that are equally good share one, so the list's own order decides.
      *
+     * @param list<string>|null $rows only these rows
+     *
      * @return array<int|string, int>
      */
-    private function ranked(string $text, bool $similar = false): array
+    private function ranked(string $text, ?array $rows = null, bool $similar = false): array
     {
         if ($text === '') {
             return []; // signs only: a search without words would list everything
         }
-        $result = $this->fuzzphony->in($this->index->name)->query($text)->asYouType()->restrictedToFields(...$this->fields)
-            ->thresholds(['typo' => ['mode' => $similar ? 'fallback' : 'never'], 'rescue' => ['drop_unmatched' => false, 'did_you_mean' => false, 'correct_when_empty' => false]])
+        $search = $this->fuzzphony->in($this->index->name)->query($text)->asYouType()->restrictedToFields(...$this->fields);
+        // always, not only when few rows have the word: those may be hidden ones
+        $result = ($rows === null ? $search : $search->whereIn(FilterCompiler::IDS, $rows))
+            ->thresholds(['typo' => ['mode' => $similar ? 'always' : 'never'], 'rescue' => ['drop_unmatched' => false, 'did_you_mean' => false, 'correct_when_empty' => false]])
             ->unlogged()->limit(self::RANKED)->get();
         $positions = [];
         $position = 0;
@@ -274,37 +283,39 @@ final class AdminSearch
      *
      * @param list<string>                $words
      * @param array<string, list<string>> $spellings
+     * @param list<string>|null           $rows      the ids of the list
      *
      * @return list<string>
      */
-    private function alternatives(array $words, array $spellings): array
+    private function alternatives(array $words, array $spellings, ?array $rows): array
     {
-        return array_map(function (string $word) use ($spellings): string {
+        return array_map(function (string $word) use ($spellings, $rows): string {
             $near = $spellings[$word] ?? [];
             if ($near === []) {
                 return self::plain($word);
             }
 
-            return '(' . implode(' | ', array_map(static fn(string $one): string => $one . '*', array_slice(count($near) > self::SPELLINGS ? $this->present($near) : $near, 0, self::SPELLINGS))) . ')';
+            return '(' . implode(' | ', array_map(static fn(string $one): string => $one . '*', array_slice(count($near) > self::SPELLINGS ? $this->present($near, $rows) : $near, 0, self::SPELLINGS))) . ')';
         }, $words);
     }
 
     /**
      * Which of these words some row contains, in these fields.
      *
-     * @param list<string> $words
+     * @param list<string>      $words
+     * @param list<string>|null $rows  only these rows
      *
      * @return list<string>
      */
-    private function present(array $words): array
+    private function present(array $words, ?array $rows): array
     {
-        $sql = 'SELECT w.word FROM unnest(CAST(:words AS text[])) AS w(word) WHERE EXISTS (' . ContainsSql::ids($this->index, $this->engine->names(), [['term' => 'w.word', 'fields' => $this->fields]], 'text') . ')';
+        $sql = 'SELECT w.word FROM unnest(CAST(:words AS text[])) AS w(word) WHERE EXISTS (SELECT 1 FROM (' . ContainsSql::ids($this->index, $this->engine->names(), [['term' => 'w.word', 'fields' => $this->fields]], 'text') . ') AS r(id)' . ($rows === null ? '' : ' WHERE r.id = ANY(CAST(:rows AS text[]))') . ')';
 
-        return array_map(Coerce::str(...), array_column($this->engine->connection()->fetchAll($sql, ['words' => Sql::arrayLiteral($words)]), 'word'));
+        return array_map(Coerce::str(...), array_column($this->engine->connection()->fetchAll($sql, ['words' => Sql::arrayLiteral($words)] + ($rows === null ? [] : ['rows' => Sql::arrayLiteral($rows)])), 'word'));
     }
 
     /** @return list<string> */
-    private static function words(string $text): array
+    public static function words(string $text): array
     {
         preg_match_all('/[\p{L}\p{M}\p{N}]+/u', $text, $m);
 

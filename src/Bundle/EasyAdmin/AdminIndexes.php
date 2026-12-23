@@ -38,8 +38,8 @@ final class AdminIndexes implements DefinitionProvider, CacheWarmerInterface
     /** The Doctrine types EasyAdmin searches as text (EntityRepository::getSearchablePropertiesConfig()). */
     private const array TEXT = ['ascii_string', 'string', 'text', 'citext', 'array', 'simple_array'];
 
-    /** Never copied into an index, whatever the search fields say. */
-    private const string SECRET = '/password|passwd|secret|token|salt|hash|api_?key|private_?key/i';
+    /** Never copied into an index, whatever the search fields say. Matched against the whole path, `api_token.value`. */
+    private const string SECRET = '/password|passwd|passphrase|passcode|secret|credential|token|salt|hash|(?:api|private|access|recovery|backup|security)_?(?:key|code|answer)|(?:^|[_.])(?:pin|cvv|cvc|otp|totp|pwd)(?:[_.]|$)/';
 
     /** One typing mistake in a code or a number is another code: these are found by their parts, not by likeness. */
     private const string CODE = '/(?:^|_)(?:sku|code|number|ref|reference|phone|mobile|fax|zip|postcode|vat|iban|bic|swift|isbn|ean|gtin|upc|barcode|serial|uuid)(?:_|$)/';
@@ -298,7 +298,7 @@ final class AdminIndexes implements DefinitionProvider, CacheWarmerInterface
         $mapping = $metadata->getFieldMapping($property);
 
         return match (true) {
-            !in_array($mapping->type, self::TEXT, true), preg_match(self::SECRET, $property) === 1 => null,
+            !in_array($mapping->type, self::TEXT, true), preg_match(self::SECRET, implode('.', array_map(Identifier::snake(...), explode('.', $path)))) === 1 => null,
             !in_array($mapping->type, ['string', 'ascii_string', 'citext'], true), ($mapping->length ?? 255) > 255 => 'long',
             preg_match(self::CODE, Identifier::snake($property)) === 1 => 'code',
             default => 'name',

@@ -78,7 +78,7 @@ final readonly class IndexFreshness
             return ServerVersion::problem($this->connection) === null ? throw $e : [Freshness::Unsupported, false];
         }
         $row = !$applied ? null : $this->connection->fetchAll(
-            sprintf("SELECT layout_version, definition_hash, documents_hash, %s(chr(1078)) <> '' AS letters, NOT EXISTS (SELECT 1 FROM %s) AS empty FROM %s WHERE index_name = :index", $this->names->normFunction(), $sidecar, $this->names->meta()),
+            sprintf("SELECT layout_version, definition_hash, documents_hash, %s(chr(1078)) <> '' AS letters, NOT EXISTS (SELECT 1 FROM %s) AS empty FROM %s WHERE index_name = :index", $this->names->normFunction(), $this->names->sidecar($index), $this->names->meta()),
             ['index' => $index->name],
         )[0] ?? null;
 
