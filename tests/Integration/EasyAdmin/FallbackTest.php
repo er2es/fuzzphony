@@ -69,6 +69,34 @@ final class FallbackTest extends AdminTestCase
         self::assertTheIndexAnswers();
     }
 
+    /** A very long text is not worth the work: nothing is asked of the index, so nobody notices that it is damaged. */
+    public function testAVeryLongTextIsLeftToEasyAdmin(): void
+    {
+        $words = static fn(int $count, string $separator): string => implode($separator, array_map(static fn(int $n): string => 'e' . $n, range(10, 9 + $count)));
+        $asked = [
+            $words(32, ' ') => true,
+            $words(33, ' ') => false,
+            $words(32, ',') => true,
+            $words(33, ',') => false,
+            '"' . $words(33, ' ') . '"' => false,
+            substr(AdminData::longWord(), 0, 255) => true,
+            substr(AdminData::longWord(), 0, 256) => false,
+        ];
+        $table = self::table();
+        self::database()->execute(sprintf('ALTER TABLE %s RENAME COLUMN z_product_name TO damaged', $table));
+        $noticed = [];
+        foreach (array_keys($asked) as $typed) {
+            $own = self::off()->search(self::ITEMS, $typed);
+            self::on()->log()->lines = [];
+            $found = self::on()->search(self::ITEMS, $typed);
+            self::assertSame([200, $own->rows, $own->total], [$found->status, $found->rows, $found->total], $typed);
+            $noticed[$typed] = self::warnings() !== [];
+        }
+        self::database()->execute(sprintf('ALTER TABLE %s RENAME COLUMN damaged TO z_product_name', $table));
+
+        self::assertSame($asked, $noticed);
+    }
+
     /** A list that never gets an index is no reason to warn: the command says why. */
     public function testAListWithoutAnIndexIsNoWarning(): void
     {

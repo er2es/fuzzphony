@@ -49,6 +49,8 @@ class Item
         public bool $deleted = false,
         #[ORM\Column]
         public string $purchaseNote = '',
+        #[ORM\Column(nullable: true)]
+        public ?\DateTimeImmutable $addedAt = null,
     ) {
         $this->tags = new ArrayCollection();
         $this->reviews = new ArrayCollection();

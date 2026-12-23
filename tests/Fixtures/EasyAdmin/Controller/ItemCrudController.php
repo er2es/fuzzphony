@@ -12,6 +12,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextareaField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\BooleanFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\ChoiceFilter;
+use EasyCorp\Bundle\EasyAdminBundle\Filter\DateTimeFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\EntityFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\NullFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\NumericFilter;
@@ -52,6 +53,7 @@ final class ItemCrudController extends ItemListCrudController
             ->add(TextFilter::new('sku'))
             ->add(BooleanFilter::new('active'))
             ->add(NumericFilter::new('price'))
+            ->add(DateTimeFilter::new('addedAt'))
             ->add(EntityFilter::new('family'))
             ->add(ChoiceFilter::new('status')->setChoices(['Live' => 'live', 'Draft' => 'draft']))
             ->add(NullFilter::new('brand')->setChoiceLabels('No brand', 'Any brand'));

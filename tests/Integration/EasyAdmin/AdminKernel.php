@@ -12,6 +12,7 @@ use Fuzzphony\Core\Observability\LoggingMetricsCollector;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\ApplicationListener;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Controller\ShopController;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Ids\BadgeNumberType;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\ItemVoter;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\MigrateCommand;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\NotDeletedFilter;
 use Fuzzphony\Tests\Integration\Bridge\DoctrineTestCase;
@@ -168,6 +169,7 @@ final class AdminKernel extends Kernel
         $services = $container->services()->defaults()->autowire()->autoconfigure();
         $services->load('Fuzzphony\\Tests\\Fixtures\\EasyAdmin\\Controller\\', self::FIXTURES . '/Controller/')->tag('controller.service_arguments');
         $services->set(ApplicationListener::class);
+        $services->set(ItemVoter::class);
         $services->set(MigrateCommand::class);
         $services->set('logger', RecordingLogger::class)->public();
         $services->set('fuzzphony.metrics', LoggingMetricsCollector::class); // the counters are lines of the log

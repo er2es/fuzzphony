@@ -34,7 +34,7 @@ abstract class ListScenarios extends AdminTestCase
         }
     }
 
-    /** @return iterable<string, array{array<string, mixed>, list<string>}> */
+    /** @return iterable<string, array{0: array<string, mixed>, 1: list<string>, 2?: string}> filters, rows, list */
     public static function filters(): iterable
     {
         yield 'text' => [['sku' => ['comparison' => 'like', 'value' => 'KB-300']], ['Compact keyboard', 'Keyboard', 'Mechanical keyboard']];
@@ -45,6 +45,10 @@ abstract class ListScenarios extends AdminTestCase
         yield 'choice' => [['status' => ['comparison' => '=', 'value' => 'live']], ['Adapter cable', 'Compact keyboard', 'Keyboard', 'Mechanical keyboard']];
         yield 'null' => [['brand' => 'null'], ['Adapter cable', 'Compact keyboard', 'Keyboard']];
         yield 'not null' => [['brand' => 'not_null'], ['Mechanical keyboard']];
+        yield 'a date' => [['addedAt' => ['comparison' => '>', 'value' => '2026-04-01T00:00']], ['Compact keyboard']];
+        yield 'between two dates' => [['addedAt' => ['comparison' => 'between', 'value' => '2026-02-01T00:00', 'value2' => '2026-06-01T00:00']], ['Compact keyboard', 'Mechanical keyboard']];
+        yield 'one of several choices' => [['brand' => ['comparison' => '=', 'value' => ['Logi', 'Keyrox']]], ['Mechanical keyboard'], '/admin/any-terms-item'];
+        yield 'none of several choices' => [['brand' => ['comparison' => '!=', 'value' => ['Logi', 'Keyrox']]], ['Adapter cable', 'Compact keyboard', 'Keyboard'], '/admin/any-terms-item'];
         yield 'two filters' => [['brand' => 'null', 'price' => ['comparison' => '>', 'value' => '20']], ['Compact keyboard', 'Keyboard']];
     }
 
@@ -53,9 +57,9 @@ abstract class ListScenarios extends AdminTestCase
      * @param list<string>         $expected
      */
     #[DataProvider('filters')]
-    public function testFiltersNarrowTheFoundRows(array $filters, array $expected): void
+    public function testFiltersNarrowTheFoundRows(array $filters, array $expected, string $list = self::ITEMS): void
     {
-        self::assertFinds($expected, self::ITEMS, 'keyboard', 'keybaord', ['filters' => $filters]);
+        self::assertFinds($expected, $list, 'keyboard', 'keybaord', ['filters' => $filters]);
     }
 
     public function testAFilteredListWithoutATypedTextIsLeftAlone(): void
@@ -156,6 +160,7 @@ abstract class ListScenarios extends AdminTestCase
         yield 'one kind of a table' => ['/admin/customer', 'wagner', 'wagnre', ['Katalin Wagner']];
         yield 'a text only one kind has' => ['/admin/customer', 'gold', 'gild', ['Walter Hughes']];
         yield 'the other kind of the same table' => ['/admin/supplier', 'wagner', 'wagnre', ['Wagner Timber']];
+        yield 'a list narrowed by a join' => ['/admin/joined-item', 'lamp', 'lanp', ['Desk lamp', 'Floor lamp']];
         yield 'both kinds together' => ['/admin/party', 'wagner', 'wagnre', ['Katalin Wagner', 'Wagner Timber']];
         yield 'another entity with the same short name' => ['/admin/archived-item', 'copper', 'coppre', ['Copper kettle']];
         yield 'the id is a ULID' => ['/admin/parcel', 'fragile', 'frgaile', ['Fragile glass']];
@@ -227,6 +232,16 @@ abstract class ListScenarios extends AdminTestCase
     {
         self::assertFinds($boss, $list, $typed, $typo);
         self::assertFinds($clerk, $list, $typed, $typo, user: 'clerk');
+    }
+
+    /** EasyAdmin asks setEntityPermission() after the query. In place of the rows it denies it says that some are not displayed. */
+    public function testARowThatIsDeniedIsNotShown(): void
+    {
+        foreach (static::spellings('lamp', 'lanp') as $text) {
+            $found = static::admin()->search('/admin/voted-item', $text);
+            self::assertSame(200, $found->status, $text);
+            self::assertEqualsCanonicalizing(['Ammonite lamp', 'Desk lamp', 'Floor lamp'], $found->rows, $text);
+        }
     }
 
     /** @return iterable<string, array{string, string, list<string>}> */

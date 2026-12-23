@@ -62,8 +62,10 @@ final class ParityTest extends AdminTestCase
         yield 'nothing, 9,100 letters' => [str_repeat('nothing', 1300), 0];
         yield 'an empty text' => ['', 37];
         yield 'spaces' => ['   ', 37];
-        yield 'thirty-two words' => [implode(' ', array_map(static fn(int $n): string => 'volume' . $n, range(1, 32))), 1];
-        yield 'more words than EasyAdmin 5 reads' => [implode(' ', array_map(static fn(int $n): string => 'volume' . $n, range(1, 40))), 1];
+        yield 'thirty-two words' => [self::words(32, ' '), 1];
+        yield 'more words than EasyAdmin 5 reads' => [self::words(40, ' '), 1];
+        yield 'as many with commas' => [self::words(40, ','), 0];
+        yield 'a phrase of as many' => ['"' . implode(' ', array_map(static fn(int $n): string => 'volume' . $n, range(1, 40))) . '"', 1];
 
         yield 'any word' => ['mouse lamp', 7, self::ANY_WORD];
         yield 'any word, one of them nowhere' => ['mouse zzzqqq', 3, self::ANY_WORD];
@@ -72,8 +74,16 @@ final class ParityTest extends AdminTestCase
         yield 'any phrase' => ['"desk lamp" "wired mouse"', 2, self::ANY_WORD];
 
         yield 'a property that is never indexed' => ['hummingbird', 1, '/admin/family'];
+        yield 'a secret of an association' => ['hummingbird', 1, '/admin/login'];
+        yield 'an id that is a bigint' => ['1', 1, '/admin/login'];
         yield 'a code and a mistake' => ['keyboard', 0, '/admin/sku-item'];
         yield 'an id of a type EasyAdmin does not know' => ['7001', 0, '/admin/badge'];
+    }
+
+    /** Words the very long text contains. */
+    private static function words(int $count, string $separator): string
+    {
+        return implode($separator, array_map(static fn(int $n): string => 'e' . $n, range(10, 9 + $count)));
     }
 
     #[DataProvider('lettersAndDigits')]

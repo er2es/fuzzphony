@@ -8,6 +8,7 @@ use Doctrine\ORM\Tools\SchemaTool;
 use Fuzzphony\Core\Database\Connection;
 use Fuzzphony\Core\Support\Coerce;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Address;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\ApiToken;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Archive\Item as ArchivedItem;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\AuditLog;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Customer;
@@ -15,6 +16,7 @@ use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Depot;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Family;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Invoice;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Item;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Login;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Memo;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Review;
 use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Sale;
@@ -95,8 +97,8 @@ final class AdminData
             $mouse = new Item('Wireless mouse', 'MS-1001', '', 25, $input, 'Silent clicks, two years of battery.', 'Logi'),
             new Item('Wired mouse', 'MS-1002', '', 15, $input, status: 'draft'),
             new Item('Mouse pad', 'MP-2001', '', 9, $input, 'Goes with every mouse.', 'Logi', active: false),
-            new Item('Mechanical keyboard', 'KB-3001', '', 120, $input, 'Clicks loudly.', 'Keyrox'),
-            new Item('Compact keyboard', 'KB-3002', '', 80, $input),
+            new Item('Mechanical keyboard', 'KB-3001', '', 120, $input, 'Clicks loudly.', 'Keyrox', addedAt: new \DateTimeImmutable('2026-03-01 08:30:00')),
+            new Item('Compact keyboard', 'KB-3002', '', 80, $input, addedAt: new \DateTimeImmutable('2026-05-17 16:45:00')),
             new Item('Adapter cable', 'AC-3100', '', 12, $computers, 'Connects any keyboard.'),
             $desk = new Item('Desk lamp', 'LA-4001', '', 40, $lighting),
             new Item('Floor lamp', 'LA-4002', 'Quicksilver supplier', 90, $lighting, purchaseNote: 'Bought from Marmaduke'),
@@ -155,6 +157,7 @@ final class AdminData
         yield new Invoice('Walter Hughes', 'boss');
         yield new Invoice('Katalin Wagner', 'boss');
         yield new Invoice('Huges Brothers', 'clerk');
+        yield new Login('Alice Walker', 'Leave it at the porch', 'Blue', 'Two rings', new ApiToken('hummingbird'));
         yield new Memo('Shopping list', ['milk', 'bread'], 'Quentin');
         yield new Memo('Meeting notes', ['budget', 'salary'], 'Beatrix');
         yield new Sale(42);

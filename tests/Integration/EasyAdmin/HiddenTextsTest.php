@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzzphony\Tests\Integration\EasyAdmin;
 
 use Fuzzphony\Core\Support\Coerce;
+use Fuzzphony\Tests\Fixtures\EasyAdmin\Entity\Login;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -46,6 +47,12 @@ final class HiddenTextsTest extends AdminTestCase
             'mouse hughes wagner ' . self::closeTo('huges', 'wagnre'),
             ["UPDATE ea_invoice SET recipient = :text WHERE owner <> 'boss'"],
         ];
+        yield 'rows that a join leaves out' => [
+            '/admin/joined-item', [], 'boss',
+            ['mouse', 'mosue', 'lanp', 'keybaord'],
+            'mouse ' . self::closeTo('mosue', 'lanp', 'keybaord'),
+            ['UPDATE ea_item SET product_name = :text WHERE family_id IS NULL OR family_id IN (SELECT id FROM ea_family WHERE deleted)'],
+        ];
         yield 'the other kind of the same table' => [
             '/admin/customer', [], 'boss',
             ['hughes', 'huges', 'wagner', 'wagnre', 'timber', 'timbre'],
@@ -84,6 +91,46 @@ final class HiddenTextsTest extends AdminTestCase
 
         self::assertSame($listed[0], $listed[1]);
         self::assertDoesNotMatchRegularExpression('/ 0 rows/', $listed[0][$typed[0]] . $listed[0][$typed[1]], 'What the user may see is found.');
+    }
+
+    /** @return iterable<string, array{string, array<string, mixed>, string}> list, parameters, SQL that adds rows named by a SELECT */
+    public static function hiddenRows(): iterable
+    {
+        yield 'of another tenant' => ['/admin/invoice', [], "INSERT INTO ea_invoice (recipient, owner) SELECT name, '%s' FROM (%s) AS rows (name)"];
+        yield 'behind a Doctrine filter' => ['/admin/item', ['app' => 'not_deleted'], "INSERT INTO ea_item (product_name, sku, secret_note, price, active, status, deleted, purchase_note) SELECT name, '', '', 1, true, 'live', '%s' = 'clerk', '' FROM (%s) AS rows (name)"];
+    }
+
+    /**
+     * More hidden rows than Fuzzphony ranks, more hidden spellings than it tries, and all of them match better.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('hiddenRows')]
+    public function testHiddenRowsChangeNothing(string $list, array $parameters, string $insert): void
+    {
+        self::rowsChanged();
+        $listed = [];
+        foreach ([
+            'boss' => "VALUES ('Britannica atlas'), ('Photography for beginners'), ('A long story about an orchid shop'), ('Orchid house'), ('A long text about some mouse'), ('Mouse')",
+            'clerk' => "SELECT 'britanikka' FROM generate_series(1, 5) UNION ALL SELECT 'Photografisch ' || n FROM generate_series(1, 1100) AS n UNION ALL SELECT 'Orchid' FROM generate_series(1, 1100) UNION ALL SELECT 'mosu' || chr(n) FROM generate_series(ascii('a'), ascii('p')) AS n WHERE chr(n) <> 'e'",
+        ] as $owner => $rows) {
+            self::database()->execute(sprintf($insert, $owner, $rows));
+            self::on()->console('fuzzphony:worker', ['--once' => true]);
+            self::on()->console('fuzzphony:easyadmin', ['--apply' => true]); // it learns the hidden words too
+            foreach (['orchid', 'orhcid', 'mosue', 'britanikka', 'photografie'] as $typed) {
+                $found = self::on()->search($list, $typed, $parameters);
+                $listed[$owner][$typed] = sprintf('%d rows: %s', $found->total, implode(', ', $found->rows));
+            }
+        }
+
+        self::assertSame($listed['boss'], $listed['clerk']);
+        self::assertSame('2 rows: Orchid house, A long story about an orchid shop', $listed['boss']['orhcid'] ?? null);
+        self::assertSame('1 rows: Photography for beginners', $listed['boss']['photografie'] ?? null, 'Too far for a typing mistake: found by its likeness.');
+    }
+
+    public function testNoSecretIsIndexedThoughAControllerSearchesIt(): void
+    {
+        self::assertSame(['name', 'shippingNote', 'spinner', 'hotplate'], self::on()->state(Login::class)['fields']);
     }
 
     public function testASecretIsInNoIndex(): void
